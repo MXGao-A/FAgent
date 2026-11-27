@@ -105,7 +105,9 @@ class Workspace:
         if key not in self._cols:
             path = self._cache_dir / (hashlib.sha1(f"v{dsl.VERSION}:{key}".encode()).hexdigest()[:16] + ".npy") if self._cache_dir else None
             if path is not None and path.exists():
-                return np.load(path, mmap_mode="r")               # disk cache: keep memory flat
+                arr = np.load(path, mmap_mode="r")                # disk cache: keep memory flat
+                if len(arr) == len(self.day):
+                    return arr
             col = self._take(self.evaluator(key))
             if path is not None:
                 np.save(path, col)

@@ -1,0 +1,107 @@
+{
+  "notes": [
+    {"node": "R", "note": "Root only; no expansions tried yet. Seed library is dominated by close-volume correlations, trend R-squared, residuals and short-window volatility, so new mechanisms should avoid plain close-volume correlation and trend-fit shapes."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Short-term reversal in A-shares is concentrated in the overnight vs intraday split: overnight gaps and intraday moves revert differently.",
+      "reason": "Retail-driven overnight demand and intraday institutional trading create distinct mispricings that correct over the next days.",
+      "factors": [
+        {"name": "OVN_RET_MEAN5", "expression": "ts_mean(open/delay(close,1)-1,5)", "mechanism": "Averages the last 5 overnight gaps to measure accumulated overnight sentiment that should revert."},
+        {"name": "INTRA_RET_MEAN5", "expression": "ts_mean(close/open-1,5)", "mechanism": "Averages 5 days of open-to-close returns to capture intraday drift distinct from overnight moves."},
+        {"name": "OVN_INTRA_GAP20", "expression": "ts_sum(open/delay(close,1)-1,20)-ts_sum(close/open-1,20)", "mechanism": "Contrasts cumulative overnight and intraday returns over 20 days, a tug-of-war measure of retail vs institutional pressure."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery-like stocks with extreme recent daily returns are overpriced and subsequently underperform (MAX effect).",
+      "reason": "A-share retail investors overpay for lottery payoffs, producing negative future returns for stocks with extreme up days.",
+      "factors": [
+        {"name": "MAX_RET20", "expression": "ts_max(returns,20)", "mechanism": "Largest daily return in 20 days proxies lottery attractiveness."},
+        {"name": "MAX_MIN_SPREAD10", "expression": "ts_max(returns,10)+ts_min(returns,10)", "mechanism": "Net of the largest gain and largest loss over 10 days measures asymmetry of extreme moves."},
+        {"name": "RET_SKEW20", "expression": "ts_skew(returns,20)", "mechanism": "Skewness of 20-day daily returns tests the preference for positively skewed payoffs."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Abnormal turnover relative to its own history signals attention shocks that predict subsequent reversal.",
+      "reason": "Attention-driven buying spikes volume and pushes prices above fundamentals temporarily.",
+      "factors": [
+        {"name": "VOL_SHOCK5_60", "expression": "log(ts_mean(volume,5)/(ts_mean(volume,60)+1e-12))", "mechanism": "Log ratio of short to long average volume measures a recent attention shock."},
+        {"name": "VOL_TSRANK20", "expression": "ts_rank(volume,20)", "mechanism": "Ranks today's volume within its 20-day history to flag unusual activity."},
+        {"name": "DV_ZSCORE60", "expression": "ts_zscore(log(dollar_volume+1),60)", "mechanism": "Z-score of log dollar volume versus 60-day history captures liquidity surprises."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Illiquid stocks (high price impact per unit traded) earn a premium and impact shocks revert.",
+      "reason": "Amihud illiquidity compensates for trading cost and its short-term spikes reflect temporary liquidity stress.",
+      "factors": [
+        {"name": "AMIHUD20", "expression": "ts_mean(abs(returns)/(dollar_volume+1e-12),20)*1e9", "mechanism": "Average absolute return per dollar traded over 20 days measures price impact."},
+        {"name": "AMIHUD_SHOCK", "expression": "log(ts_mean(abs(returns)/(dollar_volume+1e-12),5)+1e-15)-log(ts_mean(abs(returns)/(dollar_volume+1e-12),60)+1e-15)", "mechanism": "Change in short vs long illiquidity captures a transient liquidity shock."},
+        {"name": "RANGE_PER_DV20", "expression": "ts_mean((high-low)/close/log(dollar_volume+1),20)", "mechanism": "Intraday range normalised by log dollar volume is a range-based impact proxy."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the close sits within the daily high-low range reflects end-of-day buying pressure that partially reverts.",
+      "reason": "Closing strength from late retail chasing or window dressing tends to be undone next days.",
+      "factors": [
+        {"name": "CLV_MEAN5", "expression": "ts_mean((2*close-high-low)/(high-low+1e-12),5)", "mechanism": "Average close location value over 5 days measures persistent closing pressure."},
+        {"name": "UPSHADOW_MEAN10", "expression": "ts_mean((high-max(open,close))/(high-low+1e-12),10)", "mechanism": "Average upper-shadow share over 10 days captures rejected rallies and selling at highs."},
+        {"name": "CLOSE_POS20", "expression": "(close-ts_min(low,20))/(ts_max(high,20)-ts_min(low,20)+1e-12)", "mechanism": "Position of close within the 20-day price channel tests channel-level reversal."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Idiosyncratic volatility relative to the market is negatively priced and its shocks are informative.",
+      "reason": "High idiosyncratic risk stocks attract speculative demand and underperform (IVOL puzzle), strong in A-shares.",
+      "factors": [
+        {"name": "IVOL_DEMEAN20", "expression": "ts_std(demean(returns),20)", "mechanism": "Std of cross-sectionally demeaned returns over 20 days approximates market-adjusted idiosyncratic volatility."},
+        {"name": "VOL_RATIO5_60", "expression": "ts_std(returns,5)/(ts_std(returns,60)+1e-12)", "mechanism": "Ratio of short to long return volatility detects volatility regime shocks."},
+        {"name": "DOWNSIDE_VOL_SHARE20", "expression": "ts_std(min(returns,0),20)/(ts_std(returns,20)+1e-12)", "mechanism": "Share of volatility coming from down moves measures downside risk asymmetry."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional excess return reversal at 1-week to 1-month horizons, after removing market moves.",
+      "reason": "A-share short-term reversal is among the strongest anomalies due to liquidity provision and overreaction.",
+      "factors": [
+        {"name": "XS_REV5", "expression": "ts_sum(demean(returns),5)", "mechanism": "Sum of market-adjusted returns over 5 days measures relative recent winners and losers."},
+        {"name": "XS_REV20_DECAY", "expression": "decay_linear(demean(returns),20)", "mechanism": "Linearly decayed 20-day relative return weights recent overreaction more."},
+        {"name": "VWAP_DEV5", "expression": "close/ts_mean(vwap,5)-1", "mechanism": "Deviation of close from its 5-day average typical price measures short-term stretch."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume-conditioned returns: price moves on high volume persist while those on low volume revert.",
+      "reason": "Informed trading accompanies volume; low-volume moves reflect noise or liquidity effects.",
+      "factors": [
+        {"name": "VOLW_RET10", "expression": "ts_sum(returns*volume,10)/(ts_sum(volume,10)+1e-12)", "mechanism": "Volume-weighted 10-day average return emphasises high-volume moves."},
+        {"name": "LOWVOL_RET20", "expression": "ts_sum(where(volume<ts_mean(volume,20),returns,0),20)", "mechanism": "Sum of returns earned on below-average-volume days isolates noise moves expected to revert."},
+        {"name": "RET_VOLRANK_CORR20", "expression": "ts_corr(abs(returns),ts_rank(volume,20),20)", "mechanism": "Correlation between absolute return and volume rank measures how much volume drives price movement."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Gap and intraday range behaviour: high-low range expansion and gap volatility capture uncertainty that is priced.",
+      "reason": "Persistent large ranges reflect disagreement and speculative trading which is followed by lower returns.",
+      "factors": [
+        {"name": "PARKINSON20", "expression": "sqrt(ts_mean(log(high/low)*log(high/low),20))", "mechanism": "Parkinson range volatility over 20 days measures intraday uncertainty."},
+        {"name": "GAP_STD20", "expression": "ts_std(open/delay(close,1)-1,20)", "mechanism": "Volatility of overnight gaps captures news/sentiment arrival outside trading hours."},
+        {"name": "RANGE_SHOCK", "expression": "ts_mean(high/low-1,5)/(ts_mean(high/low-1,60)+1e-12)", "mechanism": "Short vs long average range ratio detects range expansion events."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Distance to long-horizon extremes (anchoring) and medium-term momentum excluding the latest month predict returns.",
+      "reason": "Investors anchor on 52-week highs/lows; medium-term momentum differs from short-term reversal.",
+      "factors": [
+        {"name": "HIGH252_DIST", "expression": "close/ts_max(high,252)", "mechanism": "Ratio of close to 1-year high tests the 52-week-high anchoring effect."},
+        {"name": "MOM_120_20", "expression": "delay(close,20)/delay(close,120)-1", "mechanism": "Return from 120 to 20 days ago measures intermediate momentum skipping the reversal month."},
+        {"name": "DAYS_SINCE_MAX60", "expression": "ts_argmax(close,60)", "mechanism": "Position of the 60-day high within the window measures how stale the last peak is."}
+      ]
+    }
+  ]
+}
