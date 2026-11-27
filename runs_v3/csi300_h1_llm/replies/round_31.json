@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N291", "note": "Gap resolution carries no stable signal: gap-intraday correlation and gap-up intraday sums (raw and cross-sectional) all flip sign across years (best 0.006). Drop."},
+    {"node": "N292", "note": "Overnight/intraday volatility split is empty or flips (0.006); close-to-close vs range volatility is a structural duplicate of KLEN. Drop."},
+    {"node": "N293", "note": "Near-limit event counts are weak (big-up count 0.012, strong close at high 0.009) and the down-minus-up count flips; signal only appears in Y3."},
+    {"node": "N294", "note": "Activity build-up is consistently negative but weak: liquidity-rank slope 0.0149 just misses; raw volume slope and its interaction with gains fade or flip in Y3."},
+    {"node": "N295", "note": "Changing the heavy-gated field to CLV, low-hold or upper shadow fails: CLV is 0.82 with the heavy close/vwap factor, the other two flip; the heavy gate with 60-day quantile is saturated."},
+    {"node": "N296", "note": "Volatility-scaling or EMA-smoothing stretch fields only reproduce existing 5-day and 20-day q90 factors (0.82-0.89); scaling is not a new structure."},
+    {"node": "N297", "note": "Down-day recovery remains weak or unstable after rank normalisation (cross-sectional rank 0.014 with Y2 near zero, short-long shift and up-down difference near zero)."},
+    {"node": "N298", "note": "Own-history normalisation of heavy-day multi-day sums is weak (0.012-0.013); only the liquidity-rank-up day return ts_rank q90 was accepted."},
+    {"node": "N299", "note": "Joint rank field transfers to the short q80 vs 180-day median (accepted); intraday joint field is 0.89 with the return joint field and the range joint field duplicates KLEN."},
+    {"node": "N300", "note": "Overnight 5-day sum and 5-day mean close/vwap fields accepted (weak Y2 for overnight); volume-weighted 5-day return is 0.88 with the 5-day return factor."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "How concentrated a stock's recent trading is in a few days (volume spikiness) marks episodic attention bursts that are followed by reversal, independent of the price move.",
+     "reason": "Spiky volume reflects transient retail attention and temporary price pressure that later unwinds, whereas evenly spread volume reflects steady institutional flow.",
+     "factors": [
+       {"name": "VOL_CONC20", "expression": "(ts_max(volume, 20) / (ts_sum(volume, 20) + 1))", "mechanism": "Share of 20-day volume traded on the single busiest day measures how burst-like the stock's activity is."},
+       {"name": "VOL_SKEW40", "expression": "ts_skew(volume, 40)", "mechanism": "Right skew of daily volume over 40 days captures occasional extreme attention days relative to normal trading."},
+       {"name": "DVRANK_Q90_MINUS_Q10_40", "expression": "(ts_quantile(rank(dollar_volume), 40, 0.9) - ts_quantile(rank(dollar_volume), 40, 0.1))", "mechanism": "Spread between the stock's high and low liquidity-rank days measures how unevenly its cross-sectional trading share is distributed."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Stocks that frequently land in the extreme tails of the daily cross-section (lottery-like attention) and whose moves are mostly idiosyncratic are overpriced and underperform.",
+     "reason": "Repeated extreme daily rankings attract attention-driven buyers; idiosyncratic dominance indicates stock-specific speculation rather than priced market risk.",
+     "factors": [
+       {"name": "XS_EXTREME_FREQ20", "expression": "ts_mean(abs((rank(returns) - 0.5)), 20)", "mechanism": "Average distance of the daily return rank from the median measures how often the stock sits in either tail of the cross-section."},
+       {"name": "TOPMINUSBOTTOM_DECILE_CNT40", "expression": "(ts_sum((rank(returns) > 0.9), 40) - ts_sum((rank(returns) < 0.1), 40))", "mechanism": "Net count of top-decile versus bottom-decile days captures asymmetric lottery-like appearances in the cross-sectional tails."},
+       {"name": "IDIO_CORR60", "expression": "ts_corr(demean(returns), returns, 60)", "mechanism": "Correlation of the excess return with the total return measures the idiosyncratic share of the stock's daily variation."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The lead-lag between abnormal volume and excess returns reveals feedback trading: stocks whose gains pull in next-day volume are chased by attention traders and subsequently revert.",
+     "reason": "Return-chasing volume indicates positive-feedback retail demand that pushes prices above fundamentals; volume that precedes returns indicates informed flow.",
+     "factors": [
+       {"name": "RET_TO_NEXTVOL_CORR40", "expression": "ts_corr(delay(demean(returns), 1), (volume / ts_mean(volume, 20)), 40)", "mechanism": "Correlation of yesterday's excess return with today's abnormal volume measures how strongly gains attract subsequent trading."},
+       {"name": "VOL_TO_NEXTRET_CORR40", "expression": "ts_corr(delay((volume / ts_mean(volume, 20)), 1), demean(returns), 40)", "mechanism": "Correlation of yesterday's abnormal volume with today's excess return measures whether volume leads price, i.e. informed flow."},
+       {"name": "ABSRET_TO_NEXTVOL_CORR40", "expression": "ts_corr(delay(abs(demean(returns)), 1), (volume / ts_mean(volume, 20)), 40)", "mechanism": "Correlation of yesterday's absolute excess move with today's abnormal volume captures attention spill-over after large moves of either sign."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Shifts in price impact (Amihud illiquidity) relative to the stock's own history signal liquidity stress or liquidity inflows that are priced over the next days.",
+     "reason": "A temporary fall in price impact accompanies speculative inflows that later reverse, while a rise reflects liquidity withdrawal that earns a premium.",
+     "factors": [
+       {"name": "ILLIQ_SHIFT5_60", "expression": "(ts_mean((abs(returns) / (dollar_volume + 1)), 5) / (ts_mean((abs(returns) / (dollar_volume + 1)), 60) + 1e-15))", "mechanism": "Ratio of 5-day to 60-day Amihud price impact measures a short-term change in the stock's liquidity."},
+       {"name": "ILLIQ_RANK20", "expression": "rank(ts_mean((abs(returns) / (dollar_volume + 1)), 20))", "mechanism": "Cross-sectional rank of 20-day Amihud illiquidity tests the level of the illiquidity premium among index members."},
+       {"name": "IMPACT_RANKGAP_SHIFT5_60", "expression": "(ts_mean((rank(abs(demean(returns))) - rank(dollar_volume)), 5) - ts_mean((rank(abs(demean(returns))) - rank(dollar_volume)), 60))", "mechanism": "Recent versus long-run gap between move-size rank and liquidity rank measures a rank-space change in price impact."}
+     ]},
+    {"op": "mutate", "parent": "N278", "second_parent": "",
+     "hypothesis": "Short rank-space q80 against a long median works on heavy-day fields, but the 60-day heavy gate on return-like fields is saturated; change the gate to a 120-day heavy threshold or a wide-range condition and apply it to gap and peak fields.",
+     "reason": "Gaps and intraday peaks on heavy or wide-range days are attention-driven overreactions distinct from close-to-close gains, so their extreme tails should revert without duplicating the heavy-return factor.",
+     "factors": [
+       {"name": "RANKQ80_10_HEAVYGAP120_MINUS_MED180", "expression": "(ts_quantile(rank(where((volume > ts_quantile(volume, 120, 0.8)), ((open - delay(close, 1)) / delay(close, 1)), 0)), 10, 0.8) - ts_median(rank(((open - delay(close, 1)) / delay(close, 1))), 180))", "mechanism": "Short q80 of overnight-gap rank on 120-day heavy days against the long median gap rank tests reversal of attention-driven opening jumps."},
+       {"name": "RANKQ80_10_HEAVYPEAK120_MINUS_MED180", "expression": "(ts_quantile(rank(where((volume > ts_quantile(volume, 120, 0.8)), (high / delay(close, 1)), 1)), 10, 0.8) - ts_median(rank((high / delay(close, 1))), 180))", "mechanism": "Short q80 of intraday-peak rank on heavy days against its long median tests reversal of heavy-volume price spikes."},
+       {"name": "RANKQ80_10_WIDEINTRA_MINUS_MED180", "expression": "(ts_quantile(rank(where(((high / low) > ts_quantile((high / low), 60, 0.8)), (close / open), 1)), 10, 0.8) - ts_median(rank((close / open)), 180))", "mechanism": "Replacing the volume gate with a wide-range gate, the short q80 of intraday-return rank on volatile days against its long median tests reversal of disagreement-day gains."}
+     ]},
+    {"op": "mutate", "parent": "N275", "second_parent": "",
+     "hypothesis": "Rank-space q90-minus-median works on stretch fields, but smoothed 5-day fields collapse onto the 5-day factor; change the structure of the field to trend residuals, drawdown from the recent peak and a 3-day horizon with a longer tail window.",
+     "reason": "Deviation from a local trend and distance from the recent peak measure overextension differently from cumulative return, so their own-history tails should revert with less overlap.",
+     "factors": [
+       {"name": "RANKQ90_TRENDRESI10_MINUS_MED120", "expression": "(ts_quantile(rank((ts_resi(close, 10) / close)), 20, 0.9) - ts_median(rank((ts_resi(close, 10) / close)), 120))", "mechanism": "Upper-tail rank of the close's residual above its 10-day linear trend, relative to its long median, tests reversal of extensions beyond the trend."},
+       {"name": "RANKQ90_NEARPEAK10_MINUS_MED120", "expression": "(ts_quantile(rank((close / ts_max(close, 10))), 20, 0.9) - ts_median(rank((close / ts_max(close, 10))), 120))", "mechanism": "Upper-tail rank of closeness to the 10-day closing peak against its long median tests whether unusually frequent closes at the peak revert."},
+       {"name": "RANKQ90_RET3_40_MINUS_MED200", "expression": "(ts_quantile(rank(pct_change(close, 3)), 40, 0.9) - ts_median(rank(pct_change(close, 3)), 200))", "mechanism": "A 3-day return field with a 40-day tail window and 200-day median tests the q90-minus-median form at a horizon between the daily and weekly factors."}
+     ]},
+    {"op": "mutate", "parent": "N284", "second_parent": "",
+     "hypothesis": "Down-day recovery is unstable in raw form; the weakest step is the normalisation, so use a simple off-low rank field on down days measured against the stock's own long-run history or restricted to heavy-volume down days.",
+     "reason": "Dip-buying is only informative when it is unusual for the stock or happens with heavy participation, which separates genuine demand from routine intraday noise.",
+     "factors": [
+       {"name": "DOWN_LOWREC_RANK_SHIFT10_120", "expression": "(ts_mean(where((returns < 0), rank((close / low)), 0.5), 10) - ts_mean(where((returns < 0), rank((close / low)), 0.5), 120))", "mechanism": "Recent versus long-run average off-low rank on down days measures a change in the stock's own dip-buying intensity."},
+       {"name": "HEAVYDOWN_LOWREC_RANK20", "expression": "ts_mean(where(((returns < 0) * (volume > ts_median(volume, 60))), rank((close / low)), 0.5), 20)", "mechanism": "Average off-low rank only on heavy-volume down days tests whether high-participation dip-buying predicts returns."},
+       {"name": "RANKQ90_DOWNLOWREC_MINUS_MED120", "expression": "(ts_quantile(where((returns < 0), rank((close / low)), 0.5), 20, 0.9) - ts_median(rank((close / low)), 120))", "mechanism": "Upper-tail off-low rank on down days against the stock's long median off-low rank applies the rank-space tail normaliser to recovery."}
+     ]},
+    {"op": "crossover", "parent": "N206", "second_parent": "N168",
+     "hypothesis": "Rank-space own-history normalisation combined with heavy-volume gain reversal: compare the stock's return ranks on heavy days with its ranks on light days or its long-run median, using means and maxima instead of the saturated q90/ts_rank forms.",
+     "reason": "Gains concentrated on heavy days, relative to the stock's normal or light-day behaviour, indicate attention-driven price pressure that reverts at weekly horizons.",
+     "factors": [
+       {"name": "HEAVY_RANKMEAN20_MINUS_MED120", "expression": "(ts_mean(where((volume > ts_quantile(volume, 120, 0.8)), rank(returns), 0.5), 20) - ts_median(rank(returns), 120))", "mechanism": "Average return rank on heavy days over 20 days minus the stock's long median rank measures how much better it does when heavily traded."},
+       {"name": "HEAVY_VS_LIGHT_RANKQ90_20", "expression": "(ts_quantile(where((volume > ts_quantile(volume, 120, 0.8)), rank(returns), 0.5), 20, 0.9) - ts_quantile(where((volume < ts_median(volume, 60)), rank(returns), 0.5), 20, 0.9))", "mechanism": "Difference between the upper-tail return rank on heavy days and on light days isolates gains specific to heavy trading."},
+       {"name": "DVTOP_RANKMAX20_MINUS_MED120", "expression": "(ts_max(where((rank(dollar_volume) > 0.8), rank(returns), 0.5), 20) - ts_median(rank(returns), 120))", "mechanism": "Best return rank on days when the stock is in the top liquidity quintile, against its long median rank, tests reversal of high-liquidity spikes."}
+     ]},
+    {"op": "crossover", "parent": "N206", "second_parent": "N218",
+     "hypothesis": "Joint rank fields work with rank-space upper-tail normalisation; build joint fields from weekly gains times weekly abnormal volume, intraday upside times abnormal volume, and gains times volatility.",
+     "reason": "Simultaneous extremes in gains and activity or risk mark attention-driven overpricing more sharply than either alone, and the new components avoid the saturated daily-return-by-volume joint field.",
+     "factors": [
+       {"name": "RANKQ90_JOINT5DV_MINUS_MED120", "expression": "(ts_quantile((rank(pct_change(close, 5)) * rank((ts_mean(volume, 5) / ts_mean(volume, 60)))), 20, 0.9) - ts_median((rank(pct_change(close, 5)) * rank((ts_mean(volume, 5) / ts_mean(volume, 60)))), 120))", "mechanism": "Upper tail of weekly-gain rank times weekly abnormal-volume rank against its long median tests reversal of joint weekly price-activity extremes."},
+       {"name": "RANKQ90_JOINTUPX_MINUS_MED120", "expression": "(ts_quantile((rank(((high - open) / open)) * rank((volume / ts_mean(volume, 60)))), 20, 0.9) - ts_median((rank(((high - open) / open)) * rank((volume / ts_mean(volume, 60)))), 120))", "mechanism": "Upper tail of intraday-upside-excursion rank times abnormal-volume rank tests whether heavy-volume intraday spikes revert."},
+       {"name": "RANKQ80_10_JOINTRSTD_MINUS_MED180", "expression": "(ts_quantile((rank(returns) * rank(ts_std(returns, 20))), 10, 0.8) - ts_median((rank(returns) * rank(ts_std(returns, 20))), 180))", "mechanism": "Short q80 of gain rank times volatility rank against the long median tests reversal of gains made by lottery-like volatile stocks."}
+     ]},
+    {"op": "crossover", "parent": "N206", "second_parent": "N229",
+     "hypothesis": "Rank-space q90-minus-median on multi-day stretch fields built from components not yet covered: the multi-day high-low range, the cumulative downside path, and the short-to-long volatility ratio.",
+     "reason": "Each field measures a distinct dimension of recent extremeness (range, absence of losses, volatility burst); unusually high levels relative to the stock's history reflect attention that reverts.",
+     "factors": [
+       {"name": "RANKQ90_RANGE10_MINUS_MED120", "expression": "(ts_quantile(rank((ts_max(high, 10) / ts_min(low, 10))), 20, 0.9) - ts_median(rank((ts_max(high, 10) / ts_min(low, 10))), 120))", "mechanism": "Upper-tail rank of the 10-day high-to-low range against its long median tests reversal after unusually wide multi-day swings."},
+       {"name": "RANKQ90_DOWNPATH10_MINUS_MED120", "expression": "(ts_quantile(rank(ts_sum(min(returns, 0), 10)), 20, 0.9) - ts_median(rank(ts_sum(min(returns, 0), 10)), 120))", "mechanism": "Upper-tail rank of the 10-day downside path (fewest losses) against its long median tests whether unusually loss-free stretches revert."},
+       {"name": "RANKQ90_VOLRATIO10_60_MINUS_MED120", "expression": "(ts_quantile(rank((ts_std(returns, 10) / (ts_std(returns, 60) + 1e-06))), 20, 0.9) - ts_median(rank((ts_std(returns, 10) / (ts_std(returns, 60) + 1e-06))), 120))", "mechanism": "Upper-tail rank of the short-to-long volatility ratio against its long median tests reversal after unusual volatility bursts."}
+     ]}
+  ]
+}
