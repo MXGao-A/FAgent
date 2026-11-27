@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N1", "note": "Raw overnight mean is sign-unstable and raw intraday mean is just XS_REV5 in disguise (corr 0.88); market-wide overnight moves likely contaminate the signal, so cross-sectional demeaning and the overnight/intraday interaction are untested."},
+    {"node": "N2", "note": "MAX effect is captured by IVOL_DEMEAN20 (corr 0.76); max+min spread and skew are weak, so lottery features add little beyond volatility in CSI 300."},
+    {"node": "N3", "note": "Abnormal dollar-volume z-score works (IC -0.034/-0.019/-0.018) and absorbs simple volume ratios and ts_rank (corr 0.71-0.79); further gains need conditioning, not new volume ratios."},
+    {"node": "N4", "note": "Amihud level is weak and decaying in Y3; the 5/60 impact shock has stable positive IC (0.021/0.014/0.006) just below threshold, suggesting a more robust (median, different window) shock definition."},
+    {"node": "N5", "note": "CLV_MEAN5 accepted with stable negative IC; upper shadow and 20-day channel position are weak, so the information sits in the short-horizon daily close location."},
+    {"node": "N6", "note": "Demeaned-return volatility accepted but Y2 is weak (-0.006); vol ratios and downside share are unstable or weak, so vol shape adds little while level dominates."},
+    {"node": "N7", "note": "Most productive node: two market-demeaned reversal factors accepted with very stable IC; VWAP deviation is redundant with XS_REV5, so new value must come from conditioning the reversal."},
+    {"node": "N8", "note": "Volume-weighted and low-volume-conditioned returns are weak; the high-volume persistence story is not supported on raw returns and should be retried with demeaned returns and abnormal-volume conditioning."},
+    {"node": "N9", "note": "Parkinson range is just volatility (corr 0.85 with IVOL); gap std is unstable and range shock weak, so range must be normalised by close-to-close volatility to isolate a new component."},
+    {"node": "N10", "note": "52-week-high distance and 120-20 momentum have positive but Y2-concentrated IC (weak); days-since-max is unstable; anchoring/momentum is not reliable in this universe at daily horizon."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Instability of a stock's own trading activity (liquidity risk) is priced: stocks whose turnover is erratic earn lower subsequent returns.",
+      "reason": "Variable liquidity raises expected trading costs and reflects speculative, sentiment-driven trading, which in A-shares is associated with overpricing.",
+      "factors": [
+        {"name": "DV_LOGSTD20", "expression": "ts_std(log(dollar_volume + 1), 20)", "mechanism": "Measures the dispersion of log dollar volume over a month as a direct gauge of liquidity variability."},
+        {"name": "VOL_CV60", "expression": "ts_std(volume, 60) / (ts_mean(volume, 60) + 1e-12)", "mechanism": "Coefficient of variation of volume over a quarter captures persistent erratic-turnover behaviour rather than a recent shock."},
+        {"name": "VOL_SKEW20", "expression": "ts_skew(log(volume + 1), 20)", "mechanism": "Right-skewed volume indicates sporadic attention bursts, testing whether bursty liquidity predicts lower returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The efficiency of the recent price path (trend versus noise) predicts returns: choppy, mean-reverting paths differ from smooth paths at the same net return.",
+      "reason": "Serial correlation and path efficiency reflect the balance between informed trend trading and liquidity-driven noise, which is distinct from return level and volatility.",
+      "factors": [
+        {"name": "EFF_RATIO10", "expression": "abs(delta(close, 10)) / (ts_sum(abs(delta(close, 1)), 10) + 1e-12)", "mechanism": "Ratio of net move to total absolute path length isolates path smoothness independent of direction."},
+        {"name": "RET_AUTOCORR20", "expression": "ts_corr(returns, delay(returns, 1), 20)", "mechanism": "First-order return autocorrelation over a month measures whether the stock is in a trending or bouncing regime."},
+        {"name": "VAR_RATIO5_20", "expression": "ts_std(ts_sum(returns, 5), 20) / (sqrt(5) * ts_std(returns, 20) + 1e-12)", "mechanism": "Variance ratio of 5-day to daily returns quantifies multi-day mean reversion versus momentum in the return path."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How strongly trading volume responds to absolute price moves (volume-volatility elasticity) reveals disagreement and retail participation, which is negatively priced.",
+      "reason": "High sensitivity of volume to large moves signals attention-driven trading and divergent opinions, which in short-sale constrained markets leads to overpricing.",
+      "factors": [
+        {"name": "ABSRET_VOL_CORR20", "expression": "ts_corr(abs(returns), log(volume + 1), 20)", "mechanism": "Correlation between absolute returns and log volume tests the volume-volatility link without using price level."},
+        {"name": "RANGE_VOL_CORR20", "expression": "ts_corr((high - low) / close, log(dollar_volume + 1), 20)", "mechanism": "Correlation between relative daily range and dollar volume captures intraday disagreement intensity tied to trading."},
+        {"name": "UPDOWN_VOL_SHARE20", "expression": "ts_sum(where(returns > 0, volume, 0), 20) / (ts_sum(volume, 20) + 1e-12)", "mechanism": "Share of monthly volume traded on up days measures whether participation is concentrated in rallies (buying frenzy) or sell-offs."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday price formation relative to the day's typical price (open and close versus vwap proxy) captures where informed and retail flows push prices, which partially reverts.",
+      "reason": "Retail-heavy A-shares show open-auction overreaction and late-day institutional pressure; their persistence relative to the daily typical price is not a pure return measure.",
+      "factors": [
+        {"name": "OPEN_VWAP_DEV10", "expression": "ts_mean(open / vwap - 1, 10)", "mechanism": "Average distance of the open above the daily typical price measures persistent opening overreaction."},
+        {"name": "CLOSE_VWAP_DEMEAN10", "expression": "ts_mean(demean(close / vwap - 1), 10)", "mechanism": "Cross-sectionally demeaned close-to-typical-price gap measures relative end-of-day pressure over two weeks."},
+        {"name": "HIGH_OPEN_LOW_ASYM20", "expression": "ts_mean((high - open) / (open - low + high - open + 1e-12), 20)", "mechanism": "Share of the daily range achieved above the open measures upside versus downside intraday exploration after the opening price."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Price-impact shocks revert, but the shock must be measured robustly: use medians and an intermediate window so single extreme days and secular liquidity trends do not dominate.",
+      "reason": "AMIHUD_SHOCK had stable positive IC just below threshold; its weakest step was the mean-based normalisation, which is driven by outlier days, so a median-based and range-based impact shock should be cleaner.",
+      "factors": [
+        {"name": "AMIHUD_MED_SHOCK", "expression": "log(ts_median(abs(returns) / (dollar_volume + 1e-12), 10) + 1e-15) - log(ts_median(abs(returns) / (dollar_volume + 1e-12), 120) + 1e-15)", "mechanism": "Median Amihud over two weeks relative to its half-year median isolates a robust recent rise in price impact."},
+        {"name": "RANGE_IMPACT_SHOCK", "expression": "log(ts_median((high - low) / (close * dollar_volume + 1e-12), 10) + 1e-15) - log(ts_median((high - low) / (close * dollar_volume + 1e-12), 120) + 1e-15)", "mechanism": "Uses the high-low range per unit of dollar volume, a less noisy impact proxy than absolute close-to-close return, and measures its shock."},
+        {"name": "AMIHUD_TSRANK60", "expression": "ts_rank(ts_mean(abs(returns) / (dollar_volume + 1e-12), 5), 60)", "mechanism": "Ranks the current weekly impact level within its own quarterly history, a scale-free version of the impact shock."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Overnight versus intraday reversal only becomes stable once market-wide overnight moves are removed and the two components are contrasted or interacted rather than used raw.",
+      "reason": "Raw overnight mean was unstable because overnight returns are dominated by market news; the weakest step was the missing cross-sectional normalisation, and the intraday leg alone duplicated XS_REV5.",
+      "factors": [
+        {"name": "OVN_DEMEAN_SUM20", "expression": "ts_sum(demean(open / delay(close, 1) - 1), 20)", "mechanism": "Cumulative market-demeaned overnight return over a month tests overnight-specific relative mispricing."},
+        {"name": "INTRA_MINUS_OVN_DEMEAN10", "expression": "ts_sum(demean(close / open - 1), 10) - ts_sum(demean(open / delay(close, 1) - 1), 10)", "mechanism": "Contrasts relative intraday and overnight returns, capturing the tug of war between day traders and overnight holders."},
+        {"name": "OVN_INTRA_CORR20", "expression": "ts_corr(open / delay(close, 1) - 1, close / open - 1, 20)", "mechanism": "Correlation between overnight gaps and the following intraday move measures whether gaps are faded or extended for each stock."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Range and gap behaviour carry information only after normalising by close-to-close volatility, isolating intraday noise and gap share from the overall volatility level.",
+      "reason": "Parkinson range was rejected as redundant with idiosyncratic volatility; the weakest step was normalisation, so ratios of range or gap size to close-to-close volatility remove the shared volatility level.",
+      "factors": [
+        {"name": "RANGE_TO_CCVOL20", "expression": "ts_mean(log(high / low), 20) / (ts_std(returns, 20) + 1e-12)", "mechanism": "Ratio of average intraday range to close-to-close volatility measures intraday noise that does not translate into net moves."},
+        {"name": "GAP_SHARE20", "expression": "ts_mean(abs(open / delay(close, 1) - 1), 20) / (ts_mean(abs(returns), 20) + 1e-12)", "mechanism": "Fraction of absolute daily movement occurring overnight measures how much price discovery happens at the open auction."},
+        {"name": "RANGE_ZSCORE20", "expression": "ts_zscore(log(high / low), 20)", "mechanism": "Standardises today's range within its own monthly history to capture a range-expansion shock independent of the stock's volatility level."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N3",
+      "hypothesis": "Market-demeaned reversal is stronger when the excess return occurred on abnormally high turnover (attention-driven overreaction), and weaker on quiet days.",
+      "reason": "Combining the two most stable nodes: attention shocks generate retail overreaction, so excess returns accompanied by volume shocks should revert more than those on normal volume.",
+      "factors": [
+        {"name": "HIGHVOL_XS_REV10", "expression": "ts_sum(where(volume > ts_mean(volume, 20), demean(returns), 0), 10)", "mechanism": "Sums excess returns only on days with above-average volume, isolating attention-driven moves."},
+        {"name": "DVZ_WEIGHTED_XSRET5", "expression": "ts_sum(demean(returns) * ts_zscore(log(dollar_volume + 1), 60), 5)", "mechanism": "Weights each day's excess return by its abnormal dollar-volume z-score, so high-attention moves dominate the reversal signal."},
+        {"name": "XSRET_VOLSHOCK_CORR20", "expression": "ts_corr(demean(returns), log(volume / (ts_mean(volume, 20) + 1e-12) + 1e-12), 20)", "mechanism": "Correlation between excess return and volume shock measures whether a stock's volume spikes coincide with relative gains or losses."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N6",
+      "hypothesis": "The shape of the idiosyncratic return distribution (asymmetry and recent change in idiosyncratic volatility), rather than its level, predicts reversal.",
+      "reason": "IVOL level and demeaned reversal are already in the library; the asymmetry of excess returns and idio-vol shocks combine both ingredients without duplicating either.",
+      "factors": [
+        {"name": "XS_SKEW20", "expression": "ts_skew(demean(returns), 20)", "mechanism": "Skewness of market-demeaned returns tests idiosyncratic lottery-like asymmetry free of market moves."},
+        {"name": "XS_REV_TSTAT", "expression": "ts_sum(demean(returns), 10) / (sqrt(10) * ts_std(demean(returns), 60) + 1e-12)", "mechanism": "Scales the two-week excess return by long-run idiosyncratic volatility, turning reversal into a volatility-adjusted surprise."},
+        {"name": "IVOL_SHOCK5_60", "expression": "log(ts_std(demean(returns), 5) + 1e-12) - log(ts_std(demean(returns), 60) + 1e-12)", "mechanism": "Change in idiosyncratic volatility from the last quarter to the last week captures idio-risk shocks independently of the level."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N5",
+      "hypothesis": "End-of-day buying pressure (close location) relative to the cross-section, and conditioned on volume or direction, reverts beyond what the excess return itself implies.",
+      "reason": "CLV captures intraday order-flow pressure while demeaning removes market-wide closing patterns; volume-weighting focuses on pressure that involved real trading, as in accumulation/distribution.",
+      "factors": [
+        {"name": "CLV_DEMEAN_MEAN20", "expression": "ts_mean(demean((2 * close - high - low) / (high - low + 1e-12)), 20)", "mechanism": "Monthly average of cross-sectionally demeaned close location measures persistent relative end-of-day pressure."},
+        {"name": "CLV_VOLW10", "expression": "ts_sum((2 * close - high - low) / (high - low + 1e-12) * volume, 10) / (ts_sum(volume, 10) + 1e-12)", "mechanism": "Volume-weighted close location over two weeks (accumulation/distribution) emphasises pressure on heavily traded days."},
+        {"name": "CLV_MINUS_XSRANK5", "expression": "rank(ts_mean((2 * close - high - low) / (high - low + 1e-12), 5)) - rank(ts_sum(demean(returns), 5))", "mechanism": "Difference between close-location rank and excess-return rank isolates closing pressure not explained by the weekly relative return."}
+      ]
+    }
+  ]
+}

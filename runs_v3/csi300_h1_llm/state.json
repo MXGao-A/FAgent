@@ -28,7 +28,10 @@
   "XS_REV5": "ts_sum(demean(returns), 5)",
   "IVOL_DEMEAN20": "ts_std(demean(returns), 20)",
   "XS_REV20_DECAY": "decay_linear(demean(returns), 20)",
-  "CLV_MEAN5": "ts_mean(((((2 * close) - high) - low) / ((high - low) + 1e-12)), 5)"
+  "CLV_MEAN5": "ts_mean(((((2 * close) - high) - low) / ((high - low) + 1e-12)), 5)",
+  "DV_LOGSTD20": "ts_std(log((dollar_volume + 1)), 20)",
+  "VOL_CV60": "(ts_std(volume, 60) / (ts_mean(volume, 60) + 1e-12))",
+  "UPDOWN_VOL_SHARE20": "(ts_sum(where((returns > 0), volume, 0), 20) / (ts_sum(volume, 20) + 1e-12))"
  },
  "origin": {
   "RESI5": "Alpha20",
@@ -55,7 +58,10 @@
   "XS_REV5": "round 1",
   "IVOL_DEMEAN20": "round 1",
   "XS_REV20_DECAY": "round 1",
-  "CLV_MEAN5": "round 1"
+  "CLV_MEAN5": "round 1",
+  "DV_LOGSTD20": "round 2",
+  "VOL_CV60": "round 2",
+  "UPDOWN_VOL_SHARE20": "round 2"
  },
  "tree": {
   "R": {
@@ -77,7 +83,9 @@
    "hypothesis": "Short-term reversal in A-shares is concentrated in the overnight vs intraday split: overnight gaps and intraday moves revert differently.",
    "reason": "Retail-driven overnight demand and intraday institutional trading create distinct mispricings that correct over the next days.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Raw overnight mean is sign-unstable and raw intraday mean is just XS_REV5 in disguise (corr 0.88); market-wide overnight moves likely contaminate the signal, so cross-sectional demeaning and the overnight/intraday interaction are untested."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -90,7 +98,9 @@
    "hypothesis": "Lottery-like stocks with extreme recent daily returns are overpriced and subsequently underperform (MAX effect).",
    "reason": "A-share retail investors overpay for lottery payoffs, producing negative future returns for stocks with extreme up days.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "MAX effect is captured by IVOL_DEMEAN20 (corr 0.76); max+min spread and skew are weak, so lottery features add little beyond volatility in CSI 300."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -103,7 +113,9 @@
    "hypothesis": "Abnormal turnover relative to its own history signals attention shocks that predict subsequent reversal.",
    "reason": "Attention-driven buying spikes volume and pushes prices above fundamentals temporarily.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Abnormal dollar-volume z-score works (IC -0.034/-0.019/-0.018) and absorbs simple volume ratios and ts_rank (corr 0.71-0.79); further gains need conditioning, not new volume ratios."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -116,7 +128,9 @@
    "hypothesis": "Illiquid stocks (high price impact per unit traded) earn a premium and impact shocks revert.",
    "reason": "Amihud illiquidity compensates for trading cost and its short-term spikes reflect temporary liquidity stress.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Amihud level is weak and decaying in Y3; the 5/60 impact shock has stable positive IC (0.021/0.014/0.006) just below threshold, suggesting a more robust (median, different window) shock definition."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -129,7 +143,9 @@
    "hypothesis": "Where the close sits within the daily high-low range reflects end-of-day buying pressure that partially reverts.",
    "reason": "Closing strength from late retail chasing or window dressing tends to be undone next days.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "CLV_MEAN5 accepted with stable negative IC; upper shadow and 20-day channel position are weak, so the information sits in the short-horizon daily close location."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -142,7 +158,9 @@
    "hypothesis": "Idiosyncratic volatility relative to the market is negatively priced and its shocks are informative.",
    "reason": "High idiosyncratic risk stocks attract speculative demand and underperform (IVOL puzzle), strong in A-shares.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Demeaned-return volatility accepted but Y2 is weak (-0.006); vol ratios and downside share are unstable or weak, so vol shape adds little while level dominates."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -155,7 +173,9 @@
    "hypothesis": "Cross-sectional excess return reversal at 1-week to 1-month horizons, after removing market moves.",
    "reason": "A-share short-term reversal is among the strongest anomalies due to liquidity provision and overreaction.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Most productive node: two market-demeaned reversal factors accepted with very stable IC; VWAP deviation is redundant with XS_REV5, so new value must come from conditioning the reversal."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -168,7 +188,9 @@
    "hypothesis": "Volume-conditioned returns: price moves on high volume persist while those on low volume revert.",
    "reason": "Informed trading accompanies volume; low-volume moves reflect noise or liquidity effects.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Volume-weighted and low-volume-conditioned returns are weak; the high-volume persistence story is not supported on raw returns and should be retried with demeaned returns and abnormal-volume conditioning."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -181,7 +203,9 @@
    "hypothesis": "Gap and intraday range behaviour: high-low range expansion and gap volatility capture uncertainty that is priced.",
    "reason": "Persistent large ranges reflect disagreement and speculative trading which is followed by lower returns.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Parkinson range is just volatility (corr 0.85 with IVOL); gap std is unstable and range shock weak, so range must be normalised by close-to-close volatility to isolate a new component."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -194,11 +218,143 @@
    "hypothesis": "Distance to long-horizon extremes (anchoring) and medium-term momentum excluding the latest month predict returns.",
    "reason": "Investors anchor on 52-week highs/lows; medium-term momentum differs from short-term reversal.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "52-week-high distance and 120-20 momentum have positive but Y2-concentrated IC (weak); days-since-max is unstable; anchoring/momentum is not reliable in this universe at daily horizon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.01233
+  },
+  "N11": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Instability of a stock's own trading activity (liquidity risk) is priced: stocks whose turnover is erratic earn lower subsequent returns.",
+   "reason": "Variable liquidity raises expected trading costs and reflects speculative, sentiment-driven trading, which in A-shares is associated with overpricing.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 2,
+   "n_accepted": 2,
+   "best_score": 0.02027
+  },
+  "N12": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The efficiency of the recent price path (trend versus noise) predicts returns: choppy, mean-reverting paths differ from smooth paths at the same net return.",
+   "reason": "Serial correlation and path efficiency reflect the balance between informed trend trading and liquidity-driven noise, which is distinct from return level and volatility.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0084
+  },
+  "N13": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How strongly trading volume responds to absolute price moves (volume-volatility elasticity) reveals disagreement and retail participation, which is negatively priced.",
+   "reason": "High sensitivity of volume to large moves signals attention-driven trading and divergent opinions, which in short-sale constrained markets leads to overpricing.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0154
+  },
+  "N14": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Intraday price formation relative to the day's typical price (open and close versus vwap proxy) captures where informed and retail flows push prices, which partially reverts.",
+   "reason": "Retail-heavy A-shares show open-auction overreaction and late-day institutional pressure; their persistence relative to the daily typical price is not a pure return measure.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01263
+  },
+  "N15": {
+   "parent": "N4",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Price-impact shocks revert, but the shock must be measured robustly: use medians and an intermediate window so single extreme days and secular liquidity trends do not dominate.",
+   "reason": "AMIHUD_SHOCK had stable positive IC just below threshold; its weakest step was the mean-based normalisation, which is driven by outlier days, so a median-based and range-based impact shock should be cleaner.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01203
+  },
+  "N16": {
+   "parent": "N1",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Overnight versus intraday reversal only becomes stable once market-wide overnight moves are removed and the two components are contrasted or interacted rather than used raw.",
+   "reason": "Raw overnight mean was unstable because overnight returns are dominated by market news; the weakest step was the missing cross-sectional normalisation, and the intraday leg alone duplicated XS_REV5.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0107
+  },
+  "N17": {
+   "parent": "N9",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Range and gap behaviour carry information only after normalising by close-to-close volatility, isolating intraday noise and gap share from the overall volatility level.",
+   "reason": "Parkinson range was rejected as redundant with idiosyncratic volatility; the weakest step was normalisation, so ratios of range or gap size to close-to-close volatility remove the shared volatility level.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01337
+  },
+  "N18": {
+   "parent": "N7",
+   "second_parent": "N3",
+   "op": "crossover",
+   "hypothesis": "Market-demeaned reversal is stronger when the excess return occurred on abnormally high turnover (attention-driven overreaction), and weaker on quiet days.",
+   "reason": "Combining the two most stable nodes: attention shocks generate retail overreaction, so excess returns accompanied by volume shocks should revert more than those on normal volume.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01677
+  },
+  "N19": {
+   "parent": "N7",
+   "second_parent": "N6",
+   "op": "crossover",
+   "hypothesis": "The shape of the idiosyncratic return distribution (asymmetry and recent change in idiosyncratic volatility), rather than its level, predicts reversal.",
+   "reason": "IVOL level and demeaned reversal are already in the library; the asymmetry of excess returns and idio-vol shocks combine both ingredients without duplicating either.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01333
+  },
+  "N20": {
+   "parent": "N7",
+   "second_parent": "N5",
+   "op": "crossover",
+   "hypothesis": "End-of-day buying pressure (close location) relative to the cross-section, and conditioned on volume or direction, reverts beyond what the excess return itself implies.",
+   "reason": "CLV captures intraday order-flow pressure while demeaning removes market-wide closing patterns; volume-weighting focuses on pressure that involved real trading, as in accumulation/distribution.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00957
   }
  },
  "rounds": [
@@ -229,6 +385,38 @@
    "accepted": 5,
    "library_size": 25,
    "seconds": 26.4
+  },
+  {
+   "round": 2,
+   "expanded": [
+    "N11",
+    "N12",
+    "N13",
+    "N14",
+    "N15",
+    "N16",
+    "N17",
+    "N18",
+    "N19",
+    "N20"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "accepted": 3,
+    "unstable": 7,
+    "weak": 15,
+    "invalid": 2,
+    "correlated": 1,
+    "unoriginal": 2
+   },
+   "accepted": 3,
+   "library_size": 28,
+   "seconds": 4.6
   }
  ]
 }
