@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N31", "note": "Lagged-market correlation is weak (|IC| <= 0.010) and fades after Y1; the rank-gap version was unoriginal against MKT_CORR60, so delayed price adjustment to the market is not a usable signal in CSI 300."},
+    {"node": "N32", "note": "Volume max-share has decent IC (-0.019/-0.023/-0.004) but is 0.71 correlated with DV_LOGSTD20 and fades in Y3; days since the volume max and volume slope are weak or unstable, so volume concentration only repeats activity dispersion."},
+    {"node": "N33", "note": "Big-up-day frequency shift was accepted (-0.021/-0.015/-0.013); symmetric tail asymmetry and closing-at-high frequency are sign-unstable, so the information is in the change in upside outperformance frequency, not the tail balance."},
+    {"node": "N34", "note": "Capital gains overhang against a volume-weighted cost basis is sign-unstable at 60 and 120 days (Y2 flips); the rank-gap version was too deep, so the disposition-effect story does not hold at a 1-day horizon here."},
+    {"node": "N35", "note": "Directional impact asymmetry was too complex, and impact-rank volatility and slope are unstable or weak; the level and shock of impact matter, not its dynamics."},
+    {"node": "N36", "note": "Gap-fill share, gap/intraday correlation and the gap share of the move are all weak or unstable (|IC| < 0.008); overnight gap structure carries almost no information in this universe."},
+    {"node": "N37", "note": "Range autocorrelation (-0.020/-0.017/-0.003) and the 5/120 range ts_rank (-0.017/-0.013/-0.013) are just below threshold; body ratio is unstable, so range persistence is close to usable and needs a different baseline or normalisation."},
+    {"node": "N38", "note": "Volume-weighted minus equal-weighted excess return was accepted; quiet-day excess returns and the return-volume correlation are weak, so heavy-volume moves carry the reversal and quiet-day moves carry little."},
+    {"node": "N39", "note": "Impact-conditioned excess returns are weak (|IC| ~0.010), and the high-impact condition gave an empty factor; conditioning reversal on daily impact rank does not add information."},
+    {"node": "N40", "note": "Volume relative to its own mean gives strong IC (~-0.022), but every variant is 0.78-0.82 correlated with WINRATE_SHIFT20_120, XS_REV20_DECAY or XSRET_ON_ACTIVITY_SPIKE20, so the plain reversal component must be taken out of the weighting."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Stocks whose excess returns co-move with squared or downside market moves (coskewness, downside correlation) carry crash-risk exposure that is priced.",
+      "reason": "Investors pay for hedges against market crashes, so stocks that do well when the market is extreme earn lower returns, and stocks that suffer in crashes earn a premium. This is distinct from plain correlation with the market.",
+      "factors": [
+        {"name": "COSKEW60", "expression": "ts_corr(demean(returns), signed_power((returns - demean(returns)), 2), 60)", "mechanism": "Correlates the stock's excess return with the squared equal-weighted market return over 60 days to measure coskewness."},
+        {"name": "DOWNSIDE_XSCORR60", "expression": "ts_corr(demean(returns), min((returns - demean(returns)), 0), 60)", "mechanism": "Correlates excess return with only the negative part of the market return to measure downside-specific co-movement beyond average beta."},
+        {"name": "ABSMKT_XSCORR120", "expression": "ts_corr(demean(returns), abs((returns - demean(returns))), 120)", "mechanism": "Measures over a longer window whether the stock outperforms on large market moves in either direction (convex exposure)."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How the stock's recent excess-return variation is spread (one large jump versus many small moves, and the asymmetry of its tails) reveals jump-driven mispricing that reverts.",
+      "reason": "Returns driven by a single jump often reflect news overreaction or lottery demand that reverts. Many quiet days indicate neglect. These shape features are separate from the volatility level.",
+      "factors": [
+        {"name": "JUMP_SHARE20", "expression": "(ts_max(abs(demean(returns)), 20) / (ts_sum(abs(demean(returns)), 20) + 1e-12))", "mechanism": "The share of 20-day absolute excess movement that comes from the single largest day measures how concentrated the jumps are."},
+        {"name": "QUIET_DAY_SHARE20", "expression": "ts_mean((abs(demean(returns)) < 0.005), 20)", "mechanism": "The fraction of days with near-zero excess return measures neglect or low information flow, independent of tail size."},
+        {"name": "TAIL_QUANTILE_ASYM60", "expression": "(ts_quantile(demean(returns), 60, 0.9) + ts_quantile(demean(returns), 60, 0.1))", "mechanism": "The sum of the 90th and 10th percentile excess returns captures right-versus-left tail asymmetry robustly, without moment-based skew."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Commonality in liquidity (how much a stock's trading activity moves with market-wide activity) is a priced liquidity risk, and shifts in a stock's cross-sectional volume rank mark attention migration.",
+      "reason": "Stocks whose liquidity dries up when the market's does are riskier and demand a premium. A rising cross-sectional volume rank marks crowding that later reverts.",
+      "factors": [
+        {"name": "VOL_COMMONALITY60", "expression": "ts_corr(log((volume + 1)), (log((volume + 1)) - demean(log((volume + 1)))), 60)", "mechanism": "Correlates the stock's log volume with the cross-sectional mean log volume over 60 days to measure liquidity commonality."},
+        {"name": "DVOL_COMMONALITY60", "expression": "ts_corr(delta(log((volume + 1)), 1), delta((log((volume + 1)) - demean(log((volume + 1)))), 1), 60)", "mechanism": "Uses daily changes in log volume, so the commonality measure captures how activity shocks co-move with the market rather than shared trends."},
+        {"name": "VOL_XSRANK_SHIFT5_60", "expression": "(ts_mean(rank(volume), 5) - ts_mean(rank(volume), 60))", "mechanism": "The change in a stock's cross-sectional volume rank, short versus long window, measures attention moving toward the stock relative to its peers."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock behaves on market stress and rally days (its excess return conditioned on large market moves) reveals defensive versus speculative demand that predicts subsequent returns.",
+      "reason": "Stocks that outperform on market-down days attract flight-to-safety buying and become overpriced. Stocks that lag in rallies are neglected. These are conditional capture ratios, not unconditional reversal.",
+      "factors": [
+        {"name": "XSRET_MKT_DOWNDAYS120", "expression": "ts_mean(where(((returns - demean(returns)) < -0.01), demean(returns), 0), 120)", "mechanism": "Average excess return on days the equal-weighted market fell more than 1%, measuring defensive behaviour in stress."},
+        {"name": "XSRET_MKT_UPDAYS120", "expression": "ts_mean(where(((returns - demean(returns)) > 0.01), demean(returns), 0), 120)", "mechanism": "Average excess return on days the market rose more than 1%, measuring speculative upside capture."},
+        {"name": "CAPTURE_GAP60", "expression": "(ts_sum(where(((returns - demean(returns)) > 0), demean(returns), 0), 60) - ts_sum(where(((returns - demean(returns)) < 0), demean(returns), 0), 60))", "mechanism": "The excess return earned on up-market days minus that earned on down-market days separates asymmetric market capture from the plain excess-return sum."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Illiquidity shocks revert, but the weakest step was the impact field: measure impact with intraday range or excess return per unit of the square root of dollar volume (square-root impact law), and rank it across stocks.",
+      "reason": "Raw Amihud on close-to-close returns is noisy and dominated by market moves. Range-based impact and excess-return impact, with square-root scaling, isolate the stock's own liquidity better.",
+      "factors": [
+        {"name": "RANGE_SQRTIMPACT_RANKSHOCK10_120", "expression": "(rank(ts_mean(((high - low) / ((close * sqrt(dollar_volume)) + 1e-12)), 10)) - rank(ts_mean(((high - low) / ((close * sqrt(dollar_volume)) + 1e-12)), 120)))", "mechanism": "A cross-sectional rank shock of range-based square-root impact, 10 days against 120, tests whether range impact shocks revert."},
+        {"name": "XSIMPACT_RANKSHOCK20_120", "expression": "(rank(ts_mean((abs(demean(returns)) / (dollar_volume + 1e-12)), 20)) - rank(ts_mean((abs(demean(returns)) / (dollar_volume + 1e-12)), 120)))", "mechanism": "Uses market-demeaned absolute returns per dollar traded, so the impact shock is not driven by market-wide volatility days."},
+        {"name": "RANGE_PER_SQRTDV_RANKSHOCK5_60", "expression": "(rank((ts_mean(((high - low) / close), 5) / (ts_mean(sqrt(dollar_volume), 5) + 1e-12))) - rank((ts_mean(((high - low) / close), 60) / (ts_mean(sqrt(dollar_volume), 60) + 1e-12))))", "mechanism": "A ratio-of-means impact (average range over average square-root dollar volume) gives a smoother illiquidity shock than a daily ratio."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Overnight information is too noisy in sums; the weakest step is aggregation, so measure it by cross-sectional rank frequency and by how often the intraday session disagrees with the gap.",
+      "reason": "Ranks and frequencies are robust to the few huge gaps that dominate sums. Repeated disagreement between overnight and intraday moves shows a tug of war between retail traders at the open and institutions during the day.",
+      "factors": [
+        {"name": "OVN_RANK_MEAN10", "expression": "ts_mean(rank(((open - delay(close, 1)) / (delay(close, 1) + 1e-12))), 10)", "mechanism": "Averages the daily cross-sectional rank of the overnight gap, so persistent relative overnight strength is measured without outlier gaps."},
+        {"name": "GAP_INTRA_DISAGREE20", "expression": "ts_mean((((open - delay(close, 1)) * (close - open)) < 0), 20)", "mechanism": "The fraction of days on which the intraday move opposes the overnight gap measures the frequency of tug-of-war reversals."},
+        {"name": "INTRA_XS_ON_GAPUP20", "expression": "ts_sum(where((open > (delay(close, 1) * 1.01)), demean(((close - open) / (open + 1e-12))), 0), 20)", "mechanism": "Sums the cross-sectionally demeaned intraday return only on gap-up days of more than 1%, testing whether intraday follow-through after positive gaps predicts returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Range information exists but the weakest step is the range definition and baseline: use the true range (including gaps), a long 120-day baseline with median robustness, and the direction of range days.",
+      "reason": "The true range captures overnight uncertainty that the high-low range misses. Medians over long baselines avoid spike contamination. Range concentrated on down days signals selling pressure that reverts.",
+      "factors": [
+        {"name": "TR_XS_ZSCORE120", "expression": "ts_zscore(demean(((max(high, delay(close, 1)) - min(low, delay(close, 1))) / (delay(close, 1) + 1e-12))), 120)", "mechanism": "A z-score of the market-demeaned true range against its own 120-day history captures abnormal total uncertainty, gaps included."},
+        {"name": "RANGE_MEDRATIO10_120", "expression": "(ts_median(((high - low) / close), 10) / (ts_median(((high - low) / close), 120) + 1e-12))", "mechanism": "A ratio of the 10-day to the 120-day median range is a spike-robust measure of range expansion against a long baseline."},
+        {"name": "RANGE_DOWNDAY_SHARE20", "expression": "(ts_sum(where((demean(returns) < 0), ((high - low) / close), 0), 20) / (ts_sum(((high - low) / close), 20) + 1e-12))", "mechanism": "The share of 20-day intraday range that occurs on underperforming days measures whether uncertainty clusters in selling episodes."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N11",
+      "hypothesis": "Excess-return reversal is concentrated on days when trading activity swings sharply, and among stocks with erratic turnover, where liquidity providers demand more compensation.",
+      "reason": "When activity is unstable, price moves are more likely to be liquidity-driven rather than informational, so they revert more strongly. Using where() conditioning instead of multiplication follows the evidence from N28.",
+      "factors": [
+        {"name": "XSRET_ON_VOLSWING20", "expression": "ts_sum(where((abs(delta(log((volume + 1)), 1)) > 0.5), demean(returns), 0), 20)", "mechanism": "Sums excess returns only on days when log volume changed by more than 0.5 in either direction, isolating moves made during activity instability."},
+        {"name": "XSREV10_IN_ERRATIC", "expression": "where((rank((ts_std(volume, 20) / (ts_mean(volume, 20) + 1e-12))) > 0.5), ts_sum(demean(returns), 10), 0)", "mechanism": "Keeps the 10-day excess-return reversal only for stocks whose volume coefficient of variation is above the cross-sectional median."},
+        {"name": "XSRET_VOLSWING_CORR20", "expression": "ts_corr(demean(returns), abs(delta(log((volume + 1)), 1)), 20)", "mechanism": "Correlates excess returns with the size of daily volume swings to test whether outperformance coincides with liquidity instability."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N25",
+      "hypothesis": "Market-demeaned reversal is stronger among stocks that are illiquid relative to the cross-section, where cross-sectional rank comparison (N25's working step) identifies the costly-to-trade names.",
+      "reason": "Liquidity providers in relatively illiquid stocks require larger price concessions, so excess moves there overshoot more and revert more. Conditioning on a slow liquidity rank, not on daily impact, avoids N39's noise.",
+      "factors": [
+        {"name": "XSREV10_ILLIQ_HALF", "expression": "where((rank(ts_mean(dollar_volume, 20)) < 0.5), ts_sum(demean(returns), 10), 0)", "mechanism": "Keeps the 10-day excess-return reversal only for stocks in the less-liquid half of the cross-section by 20-day dollar volume."},
+        {"name": "XSREV5_X_RANGEIMPACT20", "expression": "(ts_sum(demean(returns), 5) * rank(ts_mean(((high - low) / ((close * sqrt(dollar_volume)) + 1e-12)), 20)))", "mechanism": "Scales the 5-day excess return by the cross-sectional rank of range-based square-root impact, so reversal is emphasised in costly-to-trade stocks."},
+        {"name": "XSREV_ILLIQ_MINUS_LIQ20", "expression": "(ts_mean(demean(returns), 20) * (rank(ts_mean(dollar_volume, 20)) < 0.3)) - (ts_mean(demean(returns), 20) * (rank(ts_mean(dollar_volume, 20)) > 0.7))", "mechanism": "Signs the 20-day excess return positive for the most illiquid 30% and negative for the most liquid 30%, testing whether reversal direction depends on relative liquidity."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N3",
+      "hypothesis": "Abnormal turnover marks attention-driven overreaction, but the plain reversal component must be removed: weight excess returns by centred abnormal-volume ranks, or contrast high- and low-activity days.",
+      "reason": "N40 showed that volume weights correlate with plain reversal. Centring the weight at zero, or differencing high- and low-activity days, keeps only the extra reversal that comes from attention, which should be new information.",
+      "factors": [
+        {"name": "XSRET_ABVOL_CENTERED20", "expression": "ts_sum((demean(returns) * (rank((volume / (ts_mean(volume, 60) + 1e-12))) - 0.5)), 20)", "mechanism": "Weights excess returns by the cross-sectional rank of abnormal volume, centred at zero, so quiet-day moves count negatively and high-attention moves positively."},
+        {"name": "XSRET_HIGH_MINUS_LOW_ACT20", "expression": "(ts_mean(where((volume > ts_median(volume, 60)), demean(returns), 0), 20) - ts_mean(where((volume <= ts_median(volume, 60)), demean(returns), 0), 20))", "mechanism": "Contrasts the excess return earned on above-median-volume days with that earned on below-median days, which cancels the common reversal component."},
+        {"name": "SPIKE_DIRECTION5_60", "expression": "(sign(ts_sum(demean(returns), 5)) * (ts_max(volume, 5) / (ts_mean(volume, 60) + 1e-12)))", "mechanism": "Signs the size of the recent volume peak against its 60-day mean by the direction of the 5-day excess return, so the factor measures attention intensity behind winners versus losers."}
+      ]
+    }
+  ]
+}

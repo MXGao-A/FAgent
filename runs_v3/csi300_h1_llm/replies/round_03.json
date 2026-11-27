@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N11", "note": "Productive: log dollar-volume std (20d) and volume CV (60d) accepted with negative IC, though both fade in one year (Y3 for DV_LOGSTD20, Y3 for VOL_CV60); volume skew is sign-unstable, so dispersion level, not shape, carries the signal."},
+    {"node": "N12", "note": "Path efficiency and return autocorrelation are weak or unstable (|IC| < 0.013); variance ratio failed only because sqrt of a constant is invalid, so constants must be written as literals (e.g. 2.236)."},
+    {"node": "N13", "note": "Correlation of volume with absolute moves or range is unstable/weak, but up-day volume share was accepted (-0.020/-0.009/-0.017), so directional volume asymmetry matters more than volume-volatility elasticity."},
+    {"node": "N14", "note": "Open/close vs vwap deviations are weak (best -0.013 for demeaned close-vwap); open-vwap has positive but Y1-concentrated IC; the vwap proxy adds little beyond CLV and reversal."},
+    {"node": "N15", "note": "Median-based impact shocks are weaker than the original 5/60 mean shock (|IC| 0.006-0.012); robustifying did not help, so the impact level/shock mechanism needs cross-sectional normalisation or a different conditioning."},
+    {"node": "N16", "note": "Demeaned overnight sums are pure noise (|IC| < 0.005); intraday-minus-overnight has the right sign but Y2 collapses (-0.002), so overnight information is too noisy at 10-20 day sums."},
+    {"node": "N17", "note": "Range normalised by close-to-close vol is unstable; plain range z-score (-0.017/-0.005/-0.018) is close to threshold, suggesting own-history range shocks with a longer baseline may pass."},
+    {"node": "N18", "note": "High-volume-conditioned reversal is strong (-0.024/-0.013/-0.014) but 0.72 correlated with XS_REV20_DECAY; DV-zscore-weighted reversal was structurally identical to DV_ZSCORE60, so conditioning must change the structure more."},
+    {"node": "N19", "note": "Idiosyncratic skew is dead (|IC| 0.004); IVOL shock 5/60 is close (-0.020/-0.002/-0.018) but Y2-weak; t-stat reversal is untested due to invalid sqrt constant."},
+    {"node": "N20", "note": "Cross-sectionally demeaned and volume-weighted CLV are weak (~0.009); CLV information is fully captured by CLV_MEAN5 and short-horizon reversal."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Systematic co-movement with the market (beta and correlation to the equal-weighted index) is priced in CSI 300, with high-beta stocks underperforming (betting-against-beta).",
+      "reason": "Leverage-constrained and retail investors overpay for high-beta stocks; market co-movement is a mechanism absent from the library, which only has own-price and volume features.",
+      "factors": [
+        {"name": "MKT_CORR60", "expression": "ts_corr(returns, returns - demean(returns), 60)", "mechanism": "Correlation of a stock's return with the cross-sectional mean return (market proxy) over 60 days measures systematic co-movement."},
+        {"name": "MKT_BETA20", "expression": "ts_cov(returns, returns - demean(returns), 20) / (ts_std(returns - demean(returns), 20) * ts_std(returns - demean(returns), 20) + 1e-12)", "mechanism": "Rolling 20-day beta on the market proxy tests whether high-beta stocks underperform next day."},
+        {"name": "MKT_R2_GAP", "expression": "ts_corr(returns, returns - demean(returns), 20) - ts_corr(returns, returns - demean(returns), 120)", "mechanism": "A recent rise in market correlation versus its long-run level flags stocks being swept by market flows rather than own news."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The frequency (not magnitude) of outperforming days captures persistent retail buying and investor attention, which reverts.",
+      "reason": "Win-rate measures are robust to single extreme days and differ structurally from summed reversal, offering a lower-correlation reversal/attention signal.",
+      "factors": [
+        {"name": "XS_WINRATE20", "expression": "ts_mean(demean(returns) > 0, 20)", "mechanism": "Share of the last 20 days on which the stock beat the cross-sectional mean tests whether consistent winners revert."},
+        {"name": "UP_CANDLE_SHARE10", "expression": "ts_mean(close > open, 10)", "mechanism": "Share of days closing above the open measures persistent intraday buying pressure independent of overnight moves."},
+        {"name": "WINRATE_SHIFT20_120", "expression": "ts_mean(demean(returns) > 0, 20) - ts_mean(demean(returns) > 0, 120)", "mechanism": "Change in win frequency versus the stock's longer norm isolates recent abnormal consistency."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Liquidity level and long-run turnover trend (size/attention proxies) are priced: heavily traded, rising-attention stocks underperform.",
+      "reason": "Library covers short-term turnover shocks and dispersion but not the level or slow trend of trading activity, a well-known A-share anomaly (turnover premium).",
+      "factors": [
+        {"name": "LOG_DV_MEAN60", "expression": "ts_mean(log(dollar_volume + 1), 60)", "mechanism": "Average log dollar volume measures the liquidity/size level of each stock."},
+        {"name": "DV_LEVEL_RANK250", "expression": "ts_rank(ts_mean(log(dollar_volume + 1), 20), 250)", "mechanism": "Where the monthly trading level sits within its one-year history captures a slow attention trend rather than a daily spike."},
+        {"name": "VOL_AUTOCORR20", "expression": "ts_corr(log(volume + 1), delay(log(volume + 1), 1), 20)", "mechanism": "Persistence of daily volume separates sustained attention regimes from transient spikes."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Drawdown from the recent peak, scaled by the stock's own volatility, measures capitulation versus overextension at short horizons.",
+      "reason": "Vol-scaled distance to a short-window extreme is a path feature distinct from summed returns and from 52-week anchoring, which failed.",
+      "factors": [
+        {"name": "DD20_VOLADJ", "expression": "(close / ts_max(high, 20) - 1) / (ts_std(returns, 20) + 1e-12)", "mechanism": "Drawdown from the 20-day high in units of daily vol tests whether deeply drawn-down stocks rebound."},
+        {"name": "RUNUP20_VOLADJ", "expression": "(close / ts_min(low, 20) - 1) / (ts_std(returns, 20) + 1e-12)", "mechanism": "Run-up from the 20-day low in vol units tests whether overextended stocks revert."},
+        {"name": "DAYS_SINCE_LOW10", "expression": "ts_argmin(low, 10)", "mechanism": "Recency of the 10-day low captures fresh capitulation that should bounce."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Price-impact shocks revert, but impact must be compared across stocks (cross-sectional rank) rather than in raw levels, which are dominated by size.",
+      "reason": "Raw Amihud levels and own-history medians were weak; ranking the short-term and long-term impact separately removes size dominance and outliers (normalisation step rewritten).",
+      "factors": [
+        {"name": "IMPACT_RANKSHOCK5_60", "expression": "rank(ts_mean(abs(returns) / (dollar_volume + 1e-12), 5)) - rank(ts_mean(abs(returns) / (dollar_volume + 1e-12), 60))", "mechanism": "Change in a stock's cross-sectional impact rank from 60-day to 5-day isolates relative illiquidity shocks."},
+        {"name": "IMPACT_TSZ120", "expression": "ts_zscore(log(ts_mean(abs(returns) / (dollar_volume + 1e-12), 5) + 1e-15), 120)", "mechanism": "Z-score of the log weekly impact against its 120-day history measures an impact shock with a longer baseline."},
+        {"name": "RANGE_MINUS_LIQ_RANK20", "expression": "rank(ts_mean((high - low) / close, 20)) - rank(ts_mean(log(dollar_volume + 1), 20))", "mechanism": "Volatility rank minus liquidity rank is a rank-based illiquidity measure robust to outliers."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Overnight vs intraday information is real but noisy; it becomes usable only when measured with short windows and rank/vol normalisation rather than raw 10-20 day sums.",
+      "reason": "Previous sums were dominated by noisy overnight outliers; rewriting the window and normalisation step (5-day, vol-scaled, rank-differenced) should stabilise the IC.",
+      "factors": [
+        {"name": "INTRA_OVN_RANKDIFF10", "expression": "rank(ts_mean(close / open - 1, 10)) - rank(ts_mean(open / delay(close, 1) - 1, 10))", "mechanism": "Ranking intraday and overnight means separately and differencing removes market-wide gaps and outliers."},
+        {"name": "OVN_XS_TSTAT5", "expression": "ts_sum(demean(open / delay(close, 1) - 1), 5) / (ts_std(open / delay(close, 1) - 1, 60) + 1e-12)", "mechanism": "Weekly demeaned overnight gap scaled by the stock's gap volatility tests whether abnormal overnight buying reverts."},
+        {"name": "OVN_POS_SHARE20", "expression": "ts_mean(demean(open / delay(close, 1) - 1) > 0, 20)", "mechanism": "Frequency of above-market overnight gaps is a robust count measure of persistent overnight demand."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Range expansion carries information as a shock against the stock's own longer history (and relative to the market), not as a ratio to close-to-close vol.",
+      "reason": "RANGE_ZSCORE20 was near threshold; rewriting the normalisation to a longer baseline and cross-sectional demeaning should remove the Y2 dip caused by market-wide range regimes.",
+      "factors": [
+        {"name": "RANGE_SHOCK5_60", "expression": "log(ts_mean(log(high / low), 5) + 1e-6) - log(ts_median(log(high / low), 60) + 1e-6)", "mechanism": "Weekly range versus its 60-day median is a robust range-expansion shock."},
+        {"name": "RANGE_XS_ZSCORE60", "expression": "ts_zscore(demean(log(high / low)), 60)", "mechanism": "Z-scoring the market-demeaned range removes market-wide volatility regimes from the range shock."},
+        {"name": "RANGE_RANK_SHIFT5_60", "expression": "ts_mean(rank(log(high / low)), 5) - ts_mean(rank(log(high / low)), 60)", "mechanism": "Change in the stock's cross-sectional range rank isolates idiosyncratic uncertainty shocks."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N11",
+      "hypothesis": "Market-demeaned reversal is stronger in stocks whose trading activity is erratic, and returns earned on abnormal-activity days revert most.",
+      "reason": "Erratic liquidity signals noise-trader dominance, so price moves there are more likely transient; interaction structure differs from both parents.",
+      "factors": [
+        {"name": "XSREV10_X_DVSTD60", "expression": "rank(ts_sum(demean(returns), 10)) * rank(ts_std(log(dollar_volume + 1), 60))", "mechanism": "Rank product makes reversal weight rise with turnover instability."},
+        {"name": "XSRET_ON_ACTIVITY_SPIKE20", "expression": "ts_sum(where(abs(ts_zscore(log(dollar_volume + 1), 20)) > 1.5, demean(returns), 0), 20)", "mechanism": "Sums excess returns only on days of abnormal (high or low) activity to test whether these moves revert."},
+        {"name": "IVOL_PER_DVSTD20", "expression": "ts_std(demean(returns), 20) / (ts_std(log(dollar_volume + 1), 20) + 1e-6)", "mechanism": "Idiosyncratic return vol per unit of activity vol measures how much price moves per liquidity shock."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N3",
+      "hypothesis": "Excess-return reversal depends on attention: moves on quiet (below-normal turnover) days drift, while losers with attention spikes rebound; the change in attention itself is informative.",
+      "reason": "Conditioning on low rather than high turnover and using attention changes yields structures distinct from HIGHVOL_XS_REV10 and DV_ZSCORE60.",
+      "factors": [
+        {"name": "QUIET_XS_RET10", "expression": "ts_sum(where(ts_zscore(log(dollar_volume + 1), 60) < 0, demean(returns), 0), 10)", "mechanism": "Excess returns accumulated on below-normal turnover days test whether quiet moves behave differently from attention moves."},
+        {"name": "ATTN_X_LOSER5", "expression": "rank(ts_zscore(log(dollar_volume + 1), 60)) * rank(-ts_sum(demean(returns), 5))", "mechanism": "Rank product flags losers with high attention, where the reversal should be strongest."},
+        {"name": "DVZ_CHANGE5", "expression": "delta(ts_zscore(log(dollar_volume + 1), 60), 5)", "mechanism": "Weekly change in abnormal turnover captures attention acceleration or fading rather than its level."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N6",
+      "hypothesis": "Reversal is about the significance of the excess move relative to idiosyncratic volatility, and the variance-weighted direction of idiosyncratic shocks.",
+      "reason": "Scaling reversal by idiosyncratic vol gives a t-stat-like signal less correlated with raw reversal, and variance-weighted direction captures whether big shocks were up or down.",
+      "factors": [
+        {"name": "XS_REV_TSTAT10_60", "expression": "ts_sum(demean(returns), 10) / (ts_std(demean(returns), 60) + 1e-12)", "mechanism": "Ten-day excess return in units of 60-day idiosyncratic vol tests whether statistically unusual moves revert."},
+        {"name": "XSREV20_X_IVOL", "expression": "ts_sum(demean(returns), 20) * rank(ts_std(demean(returns), 20))", "mechanism": "Monthly reversal amplified for high idiosyncratic-vol stocks where mispricing is larger."},
+        {"name": "IVAR_DIRECTION20", "expression": "ts_mean(signed_power(demean(returns), 2), 20) / (ts_mean(demean(returns) * demean(returns), 20) + 1e-12)", "mechanism": "Variance-weighted sign of idiosyncratic shocks measures whether the large moves were up or down."}
+      ]
+    }
+  ]
+}

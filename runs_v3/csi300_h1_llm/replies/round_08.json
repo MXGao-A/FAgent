@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N61", "note": "Excess-return autocorrelation and skewness are noise (|IC| <= 0.013, autocorr ~0.003) and the variance ratio collapses structurally to XS_REV5; serial dependence of excess returns carries no 1-day information."},
+    {"node": "N62", "note": "Path efficiency is weak at 60 days and flips sign in Y3 at 20 days and in the 10/60 shift; orderly-versus-choppy trend quality is not a stable signal in CSI 300."},
+    {"node": "N63", "note": "Liquidity-rank instability (DV_RANK_STD60) and rank drift (DV_RANK_SHIFT5_120) were both accepted; the rank slope fades in Y3 (0.0139), so level shifts and dispersion of liquidity rank work but linear trends do not."},
+    {"node": "N64", "note": "Upside variance share is strong but 0.76 correlated with XS_REV20_DECAY, downside semivariance ratio is weak (0.011) and the tail ratio is structurally IVOL_DEMEAN20; variance splits mostly repeat reversal."},
+    {"node": "N65", "note": "Short-versus-long MAX shift (XS_MAX_SHIFT5_60) was accepted; MAX over own volatility is structurally IVOL_DEMEAN20 and days-since-MAX is weak, so the change in MAX works but vol-ratio normalisation does not."},
+    {"node": "N66", "note": "Zero-return frequency and the Roll spread are weak or sign-unstable (|IC| <= 0.007 apart from Y3); price-path transaction-cost proxies do not capture illiquidity in large-cap CSI 300."},
+    {"node": "N67", "note": "Cross-sectional rank conditions on abnormal volume give empty or unstable factors, and the narrow-range condition collapses to KLEN; rank-of-ratio conditioning is the wrong condition definition."},
+    {"node": "N68", "note": "Reversal conditioned on volume collapse, erratic regime or abs-excess/volume correlation is pure noise with sign flips (|IC| < 0.009); turnover-instability interaction with reversal via conditioning fails."},
+    {"node": "N69", "note": "Average-impact conditioning gave an empty factor, return/liquidity-rank correlation fades after Y1 and the reversal-minus-impact rank gap is unstable; liquidity-relative move size adds nothing beyond reversal."},
+    {"node": "N70", "note": "Signed abnormal turnover rank is weak with a positive sign (0.008), lagged turnover/return correlation flips, and spike-conditioned REV5 is structurally XS_REV5; signed turnover ranks do not isolate attention shocks."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional return seasonality: a stock's excess returns tend to repeat on the same weekday and at roughly monthly lags (Heston-Sadka style), and its liquidity also follows weekday patterns.",
+      "reason": "Recurring flows (fund rebalancing, weekly retail patterns, periodic news) create predictable same-weekday and same-cycle return and activity patterns that are distinct from short-term reversal.",
+      "factors": [
+        {"name": "XS_WEEKDAY_SEASON4", "expression": "delay(demean(returns), 3) + delay(demean(returns), 8) + delay(demean(returns), 13) + delay(demean(returns), 18)", "mechanism": "Sums the excess returns realised exactly 5, 10, 15 and 20 trading days before the target day, testing same-weekday return persistence."},
+        {"name": "XS_MONTH_SEASON3", "expression": "delay(demean(returns), 18) + delay(demean(returns), 19) + delay(demean(returns), 20)", "mechanism": "Sums excess returns around one calendar month before the target day, testing monthly-cycle return seasonality."},
+        {"name": "DV_WEEKDAY_SEASON3", "expression": "(delay(rank(dollar_volume), 3) + delay(rank(dollar_volume), 8) + delay(rank(dollar_volume), 13)) / 3 - ts_mean(rank(dollar_volume), 20)", "mechanism": "Compares the liquidity rank on the target's weekday in past weeks with its 20-day average, testing whether weekday-specific activity predicts next-day returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intermediate-horizon momentum that skips the most recent month (the classic 6-1 and 3-0.5 month momentum) behaves differently from short-term reversal in A-shares.",
+      "reason": "Slow diffusion of information or, in China, long-horizon overreaction makes older cumulative excess returns predictive, with information separate from the 1-4 week reversal already in the library.",
+      "factors": [
+        {"name": "XS_MOM120_SKIP20", "expression": "ts_sum(delay(demean(returns), 20), 100)", "mechanism": "Cumulative excess return from 120 to 20 days ago, excluding the reversal month, tests intermediate-horizon momentum."},
+        {"name": "XS_MOM60_SKIP10", "expression": "ts_sum(delay(demean(returns), 10), 50)", "mechanism": "Cumulative excess return from 60 to 10 days ago tests shorter skip-momentum at a 3-month horizon."},
+        {"name": "MOM_MINUS_REV_RANK", "expression": "rank(delay(close, 20) / delay(close, 120)) - rank(close / delay(close, 20))", "mechanism": "Ranks old momentum against recent return, testing whether stocks with strong past trends but weak recent months outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility-of-volatility: stocks whose short-term idiosyncratic risk or intraday range fluctuates strongly carry uncertainty that is priced separately from the level of volatility.",
+      "reason": "Investors dislike unstable risk (vol-of-vol uncertainty), and unstable risk also marks speculative episodes that later unwind.",
+      "factors": [
+        {"name": "XS_VOLVOL60", "expression": "ts_std(ts_std(demean(returns), 5), 60) / (ts_mean(ts_std(demean(returns), 5), 60) + 1e-12)", "mechanism": "Coefficient of variation of rolling 5-day idiosyncratic volatility over 60 days measures how unstable a stock's risk is."},
+        {"name": "RANGE_CV60", "expression": "ts_std(high / low, 60) / (ts_mean(high / low - 1, 60) + 1e-12)", "mechanism": "Dispersion of the daily high/low ratio relative to its average excess over one measures instability of intraday risk."},
+        {"name": "VOLVOL_RANK_STD60", "expression": "ts_std(rank(ts_std(demean(returns), 5)), 60)", "mechanism": "Time variation of the stock's cross-sectional short-term volatility rank captures how often it moves in and out of high-risk status."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday buying pressure (close above open) and its persistence differ from close-to-close win rates, and position relative to recent highs marks selling overhang.",
+      "reason": "Repeated intraday up-sessions reflect persistent demand during trading hours that overshoots, while drawdown from a recent high captures supply from trapped holders.",
+      "factors": [
+        {"name": "INTRADAY_UPFREQ_SHIFT20_120", "expression": "ts_mean(close > open, 20) - ts_mean(close > open, 120)", "mechanism": "Change in the frequency of up intraday sessions versus the long-run norm tests whether a recent burst of intraday buying reverts."},
+        {"name": "INTRADAY_XS_EXTREME_FREQ20", "expression": "ts_mean(rank(close / open) > 0.8, 20) - ts_mean(rank(close / open) < 0.2, 20)", "mechanism": "Net frequency of being in the top versus bottom quintile of intraday returns tests persistent cross-sectional intraday pressure."},
+        {"name": "DRAWDOWN_FROM_HIGH60", "expression": "close / ts_max(close, 60)", "mechanism": "Distance of the close from its 60-day high measures the selling overhang from recent buyers at higher prices."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N51", "second_parent": "",
+      "hypothesis": "The MAX effect exists, but raw MAX repeats idiosyncratic volatility; the weakest step is normalisation, so measure MAX as its cross-sectional rank in excess of the volatility rank, and among low-liquidity stocks where retail lottery demand concentrates.",
+      "reason": "Removing the volatility rank isolates lottery-like skewed payoffs, and lottery demand should be strongest in less liquid, retail-dominated names.",
+      "factors": [
+        {"name": "MAX_MINUS_IVOL_RANK20", "expression": "rank(ts_max(demean(returns), 20)) - rank(ts_std(demean(returns), 20))", "mechanism": "The gap between the MAX rank and the volatility rank isolates extreme single-day gains not explained by general volatility."},
+        {"name": "MAX_MINUS_IVOL_RANK60", "expression": "rank(ts_max(demean(returns), 60)) - rank(ts_std(demean(returns), 60))", "mechanism": "The same MAX-beyond-volatility gap over a quarter tests a slower lottery premium."},
+        {"name": "MAX_X_ILLIQ_RANK20", "expression": "rank(ts_max(demean(returns), 20)) * (1 - rank(ts_mean(dollar_volume, 20)))", "mechanism": "Interacting the MAX rank with the illiquidity rank tests whether lottery overpricing concentrates in thinly traded stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Impact shocks revert, but the weakest step is the baseline and window of the shock: compare short-run impact against a robust long-run median, a 1-day spike versus a month, and own-history percentile.",
+      "reason": "A median baseline is robust to past spikes, so the shock captures genuinely new illiquidity episodes that revert as liquidity returns.",
+      "factors": [
+        {"name": "IMPACT_MEDSHOCK5_120", "expression": "rank(ts_mean(abs(returns) / (dollar_volume + 1), 5)) - rank(ts_median(abs(returns) / (dollar_volume + 1), 120))", "mechanism": "Short-run impact rank minus the rank of a 120-day median impact measures a robust impact shock."},
+        {"name": "IMPACT_SPIKE1_20", "expression": "rank(abs(returns) / (dollar_volume + 1)) - rank(ts_mean(abs(returns) / (dollar_volume + 1), 20))", "mechanism": "Today's impact rank against the monthly average tests whether a one-day illiquidity spike reverts next day."},
+        {"name": "IMPACT_TSRANK5_120", "expression": "ts_rank(ts_mean(abs(returns) / (dollar_volume + 1), 5), 120)", "mechanism": "Percentile of current 5-day impact within its own 120-day history measures the shock relative to own norm."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N58", "second_parent": "",
+      "hypothesis": "Activity-regime-conditioned reversal works, but the weakest step is the condition: define regimes by intraday range (wide days), by absorption (heavy volume with a narrow range) and by jumps in liquidity rank rather than thin volume.",
+      "reason": "Moves on wide-range days are emotional and revert, absorption days reveal large passive orders, and liquidity-rank jumps mark attention entering a stock.",
+      "factors": [
+        {"name": "XSRET_ON_WIDE_RANGE20", "expression": "ts_sum(where(high / low > ts_quantile(high / low, 60, 0.8), demean(returns), 0), 20)", "mechanism": "Sums excess returns only on days whose range is in the top 20% of the stock's 60-day history, testing reversal of high-volatility-day moves."},
+        {"name": "XSRET_ON_ABSORPTION20", "expression": "ts_sum(where(((volume > ts_median(volume, 20)) * (high / low < ts_median(high / low, 20))) > 0, demean(returns), 0), 20)", "mechanism": "Sums excess returns on heavy-volume narrow-range days, testing whether moves under absorption behave differently."},
+        {"name": "XSRET_ON_DVRANK_JUMP20", "expression": "ts_sum(where(delta(rank(dollar_volume), 1) > 0.2, demean(returns), 0), 20)", "mechanism": "Sums excess returns on days when the stock's liquidity rank jumped sharply, testing reversal of attention-entry moves."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N11",
+      "hypothesis": "Excess-return reversal combines with turnover instability: past losers with erratic turnover rebound most, and moves made during stable-turnover regimes differ from those in unstable regimes.",
+      "reason": "Both reversal and turnover instability are priced; a combined rank score and regime split exploit their interaction without the multiplicative form that collapses to XS_REV5.",
+      "factors": [
+        {"name": "REV20_PLUS_TURNCV_RANK", "expression": "rank(ts_sum(demean(returns), 20)) + rank(ts_std(volume, 20) / (ts_mean(volume, 20) + 1))", "mechanism": "Adds the rank of 20-day excess return to the rank of turnover instability, scoring stocks that are both recent winners and erratically traded."},
+        {"name": "REV5_TURNCV5_CORR60", "expression": "ts_corr(ts_sum(demean(returns), 5), ts_std(volume, 5) / (ts_mean(volume, 5) + 1), 60)", "mechanism": "Correlates weekly excess returns with weekly turnover instability, testing whether gains come with erratic activity."},
+        {"name": "XSRET_IN_STABLE_TURN20", "expression": "ts_sum(where(ts_std(volume, 5) / (ts_mean(volume, 5) + 1) < 0.3, demean(returns), 0), 20)", "mechanism": "Sums excess returns only on days inside a stable-turnover week, testing whether calm-regime moves persist or revert."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N63",
+      "hypothesis": "Excess-return reversal is concentrated in moves made while the stock's cross-sectional liquidity rank was drifting up, i.e. when new clientele arrived.",
+      "reason": "Liquidity-rank drift marks attention inflows; returns earned during those inflows overshoot and revert, combining the two accepted signal families.",
+      "factors": [
+        {"name": "XSRET_ON_DVRANK_RISE20", "expression": "ts_sum(where(rank(dollar_volume) > ts_mean(rank(dollar_volume), 20) + 0.1, demean(returns), 0), 20)", "mechanism": "Sums excess returns on days when the liquidity rank is well above its monthly mean, testing reversal of attention-inflow moves."},
+        {"name": "REV10_PLUS_DVRANK_SHIFT", "expression": "rank(ts_sum(demean(returns), 10)) + rank(ts_mean(rank(dollar_volume), 5) - ts_mean(rank(dollar_volume), 60))", "mechanism": "Combines the ranks of 10-day excess return and liquidity-rank drift to score stocks that rallied while gaining attention."},
+        {"name": "XSRET_DVRANK_DELTA_CORR60", "expression": "ts_corr(demean(returns), delta(rank(dollar_volume), 1), 60)", "mechanism": "Correlates daily excess returns with daily changes in liquidity rank, testing whether price moves that coincide with clientele shifts revert."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N25",
+      "hypothesis": "Excess-return reversal is stronger for moves made on days of cross-sectional impact shocks, and impact-weighted excess returns revert beyond equal-weighted ones.",
+      "reason": "Moves made when the stock was suddenly illiquid relative to peers reflect temporary price pressure, analogous to the accepted volume-weighted minus equal-weighted reversal.",
+      "factors": [
+        {"name": "XSRET_ON_IMPACT_JUMP20", "expression": "ts_sum(where(delta(rank(abs(returns) / (dollar_volume + 1)), 1) > 0.3, demean(returns), 0), 20)", "mechanism": "Sums excess returns on days when the stock's impact rank jumped, testing reversal of illiquid price pressure."},
+        {"name": "REV5_MINUS_IMPACTSHOCK_RANK", "expression": "rank(ts_sum(demean(returns), 5)) - (rank(ts_mean(abs(returns) / (dollar_volume + 1), 5)) - rank(ts_mean(abs(returns) / (dollar_volume + 1), 60)))", "mechanism": "Combines weekly excess return with the cross-sectional impact shock, scoring winners whose impact did not spike."},
+        {"name": "XSRET_IMPACT_W_MINUS_EW20", "expression": "ts_sum(demean(returns) * rank(abs(returns) / (dollar_volume + 1)), 20) / (ts_sum(rank(abs(returns) / (dollar_volume + 1)), 20) + 1e-12) - ts_mean(demean(returns), 20)", "mechanism": "Impact-rank-weighted minus equal-weighted 20-day excess return isolates reversal carried by illiquid days."}
+      ]
+    }
+  ]
+}

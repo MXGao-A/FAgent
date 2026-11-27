@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N71", "note": "Weekly-lag excess-return seasonality (XS_WEEKDAY_SEASON4) was accepted (-0.017/-0.012/-0.021); monthly-lag seasonality flips sign and dollar-volume weekday seasonality is weak, so only the weekday lag structure of returns carries information."},
+    {"node": "N72", "note": "Rank gap of 20-120 momentum minus last-month return was accepted (+0.018/+0.025/+0.011); plain skip-month momentum sums are Y2-only or flip sign, so momentum only works when paired against short-term reversal in rank form."},
+    {"node": "N73", "note": "Range CV (RANGE_CV60) and the std of idiosyncratic-vol rank (VOLVOL_RANK_STD60) were accepted; the raw CV of rolling idio-vol flips in Y3, so rank-based or range-based vol-of-vol works but raw ratio normalisation does not."},
+    {"node": "N74", "note": "Intraday up-frequency shift is just below threshold (0.012), intraday extreme-rank frequency is strong but 0.72 correlated with RET_TOPDECILE_FREQ20, and drawdown from 60-day high flips sign; intraday direction mostly repeats close-to-close win rates."},
+    {"node": "N75", "note": "MAX minus IVOL rank is structurally IVOL_DEMEAN20 at 20 days and unstable at 60 days, and MAX times illiquidity is 0.82 correlated with IVOL; rank-differencing against volatility is not a usable normalisation."},
+    {"node": "N76", "note": "Impact shocks against median 120-day baseline (0.0136), one-day spikes (0.0084) and ts_rank versions (0.0109) all fall below threshold with consistent positive sign; the existing 5-vs-60 rank shock already captures the effect."},
+    {"node": "N77", "note": "Excess returns on dollar-volume-rank jump days was accepted (-0.028/-0.016/-0.019); wide-range-day reversal is strong but 0.71 correlated with XSRET_VW_MINUS_EW20 and the absorption condition flips sign."},
+    {"node": "N78", "note": "Rank-sum of reversal and turnover CV is 0.73 correlated with DV_LOGSTD20, the correlation form collapses to XS_REV5, and stable-turnover conditioning is weak (0.010); additive combination just repeats its components."},
+    {"node": "N79", "note": "Excess returns on days when liquidity rank sits above its 20-day mean was accepted; rank-sum with dollar-volume shift is 0.78 correlated with XS_REV20_DECAY and the return/rank-delta correlation is 0.71 with CORD60."},
+    {"node": "N80", "note": "Impact-jump conditioning flips sign and impact-weighted minus equal-weighted excess returns is noise (|IC| < 0.006); cross-sectional impact shocks are not a useful reversal condition and this branch should be dropped."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Attention concentration: when a stock's recent trading activity is dominated by a single burst day, the price move around that burst reflects a one-off news or attention shock that overshoots.",
+      "reason": "Concentrated, burst-like trading is typical of retail attention episodes in A-shares, which are followed by short-term giveback, unlike smoothly elevated activity.",
+      "factors": [
+        {"name": "DV_PEAK_SHARE20", "expression": "ts_max(dollar_volume, 20) / (ts_sum(dollar_volume, 20) + 1e-12)", "mechanism": "Share of 20-day dollar volume traded on the single busiest day measures how concentrated attention was."},
+        {"name": "VOL_SKEW20", "expression": "ts_skew(volume, 20)", "mechanism": "Positive skew of daily volume flags rare activity bursts rather than steady turnover."},
+        {"name": "DV_PEAK_AGE20", "expression": "ts_argmax(dollar_volume, 20)", "mechanism": "Position of the busiest day within the window tests whether a fresh attention burst predicts more giveback than an old one."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-volume trend divergence: a rising volume trend without a matching price trend indicates distribution or unresolved disagreement that resolves against the stock.",
+      "reason": "Trend lines of volume and price capture slow-moving order-flow imbalance that is not visible in daily return/volume correlations.",
+      "factors": [
+        {"name": "VOL_SLOPE_NORM20", "expression": "ts_slope(volume, 20) / (ts_median(volume, 120) + 1e-12)", "mechanism": "Normalised 20-day linear trend of volume measures whether activity is building up."},
+        {"name": "PRICE_VOL_SLOPE_GAP20", "expression": "rank(ts_slope(close, 20) / close) - rank(ts_slope(volume, 20) / (ts_median(volume, 120) + 1e-12))", "mechanism": "Rank gap between price trend and volume trend isolates rising volume that the price has not confirmed."},
+        {"name": "VOL_TREND_RSQ20", "expression": "ts_rsquare(volume, 20)", "mechanism": "R-squared of volume on time measures how orderly the activity trend is, as opposed to erratic turnover."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Position of the price inside its multi-week trading band (stochastic oscillator) and the instability of the close relative to the day's typical price capture overbought/oversold pressure distinct from return sums.",
+      "reason": "Band position uses highs and lows rather than closes, so it measures where buyers and sellers were exhausted, which mean-reverts at short horizons.",
+      "factors": [
+        {"name": "STOCH_POS60", "expression": "(close - ts_min(low, 60)) / (ts_max(high, 60) - ts_min(low, 60) + 1e-12)", "mechanism": "Position of today's close in the 60-day high-low band measures how stretched the price is versus its trading range."},
+        {"name": "CLOSE_VWAP_DEV_STD20", "expression": "ts_std(close / vwap, 20)", "mechanism": "Variability of the close versus the typical price captures how unstable end-of-day pressure is."},
+        {"name": "CLOSE_TSRANK60", "expression": "ts_rank(close, 60)", "mechanism": "Rank of today's close in its own 60-day history tests own-history overextension."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Attention sensitivity: stocks whose trading volume reacts strongly to the size of their idiosyncratic moves are attention-driven, and their prices overreact.",
+      "reason": "A high elasticity of turnover to absolute excess returns signals a retail-dominated clientele whose demand pushes prices away from value temporarily.",
+      "factors": [
+        {"name": "ABSXS_VOL_CORR60", "expression": "ts_corr(abs(demean(returns)), volume, 60)", "mechanism": "Correlation of absolute excess return with volume over 60 days measures how strongly activity responds to idiosyncratic moves."},
+        {"name": "ABSXS_DVRANK_CORR20", "expression": "ts_corr(abs(demean(returns)), rank(dollar_volume), 20)", "mechanism": "Same sensitivity measured against cross-sectional liquidity rank over a shorter window."},
+        {"name": "VOL_RESP_BETA60", "expression": "ts_cov(abs(demean(returns)), volume / (ts_median(volume, 60) + 1), 60) / (ts_std(abs(demean(returns)), 60) * ts_std(abs(demean(returns)), 60) + 1e-8)", "mechanism": "Regression slope of relative volume on absolute excess return measures the size of the attention response."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N78", "second_parent": "",
+      "hypothesis": "Reversal and turnover instability interact multiplicatively, not additively: the weakest step was the combination, so use a product of ranks and a regime condition on turnover instability rising above its own norm.",
+      "reason": "Additive ranks reproduced the components; an interaction or regime split isolates losers whose turnover has become erratic, where liquidity-driven overshooting is largest.",
+      "factors": [
+        {"name": "REV10_X_TURNCV20", "expression": "rank(ts_mean(demean(returns), 10)) * rank(ts_std(volume, 20) / (ts_median(volume, 20) + 1))", "mechanism": "Product of reversal rank and turnover-CV rank lets the reversal signal scale with turnover instability."},
+        {"name": "XSRET_IN_TURNCV_RISE20", "expression": "ts_sum(where((ts_std(volume, 5) / (ts_median(volume, 20) + 1)) > (ts_std(volume, 60) / (ts_median(volume, 60) + 1)), demean(returns), 0), 20)", "mechanism": "Sums excess returns only on days when short-run turnover instability exceeds its long-run level."},
+        {"name": "TURNCV_SHIFT10_60", "expression": "(ts_std(volume, 10) / (ts_median(volume, 10) + 1)) - (ts_std(volume, 60) / (ts_median(volume, 60) + 1))", "mechanism": "Change in median-normalised turnover CV tests whether rising instability itself is priced."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N75", "second_parent": "",
+      "hypothesis": "The MAX effect exists, but normalising against volatility fails; the weakest step is normalisation, so measure MAX relative to the stock's own intraday range and as a recency-weighted count of tail days.",
+      "reason": "Range normalisation separates genuine jumps from merely volatile stocks, and recency-weighted tail counts capture lottery salience without repeating volatility levels.",
+      "factors": [
+        {"name": "MAX_PER_RANGE20", "expression": "ts_max(demean(returns), 20) / (ts_mean((high / low) - 1, 20) + 1e-4)", "mechanism": "Largest excess gain divided by average intraday range measures how jump-like the MAX day was relative to normal swings."},
+        {"name": "TAILDAY_DECAY20", "expression": "decay_linear((demean(returns) > ts_quantile(demean(returns), 60, 0.95)), 20)", "mechanism": "Recency-weighted count of days in the stock's own upper 5% tail measures fresh lottery salience."},
+        {"name": "MAX_RANK_FREQ20", "expression": "ts_mean((rank(returns) > 0.97), 20)", "mechanism": "Frequency of being in the top 3% of the cross-section measures MAX in rank units, independent of volatility level."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N51", "second_parent": "",
+      "hypothesis": "Raw MAX repeats idiosyncratic volatility; the weakest step is the missing condition, so measure MAX separately on high-attention and low-attention days, as lottery demand needs crowd participation.",
+      "reason": "Extreme gains on heavy volume reflect retail chasing and should reverse, while extreme gains on light volume reflect information and should not, so the contrast is not a volatility proxy.",
+      "factors": [
+        {"name": "MAX_ATTN20", "expression": "ts_max(where(volume > ts_median(volume, 60), demean(returns), 0), 20)", "mechanism": "Largest excess gain on above-median volume days captures crowd-driven lottery spikes."},
+        {"name": "MAX_QUIET20", "expression": "ts_max(where(volume <= ts_median(volume, 60), demean(returns), 0), 20)", "mechanism": "Largest excess gain on quiet days serves as the low-attention counterpart."},
+        {"name": "MAX_ATTN_MINUS_QUIET20", "expression": "ts_max(where(volume > ts_median(volume, 60), demean(returns), 0), 20) - ts_max(where(volume <= ts_median(volume, 60), demean(returns), 0), 20)", "mechanism": "Difference isolates the attention component of MAX and nets out the volatility level."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N11",
+      "hypothesis": "Excess-return reversal per unit of turnover instability: moves made by stocks with stable turnover are informative, while the same move with erratic turnover is liquidity noise, and the relation between returns and abnormal volume shows which.",
+      "reason": "Scaling reversal by turnover instability and measuring return/abnormal-volume co-movement combine the reversal and liquidity-risk ingredients in a non-additive way.",
+      "factors": [
+        {"name": "REV20_PER_TURNCV", "expression": "ts_mean(demean(returns), 20) / ((ts_std(volume, 20) / (ts_median(volume, 60) + 1)) + 0.5)", "mechanism": "Mean excess return divided by turnover instability tests whether reversal per unit of liquidity risk is priced."},
+        {"name": "XSRET_ABNVOL_CORR20", "expression": "ts_corr(demean(returns), abs((volume / (ts_median(volume, 20) + 1)) - 1), 20)", "mechanism": "Correlation of excess returns with absolute volume deviation measures whether gains came on abnormal-activity days."},
+        {"name": "REV10_MINUS_TURNCV_RANK", "expression": "rank(ts_mean(demean(returns), 10)) - rank(ts_std(volume, 10) / (ts_median(volume, 60) + 1))", "mechanism": "Rank gap between 10-day excess return and 10-day turnover instability combines both ingredients at a new window."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N73",
+      "hypothesis": "Excess-return reversal is concentrated in moves made during idiosyncratic-volatility spikes, and reversal scaled by vol-of-vol separates uncertainty-driven moves from steady ones.",
+      "reason": "Moves during volatility bursts reflect temporary uncertainty and liquidity demand that revert, while vol-of-vol scaling down-weights noisy stocks.",
+      "factors": [
+        {"name": "XSRET_ON_IVOL_SPIKE20", "expression": "ts_sum(where(ts_std(demean(returns), 5) > (1.5 * ts_std(demean(returns), 60)), demean(returns), 0), 20)", "mechanism": "Sums excess returns only on days when short-run idio-vol is well above its long-run level."},
+        {"name": "REV20_PER_VOLVOL60", "expression": "ts_mean(demean(returns), 20) / (ts_std(ts_std(demean(returns), 5), 60) + 1e-4)", "mechanism": "Mean excess return scaled by the volatility of idio-vol tests reversal per unit of uncertainty."},
+        {"name": "RANGE_RANKVOL_X_REV10", "expression": "rank(ts_std(rank(high / low), 20)) * rank(ts_mean(demean(returns), 10))", "mechanism": "Interaction of range-rank instability with 10-day excess return tests whether reversal scales with range vol-of-vol."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N63",
+      "hypothesis": "Excess-return reversal depends on liquidity-rank dynamics: moves on days of liquidity-rank collapse, or while the stock sits at an extreme of its own liquidity-rank history, revert differently from moves at normal rank.",
+      "reason": "Accepted rank-jump and rank-rise conditions show liquidity-rank dynamics locate overreaction; drops and long-history extremes are the untested complements.",
+      "factors": [
+        {"name": "XSRET_ON_DVRANK_DROP20", "expression": "ts_sum(where(delta(rank(dollar_volume), 1) < -0.2, demean(returns), 0), 20)", "mechanism": "Sums excess returns on days when the liquidity rank falls sharply, testing reversal of moves made as attention fades."},
+        {"name": "XSRET_AT_DVRANK_PEAK20", "expression": "ts_sum(where(rank(dollar_volume) > ts_quantile(rank(dollar_volume), 120, 0.9), demean(returns), 0), 20)", "mechanism": "Sums excess returns on days when liquidity rank is in the top decile of its own 120-day history."},
+        {"name": "REV20_X_DVRANK_STD60", "expression": "ts_mean(demean(returns), 20) * rank(ts_std(rank(dollar_volume), 60))", "mechanism": "Scales 20-day excess return by liquidity-rank instability, so reversal is emphasised for stocks with unstable clientele."}
+      ]
+    }
+  ]
+}
