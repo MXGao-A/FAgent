@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N341", "note": "Path efficiency is weak (signed 0.0127) or flips (absolute ts_rank, Y3 +0.003), and the rank-shift form is too deep. Trend smoothness carries no stable signal. Drop."},
+    {"node": "N342", "note": "Up/down semivariance balance is weak (0.008-0.009) or flips in Y3 in every form. Volatility asymmetry adds nothing. Drop."},
+    {"node": "N343", "note": "Overnight-versus-intraday disagreement is weak (rank gap 0.011, sign agreement 0.0035) and the correlation form flips. Drop."},
+    {"node": "N344", "note": "Rank-return dispersion is a duplicate or correlated (0.81-0.83) with the existing rank-std and IVOL term factors, even though the signal itself is decent. The field is already covered."},
+    {"node": "N345", "note": "Big-up-day close/vwap q80 accepted (-0.014/-0.019/-0.016). The gap-up CLV gate flips, and the volume-drop gap field is weak in Y3. Return-threshold gates on close-location fields work."},
+    {"node": "N346", "note": "No new stretch field: up-day share is weak in Y3, efficiency q90 is too deep, and high/MA20 is 0.78 with the ts_rank close factor. Breakout-strength and range fields have not been tried in this form yet."},
+    {"node": "N347", "note": "The 20-day new-high intraday q80 was accepted. Close-at-high is weak in Y3, and the big-up next-gap is 0.72 with the heavy-gap factor. New-high event gates work as volume-gate replacements."},
+    {"node": "N348", "note": "The 20-day q90-40 heavy excess-gain rank max was accepted. The spike 10-day minus q90 flips in Y3, and the spike 5-day max ts_rank is weak. The median baseline beats the q90 baseline."},
+    {"node": "N349", "note": "The z-score and q90-minus-q50 self-normalisers just miss (0.0144-0.0148), and the active rank mean is weak. Median-based and ts_rank normalisers stay better than z-score."},
+    {"node": "N350", "note": "Summing heavy excess returns is too deep or weak, and the 15-day heavy max is 0.74 with the 20-day factor. The MAX summary beats the SUM summary, and neighbouring horizons collapse."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Sudden spikes in price impact per unit of traded value (Amihud illiquidity shocks) relative to a stock's own history mark temporary liquidity withdrawal, which is followed by a premium or a reversal.",
+      "reason": "Liquidity shocks among large caps are transient. Stocks that recently became unusually illiquid relative to their norm compensate the liquidity providers who step in.",
+      "factors": [
+        {"name": "ILLIQ_RANKQ90_MINUS_MED120", "expression": "(ts_quantile(rank((abs(returns) / dollar_volume)), 20, 0.9) - ts_median(rank((abs(returns) / dollar_volume)), 120))", "mechanism": "Compares the recent upper tail of the cross-sectional illiquidity rank with its own 120-day median, to isolate a recent liquidity shock."},
+        {"name": "ILLIQ_SHIFT5_60", "expression": "log(((ts_mean((abs(returns) / dollar_volume), 5) + 1e-12) / (ts_mean((abs(returns) / dollar_volume), 60) + 1e-12)))", "mechanism": "Takes the log ratio of short-term to long-term average price impact, which measures how far liquidity has deteriorated recently."},
+        {"name": "TSRANK_ILLIQ20_120", "expression": "ts_rank(ts_mean((abs(returns) / dollar_volume), 20), 120)", "mechanism": "Ranks the monthly illiquidity level against the stock's own 120-day history, to test own-history liquidity stress."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How tightly a stock co-moves with the market (the cross-sectional mean return), and how it behaves on market down days, captures systematic crowding and defensiveness that is priced over short horizons.",
+      "reason": "Rising co-movement signals flow-driven, crowded trading that later unwinds. Relative strength on market down days reveals informed support.",
+      "factors": [
+        {"name": "MKTCORR40", "expression": "ts_corr(returns, (returns - demean(returns)), 40)", "mechanism": "Correlates the stock's daily return with the cross-sectional mean return (the market proxy) over 40 days."},
+        {"name": "MKTCORR_SHIFT20_120", "expression": "(ts_corr(returns, (returns - demean(returns)), 20) - ts_corr(returns, (returns - demean(returns)), 120))", "mechanism": "Measures how much the stock's co-movement with the market has risen recently compared with its longer-run level."},
+        {"name": "DOWNMKT_XSPERF20", "expression": "ts_sum(where(((returns - demean(returns)) < 0), demean(returns), 0), 20)", "mechanism": "Sums the stock's excess return on days when the market proxy fell, which measures its defensiveness."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Whether a stock's volatility comes from a single jump or from steady diffusion (the ratio of its largest move to typical dispersion) separates news-shock stocks from noisy ones, and jump-dominated stocks revert.",
+      "reason": "A large isolated jump relative to normal volatility draws attention-driven overreaction, which reverses. This is distinct from the level of volatility.",
+      "factors": [
+        {"name": "JUMP_RATIO20", "expression": "(ts_max(abs(demean(returns)), 20) / (ts_std(demean(returns), 20) + 0.0001))", "mechanism": "Divides the largest absolute excess return in 20 days by the excess-return standard deviation, which measures jump dominance."},
+        {"name": "RANK_SKEW40", "expression": "ts_skew(rank(returns), 40)", "mechanism": "Takes the skewness of the stock's daily cross-sectional rank, which captures lopsided relative performance without raw volatility scaling."},
+        {"name": "TSRANK_JUMPRATIO40_120", "expression": "ts_rank((ts_max(abs(returns), 40) / (ts_std(returns, 40) + 0.0001)), 120)", "mechanism": "Ranks the 40-day jump ratio against the stock's own history, to test recent jump dominance relative to its norm."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The gap between the volume-weighted and the equal-weighted average return shows whether recent moves were made on high-volume days (participation-backed) or on thin days, without any hard volume gate.",
+      "reason": "Gains concentrated on heavy-volume days reflect crowded flow that reverts. A soft weighting avoids the saturated quantile gates.",
+      "factors": [
+        {"name": "VWRET_MINUS_EWRET20", "expression": "((ts_sum((returns * volume), 20) / ts_sum(volume, 20)) - ts_mean(returns, 20))", "mechanism": "Subtracts the equal-weighted 20-day average return from the volume-weighted one, so it is positive when gains came on heavy days."},
+        {"name": "TSRANK_VWRET_GAP10_120", "expression": "ts_rank(((ts_sum((returns * volume), 10) / ts_sum(volume, 10)) - ts_mean(returns, 10)), 120)", "mechanism": "Ranks the 10-day volume-weighted return gap against the stock's own history."},
+        {"name": "DVW_XSRET40", "expression": "(ts_sum((demean(returns) * dollar_volume), 40) / ts_sum(dollar_volume, 40))", "mechanism": "Takes the dollar-volume-weighted average excess return over 40 days, which measures excess performance backed by traded value."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N278", "second_parent": "",
+      "hypothesis": "The short q80 against a long median works on event-gated returns. Volume gates and weekly fields are saturated, so the weakest step is the gate: use price-event gates (60-day breakouts, sigma moves, cross-sectional top-decile days).",
+      "reason": "Price-event gates (gap above the prior high, new highs) were accepted earlier. New event definitions should give non-redundant views of overreaction episodes.",
+      "factors": [
+        {"name": "RANKQ80_10_BREAKOUT60_RET_MINUS_MED180", "expression": "(ts_quantile(rank(where((high > delay(ts_max(high, 60), 1)), returns, 0)), 10, 0.8) - ts_median(rank(returns), 180))", "mechanism": "Takes the upper tail of returns on days that broke the 60-day high, against the stock's long-run median return rank."},
+        {"name": "RANKQ80_10_SIGMA2_RET_MINUS_MED180", "expression": "(ts_quantile(rank(where((returns > (2 * ts_std(returns, 60))), returns, 0)), 10, 0.8) - ts_median(rank(returns), 180))", "mechanism": "Gates on two-sigma up-moves relative to the stock's own volatility and compares their recent rank tail with its long median."},
+        {"name": "RANKQ80_10_TOPDECILE_RANGE_MINUS_MED180", "expression": "(ts_quantile(rank(where((rank(returns) > 0.9), (high / low), 1)), 10, 0.8) - ts_median(rank((high / low)), 180))", "mechanism": "Takes the upper tail of the intraday range on cross-sectional top-decile return days, against the stock's long-run range rank."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N275", "second_parent": "",
+      "hypothesis": "Rank-space q90-minus-median transfers to stretch fields. The weakest step was choosing return-like or oversized fields, so use compact breakout-strength, multi-day range and drawdown-from-peak fields, which are not returns.",
+      "reason": "N324 found breakout strength passes in q90-minus-median form, and range or drawdown stretch measure attention extremes that differ from return fields.",
+      "factors": [
+        {"name": "RANKQ90_BREAKOUT20_MINUS_MED120", "expression": "(ts_quantile(rank((high / delay(ts_max(high, 20), 1))), 20, 0.9) - ts_median(rank((high / delay(ts_max(high, 20), 1))), 120))", "mechanism": "Compares the recent upper tail of the rank of today's high over the prior 20-day high with its own 120-day median."},
+        {"name": "RANKQ90_RANGE5_MINUS_MED120", "expression": "(ts_quantile(rank((ts_max(high, 5) / ts_min(low, 5))), 20, 0.9) - ts_median(rank((ts_max(high, 5) / ts_min(low, 5))), 120))", "mechanism": "Compares the recent upper tail of the weekly high-low range rank with its long-run median, which captures an episode of range expansion."},
+        {"name": "RANKQ90_OFFPEAK60_MINUS_MED120", "expression": "(ts_quantile(rank((close / ts_max(high, 60))), 20, 0.9) - ts_median(rank((close / ts_max(high, 60))), 120))", "mechanism": "Compares the recent upper tail of the rank of closeness to the 60-day high with its own median."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N315", "second_parent": "",
+      "hypothesis": "Heavy-gated fields are saturated under quantile volume gates. The weakest step is the gate, so use shallow own-history activity gates (volume ts_rank, short-to-long volume acceleration, dollar-volume ts_rank) on non-return fields.",
+      "reason": "Activity gates based on ranks or acceleration select different days than fixed quantile thresholds. Pairing them with close-location and range fields avoids the saturated heavy-return field.",
+      "factors": [
+        {"name": "RANKQ80_10_TSRANKVOL95_CV_MINUS_MED180", "expression": "(ts_quantile(rank(where((ts_rank(volume, 60) > 0.95), (close / vwap), 1)), 10, 0.8) - ts_median(rank((close / vwap)), 180))", "mechanism": "Takes the upper tail of close/vwap on days whose volume ranks in the top 5% of the stock's 60-day history, against its long median."},
+        {"name": "RANKQ80_10_VOLACC3_RANGE_MINUS_MED180", "expression": "(ts_quantile(rank(where((ts_mean(volume, 3) > (1.5 * ts_mean(volume, 40))), (high / low), 1)), 10, 0.8) - ts_median(rank((high / low)), 180))", "mechanism": "Takes the upper tail of the daily range during 3-day volume acceleration episodes, against the stock's long-run range rank."},
+        {"name": "RANKQ80_10_TSRANKDV_CLV_MINUS_MED180", "expression": "(ts_quantile(rank(where((ts_rank(dollar_volume, 40) > 0.9), ((close - low) / ((high - low) + (0.001 * close))), 0.5)), 10, 0.8) - ts_median(rank(((close - low) / ((high - low) + (0.001 * close)))), 180))", "mechanism": "Takes the upper tail of close location on days of record dollar volume relative to the stock's own history, against its long median."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N339",
+      "hypothesis": "The rank-space MAX of heavy-volume excess moves, normalised against own history, should extend from multi-day gains to new heavy-day fields (excess close/vwap, excess peak gain) and to a median-gated heavy definition at the 10-day horizon.",
+      "reason": "Heavy-day extremes reflect crowded buying that reverts. New fields under the MAX summary should avoid collapsing onto the existing gain-horizon factors.",
+      "factors": [
+        {"name": "HEAVY_XSCV_RANKMAX10_MINUS_MED120", "expression": "(ts_max(rank(where((volume > ts_quantile(volume, 40, 0.9)), demean((close / vwap)), 0)), 10) - ts_median(rank((close / vwap)), 120))", "mechanism": "Takes the 10-day maximum rank of heavy-day excess close/vwap, against the stock's own median close/vwap rank."},
+        {"name": "MEDHEAVY_XSGAIN10_RANKMAX20_MINUS_MED200", "expression": "(ts_max(rank(where((volume > (2 * ts_median(volume, 40))), demean(pct_change(close, 10)), 0)), 20) - ts_median(rank(pct_change(close, 10)), 200))", "mechanism": "Takes the 20-day maximum rank of the 10-day excess gain on twice-median-volume days, against a 200-day median baseline."},
+        {"name": "HEAVY_XSPEAK5_RANKMAX10_MINUS_MED120", "expression": "(ts_max(rank(where((volume > ts_quantile(volume, 40, 0.9)), demean((ts_max(high, 5) / delay(close, 5))), 0)), 10) - ts_median(rank((ts_max(high, 5) / delay(close, 5))), 120))", "mechanism": "Takes the maximum rank of the heavy-day excess weekly peak gain, against its own median, which captures intraday-peak overreaction."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N318",
+      "hypothesis": "Own-history rank-space normalisation of activity-gated gains works at the 5-20 day horizons; extend it to the 15-day dollar-volume rank max, activity-gated rebound off lows, and the 40-day horizon.",
+      "reason": "Activity-backed extremes revert, and new fields (off-low rebound) or a longer horizon should give partly independent views of the same mechanism.",
+      "factors": [
+        {"name": "TSRANK_ACTIVE15D_DV_RANKMAX10_120", "expression": "ts_rank(ts_max(rank(where((ts_mean(dollar_volume, 15) > ts_mean(dollar_volume, 90)), pct_change(close, 15), 0)), 10), 120)", "mechanism": "Ranks the 10-day maximum rank of the 15-day gain on dollar-volume-active days against the stock's own 120-day history."},
+        {"name": "TSRANK_ACTIVE10D_OFFLOW_RANKQ90_120", "expression": "ts_rank(ts_quantile(rank(where((ts_mean(volume, 10) > ts_mean(volume, 60)), (close / ts_min(low, 10)), 1)), 10, 0.9), 120)", "mechanism": "Ranks the upper tail of the activity-gated rebound off the 10-day low against the stock's own history."},
+        {"name": "RANKQ80_10_ACTIVE40D_DV_MINUS_MED180", "expression": "(ts_quantile(rank(where((ts_mean(dollar_volume, 40) > ts_mean(dollar_volume, 160)), pct_change(close, 40), 0)), 10, 0.8) - ts_median(rank(pct_change(close, 40)), 180))", "mechanism": "Takes the short upper tail of the 40-day gain during sustained dollar-volume activity, against the long-run median 40-day gain rank."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N168",
+      "hypothesis": "Excess-return reversal at weekly-to-monthly horizons combines with the own-history rank-space MAX: the largest recent relative gain, unconditioned or softly weighted by relative volume, against the stock's own long-run baseline.",
+      "reason": "Extreme relative gains revert more when they are extreme for that stock. Soft volume weighting and longer horizons avoid the saturated hard gates.",
+      "factors": [
+        {"name": "RET10_RANKMAX20_MINUS_Q90_200", "expression": "(ts_max(rank(pct_change(close, 10)), 20) - ts_quantile(rank(pct_change(close, 10)), 200, 0.9))", "mechanism": "Compares the recent maximum 10-day gain rank with the stock's own 200-day 90th percentile."},
+        {"name": "RELVOLW_XSGAIN10_RANKMAX20_MINUS_MED120", "expression": "(ts_max(rank((demean(pct_change(close, 10)) * (volume / ts_mean(volume, 60)))), 20) - ts_median(rank(pct_change(close, 10)), 120))", "mechanism": "Takes the 20-day maximum rank of the 10-day excess gain scaled by relative volume, against the stock's median gain rank."},
+        {"name": "MEDHEAVY_XSGAIN40_RANKMAX20_MINUS_MED150", "expression": "(ts_max(rank(where((volume > (2 * ts_median(volume, 40))), demean(pct_change(close, 40)), 0)), 20) - ts_median(rank(pct_change(close, 40)), 150))", "mechanism": "Takes the maximum rank of the heavy-day two-month excess gain, against its own median, to test reversal at a longer horizon."}
+      ]
+    }
+  ]
+}
