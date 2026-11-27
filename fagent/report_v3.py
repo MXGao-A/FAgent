@@ -144,10 +144,15 @@ def evaluate(ws, pred: np.ndarray) -> dict:
 
 def libraries() -> dict[str, dict[str, str]]:
     libs = {"Alpha20": alpha20(), "Alpha158": alpha158_full()}
+    a158 = alpha158_full()
     for k, a in (("FAgent (LLM)", "llm"), ("Random", "random"), ("GP", "gp")):
         p = Path(f"runs_v3/csi300_h1_{a}/state.json")
         if p.exists():
-            libs[k] = json.loads(p.read_text())["library"]
+            st = json.loads(p.read_text())
+            libs[k] = st["library"]
+            # practical use: the mined factors added to an existing factor set (Alpha20 seeds are already in Alpha158)
+            mined = {n: e for n, e in st["library"].items() if st["origin"][n] != "Alpha20"}
+            libs[f"Alpha158 + {k}"] = a158 | {n: e for n, e in mined.items() if n not in a158}
     return libs
 
 

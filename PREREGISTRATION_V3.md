@@ -8,7 +8,8 @@ been opened for the four comparison libraries (Alpha20, Alpha158, Random, GP) bu
   Chosen after seeing the comparison libraries' test results, so it is not a blind choice for those; it is fixed
   before the LLM library is evaluated, so the LLM-vs-control comparison is not tuned to the LLM library.
 - Libraries: Alpha20, Alpha158, Random (50 rounds), GP (50 rounds), FAgent LLM (50 rounds), and
-  Alpha158 + LLM-mined factors (the practical use case: adding new factors to an existing set).
+  Alpha158 + LLM-mined factors (the practical use case: adding new factors to an existing set), with
+  Alpha158 + Random-mined and Alpha158 + GP-mined as the matching controls.
 - Metrics: IC, Rank IC (2022-01-01 .. 2025-12-26, QuantaAlpha's test window), Rank IC by year, top-50 / drop-5
   annualised excess return after 5 / 15 bp costs, IR, max drawdown, turnover; ext (2025-12-29 .. 2026-06-30) and
   clean (2026-07-01 .. 2026-11-27) windows reported separately.
