@@ -1,0 +1,104 @@
+"""Daily top-k / dropout portfolio simulation with A-share trading frictions.
+
+This re-implements the behaviour of Qlib's ``TopkDropoutStrategy`` plus its exchange simulator in one
+function, so results are directly comparable with RD-Agent / Qlib benchmark numbers:
+
+* the score of day t-1 decides the trades executed at the close of day t;
+* hold ``topk`` names, each day replace at most ``n_drop`` of the worst-ranked holdings with the best-ranked
+  names not yet held; new positions are equal-sized from 95% of available cash, rounded to board lots;
+* a suspended stock cannot trade, and neither can a stock that closed at its daily limit (up or down) -
+  Qlib's default ``forbid_all_trade_at_limit=True``;
+* costs: 5 bp to buy, 15 bp to sell, at least 5 yuan per order.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .data import Panel
+
+DAYS_PER_YEAR = 238        # Qlib's annualisation convention for China A-shares
+
+
+def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int = 5, account: float = 1e8,
+                 open_cost: float = 0.0005, close_cost: float = 0.0015, min_cost: float = 5.0,
+                 limit: float = 0.095, risk_degree: float = 0.95, trade_unit: int = 100) -> pd.DataFrame:
+    """Simulate the strategy over ``score.index``. Returns one row per day: return, cost, bench, turnover, value.
+
+    ``return`` is the portfolio return before costs and ``cost`` the cost paid, both as a fraction of the
+    previous day's value; ``bench`` is the benchmark return.
+    """
+    dates = score.index
+    cols = panel.stocks
+    take = lambda f: f.reindex(index=dates, columns=cols).to_numpy(dtype=float)
+    close, change, factor = take(panel.fields["close"]), take(panel.change), take(panel.factor)
+    s_all = score.reindex(columns=cols).to_numpy(dtype=float)
+    bench = (panel.benchmark / panel.benchmark.shift(1) - 1.0).reindex(dates).to_numpy()
+
+    cash, amount, price = float(account), {}, {}                    # holdings: stock index -> shares / last price
+    prev_value, rows = float(account), []
+    for i in range(len(dates)):
+        cost = traded = 0.0
+        s = s_all[i - 1] if i > 0 else None
+        if s is not None and np.isfinite(s).any():
+            frozen = np.isnan(close[i]) | (np.abs(change[i]) >= limit)
+            held = list(amount)
+            rank_key = lambda c: (np.isnan(s[c]), -s[c] if np.isfinite(s[c]) else 0.0, c)
+            last = sorted(held, key=rank_key)
+            is_held = np.zeros(len(cols), dtype=bool)
+            is_held[held] = True
+            cand = np.flatnonzero(np.isfinite(s) & ~is_held)
+            today = list(cand[np.argsort(-s[cand], kind="stable")][: max(n_drop + topk - len(last), 0)])
+            comb = sorted(set(last) | set(today), key=rank_key)
+            dropped = set(comb[-n_drop:]) if n_drop > 0 else set()
+            sell = [c for c in last if c in dropped]
+            buy = today[: len(sell) + topk - len(last)]
+
+            for c in held:                                           # sells first
+                if c in dropped and not frozen[c]:
+                    value = amount.pop(c) * close[i, c]
+                    fee = max(value * close_cost, min_cost)
+                    cash += value - fee
+                    cost += fee
+                    traded += value
+                    price.pop(c, None)
+            budget = cash * risk_degree / len(buy) if buy else 0.0
+            for c in buy:
+                if frozen[c]:
+                    continue
+                shares = budget / close[i, c]
+                if np.isfinite(factor[i, c]):                         # round down to a board lot of raw shares
+                    shares = (shares * factor[i, c] + 0.1) // trade_unit * trade_unit / factor[i, c]
+                value = shares * close[i, c]
+                fee = max(value * open_cost, min_cost)
+                if shares <= 0 or cash < value + fee:
+                    continue
+                cash -= value + fee
+                cost += fee
+                traded += value
+                amount[c] = amount.get(c, 0.0) + shares
+
+        for c in amount:                                             # mark to market (stale price if suspended)
+            if np.isfinite(close[i, c]):
+                price[c] = close[i, c]
+        value = cash + sum(amount[c] * price[c] for c in amount)
+        rows.append(((value - prev_value + cost) / prev_value, cost / prev_value, bench[i], traded / prev_value, value))
+        prev_value = value
+    return pd.DataFrame(rows, index=dates, columns=["return", "cost", "bench", "turnover", "value"])
+
+
+def risk(r: pd.Series) -> dict[str, float]:
+    """Annualised mean, information ratio and max drawdown of a daily (excess) return series, summed not compounded."""
+    r = r.dropna()
+    mean, std = r.mean(), r.std(ddof=1)
+    cum = r.cumsum()
+    return {"annualized_return": mean * DAYS_PER_YEAR, "information_ratio": mean / std * np.sqrt(DAYS_PER_YEAR),
+            "max_drawdown": (cum - cum.cummax()).min()}
+
+
+def summarize(report: pd.DataFrame) -> dict[str, float]:
+    """The numbers RD-Agent reports: excess return over the benchmark after costs."""
+    ex = risk(report["return"] - report["bench"] - report["cost"])
+    return {"ARR": ex["annualized_return"], "IR": ex["information_ratio"], "MDD": ex["max_drawdown"],
+            "ARR_no_cost": risk(report["return"] - report["bench"])["annualized_return"],
+            "turnover": report["turnover"].mean()}

@@ -1,0 +1,209 @@
+{
+ "method": "llm",
+ "library": {
+  "RESI5": "ts_resi(close,5)/close",
+  "WVMA5": "ts_std(abs(close/delay(close,1)-1)*volume,5)/(ts_mean(abs(close/delay(close,1)-1)*volume,5)+1e-12)",
+  "RSQR5": "ts_rsquare(close,5)",
+  "KLEN": "(high-low)/open",
+  "RSQR10": "ts_rsquare(close,10)",
+  "CORR5": "ts_corr(close,log(volume+1),5)",
+  "CORD5": "ts_corr(close/delay(close,1),log(volume/delay(volume,1)+1),5)",
+  "CORR10": "ts_corr(close,log(volume+1),10)",
+  "ROC60": "delay(close,60)/close",
+  "RESI10": "ts_resi(close,10)/close",
+  "VSTD5": "ts_std(volume,5)/(volume+1e-12)",
+  "RSQR60": "ts_rsquare(close,60)",
+  "CORR60": "ts_corr(close,log(volume+1),60)",
+  "WVMA60": "ts_std(abs(close/delay(close,1)-1)*volume,60)/(ts_mean(abs(close/delay(close,1)-1)*volume,60)+1e-12)",
+  "STD5": "ts_std(close,5)/close",
+  "RSQR20": "ts_rsquare(close,20)",
+  "CORD60": "ts_corr(close/delay(close,1),log(volume/delay(volume,1)+1),60)",
+  "CORD10": "ts_corr(close/delay(close,1),log(volume/delay(volume,1)+1),10)",
+  "CORR20": "ts_corr(close,log(volume+1),20)",
+  "KLOW": "(min(open,close)-low)/open",
+  "REV5": "-(pct_change(close, 5))",
+  "VRATIO20": "log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 20) + 1)))",
+  "VWREV5": "-(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1)), 5))",
+  "MAX20": "-(ts_max(returns, 20))",
+  "IVOL20": "-(ts_std(demean(returns), 20))"
+ },
+ "origin": {
+  "RESI5": "Alpha20",
+  "WVMA5": "Alpha20",
+  "RSQR5": "Alpha20",
+  "KLEN": "Alpha20",
+  "RSQR10": "Alpha20",
+  "CORR5": "Alpha20",
+  "CORD5": "Alpha20",
+  "CORR10": "Alpha20",
+  "ROC60": "Alpha20",
+  "RESI10": "Alpha20",
+  "VSTD5": "Alpha20",
+  "RSQR60": "Alpha20",
+  "CORR60": "Alpha20",
+  "WVMA60": "Alpha20",
+  "STD5": "Alpha20",
+  "RSQR20": "Alpha20",
+  "CORD60": "Alpha20",
+  "CORD10": "Alpha20",
+  "CORR20": "Alpha20",
+  "KLOW": "Alpha20",
+  "REV5": "round 1",
+  "VRATIO20": "round 1",
+  "VWREV5": "round 1",
+  "MAX20": "round 2",
+  "IVOL20": "round 2"
+ },
+ "best": {
+  "IC": 0.05045375418773505,
+  "ICIR": 0.3730954282779292,
+  "RankIC": 0.05181647231572351,
+  "RankICIR": 0.3726304504538433,
+  "ARR": 0.2094906937148225,
+  "IR": 1.734503626972473,
+  "MDD": -0.12087237275309587,
+  "ARR_no_cost": 0.24817961601646632,
+  "turnover": 0.16357037804402716,
+  "best_iteration": 14.5
+ },
+ "baseline": {
+  "IC": 0.04069764734378703,
+  "ICIR": 0.32783099943946603,
+  "RankIC": 0.03929753326874934,
+  "RankICIR": 0.3003829301500893,
+  "ARR": 0.12154122270384679,
+  "IR": 0.9755527564609265,
+  "MDD": -0.13266291207190897,
+  "ARR_no_cost": 0.1604460491237939,
+  "turnover": 0.16447733271217824,
+  "best_iteration": 13.5
+ },
+ "notes": [
+  "Baseline Alpha20 library: validation IC 0.0407, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%.",
+  "Short-term reversal works: REV5 = -pct_change(close,5) has single-factor Rank IC about +0.053 in both train and validation.",
+  "Volume-weighted reversal (VWREV5) is also strong (valid Rank IC +0.051) but correlated 0.83 with REV5.",
+  "Abnormal volume (VRATIO20, 5d/20d mean volume) has a weak but stable negative Rank IC (about -0.012); high recent volume predicts lower returns.",
+  "Adding REV5, VRATIO20 and VWREV5 together raised validation IC to 0.0466 and ARR to +17.90% (IR 1.38, MDD -12.00%); this is the current best.",
+  "The library still lacks return-volatility, extreme-return (lottery), and overnight-vs-intraday return factors; these are candidate directions."
+ ],
+ "trials": [
+  {
+   "round": 1,
+   "hypothesis": "In CSI 300 stocks, short-term returns reverse, and the reversal is stronger when the move came on unusually high volume. Stocks with high recent volume relative to their own history also tend to underperform the next day.",
+   "reason": "A-share trading is dominated by retail investors, whose overreaction and attention-driven buying push prices away from fair value over a few days, and the prices then correct. Volume spikes are a proxy for attention and crowded speculative trades. These reversal and abnormal-turnover effects are robust in Chinese equities, and the current library covers neither directly.",
+   "feedback": "",
+   "candidates": [
+    {
+     "name": "REV5",
+     "expression": "-(pct_change(close, 5))",
+     "description": "Negative 5-day cumulative return (short-term reversal)",
+     "status": "ok",
+     "train_rank_ic": 0.05263,
+     "valid_rank_ic": 0.05227,
+     "max_corr": -0.4701,
+     "max_corr_with": "CORD5"
+    },
+    {
+     "name": "VRATIO20",
+     "expression": "log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 20) + 1)))",
+     "description": "Log ratio of 5-day average volume to 20-day average volume (abnormal turnover / attention)",
+     "status": "ok",
+     "train_rank_ic": -0.01209,
+     "valid_rank_ic": -0.01264,
+     "max_corr": -0.2613,
+     "max_corr_with": "REV5"
+    },
+    {
+     "name": "VWREV5",
+     "expression": "-(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1)), 5))",
+     "description": "Reversal of the 5-day volume-weighted return: the past 5 daily returns weighted by volume relative to their 20-day average volume",
+     "status": "ok",
+     "train_rank_ic": 0.04389,
+     "valid_rank_ic": 0.05071,
+     "max_corr": 0.8316,
+     "max_corr_with": "REV5"
+    }
+   ],
+   "metrics": {
+    "IC": 0.04662184941048052,
+    "ICIR": 0.34808572562902385,
+    "RankIC": 0.04458344053060931,
+    "RankICIR": 0.32651890108161924,
+    "ARR": 0.1790245729749959,
+    "IR": 1.3784525665031655,
+    "MDD": -0.1200216858569085,
+    "ARR_no_cost": 0.2184015806061958,
+    "turnover": 0.1664603599040656,
+    "best_iteration": 14.5
+   },
+   "best_before": {
+    "IC": 0.04069764734378703,
+    "ICIR": 0.32783099943946603,
+    "RankIC": 0.03929753326874934,
+    "RankICIR": 0.3003829301500893,
+    "ARR": 0.12154122270384679,
+    "IR": 0.9755527564609265,
+    "MDD": -0.13266291207190897,
+    "ARR_no_cost": 0.1604460491237939,
+    "turnover": 0.16447733271217824,
+    "best_iteration": 13.5
+   },
+   "accepted": true,
+   "seconds": 185.2
+  },
+  {
+   "round": 2,
+   "hypothesis": "CSI 300 stocks with lottery-like features, meaning a large recent maximum daily return and high idiosyncratic return volatility, underperform over the next day.",
+   "reason": "Retail-dominated A-share investors prefer stocks with lottery-like payoffs and overpay for them, so these stocks earn lower subsequent returns. The MAX and idiosyncratic-volatility anomalies are well documented in Chinese equities. The current library measures volatility of price levels (STD5) and intraday range (KLEN), but not the volatility or extremes of daily returns.",
+   "feedback": "Round 1 added three reversal/abnormal-volume factors and improved every validation metric: IC 0.0407 -> 0.0466, Rank IC 0.0393 -> 0.0446, ARR +12.15% -> +17.90%, IR 0.98 -> 1.38, MDD -13.27% -> -12.00%. REV5 alone has a stable single-factor Rank IC (+0.053 train, +0.052 valid), which strongly supports short-term reversal. VWREV5 is also strong (+0.044 / +0.051) but correlated 0.83 with REV5, so its separate contribution is unclear. VRATIO20 is weak but stable in sign (-0.012 / -0.013), consistent with high abnormal volume predicting lower returns. The three factors were tested together, so their individual marginal contributions to the model are not identified. Next step: try a different, untested family instead of more reversal variants. The library has no measure of return-based volatility or lottery-like extreme returns.",
+   "candidates": [
+    {
+     "name": "MAX20",
+     "expression": "-(ts_max(returns, 20))",
+     "description": "Negative of the largest daily return over the past 20 days (lottery/MAX effect)",
+     "status": "ok",
+     "train_rank_ic": 0.01001,
+     "valid_rank_ic": 0.03352,
+     "max_corr": -0.4016,
+     "max_corr_with": "KLEN"
+    },
+    {
+     "name": "IVOL20",
+     "expression": "-(ts_std(demean(returns), 20))",
+     "description": "Negative 20-day volatility of the stock's return in excess of the cross-sectional mean return (idiosyncratic volatility proxy)",
+     "status": "ok",
+     "train_rank_ic": 0.0214,
+     "valid_rank_ic": 0.05519,
+     "max_corr": 0.6658,
+     "max_corr_with": "MAX20"
+    }
+   ],
+   "metrics": {
+    "IC": 0.05045375418773505,
+    "ICIR": 0.3730954282779292,
+    "RankIC": 0.05181647231572351,
+    "RankICIR": 0.3726304504538433,
+    "ARR": 0.2094906937148225,
+    "IR": 1.734503626972473,
+    "MDD": -0.12087237275309587,
+    "ARR_no_cost": 0.24817961601646632,
+    "turnover": 0.16357037804402716,
+    "best_iteration": 14.5
+   },
+   "best_before": {
+    "IC": 0.04662184941048052,
+    "ICIR": 0.34808572562902385,
+    "RankIC": 0.04458344053060931,
+    "RankICIR": 0.32651890108161924,
+    "ARR": 0.1790245729749959,
+    "IR": 1.3784525665031655,
+    "MDD": -0.1200216858569085,
+    "ARR_no_cost": 0.2184015806061958,
+    "turnover": 0.1664603599040656,
+    "best_iteration": 14.5
+   },
+   "accepted": true,
+   "seconds": 293.8
+  }
+ ]
+}
