@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N191", "note": "Overnight-minus-intraday rank is weak (0.011), overnight-intraday correlation flips in Y3 and intraday up-share is Y1-driven (-0.024 then ~-0.005); the session split adds no stable signal."},
+    {"node": "N192", "note": "Upside-excursion rank shift 5v60 was accepted (-0.015/-0.012/-0.019); excursion asymmetry and downside-excursion MAX are weak in Y2 (~0.005), so only the upside side carries information."},
+    {"node": "N193", "note": "Down-volume share is consistently positive but just below threshold (0.0147, fading 0.024->0.009); signed liquidity rank flips and up/down volume log-ratio is weak; volume asymmetry by day direction is marginal."},
+    {"node": "N194", "note": "Return vs liquidity-rank-change correlation over 40 days was accepted (-0.021/-0.016/-0.009); the range-rank version is weak (0.011) and the covariance form is 0.75 with XSRET_ON_DVRANK_JUMP20."},
+    {"node": "N195", "note": "Intraday, post-heavy and range-normalised heavy-day gains are all 0.72-0.89 with XSGAIN_ON_VOL15X60_40; heavy-gain field swaps remain saturated."},
+    {"node": "N196", "note": "Return-rank q90 over 20 days minus 120-day median rank was accepted and strong (-0.031/-0.026/-0.030); intraday and vwap rank MAX are 0.71-0.78 with RANKMAX10_MINUS_MED60, so rank-space quantiles work best on new fields or new statistics."},
+    {"node": "N197", "note": "MAX per range and MAX times illiquidity are 0.75-0.80 with VWAP_MAX10 and MAX+MIN is weak (0.013); range and liquidity normalisers do not separate MAX from existing factors."},
+    {"node": "N198", "note": "Ts-rank heavy asymmetric gains over 120 days are weak (0.0135, Y2 0.007), liquidity-rank-peak decayed gains are 0.76 with XSGAIN_X_VOLCV20_60 and heavy big-move net count is 0.75 with XSASYM_HEAVY18_60."},
+    {"node": "N199", "note": "Skip-5 10-day gains in a 15v120 surge were accepted (weak Y3 0.009); heavy-day share of excess move and post-spike 10-day reversal are just below threshold (0.0143)."},
+    {"node": "N200", "note": "10-day gains in a range surge were accepted (-0.023/-0.020/-0.020); ts-rank volume surge and dollar-volume surge conditions are 0.74-0.75 with existing gain factors."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The shape of a stock's cross-sectional return-rank path beyond its upper tail (lower tail, dispersion, skew) captures how consistently it is a loser or a volatile name relative to peers, which drives short-term reversal and lottery demand.",
+     "reason": "The rank-space q90 factor is the strongest in the library; other moments of the same rank path are cheap to compute, scale-free and may carry independent information about attention and disagreement.",
+     "factors": [
+       {"name": "RANKQ10_20_MINUS_MED120", "expression": "(ts_quantile(rank(returns), 20, 0.1) - ts_median(rank(returns), 120))", "mechanism": "Measures how far the stock's worst recent cross-sectional rank days sit relative to its typical rank, testing whether lower-tail rank extremity predicts rebound."},
+       {"name": "RANKSTD20_MINUS_120", "expression": "(ts_std(rank(returns), 20) - ts_std(rank(returns), 120))", "mechanism": "Tests whether a recent rise in rank-space return dispersion, a volatility measure insensitive to market-wide moves, predicts lower next-day returns."},
+       {"name": "RANKSKEW60", "expression": "ts_skew(rank(returns), 60)", "mechanism": "Skew of the stock's daily rank path separates names that occasionally top the cross-section from names that occasionally crash, testing rank-space lottery asymmetry."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The share of a stock's daily return that is idiosyncratic rather than market-driven, and how it behaves on market-down versus market-up days, reflects firm-specific news flow and defensive demand.",
+     "reason": "Stocks dominated by idiosyncratic moves attract speculative trading and revert, while relative strength on market-down days reflects institutional defensive holding that may persist.",
+     "factors": [
+       {"name": "IDIO_CORR60", "expression": "ts_corr(returns, demean(returns), 60)", "mechanism": "Correlation of raw returns with excess returns over 60 days is high when idiosyncratic variation dominates, testing whether idiosyncratic dominance predicts reversal."},
+       {"name": "IDIO_CORR_SHIFT20_120", "expression": "(ts_corr(returns, demean(returns), 20) - ts_corr(returns, demean(returns), 120))", "mechanism": "A recent rise in the idiosyncratic share signals a burst of firm-specific news, testing whether new idiosyncratic attention predicts next-day returns."},
+       {"name": "XSRET_MKTDOWN_MINUS_UP40", "expression": "(ts_sum(where((returns < demean(returns)), demean(returns), 0), 40) - ts_sum(where((returns > demean(returns)), demean(returns), 0), 40))", "mechanism": "Excess return earned on market-down days minus that on market-up days measures defensive relative strength, testing whether down-market resilience predicts returns."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Price impact per unit of trading value (Amihud illiquidity), its recent change, its instability and its asymmetry between up and down moves reveal liquidity shocks and one-sided order flow.",
+     "reason": "A sudden rise in price impact or impact concentrated on up-moves indicates thin, retail-driven buying that tends to revert, while stable impact reflects normal liquidity provision.",
+     "factors": [
+       {"name": "AMIHUD_RANK_SHIFT20_120", "expression": "(ts_mean(rank((abs(returns) / dollar_volume)), 20) - ts_mean(rank((abs(returns) / dollar_volume)), 120))", "mechanism": "Recent minus long-run cross-sectional rank of price impact tests whether a liquidity deterioration relative to peers predicts next-day returns."},
+       {"name": "AMIHUD_CV60", "expression": "(ts_std((abs(returns) / dollar_volume), 60) / (ts_mean((abs(returns) / dollar_volume), 60) + 1e-15))", "mechanism": "Coefficient of variation of daily price impact measures liquidity instability independent of the size level, testing whether erratic impact predicts reversal."},
+       {"name": "IMPACT_UPDOWN_LOGRATIO40", "expression": "log(((ts_sum(where((returns > 0), returns, 0), 40) / ts_sum(where((returns > 0), dollar_volume, 0), 40)) / (ts_sum(where((returns < 0), abs(returns), 0), 40) / ts_sum(where((returns < 0), dollar_volume, 0), 40))))", "mechanism": "Log ratio of up-move to down-move price impact over 40 days tests whether prices that rise easily on little value (thin buying) subsequently revert."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The relation between intraday range and close-to-close volatility separates intraday noise and disagreement (wide ranges, small net moves) from information-driven moves (net moves matching the range).",
+     "reason": "Wide intraday ranges without net price progress indicate contested trading and liquidity provision, which earns a premium, while ranges fully converted into net moves reflect news that may overshoot.",
+     "factors": [
+       {"name": "RANGE_TO_CCVOL20", "expression": "(ts_mean(((high - low) / open), 20) / (ts_std(returns, 20) + 0.0001))", "mechanism": "Ratio of average intraday range to close-to-close volatility tests whether intraday noise relative to net volatility predicts next-day returns."},
+       {"name": "RANGE_RANK_MINUS_VOLRANK20", "expression": "(ts_mean(rank(((high - low) / open)), 20) - rank(ts_std(returns, 20)))", "mechanism": "Rank of intraday range minus rank of close-to-close volatility isolates stocks whose ranges are unusually wide relative to their net volatility among peers."},
+       {"name": "RANGE_ABSRET_CORR40", "expression": "ts_corr(((high - low) / open), abs(demean(returns)), 40)", "mechanism": "Coupling between daily range and absolute excess return tests whether ranges that translate into net moves (information) predict different returns than ranges that do not."}
+     ]},
+    {"op": "mutate", "parent": "N156", "second_parent": "",
+     "hypothesis": "Heavy-volume gains revert, but all close-to-close and intraday gain fields are saturated; the weakest step is the gain field, so measure the heavy-day move as a breakout relative to the prior price range instead of a return.",
+     "reason": "Breakouts above recent highs on heavy volume are the classic retail chase signal; measuring the gain against the prior range captures technical-trigger buying that a plain return does not separate.",
+     "factors": [
+       {"name": "HEAVY_BREAKOUT40", "expression": "ts_sum(where((volume > ts_quantile(volume, 60, 0.85)), clip(((close / delay(ts_max(high, 20), 1)) - 1), 0, 0.5), 0), 40)", "mechanism": "Sums how far heavy-volume days closed above the prior 20-day high, testing whether heavy-volume breakouts revert."},
+       {"name": "HEAVY_CLOSE_ABOVE_PRIORHIGH40", "expression": "ts_sum(where((volume > ts_quantile(volume, 60, 0.85)), (close > delay(high, 1)), 0), 40)", "mechanism": "Counts heavy-volume days that closed above the previous day's high, testing whether frequent heavy-volume range breaks predict reversal."},
+       {"name": "HEAVY_RUNUP_FROM_LOW40", "expression": "ts_mean(where((volume > ts_quantile(volume, 60, 0.85)), demean((close / ts_min(low, 5))), 0), 40)", "mechanism": "Averages the excess run-up from the 5-day low on heavy-volume days, testing whether heavy-volume rebounds from recent lows revert."}
+     ]},
+    {"op": "mutate", "parent": "N96", "second_parent": "",
+     "hypothesis": "The MAX effect survives only when normalised in rank space against the stock's own history; the weakest step is the field, so apply the rank-q90-minus-median construction to multi-day returns, overnight gaps and intraday peaks.",
+     "reason": "Rank-space normalisation removes market-wide moves and volatility scaling; extreme ranks in other price fields capture lottery-like attention at different horizons or sessions.",
+     "factors": [
+       {"name": "RANKQ90_5D_MINUS_MED120", "expression": "(ts_quantile(rank(pct_change(close, 5)), 20, 0.9) - ts_median(rank(pct_change(close, 5)), 120))", "mechanism": "Upper-tail rank of weekly returns relative to the stock's typical weekly rank tests a multi-day MAX effect in rank space."},
+       {"name": "RANKQ90_GAP_MINUS_MED120", "expression": "(ts_quantile(rank(((open - delay(close, 1)) / delay(close, 1))), 20, 0.9) - ts_median(rank(((open - delay(close, 1)) / delay(close, 1))), 120))", "mechanism": "Upper-tail rank of overnight gaps relative to the stock's typical gap rank tests whether extreme overnight attention reverts."},
+       {"name": "RANKQ90_PEAK_MINUS_MED120", "expression": "(ts_quantile(rank((high / delay(close, 1))), 20, 0.9) - ts_median(rank((high / delay(close, 1))), 120))", "mechanism": "Upper-tail rank of intraday peak relative to the prior close tests whether extreme intraday spikes, regardless of close, predict reversal."}
+     ]},
+    {"op": "mutate", "parent": "N176", "second_parent": "",
+     "hypothesis": "MAX normalised by return volatility collapses onto IVOL and timing adds nothing; the weakest step is the normaliser, so use a robust scale or a cross-sectional contrast against range or liquidity rank.",
+     "reason": "A robust median scale is less dominated by the MAX day itself than a standard deviation, and contrasting MAX with range or liquidity isolates jumps unsupported by intraday activity or volume.",
+     "factors": [
+       {"name": "MAX_PER_MEDABS10_60", "expression": "(ts_max(demean(returns), 10) / (ts_median(abs(demean(returns)), 60) + 0.001))", "mechanism": "Scales the 10-day excess-return MAX by the 60-day median absolute excess return, a robust scale that does not absorb the jump, testing MAX surprise."},
+       {"name": "MAX_RANK_MINUS_RANGE_RANK10", "expression": "(rank(ts_max(demean(returns), 10)) - rank(ts_mean(((high - low) / open), 10)))", "mechanism": "Cross-sectional rank of MAX minus rank of average intraday range isolates jumps not explained by generally wide trading ranges."},
+       {"name": "MAX_RANK_MINUS_DV_RANK10", "expression": "(rank(ts_max(demean(returns), 10)) - ts_mean(rank(dollar_volume), 10))", "mechanism": "Rank of MAX minus recent liquidity rank isolates jumps in relatively thinly traded stocks, testing whether unsupported lottery moves revert more."}
+     ]},
+    {"op": "crossover", "parent": "N168", "second_parent": "N138",
+     "hypothesis": "Heavy-volume gains revert asymmetrically and at longer horizons; the reversal should be strongest when the heavy-day gains have not yet started to reverse or when attention has since faded, and when gains were concentrated on heavy days.",
+     "reason": "Unreversed or attention-abandoned heavy-volume gains leave the most overpricing to correct, and gains concentrated on heavy days indicate flow-driven rather than gradual information-driven appreciation.",
+     "factors": [
+       {"name": "UNREVERSED_HEAVY_GAIN40", "expression": "where((ts_sum(demean(returns), 5) > 0), ts_sum(where((volume > ts_quantile(volume, 60, 0.85)), clip(demean(returns), 0, 0.5), 0), 40), 0)", "mechanism": "Keeps the 40-day heavy-day gain sum only when the last week's excess return is still positive, testing whether not-yet-reversed heavy gains revert next."},
+       {"name": "HEAVY_GAIN_THEN_QUIET40", "expression": "where((ts_mean(volume, 5) < ts_median(volume, 60)), ts_sum(where((volume > ts_quantile(volume, 60, 0.85)), clip(demean(returns), 0, 0.5), 0), 40), 0)", "mechanism": "Keeps heavy-day gains only when volume has since dropped below normal, testing whether gains revert once the attention that drove them has gone."},
+       {"name": "HEAVY_GAIN_SHARE40", "expression": "(ts_sum(where((volume > ts_quantile(volume, 60, 0.85)), clip(demean(returns), 0, 0.5), 0), 40) / (ts_sum(clip(demean(returns), 0, 0.5), 40) + 0.001))", "mechanism": "Share of all 40-day excess gains made on heavy-volume days tests whether flow-concentrated gains revert more than gradual ones."}
+     ]},
+    {"op": "crossover", "parent": "N168", "second_parent": "N7",
+     "hypothesis": "Weekly-to-monthly excess-return reversal is gain-side and volume-driven; measure monthly gains weighted by volume, longer gains under a sustained 40v250 surge, and the own-history extremity of monthly gains under a surge.",
+     "reason": "Gains made when volume is high reflect attention-driven buying; extending horizons and measuring extremity against the stock's own history gives versions not captured by the existing 10-20 day surge factors.",
+     "factors": [
+       {"name": "VW_MINUS_EW_GAIN20", "expression": "((ts_sum((clip(demean(returns), 0, 0.5) * volume), 20) / (ts_sum(volume, 20) + 1)) - ts_mean(clip(demean(returns), 0, 0.5), 20))", "mechanism": "Volume-weighted minus equal-weighted 20-day excess gains tests whether gains concentrated on high-volume days revert beyond plain monthly reversal."},
+       {"name": "XSGAIN40_IN_SURGE40_250", "expression": "where((ts_mean(volume, 40) > (1.2 * ts_mean(volume, 250))), clip(demean(pct_change(close, 40)), 0, 1), 0)", "mechanism": "Two-month excess gains kept only when two-month volume exceeds its yearly average tests reversal of long, attention-sustained run-ups."},
+       {"name": "XSGAIN20_TSRANK_IN_SURGE", "expression": "where((ts_mean(volume, 20) > (1.3 * ts_mean(volume, 120))), clip((ts_rank(demean(pct_change(close, 20)), 120) - 0.5), 0, 0.5), 0)", "mechanism": "Own-history rank of the monthly excess return under a volume surge tests whether gains extreme relative to the stock's own past revert."}
+     ]},
+    {"op": "crossover", "parent": "N168", "second_parent": "N179",
+     "hypothesis": "Monthly gains revert most when activity stayed elevated; define sustained activity as a volume floor above normal, a high fraction of above-median days, or a joint volume-and-range surge.",
+     "reason": "Persistent rather than average-elevated activity identifies continuous speculative participation, and a joint volume-range surge marks the most heated episodes whose gains should revert most.",
+     "factors": [
+       {"name": "XSGAIN10_IN_FLOORSURGE", "expression": "ts_mean(where((ts_min(volume, 10) > ts_median(volume, 120)), clip(demean(pct_change(close, 10)), 0, 1), 0), 20)", "mechanism": "Keeps 10-day excess gains only when every one of the last 10 days traded above the 120-day median volume, testing reversal under uninterrupted activity."},
+       {"name": "XSGAIN20_IN_PERSIST_ACT", "expression": "where((ts_mean((volume > ts_median(volume, 120)), 20) > 0.7), clip(demean(pct_change(close, 20)), 0, 1), 0)", "mechanism": "Keeps monthly excess gains when at least 70% of the month's days had above-median volume, testing reversal under persistent rather than spiky activity."},
+       {"name": "XSGAIN10_IN_VOLRANGE_SURGE", "expression": "ts_mean(where(((ts_mean(volume, 10) > (1.3 * ts_mean(volume, 120))) * (ts_mean(((high - low) / open), 10) > (1.2 * ts_mean(((high - low) / open), 120)))), clip(demean(pct_change(close, 10)), 0, 1), 0), 20)", "mechanism": "Keeps 10-day excess gains only when both volume and intraday range surged together, testing reversal in the most heated speculative episodes."}
+     ]}
+  ]
+}
