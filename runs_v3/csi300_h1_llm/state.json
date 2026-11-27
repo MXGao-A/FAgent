@@ -78,7 +78,11 @@
   "XSRET_ON_VOLQ90_120_20": "ts_sum(where((volume > ts_quantile(volume, 120, 0.9)), demean(returns), 0), 20)",
   "XSGAIN_IN_VOLSURGE5_20_40": "ts_sum(where((ts_mean(volume, 5) > (1.3 * ts_mean(volume, 20))), max(demean(returns), 0), 0), 40)",
   "CLOSE_VWAP_MAX_HIVOL20": "ts_max(where((volume > ts_median(volume, 60)), demean((close / vwap)), 0), 20)",
-  "XSGAIN_IN_VOLSPIKE40": "ts_sum(where((ts_std(demean(returns), 5) > (1.5 * ts_std(demean(returns), 120))), max(demean(returns), 0), 0), 40)"
+  "XSGAIN_IN_VOLSPIKE40": "ts_sum(where((ts_std(demean(returns), 5) > (1.5 * ts_std(demean(returns), 120))), max(demean(returns), 0), 0), 40)",
+  "XSGAIN5_IN_VOLSURGE20": "ts_mean(where((ts_mean(volume, 5) > (1.5 * ts_median(volume, 60))), clip(demean(pct_change(close, 5)), 0, 1), 0), 20)",
+  "XSCLOSEVWAP_GAIN_ON_VOLZ2_40": "ts_sum(where((ts_zscore(volume, 60) > 2), clip(demean((close / vwap)), 0, 1), 0), 40)",
+  "XSGAIN_IN_VOLCV10_40": "ts_sum(where(((ts_std(volume, 10) / (ts_mean(volume, 10) + 1e-12)) > 0.5), clip(demean(returns), 0, 1), 0), 40)",
+  "XSGAIN_ON_RANGEZ2_40": "ts_sum(where((ts_zscore(log((high / low)), 60) > 2), clip(demean(returns), 0, 1), 0), 40)"
  },
  "origin": {
   "RESI5": "Alpha20",
@@ -155,7 +159,11 @@
   "XSRET_ON_VOLQ90_120_20": "round 14",
   "XSGAIN_IN_VOLSURGE5_20_40": "round 15",
   "CLOSE_VWAP_MAX_HIVOL20": "round 15",
-  "XSGAIN_IN_VOLSPIKE40": "round 15"
+  "XSGAIN_IN_VOLSPIKE40": "round 15",
+  "XSGAIN5_IN_VOLSURGE20": "round 16",
+  "XSCLOSEVWAP_GAIN_ON_VOLZ2_40": "round 16",
+  "XSGAIN_IN_VOLCV10_40": "round 16",
+  "XSGAIN_ON_RANGEZ2_40": "round 16"
  },
  "tree": {
   "R": {
@@ -2277,7 +2285,9 @@
    "hypothesis": "Overnight and intraday excess returns have different investor clienteles in A-shares (retail-driven overnight gaps versus intraday institutional trading), so they predict next-day returns differently and their co-movement reveals disagreement.",
    "reason": "Overnight gaps often reflect retail attention and revert, while intraday moves reflect institutional flow; separating the two components isolates reversal sources hidden in close-to-close returns.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Intraday excess-return sum is consistently negative but weak (0.013, weak Y2); overnight sums and overnight-intraday correlation are near zero, so the overnight/intraday split adds little beyond plain reversal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2290,7 +2300,9 @@
    "hypothesis": "The ratio of intraday range to close-to-close volatility measures microstructure noise: stocks whose prices swing widely intraday but close little changed are dominated by noise traders.",
    "reason": "High intraday noise relative to settled volatility indicates speculative churning and liquidity provision premia that should predict short-horizon returns.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Range versus close-to-close volatility ratios all flip sign (|IC| <= 0.012); microstructure noise measured this way is not a stable 1-day signal, drop this branch."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2303,7 +2315,9 @@
    "hypothesis": "Position relative to moving averages captures technical-trader behaviour: stocks persistently above their moving average, or with a stretched short-versus-long average, attract trend followers whose demand is later unwound.",
    "reason": "Moving-average signals are widely followed by A-share retail investors, so crowding around them can produce predictable short-term price pressure and reversal.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Moving-average position flips in Y2 (frequency above MA, MA ratio) and the MA-distance z-score is consistent but weak (0.014, Y3 fades); technical MA signals are diluted reversal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2316,7 +2330,9 @@
    "hypothesis": "Price-volume divergence: price advances not supported by rising activity (or new highs on thin volume) are fragile, while signed co-movement of excess return and liquidity rank shows whether buying is attention-driven.",
    "reason": "Rallies on fading volume indicate lack of broad demand and tend to fail, whereas attention-driven buying overshoots; both create short-horizon predictability.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Price-volume divergence rank and thin-volume new highs flip sign; excess-return/liquidity-rank correlation is weak (0.010); divergence carries no stable information."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2329,7 +2345,9 @@
    "hypothesis": "The MAX effect works when measured as extreme excess over a cross-sectional tail rather than own volatility; replace the normalisation by cumulative excess above cross-sectional thresholds and by top-percentile frequency.",
    "reason": "Lottery-like extreme days relative to the day's cross-section attract overpaying retail demand, and accumulating all such excesses captures repeated lottery behaviour beyond a single maximum.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Cross-sectional z excess summed over 20 days is 0.77 with IVOL_DEMEAN20, top-2% frequency is empty and MAX beyond range flips; tail-based MAX normalisations are saturated."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2342,7 +2360,9 @@
    "hypothesis": "Lottery demand appears in smoothed intraday price fields; the weakest step is still the field, so use vwap relative to the open and close relative to the previous day's vwap, and condition the close-vwap extreme on heavy volume over a longer window.",
    "reason": "Intraday buying pressure that lifts the average traded price above the open, or the close above yesterday's average cost, reflects speculative chasing that reverts.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "High-volume close-vs-vwap MAX was accepted; vwap/open MAX (0.83) and close vs previous vwap (0.91) are too close to VWAP_MAX10."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2355,7 +2375,9 @@
    "hypothesis": "Reversal interacts with turnover instability, but single-day volume measures are saturated; measure instability as a multi-day volume surge (5-day versus 20-day average) or a volume collapse, and keep the gain side that worked.",
    "reason": "Gains made during a sustained activity surge reflect crowded attention-driven buying that reverses, and gains on collapsing volume reflect thin, easily reversed moves.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Gains during a 5-vs-20-day volume surge over 40 days were accepted; the unsigned surge version is weak (0.008) and gains on volume-halving days flip, again only heavy-activity gains work."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2368,7 +2390,9 @@
    "hypothesis": "Excess-return reversal is driven by gains made on heavy volume; contrasting heavy-volume gains with quiet-day gains, and measuring the share of all gains made on heavy volume, isolates the attention component of reversal.",
    "reason": "If attention-driven buying overshoots, the reversal should depend on where gains were made, not just their size, so a relative measure should be less correlated with plain reversal.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Heavy-minus-quiet gain contrast and heavy-gain share are structurally identical to XSGAIN_ON_VOL15X60_40, and volume-weighted gains are 0.80 with IVOL; the contrast structure adds nothing."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2381,7 +2405,9 @@
    "hypothesis": "Gains made while the stock's own trading activity is unstable or at extreme levels revert most; combine the gain-side asymmetry with liquidity-rank instability and volume z-score shocks.",
    "reason": "Unstable activity marks speculative, liquidity-demanding buying; restricting to gains removes the noisy loss side that weakened unsigned versions.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Gains under unstable liquidity rank, at liquidity-rank peaks and on volume z>2 days are strong (0.017-0.022) but all 0.75-0.79 with existing gain factors; the gain field is saturated, the condition is not the bottleneck."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2394,11 +2420,143 @@
    "hypothesis": "Gains made while a stock's volatility spikes revert, analogous to gains on heavy volume; condition gains on short-term idiosyncratic vol spikes, unusually wide ranges, and the joint volume-range shock.",
    "reason": "Volatility spikes combined with gains indicate speculative, lottery-like episodes whose overpricing corrects, and the gain-side restriction has worked for both volume and range conditions.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Gains during short-term volatility spikes were accepted; wide-range-day gains are 0.74 with XSGAIN_ON_VOL15X60_40 and the joint volume-range shock was too deep (depth 9)."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.02113
+  },
+  "N151": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Candle body size relative to the daily range (decisiveness of the day) measures how much of the intraday exploration was retained; indecisive, wick-dominated days reflect contested prices.",
+   "reason": "Days whose close retains most of the range signal one-sided order flow that tends to overshoot and revert, while doji-like days reflect balanced flow; this is a shape property distinct from range level and close location.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00883
+  },
+  "N152": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How trading volume responds to the previous day's excess return (disposition-driven trading after gains versus losses) reveals the investor base and predicts reversal.",
+   "reason": "Stocks whose volume rises after gains host disposition-prone retail traders who sell winners, creating short-term price pressure that later reverts; the lead-lag between returns and volume is not captured by contemporaneous price-volume correlations.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00827
+  },
+  "N153": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Capital gains overhang: the gap between the price and the volume-weighted cost basis of recent holders drives disposition selling and predicts returns.",
+   "reason": "Holders with unrealised gains sell and holders with losses hold (Grinblatt-Han), so stocks far above their turnover-weighted reference price face selling pressure; the reference price uses the volume path, unlike plain momentum or moving averages.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01137
+  },
+  "N154": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Information discreteness (frog in the pan): a cumulative excess return built from many small same-sign days is underreacted to, while one made of a few large days is overreacted to.",
+   "reason": "Investors are inattentive to gradual information but overreact to salient jumps, so the composition of past excess returns, not just their sum, predicts continuation versus reversal.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01143
+  },
+  "N155": {
+   "parent": "N96",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "The extreme-tail excess works only as a thresholded exceedance; the weakest step is which tail and which field, so measure the downside tail beyond its volatility band, the asymmetry of extremes, and the exceedance in the smoothed vwap field.",
+   "reason": "Crash-like losses beyond normal volatility attract contrarian rebounds, and the balance between extreme up and down days separates lottery stocks from distressed ones, without repeating the level of volatility.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01283
+  },
+  "N156": {
+   "parent": "N148",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Heavy-volume gains revert, but contrasting them with quiet-day gains is structurally the same factor; the weakest step is the aggregation, so measure the intensity per heavy day, a continuous abnormal-volume weight, and heavy gains that closed strong.",
+   "reason": "Average gain per heavy day separates stocks with a few large attention-driven gains from those with many small heavy days, and gains closing above vwap on heavy volume show late-day chasing that reverts.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02443
+  },
+  "N157": {
+   "parent": "N149",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Activity-conditioned gains revert, but the close-to-close gain field is saturated; the weakest step is the gain field, so measure gains intraday, in vwap and in close-vs-vwap under the same activity conditions.",
+   "reason": "Intraday and vwap gains capture buying pressure during trading hours, which is where attention-driven retail demand concentrates, and they are less tied to the close-to-close gains already in the library.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0218
+  },
+  "N158": {
+   "parent": "N138",
+   "second_parent": "N7",
+   "op": "crossover",
+   "hypothesis": "Excess-return reversal is driven by heavy-volume gains; combining that with horizon choices of plain reversal, quiet-day moves should carry little reversal while multi-day gains during volume surges and recent decay-weighted heavy gains revert most.",
+   "reason": "Separating moves by activity at different horizons isolates the attention-driven overreaction component of reversal from the information component.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0261
+  },
+  "N159": {
+   "parent": "N138",
+   "second_parent": "N11",
+   "op": "crossover",
+   "hypothesis": "Gains revert most when the stock's own trading activity is unstable; measure instability as short-window volume dispersion and day-to-day volume change magnitude, and the co-movement of gains with volume.",
+   "reason": "Erratic activity signals transient retail attention, so gains made in such regimes are noise-driven and revert, while the link between gains and volume measures how attention-driven the stock's up-moves are.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02097
+  },
+  "N160": {
+   "parent": "N138",
+   "second_parent": "N73",
+   "op": "crossover",
+   "hypothesis": "Gains revert most when made under joint abnormal volume and abnormal range, or while the stock's volatility itself fluctuates; combine the heavy-volume gain with range and vol-of-vol conditions using shallow formulas.",
+   "reason": "Days with both heavy volume and an unusually wide range are attention shocks with the strongest overreaction, and gains in high vol-of-vol regimes reflect speculative demand.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02307
   }
  },
  "rounds": [
@@ -2876,6 +3034,37 @@
    "accepted": 3,
    "library_size": 75,
    "seconds": 20.7
+  },
+  {
+   "round": 16,
+   "expanded": [
+    "N151",
+    "N152",
+    "N153",
+    "N154",
+    "N155",
+    "N156",
+    "N157",
+    "N158",
+    "N159",
+    "N160"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 11,
+    "weak": 6,
+    "too_complex": 1,
+    "correlated": 8,
+    "accepted": 4
+   },
+   "accepted": 4,
+   "library_size": 79,
+   "seconds": 26.1
   }
  ]
 }

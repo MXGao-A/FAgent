@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N141", "note": "Intraday excess-return sum is consistently negative but weak (0.013, weak Y2); overnight sums and overnight-intraday correlation are near zero, so the overnight/intraday split adds little beyond plain reversal."},
+    {"node": "N142", "note": "Range versus close-to-close volatility ratios all flip sign (|IC| <= 0.012); microstructure noise measured this way is not a stable 1-day signal, drop this branch."},
+    {"node": "N143", "note": "Moving-average position flips in Y2 (frequency above MA, MA ratio) and the MA-distance z-score is consistent but weak (0.014, Y3 fades); technical MA signals are diluted reversal."},
+    {"node": "N144", "note": "Price-volume divergence rank and thin-volume new highs flip sign; excess-return/liquidity-rank correlation is weak (0.010); divergence carries no stable information."},
+    {"node": "N145", "note": "Cross-sectional z excess summed over 20 days is 0.77 with IVOL_DEMEAN20, top-2% frequency is empty and MAX beyond range flips; tail-based MAX normalisations are saturated."},
+    {"node": "N146", "note": "High-volume close-vs-vwap MAX was accepted; vwap/open MAX (0.83) and close vs previous vwap (0.91) are too close to VWAP_MAX10."},
+    {"node": "N147", "note": "Gains during a 5-vs-20-day volume surge over 40 days were accepted; the unsigned surge version is weak (0.008) and gains on volume-halving days flip, again only heavy-activity gains work."},
+    {"node": "N148", "note": "Heavy-minus-quiet gain contrast and heavy-gain share are structurally identical to XSGAIN_ON_VOL15X60_40, and volume-weighted gains are 0.80 with IVOL; the contrast structure adds nothing."},
+    {"node": "N149", "note": "Gains under unstable liquidity rank, at liquidity-rank peaks and on volume z>2 days are strong (0.017-0.022) but all 0.75-0.79 with existing gain factors; the gain field is saturated, the condition is not the bottleneck."},
+    {"node": "N150", "note": "Gains during short-term volatility spikes were accepted; wide-range-day gains are 0.74 with XSGAIN_ON_VOL15X60_40 and the joint volume-range shock was too deep (depth 9)."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Candle body size relative to the daily range (decisiveness of the day) measures how much of the intraday exploration was retained; indecisive, wick-dominated days reflect contested prices.",
+      "reason": "Days whose close retains most of the range signal one-sided order flow that tends to overshoot and revert, while doji-like days reflect balanced flow; this is a shape property distinct from range level and close location.",
+      "factors": [
+        {"name": "BODY_RATIO_MEAN20", "expression": "ts_mean(abs(close - open) / (high - low + 1e-12), 20)", "mechanism": "Averages the share of the daily range covered by the open-to-close body over 20 days, measuring how decisive the stock's recent days were."},
+        {"name": "SIGNED_BODY_RATIO20", "expression": "ts_mean((close - open) / (high - low + 1e-12), 20)", "mechanism": "Averages the signed body-to-range ratio, capturing persistent one-sided intraday buying or selling pressure normalised by the range."},
+        {"name": "BODY_RATIO_SHIFT10_60", "expression": "ts_mean(abs(close - open) / (high - low + 1e-12), 10) - ts_mean(abs(close - open) / (high - low + 1e-12), 60)", "mechanism": "Compares recent to long-run body decisiveness, detecting a shift toward one-sided days relative to the stock's norm."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How trading volume responds to the previous day's excess return (disposition-driven trading after gains versus losses) reveals the investor base and predicts reversal.",
+      "reason": "Stocks whose volume rises after gains host disposition-prone retail traders who sell winners, creating short-term price pressure that later reverts; the lead-lag between returns and volume is not captured by contemporaneous price-volume correlations.",
+      "factors": [
+        {"name": "VOL_AFTER_GAIN_CORR60", "expression": "ts_corr(delay(demean(returns), 1), delta(log(volume + 1), 1), 60)", "mechanism": "Correlates yesterday's excess return with today's volume change over 60 days, measuring how strongly trading reacts to past gains."},
+        {"name": "LAGVOL_ABSRET_CORR60", "expression": "ts_corr(delay(log(volume + 1), 1), abs(demean(returns)), 60)", "mechanism": "Correlates yesterday's volume with today's absolute excess return, testing whether activity leads volatility (informed trading) or not."},
+        {"name": "VOL_SHARE_AFTER_UP40", "expression": "ts_sum(where(delay(demean(returns), 1) > 0, volume, 0), 40) / (ts_sum(volume, 40) + 1e-12)", "mechanism": "Measures the share of 40-day volume traded on days following an excess gain, a direct gauge of post-gain selling activity."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: the gap between the price and the volume-weighted cost basis of recent holders drives disposition selling and predicts returns.",
+      "reason": "Holders with unrealised gains sell and holders with losses hold (Grinblatt-Han), so stocks far above their turnover-weighted reference price face selling pressure; the reference price uses the volume path, unlike plain momentum or moving averages.",
+      "factors": [
+        {"name": "CGO60", "expression": "(close / (ts_sum(vwap * volume, 60) / (ts_sum(volume, 60) + 1e-12))) - 1", "mechanism": "Measures the percentage gap between the close and the 60-day volume-weighted average price, a proxy for the average unrealised gain of recent buyers."},
+        {"name": "CGO120", "expression": "(close / (ts_sum(vwap * volume, 120) / (ts_sum(volume, 120) + 1e-12))) - 1", "mechanism": "Same overhang measure against a 120-day volume-weighted cost basis, capturing longer-held positions."},
+        {"name": "COSTBASIS_SHIFT20_120", "expression": "(ts_sum(vwap * volume, 20) / (ts_sum(volume, 20) + 1e-12)) / (ts_sum(vwap * volume, 120) / (ts_sum(volume, 120) + 1e-12))", "mechanism": "Compares the recent buyers' cost basis to the long-run cost basis, detecting whether new holders bought at a premium to older holders."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Information discreteness (frog in the pan): a cumulative excess return built from many small same-sign days is underreacted to, while one made of a few large days is overreacted to.",
+      "reason": "Investors are inattentive to gradual information but overreact to salient jumps, so the composition of past excess returns, not just their sum, predicts continuation versus reversal.",
+      "factors": [
+        {"name": "IDISCRETE60", "expression": "sign(ts_sum(demean(returns), 60)) * (ts_mean(demean(returns) < 0, 60) - ts_mean(demean(returns) > 0, 60))", "mechanism": "Signs the excess-return day-count imbalance by the direction of the 60-day cumulative excess return; low values mean a continuous, small-step trend."},
+        {"name": "IDISCRETE120", "expression": "sign(ts_sum(demean(returns), 120)) * (ts_mean(demean(returns) < 0, 120) - ts_mean(demean(returns) > 0, 120))", "mechanism": "The same discreteness measure over 120 days, capturing slower information diffusion."},
+        {"name": "IDIO_SHARPE_SKIP20", "expression": "delay(ts_mean(demean(returns), 100) / (ts_std(demean(returns), 100) + 0.0001), 20)", "mechanism": "Measures the risk-adjusted excess-return trend over the 100 days ending a month ago, testing whether smooth intermediate trends continue once short-term reversal is skipped."}
+      ]},
+    {"op": "mutate", "parent": "N96", "second_parent": "",
+      "hypothesis": "The extreme-tail excess works only as a thresholded exceedance; the weakest step is which tail and which field, so measure the downside tail beyond its volatility band, the asymmetry of extremes, and the exceedance in the smoothed vwap field.",
+      "reason": "Crash-like losses beyond normal volatility attract contrarian rebounds, and the balance between extreme up and down days separates lottery stocks from distressed ones, without repeating the level of volatility.",
+      "factors": [
+        {"name": "MIN_BEYOND_2SIGMA10", "expression": "min(ts_min(demean(returns), 10) + 2 * ts_std(demean(returns), 120), 0)", "mechanism": "Measures how far the worst 10-day excess loss falls beyond two long-run standard deviations, isolating abnormal crash days."},
+        {"name": "XSZ_EXTREME_ASYM10", "expression": "ts_max(zscore(returns), 10) + ts_min(zscore(returns), 10)", "mechanism": "Adds the largest and smallest cross-sectional z-scores over 10 days so that symmetric volatility cancels and only extreme-up versus extreme-down asymmetry remains."},
+        {"name": "VWAP_MAX_BEYOND_2SIGMA10", "expression": "max(ts_max(demean((vwap / delay(vwap, 1)) - 1), 10) - 2 * ts_std(demean((vwap / delay(vwap, 1)) - 1), 120), 0)", "mechanism": "Applies the thresholded MAX-beyond-volatility construction to smoothed vwap returns, combining the two accepted MAX ingredients in a new field."}
+      ]},
+    {"op": "mutate", "parent": "N148", "second_parent": "",
+      "hypothesis": "Heavy-volume gains revert, but contrasting them with quiet-day gains is structurally the same factor; the weakest step is the aggregation, so measure the intensity per heavy day, a continuous abnormal-volume weight, and heavy gains that closed strong.",
+      "reason": "Average gain per heavy day separates stocks with a few large attention-driven gains from those with many small heavy days, and gains closing above vwap on heavy volume show late-day chasing that reverts.",
+      "factors": [
+        {"name": "XSGAIN_PER_HEAVYDAY40", "expression": "ts_sum(where(volume > 1.5 * ts_median(volume, 60), clip(demean(returns), 0, 1), 0), 40) / (ts_sum(volume > 1.5 * ts_median(volume, 60), 40) + 1)", "mechanism": "Divides total excess gains on heavy-volume days by the number of heavy days, measuring the average size of attention-driven gains."},
+        {"name": "XSGAIN_ABVOL_WEIGHTED40", "expression": "ts_mean(clip(demean(returns), 0, 1) * (volume / (ts_median(volume, 60) + 1e-12)), 40)", "mechanism": "Weights each excess gain by volume relative to its 60-day median, a continuous version of the heavy-volume gain condition."},
+        {"name": "XSGAIN_HEAVY_STRONGCLOSE40", "expression": "ts_sum(where((volume > 1.5 * ts_median(volume, 60)) * (close > vwap), clip(demean(returns), 0, 1), 0), 40)", "mechanism": "Sums excess gains on heavy-volume days that also closed above the typical price, isolating late-day chasing on heavy volume."}
+      ]},
+    {"op": "mutate", "parent": "N149", "second_parent": "",
+      "hypothesis": "Activity-conditioned gains revert, but the close-to-close gain field is saturated; the weakest step is the gain field, so measure gains intraday, in vwap and in close-vs-vwap under the same activity conditions.",
+      "reason": "Intraday and vwap gains capture buying pressure during trading hours, which is where attention-driven retail demand concentrates, and they are less tied to the close-to-close gains already in the library.",
+      "factors": [
+        {"name": "XSIDGAIN_IN_DVRANK_UNSTABLE40", "expression": "ts_sum(where(ts_std(rank(dollar_volume), 10) > 0.1, clip(demean(log(close / open)), 0, 1), 0), 40)", "mechanism": "Sums excess open-to-close gains made while the liquidity rank is unstable, moving the gain field to intraday returns."},
+        {"name": "XSVWAPGAIN_AT_DVRANK_PEAK40", "expression": "ts_sum(where(rank(dollar_volume) > ts_quantile(rank(dollar_volume), 120, 0.9), clip(demean((vwap / delay(vwap, 1)) - 1), 0, 1), 0), 40)", "mechanism": "Sums excess vwap gains made on days when the liquidity rank is at its 120-day top decile."},
+        {"name": "XSCLOSEVWAP_GAIN_ON_VOLZ2_40", "expression": "ts_sum(where(ts_zscore(volume, 60) > 2, clip(demean(close / vwap), 0, 1), 0), 40)", "mechanism": "Sums excess close-above-vwap strength on volume z>2 days, measuring late-day buying pressure on extreme activity days."}
+      ]},
+    {"op": "crossover", "parent": "N138", "second_parent": "N7",
+      "hypothesis": "Excess-return reversal is driven by heavy-volume gains; combining that with horizon choices of plain reversal, quiet-day moves should carry little reversal while multi-day gains during volume surges and recent decay-weighted heavy gains revert most.",
+      "reason": "Separating moves by activity at different horizons isolates the attention-driven overreaction component of reversal from the information component.",
+      "factors": [
+        {"name": "QUIET_XSRET20", "expression": "ts_sum(where(volume < 0.8 * ts_median(volume, 60), demean(returns), 0), 20)", "mechanism": "Sums excess returns made only on quiet days, testing whether low-attention moves continue rather than revert."},
+        {"name": "XSGAIN5_IN_VOLSURGE20", "expression": "ts_mean(where(ts_mean(volume, 5) > 1.5 * ts_median(volume, 60), clip(demean(pct_change(close, 5)), 0, 1), 0), 20)", "mechanism": "Averages positive weekly excess returns over periods whose weekly volume is 1.5x normal, a multi-day version of heavy-volume gains."},
+        {"name": "XSGAIN_DECAY_VOL15X60_20", "expression": "decay_linear(where(volume > 1.5 * ts_median(volume, 60), clip(demean(returns), 0, 1), 0), 20)", "mechanism": "Decay-weights heavy-volume excess gains over 20 days so the most recent attention-driven gains count most."}
+      ]},
+    {"op": "crossover", "parent": "N138", "second_parent": "N11",
+      "hypothesis": "Gains revert most when the stock's own trading activity is unstable; measure instability as short-window volume dispersion and day-to-day volume change magnitude, and the co-movement of gains with volume.",
+      "reason": "Erratic activity signals transient retail attention, so gains made in such regimes are noise-driven and revert, while the link between gains and volume measures how attention-driven the stock's up-moves are.",
+      "factors": [
+        {"name": "XSGAIN_IN_VOLCV10_40", "expression": "ts_sum(where(ts_std(volume, 10) / (ts_mean(volume, 10) + 1e-12) > 0.5, clip(demean(returns), 0, 1), 0), 40)", "mechanism": "Sums excess gains made while 10-day volume dispersion is high, conditioning gains on short-term activity instability."},
+        {"name": "XSGAIN_X_VOLCHANGE40", "expression": "ts_mean(clip(demean(returns), 0, 1) * abs(delta(log(volume + 1), 1)), 40)", "mechanism": "Weights each excess gain by the size of that day's volume change, so gains made on abrupt activity swings dominate."},
+        {"name": "XSGAIN_LOGVOL_CORR40", "expression": "ts_corr(clip(demean(returns), 0, 1), log(volume + 1), 40)", "mechanism": "Correlates the size of excess gains with volume over 40 days, measuring how strongly up-moves are accompanied by trading activity."}
+      ]},
+    {"op": "crossover", "parent": "N138", "second_parent": "N73",
+      "hypothesis": "Gains revert most when made under joint abnormal volume and abnormal range, or while the stock's volatility itself fluctuates; combine the heavy-volume gain with range and vol-of-vol conditions using shallow formulas.",
+      "reason": "Days with both heavy volume and an unusually wide range are attention shocks with the strongest overreaction, and gains in high vol-of-vol regimes reflect speculative demand.",
+      "factors": [
+        {"name": "XSGAIN_ON_VOL_RANGEQ80_40", "expression": "ts_sum(where((volume > 1.5 * ts_median(volume, 60)) * ((high / low) > ts_quantile(high / low, 60, 0.8)), clip(demean(returns), 0, 1), 0), 40)", "mechanism": "Sums excess gains on days with both 1.5x median volume and a range in the stock's 60-day top quintile, a shallow joint-shock condition."},
+        {"name": "XSGAIN_ON_RANGEZ2_40", "expression": "ts_sum(where(ts_zscore(log(high / low), 60) > 2, clip(demean(returns), 0, 1), 0), 40)", "mechanism": "Sums excess gains made on days whose log range is two standard deviations above its 60-day norm."},
+        {"name": "XSGAIN_IN_ABSVOLVOL40", "expression": "ts_sum(where(ts_std(abs(demean(returns)), 10) > 1.5 * ts_mean(abs(demean(returns)), 60), clip(demean(returns), 0, 1), 0), 40)", "mechanism": "Sums excess gains made while the 10-day dispersion of absolute excess returns is high relative to their long-run mean, a vol-of-vol regime."}
+      ]}
+  ]
+}
