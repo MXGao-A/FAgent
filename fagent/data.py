@@ -24,6 +24,9 @@ import pandas as pd
 DATA_URL = "https://github.com/SunsetWolf/qlib_dataset/releases/download/v0/qlib_data_cn_1d_latest.zip"
 DEFAULT_DIR = Path("~/.qlib/qlib_data/cn_data").expanduser()
 RAW_FIELDS = ("open", "high", "low", "close", "volume", "factor", "change")
+OPTIONAL_FIELDS = ("vwap", "amount")          # present in the community dataset (chenditc/investment_data)
+RECENT_URL = "https://github.com/chenditc/investment_data/releases/latest/download/qlib_bin.tar.gz"
+BENCHMARKS = {"csi300": "SH000300", "csi500": "SH000905", "csi1000": "SH000852"}
 
 
 @dataclass
@@ -70,16 +73,26 @@ def _read_bin(path: Path, n_days: int) -> np.ndarray:
 
 def _derive(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     f = {k: raw[k] for k in ("open", "high", "low", "close", "volume")}
-    f["vwap"] = (f["high"] + f["low"] + f["close"]) / 3.0
+    proxy = (f["high"] + f["low"] + f["close"]) / 3.0
+    if "vwap" in raw and raw["vwap"].notna().any().any():
+        v = raw["vwap"]
+        ok = (v >= f["low"] * 0.999) & (v <= f["high"] * 1.001)          # reject vwap outside the day's range
+        f["vwap"] = v.where(ok, proxy)
+    else:
+        f["vwap"] = proxy
     f["returns"] = f["close"] / f["close"].shift(1) - 1.0
-    f["dollar_volume"] = f["close"] * f["volume"]
+    if "amount" in raw and raw["amount"].notna().any().any():
+        f["dollar_volume"] = raw["amount"]
+    else:
+        f["dollar_volume"] = f["close"] * f["volume"]
     return f
 
 
-def load_qlib(root: Path = DEFAULT_DIR, market: str = "csi300", benchmark: str = "SH000300",
+def load_qlib(root: Path = DEFAULT_DIR, market: str = "csi300", benchmark: str | None = None,
               start: str = "2005-01-01", end: str | None = None, cache: bool = True) -> Panel:
     """Load every stock that was ever a member of ``market`` over [start, end]."""
     root = Path(root).expanduser()
+    benchmark = benchmark or BENCHMARKS.get(market, "SH000300")
     cache_file = root / f"fagent_{market}_{start}_{end}.pkl"
     if cache and cache_file.exists():
         return pd.read_pickle(cache_file)
@@ -91,7 +104,8 @@ def load_qlib(root: Path = DEFAULT_DIR, market: str = "csi300", benchmark: str =
     codes = sorted(inst["code"].unique())
 
     raw = {}
-    for field in RAW_FIELDS:
+    fields = RAW_FIELDS + tuple(f for f in OPTIONAL_FIELDS if (root / "features" / codes[0].lower() / f"{f}.day.bin").exists())
+    for field in fields:
         cols = [_read_bin(root / "features" / c.lower() / f"{field}.day.bin", len(cal))[keep.to_numpy()] for c in codes]
         raw[field] = pd.DataFrame(np.column_stack(cols), index=dates, columns=codes)
     universe = pd.DataFrame(False, index=dates, columns=codes)

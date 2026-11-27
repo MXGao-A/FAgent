@@ -33,6 +33,20 @@ class Splits:
     test: tuple[str, str] = ("2017-01-01", "2020-08-01")
 
 
+# v2: yearly validation blocks shown to the agent, a hidden gate year, a main test and a post-cutoff window.
+SPLITS_V2 = {
+    "train": ("2008-01-01", "2018-12-31"),
+    "v2019": ("2019-01-01", "2019-12-31"),
+    "v2020": ("2020-01-01", "2020-12-31"),
+    "v2021": ("2021-01-01", "2021-12-31"),
+    "gate": ("2022-01-01", "2022-12-31"),
+    "test": ("2023-01-01", "2026-06-30"),
+    "clean": ("2026-07-01", "2026-11-27"),
+}
+VALID_BLOCKS = ("v2019", "v2020", "v2021")
+LOCKED_V2 = ("gate", "test", "clean")
+
+
 @dataclass
 class Fit:
     pred: np.ndarray                     # one prediction per sample row (all segments)
@@ -43,26 +57,42 @@ class Fit:
 class Workspace:
     """The sample table (one row per index member per day) and a cache of factor columns on it."""
 
-    def __init__(self, panel: Panel, splits: Splits = Splits(), cache_dir: str | Path | None = None, threads: int = 2):
-        self.panel, self.splits, self.threads = panel, splits, threads
-        self.test_unlocked = False                                  # set True only by the final report
+    def __init__(self, panel: Panel, splits: Splits | dict = Splits(), cache_dir: str | Path | None = None, threads: int = 2,
+                 horizon: int = 1, locked: tuple[str, ...] = ("test",)):
+        """``splits`` is the v1 ``Splits`` or a dict name -> (start, end) that contains "train" and either "valid" or
+        the v2 validation blocks; ``horizon`` is the label length in days (decide at t, trade at t+1 close, hold h)."""
+        self.panel, self.threads, self.horizon = panel, threads, horizon
+        seg = dict(splits) if isinstance(splits, dict) else {"train": splits.train, "valid": splits.valid, "test": splits.test}
+        self.splits = splits
+        self.locked, self.unlocked = set(locked), set()
         self._zr: dict[str, np.ndarray] = {}
         self.evaluator = dsl.Evaluator(panel.fields, panel.universe)
         dates = panel.dates
-        lo, hi = dates.searchsorted(pd.Timestamp(splits.train[0])), dates.searchsorted(pd.Timestamp(splits.test[1]), "right")
+        first = min(a for a, _ in seg.values())
+        last = max(b for _, b in seg.values())
+        lo, hi = dates.searchsorted(pd.Timestamp(first)), dates.searchsorted(pd.Timestamp(last), "right")
         self._rows = slice(lo, hi)
         self.dates = dates[lo:hi]
         member = panel.universe.to_numpy()[lo:hi]
         self.day, self.stock = np.nonzero(member)                  # sample row -> (day index, stock index)
         close = panel.fields["close"]
-        self.label = self._take(close.shift(-2) / close.shift(-1) - 1.0)
+        self.label = self._take(close.shift(-(1 + horizon)) / close.shift(-1) - 1.0)
         d = self.dates[self.day]
-        self.segment = {k: np.asarray((d >= pd.Timestamp(a)) & (d <= pd.Timestamp(b)))
-                        for k, (a, b) in (("train", splits.train), ("valid", splits.valid), ("test", splits.test))}
+        self.segment = {k: np.asarray((d >= pd.Timestamp(a)) & (d <= pd.Timestamp(b))) for k, (a, b) in seg.items()}
+        if "valid" not in self.segment:
+            self.segment["valid"] = np.logical_or.reduce([self.segment[b] for b in VALID_BLOCKS if b in self.segment])
         self._cols: dict[str, np.ndarray] = {}
         self._cache_dir = Path(cache_dir) if cache_dir else None
         if self._cache_dir:
             self._cache_dir.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def test_unlocked(self) -> bool:
+        return "test" in self.unlocked
+
+    @test_unlocked.setter
+    def test_unlocked(self, value: bool) -> None:
+        (self.unlocked.add if value else self.unlocked.discard)("test")
 
     def _take(self, frame: pd.DataFrame) -> np.ndarray:
         return frame.to_numpy(dtype=np.float32)[self._rows][self.day, self.stock]
@@ -94,30 +124,43 @@ class Workspace:
         return pd.DataFrame(out, index=self.dates[days], columns=self.panel.stocks)
 
     # ------------------------------------------------------------------ model
-    def fit(self, exprs: list[str], names: list[str] | None = None, seed: int = 0) -> Fit:
-        tr, va = self.segment["train"], self.segment["valid"]
-        x = np.empty((len(self.day), len(exprs)), dtype=np.float32)
+    def fit(self, exprs: list[str], names: list[str] | None = None, seed: int = 0, train_day_step: int = 1,
+            predict: tuple[str, ...] | None = None) -> Fit:
+        """Train on "train", early-stop on "valid". ``predict`` limits which segments get predictions (others NaN),
+        and ``train_day_step`` > 1 keeps every k-th training day, both to bound memory on large universes."""
+        tr, va = self.segment["train"].copy(), self.segment["valid"]
+        if train_day_step > 1:
+            tr &= (self.day % train_day_step == 0)
+        out_rows = np.ones(len(self.day), bool) if predict is None else np.logical_or.reduce([self.segment[k] for k in predict])
+        rows = np.flatnonzero(tr | va | out_rows)
+        pos = np.full(len(self.day), -1)
+        pos[rows] = np.arange(len(rows))
+        x = np.empty((len(rows), len(exprs)), dtype=np.float32)
+        trr = self.segment["train"]
         for j, e in enumerate(exprs):                                # column by column keeps memory flat
             col = self.column(e)
-            med = np.nanmedian(col[tr])
-            mad = (np.nanmedian(np.abs(col[tr] - med)) + 1e-12) * 1.4826
-            x[:, j] = np.nan_to_num(np.clip((col - med) / mad, -3, 3), nan=0.0)
+            med = np.nanmedian(col[trr])
+            mad = (np.nanmedian(np.abs(col[trr] - med)) + 1e-12) * 1.4826
+            x[:, j] = np.nan_to_num(np.clip((col[rows] - med) / mad, -3, 3), nan=0.0)
 
         y = _zscore_by_day(self.label, self.day)
         ok = np.isfinite(y)
         params = dict(LGB_PARAMS, num_threads=self.threads, seed=seed)
-        d_train = lgb.Dataset(x[tr & ok], y[tr & ok])
-        d_valid = lgb.Dataset(x[va & ok], y[va & ok], reference=d_train)
+        d_train = lgb.Dataset(x[pos[tr & ok]], y[tr & ok])
+        d_valid = lgb.Dataset(x[pos[va & ok]], y[va & ok], reference=d_train)
         booster = lgb.train(params, d_train, num_boost_round=1000, valid_sets=[d_valid],
                             callbacks=[lgb.early_stopping(50, verbose=False)])
+        pred = np.full(len(self.day), np.nan)
+        idx = np.flatnonzero(out_rows)
+        pred[idx] = booster.predict(x[pos[idx]])
         gain = booster.feature_importance("gain")
         names = names or exprs
-        return Fit(booster.predict(x), booster.best_iteration, dict(zip(names, (gain / max(gain.sum(), 1e-12)).round(5))))
+        return Fit(pred, booster.best_iteration, dict(zip(names, (gain / max(gain.sum(), 1e-12)).round(5))))
 
     # ------------------------------------------------------------------ information coefficients
     def _check(self, segment: str) -> None:
-        if segment == "test" and not self.test_unlocked:
-            raise PermissionError("the test period is locked; only the final report may unlock it")
+        if segment in self.locked and segment not in self.unlocked:
+            raise PermissionError(f"the {segment} period is locked; only the final report may unlock it")
 
     def daily_ic(self, values: np.ndarray, segment: str, rank: bool = False) -> pd.Series:
         """Per-day cross-sectional correlation between a score and the raw label."""

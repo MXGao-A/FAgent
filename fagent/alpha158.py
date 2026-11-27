@@ -73,3 +73,8 @@ ALPHA20_NAMES = ("RESI5", "WVMA5", "RSQR5", "KLEN", "RSQR10", "CORR5", "CORD5", 
 def alpha20() -> dict[str, str]:
     a = alpha158()
     return {k: a[k] for k in ALPHA20_NAMES}
+
+
+def alpha158_full() -> dict[str, str]:
+    """All 158 features, including VWAP0 (needs a real VWAP field, as in the recent community dataset)."""
+    return {**alpha158(), "VWAP0": "vwap/close"}
