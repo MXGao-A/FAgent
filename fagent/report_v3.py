@@ -92,6 +92,41 @@ def rolling_combo(ws, lib: dict[str, str], k: int = 50, lookback: int = 120, eve
     return pred
 
 
+RIDGE_LAMBDAS = (1e2, 1e3, 1e4, 1e5, 1e6)
+
+
+def ridge_predict(ws, lib: dict[str, str], segments=EVAL) -> tuple[np.ndarray, dict]:
+    """Ridge regression of the day-standardised label on all factors (robust z-scores), fitted on the training
+    period; the penalty is chosen by Rank IC on the 2021 validation year only. Normal equations are accumulated in
+    chunks so memory stays flat."""
+    from .pipeline import _zscore_by_day
+    from .v2 import _design
+    y = _zscore_by_day(ws.label, ws.day)
+    trr = np.flatnonzero(ws.segment["train"] & np.isfinite(y))
+    k = len(lib)
+    xtx, xty, sx, n = np.zeros((k, k)), np.zeros(k), np.zeros(k), 0
+    for chunk in np.array_split(trr, max(1, len(trr) // 150_000)):
+        x = _design(ws, lib, chunk).astype(np.float64)
+        xtx += x.T @ x
+        xty += x.T @ y[chunk]
+        sx += x.sum(axis=0)
+        n += len(chunk)
+    mu, ym = sx / n, y[trr].mean()
+    cxx, cxy = xtx - n * np.outer(mu, mu), xty - n * mu * ym
+    rows = np.flatnonzero(np.logical_or.reduce([ws.segment[s] for s in segments]))
+    xs = [(c, _design(ws, lib, c) - mu.astype(np.float32)) for c in np.array_split(rows, max(1, len(rows) // 150_000))]
+    best, scan, out = None, {}, None
+    for lam in RIDGE_LAMBDAS:
+        w = np.linalg.solve(cxx + lam * np.eye(k), cxy).astype(np.float32)
+        pred = np.full(len(ws.day), np.nan)
+        for c, x in xs:
+            pred[c] = x @ w
+        scan[str(lam)] = float(ws.ic(pred, "valid")["RankIC"])
+        if best is None or scan[str(lam)] > scan[str(best)]:
+            best, out = lam, pred
+    return out, {"lambda": best, "scan": scan}
+
+
 def evaluate(ws, pred: np.ndarray) -> dict:
     ws.unlocked |= set(LOCKED_V3)
     out = {}
@@ -121,13 +156,22 @@ def main(argv=None) -> None:
     ap.add_argument("--out", default="results_v3")
     ap.add_argument("--data", default="~/.qlib/qlib_data/cn_data_recent")
     ap.add_argument("--cache", default=".cache/factors_v3")
-    ap.add_argument("--combiners", nargs="*", default=["lgb_qlib", "lgb_tuned", "rolling"])
+    ap.add_argument("--combiners", nargs="*", default=["lgb_qlib", "lgb_tuned", "rolling", "ridge"])
+    ap.add_argument("--train-start", default=None, help="robustness check: start the training period earlier")
     ap.add_argument("--libs", nargs="*", default=None, help="evaluate only these libraries (default: all)")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     res = json.loads((out / "results.json").read_text()) if (out / "results.json").exists() else {}
-    ws = make_workspace(args.data, "csi300", 1, args.cache, threads=2)
+    if args.train_start:
+        from . import data
+        from .pipeline import Workspace
+        from .v3 import SPLITS_V3
+        splits = dict(SPLITS_V3, train=(args.train_start, SPLITS_V3["train"][1]))
+        ws = Workspace(data.load_qlib(Path(args.data).expanduser(), "csi300"), splits, cache_dir=args.cache, threads=2,
+                       horizon=1, locked=LOCKED_V3)
+    else:
+        ws = make_workspace(args.data, "csi300", 1, args.cache, threads=2)
     for name, lib in libraries().items():
         if args.libs and name not in args.libs:
             continue
@@ -142,6 +186,8 @@ def main(argv=None) -> None:
                 params, scan = tune(ws, lib)
                 extra = {"params": params, "scan": scan}
                 pred = lgb_predict(ws, lib, params)
+            elif comb == "ridge":
+                pred, extra = ridge_predict(ws, lib)
             else:
                 pred = rolling_combo(ws, lib)
             res[key] = {"n_factors": len(lib), **extra, **evaluate(ws, pred)}
