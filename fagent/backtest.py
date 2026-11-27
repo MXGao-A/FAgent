@@ -22,7 +22,7 @@ DAYS_PER_YEAR = 238        # Qlib's annualisation convention for China A-shares
 
 def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int = 5, account: float = 1e8,
                  open_cost: float = 0.0005, close_cost: float = 0.0015, min_cost: float = 5.0,
-                 limit: float = 0.095, risk_degree: float = 0.95, trade_unit: int = 100) -> pd.DataFrame:
+                 limit: float = 0.095, risk_degree: float = 0.95, trade_unit: int = 100, every: int = 1) -> pd.DataFrame:
     """Simulate the strategy over ``score.index``. Returns one row per day: return, cost, bench, turnover, value.
 
     ``return`` is the portfolio return before costs and ``cost`` the cost paid, both as a fraction of the
@@ -39,7 +39,7 @@ def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int 
     prev_value, rows = float(account), []
     for i in range(len(dates)):
         cost = traded = 0.0
-        s = s_all[i - 1] if i > 0 else None
+        s = s_all[i - 1] if i > 0 and i % every == 0 else None      # trade only every `every` days
         if s is not None and np.isfinite(s).any():
             frozen = np.isnan(close[i]) | (np.abs(change[i]) >= limit)
             held = list(amount)
