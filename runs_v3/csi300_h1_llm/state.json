@@ -152,7 +152,12 @@
   "RANKQ80_10_WIDEINTRA_MINUS_MED18": "(ts_quantile(rank(where(((high / low) > ts_quantile((high / low), 60, 0.8)), (close / open), 1)), 10, 0.8) - ts_median(rank((close / open)), 180))",
   "RANKQ90_NEARPEAK10_MINUS_MED120": "(ts_quantile(rank((close / ts_max(close, 10))), 20, 0.9) - ts_median(rank((close / ts_max(close, 10))), 120))",
   "RANKQ90_JOINT5DV_MINUS_MED120": "(ts_quantile((rank(pct_change(close, 5)) * rank((ts_mean(volume, 5) / ts_mean(volume, 60)))), 20, 0.9) - ts_median((rank(pct_change(close, 5)) * rank((ts_mean(volume, 5) / ts_mean(volume, 60)))), 120))",
-  "RET_TO_NEXTVOL_CORR40": "ts_corr(delay(demean(returns), 1), (volume / ts_mean(volume, 20)), 40)"
+  "RET_TO_NEXTVOL_CORR40": "ts_corr(delay(demean(returns), 1), (volume / ts_mean(volume, 20)), 40)",
+  "RANKQ80_10_ACTIVE10D_MINUS_MED18": "(ts_quantile(rank(where((ts_mean(volume, 10) > ts_mean(volume, 60)), pct_change(close, 10), 0)), 10, 0.8) - ts_median(rank(pct_change(close, 10)), 180))",
+  "HEAVY_XSGAIN3_RANKMAX20_MINUS_ME": "(ts_max(rank(where((volume > ts_quantile(volume, 60, 0.8)), demean(pct_change(close, 3)), 0)), 20) - ts_median(rank(pct_change(close, 3)), 120))",
+  "RANKQ80_10_JOINTCV_MINUS_MED180": "(ts_quantile((rank((close / vwap)) * ts_rank(volume, 60)), 10, 0.8) - ts_median((rank((close / vwap)) * ts_rank(volume, 60)), 180))",
+  "RANKQ90_MADEV60_MINUS_MED120": "(ts_quantile(rank((close / ts_mean(close, 60))), 20, 0.9) - ts_median(rank((close / ts_mean(close, 60))), 120))",
+  "TSRANK_ACTIVE10D_RANKQ90_120": "ts_rank(ts_quantile(rank(where((ts_mean(volume, 10) > ts_mean(volume, 100)), pct_change(close, 10), 0)), 10, 0.9), 120)"
  },
  "origin": {
   "RESI5": "Alpha20",
@@ -303,7 +308,12 @@
   "RANKQ80_10_WIDEINTRA_MINUS_MED18": "round 31",
   "RANKQ90_NEARPEAK10_MINUS_MED120": "round 31",
   "RANKQ90_JOINT5DV_MINUS_MED120": "round 31",
-  "RET_TO_NEXTVOL_CORR40": "round 31"
+  "RET_TO_NEXTVOL_CORR40": "round 31",
+  "RANKQ80_10_ACTIVE10D_MINUS_MED18": "round 32",
+  "HEAVY_XSGAIN3_RANKMAX20_MINUS_ME": "round 32",
+  "RANKQ80_10_JOINTCV_MINUS_MED180": "round 32",
+  "RANKQ90_MADEV60_MINUS_MED120": "round 32",
+  "TSRANK_ACTIVE10D_RANKQ90_120": "round 32"
  },
  "tree": {
   "R": {
@@ -4825,7 +4835,9 @@
    "hypothesis": "How concentrated a stock's recent trading is in a few days (volume spikiness) marks episodic attention bursts that are followed by reversal, independent of the price move.",
    "reason": "Spiky volume reflects transient retail attention and temporary price pressure that later unwinds, whereas evenly spread volume reflects steady institutional flow.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Volume spikiness has some signal but no new factor: max/sum concentration was a repeat (and fades in Y3), volume skew flips, and the dollar-volume rank q90-q10 spread is 0.85 with DV_RANK_STD60."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4838,7 +4850,9 @@
    "hypothesis": "Stocks that frequently land in the extreme tails of the daily cross-section (lottery-like attention) and whose moves are mostly idiosyncratic are overpriced and underperform.",
    "reason": "Repeated extreme daily rankings attract attention-driven buyers; idiosyncratic dominance indicates stock-specific speculation rather than priced market risk.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Lottery-style tail frequency is weak or unstable: mean extreme-rank distance is 0.010, the top-minus-bottom decile count flips, and idiosyncratic correlation is 0.012 and driven by Y3. Drop."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4851,7 +4865,9 @@
    "hypothesis": "The lead-lag between abnormal volume and excess returns reveals feedback trading: stocks whose gains pull in next-day volume are chased by attention traders and subsequently revert.",
    "reason": "Return-chasing volume indicates positive-feedback retail demand that pushes prices above fundamentals; volume that precedes returns indicates informed flow.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Feedback from return to next-day volume works (accepted, -0.019/-0.016/-0.012). The reverse direction (volume to next return) flips, and the absolute-return version just misses at 0.0135."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -4864,7 +4880,9 @@
    "hypothesis": "Shifts in price impact (Amihud illiquidity) relative to the stock's own history signal liquidity stress or liquidity inflows that are priced over the next days.",
    "reason": "A temporary fall in price impact accompanies speculative inflows that later reverse, while a rise reflects liquidity withdrawal that earns a premium.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Amihud illiquidity shifts are weak: the 5/60 shift is 0.014 and fades in Y3, the illiquidity rank is 0.010, and the impact rank-gap is near zero. Drop."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4877,7 +4895,9 @@
    "hypothesis": "Short rank-space q80 against a long median works on heavy-day fields, but the 60-day heavy gate on return-like fields is saturated; change the gate to a 120-day heavy threshold or a wide-range condition and apply it to gap and peak fields.",
    "reason": "Gaps and intraday peaks on heavy or wide-range days are attention-driven overreactions distinct from close-to-close gains, so their extreme tails should revert without duplicating the heavy-return factor.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Using a 120-day heavy gate on the gap, and a wide-range gate on intraday returns, gave two accepted q80 factors; the heavy-day peak version flips in Y3. Changing the gate works better than changing the field."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -4890,7 +4910,9 @@
    "hypothesis": "Rank-space q90-minus-median works on stretch fields, but smoothed 5-day fields collapse onto the 5-day factor; change the structure of the field to trend residuals, drawdown from the recent peak and a 3-day horizon with a longer tail window.",
    "reason": "Deviation from a local trend and distance from the recent peak measure overextension differently from cumulative return, so their own-history tails should revert with less overlap.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Near-peak close/10-day-max q90 accepted (stable, -0.016/-0.019/-0.023); the trend residual is a structural duplicate of RESI10, and 3-day returns are 0.72 with the 10-day q90 factor."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -4903,7 +4925,9 @@
    "hypothesis": "Down-day recovery is unstable in raw form; the weakest step is the normalisation, so use a simple off-low rank field on down days measured against the stock's own long-run history or restricted to heavy-volume down days.",
    "reason": "Dip-buying is only informative when it is unusual for the stock or happens with heavy participation, which separates genuine demand from routine intraday noise.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Off-low rank fields on down days are still weak or unstable (0.013 for the shift, sign flips for the heavy-down and q90 forms). Conditioning on the sign of the own return does not rescue down-day recovery."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4916,7 +4940,9 @@
    "hypothesis": "Rank-space own-history normalisation combined with heavy-volume gain reversal: compare the stock's return ranks on heavy days with its ranks on light days or its long-run median, using means and maxima instead of the saturated q90/ts_rank forms.",
    "reason": "Gains concentrated on heavy days, relative to the stock's normal or light-day behaviour, indicate attention-driven price pressure that reverts at weekly horizons.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "Comparing heavy-day and light-day return ranks fails: mean and q90 differences are unstable or near zero, and the dollar-volume-top max is 0.94 with RANKQ90_HEAVY_MINUS_MED120."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4929,7 +4955,9 @@
    "hypothesis": "Joint rank fields work with rank-space upper-tail normalisation; build joint fields from weekly gains times weekly abnormal volume, intraday upside times abnormal volume, and gains times volatility.",
    "reason": "Simultaneous extremes in gains and activity or risk mark attention-driven overpricing more sharply than either alone, and the new components avoid the saturated daily-return-by-volume joint field.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "The weekly joint field (5-day gain rank times 5/60 volume rank) was accepted; the upside-excursion joint is right at 0.70 with the return joint, and the return-times-volatility joint flips."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -4942,11 +4970,143 @@
    "hypothesis": "Rank-space q90-minus-median on multi-day stretch fields built from components not yet covered: the multi-day high-low range, the cumulative downside path, and the short-to-long volatility ratio.",
    "reason": "Each field measures a distinct dimension of recent extremeness (range, absence of losses, volatility burst); unusually high levels relative to the stock's history reflect attention that reverts.",
    "round": 31,
-   "notes": [],
+   "notes": [
+    "New multi-day stretch fields in q90-minus-median form are weak: 10-day range 0.010, downside path 0.005, and volatility ratio 0.008. Range and downside fields have no upper-tail reversal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0104
+  },
+  "N311": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Returns earned on unusually quiet (low-volume) days carry little news and come from slow, uninformed drift; they behave differently from heavy-day returns and may persist instead of reverting.",
+   "reason": "In China A-shares, retail attention drives heavy-day reversal. Quiet-day moves reflect gradual institutional accumulation, which should keep going over the next days.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0128
+  },
+  "N312": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Serial dependence of a stock's relative performance (rank-space autocorrelation, and whether intraday moves carry into the next open) shows whether its price is driven by feedback traders or by liquidity providers.",
+   "reason": "Positive autocorrelation marks trend-chasing flows that overshoot and later revert. Negative autocorrelation marks liquidity-driven noise. Both differ by stock, and neither is a level of return.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00277
+  },
+  "N313": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Long lower shadows (buyers stepping in at intraday lows) mark support demand. Their recent upper tail against the stock's own history, and the balance between upper and lower shadows, carry information the upper-shadow factors do not.",
+   "reason": "Repeated intraday dip-buying shows latent demand, or short-term speculators defending a price, and should be followed by different returns than plain price stretch.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0
+  },
+  "N314": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The lower tail of a stock's recent daily rank distribution (its worst relative days) against its own long-run median captures crash and capitulation risk, the mirror image of the MAX upper tail.",
+   "reason": "Recent extreme relative losses either draw rebound buying or mark ongoing distress. Measuring them in rank space against own history removes level effects.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00843
+  },
+  "N315": {
+   "parent": "N278",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "The short q80 against a long median works on heavy-day fields, but heavy-gated return fields are saturated. The weakest step is the field: use the heavy-day change in average price (vwap) and the heavy-day intraday dip, or a light-day gate instead.",
+   "reason": "Heavy-day vwap change measures where most of the volume traded, not where the stock closed. The heavy-day low captures capitulation. Light-day upper tails should behave differently from heavy-day ones.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02787
+  },
+  "N316": {
+   "parent": "N275",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Rank-space q90-minus-median works on stretch fields, but 5-day-like fields collapse onto the 5-day factor. The weakest step is the field's horizon and structure: use longer-baseline deviation, vwap-based 3-day change, and an own-history z-score.",
+   "reason": "Stretch measured against a 60-day trend, the vwap path or own volatility captures overextension that short returns do not, so it should revert in a different set of stocks.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.025
+  },
+  "N317": {
+   "parent": "N284",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Down-day recovery carries signal only relative to up-day behaviour, and the own-sign condition is unstable. The weakest step is the condition: define down days by cross-sectional rank, use a rank-space up-minus-down difference, or normalise with ts_rank.",
+   "reason": "Dip-buying on days a stock lags the market (not just when it falls) shows relative demand. A longer rank-based difference should separate it from up/down volume share.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01587
+  },
+  "N318": {
+   "parent": "N206",
+   "second_parent": "N168",
+   "op": "crossover",
+   "hypothesis": "Rank-space own-history normalisation of heavy-activity gains works at the weekly horizon. Extend it to 10-day gains under sustained activity, and to the peak rank of short heavy-day excess gains.",
+   "reason": "Gains made while attention is sustained over two weeks overshoot and revert. Measuring their upper tail against own history removes level effects.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 3,
+   "n_accepted": 3,
+   "best_score": 0.02393
+  },
+  "N319": {
+   "parent": "N206",
+   "second_parent": "N218",
+   "op": "crossover",
+   "hypothesis": "Joint rank fields (move rank times abnormal-activity rank) work with rank-space upper-tail normalisation. Build them from overnight gaps, close/vwap and 10-day gains, using ts_rank of volume or a dollar-volume ratio as the activity term.",
+   "reason": "Moves that are both large and heavily traded show attention-driven overreaction. Different move fields should catch overreaction at different points in the day and at different horizons.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0222
+  },
+  "N320": {
+   "parent": "N206",
+   "second_parent": "N229",
+   "op": "crossover",
+   "hypothesis": "The ts_rank own-history normaliser and the short q80 form work on single-day fields. Apply them to the accepted multi-day stretch fields (5-day overnight sum, 5-day mean close/vwap, 5-day mean intraday return), which have so far only been tested in q90-minus-median form.",
+   "reason": "Different normalisers of the same stretch field capture different timing of the overextension: recent peak versus own history. This should give lower correlation than repeating the q90-minus-median form.",
+   "round": 32,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0173
   }
  },
  "rounds": [
@@ -5932,6 +6092,37 @@
    "accepted": 5,
    "library_size": 149,
    "seconds": 51.2
+  },
+  {
+   "round": 32,
+   "expanded": [
+    "N311",
+    "N312",
+    "N313",
+    "N314",
+    "N315",
+    "N316",
+    "N317",
+    "N318",
+    "N319",
+    "N320"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 10,
+    "weak": 8,
+    "unoriginal": 3,
+    "correlated": 4,
+    "accepted": 5
+   },
+   "accepted": 5,
+   "library_size": 154,
+   "seconds": 57.0
   }
  ]
 }
