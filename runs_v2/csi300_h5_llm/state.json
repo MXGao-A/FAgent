@@ -172,7 +172,8 @@
   "INFO_DISCRETE120_XS": "demean((sign(pct_change(close, 120)) * (ts_mean((returns < 0), 120) - ts_mean((returns > 0), 120))))",
   "SEASON_RET40_1Y_XS": "demean(delay(pct_change(close, 40), 212))",
   "SEASON_RET20_LAG222_RANK": "rank(delay(pct_change(close, 20), 222))",
-  "COND_REV5_XS": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120) * pct_change(close, 5)))"
+  "COND_REV5_XS": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120) * pct_change(close, 5)))",
+  "COND_DVSHOCK40_XS": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40))), 5), pct_change(close, 5), 120) * log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40)))))"
  },
  "origin": {
   "KMID": "Alpha158",
@@ -344,7 +345,8 @@
   "INFO_DISCRETE120_XS": "round 14",
   "SEASON_RET40_1Y_XS": "round 14",
   "SEASON_RET20_LAG222_RANK": "round 16",
-  "COND_REV5_XS": "round 17"
+  "COND_REV5_XS": "round 17",
+  "COND_DVSHOCK40_XS": "round 18"
  },
  "model": "ridge",
  "lambda": 10000.0,
@@ -355,9 +357,9 @@
   "100000.0": 0.054114001152331975
  },
  "base_blocks": [
-  0.05471471210754463,
-  0.0964684630964498,
-  0.04601508390578118
+  0.055604712107544634,
+  0.0967884630964498,
+  0.046485083905781176
  ],
  "null_deltas": [
   [
@@ -1061,7 +1063,9 @@
    "hypothesis": "Same-period-last-year persistence is a firm-specific calendar effect, so the character of the year-ago window should persist as well as its return: its up-day share, its intraday (open-to-close) part, and its return scaled by the stock's own volatility or measured against its own annual trend. Rank transforms work best here.",
    "reason": "The rank of the lag-222 20d return was accepted and its signal is stable. Up-day share, intraday composition and volatility-scaled versions are related to that seasonal return without being copies of it, and Alpha158 has no year-ago features at all.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "The character of the year-ago window adds nothing beyond its return. The year-ago intraday return (rho 0.84), the vol-adjusted return (rho 0.97) and the excess-trend return (rho 0.90; incr +0.022/+0.023/+0.023) were copies of SEASON_RET20_LAG222_RANK. The year-ago up-day share (+0.021/+0.033/-0.016)"
+   ],
    "n": 5,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1072,7 +1076,9 @@
    "hypothesis": "Speculative event trading shows best as the turnover share on event days. An event defined against the stock's own normal range (range more than twice its 60d average), or by a wide range and a large close move together, should mark speculation that fixed thresholds miss for low- and high-volatility stocks.",
    "reason": "Fixed 7% and 9% thresholds mostly pick out stocks that are volatile anyway. A threshold relative to the stock's own range removes that level effect and measures surprise bursts, which should be less correlated with the accepted WIDE_RANGE and TAIL shares.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Range-surprise event shares relative to the stock's own norm went over the depth limit (depth 9-10), so they were never tested. The joint wide-range plus |ret|>5% share was a copy of WIDE_RANGE_DV_WEIGHT250 (rho 0.93, incr -0.008/-0.012/-0.032). Event-share definitions are exhausted unless they are "
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1083,12 +1089,49 @@
    "hypothesis": "Short-term reversal strength differs by stock: stocks whose weekly returns have reversed in the past (negative serial correlation of 5d returns) should reverse their current weekly move more, while trending stocks continue. The interaction of the stock's own reversal tendency with its latest move, and how bursty its range is, carry information that a uniform ROC5 cannot.",
    "reason": "Alpha158 applies the same reversal loading to all stocks. A stock-specific conditional reversal term is an interaction that a linear ridge on ROC features cannot form. Range burstiness (coefficient of variation of log range) is a volatility-regime feature that Alpha158 does not have.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Conditional reversal gave the largest gain so far: COND_REV5_XS (120d serial correlation of 5d returns times the current 5d return) was accepted with incr -0.022/-0.030/-0.014 and gain +0.0034/+0.0022/+0.0017. The daily-return version (1d autocorrelation times the 5d sum) flipped (+0.004/+0.007/-0.0"
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.02398,
    "best_delta": 0.00243
+  },
+  "N52": {
+   "parent": "N51",
+   "hypothesis": "Stock-specific reversal strength also works at other horizons and on market-adjusted returns: a past return weighted by the stock's own estimated serial correlation at that horizon predicts the next week's return, and the serial correlation itself marks stocks prone to overreaction.",
+   "reason": "Alpha158 reversal features (ROC, MA) assume the same reversal coefficient for every stock. COND_REV5_XS showed that a stock-specific coefficient adds a lot. Horizons of 10 and 20 days and idiosyncratic weekly returns are different interactions that the library does not contain.",
+   "round": 18,
+   "notes": [],
+   "n": 4,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00575
+  },
+  "N53": {
+   "parent": "N14",
+   "hypothesis": "How a stock's price has responded after its own past turnover shocks differs by stock. The historical correlation between a lagged turnover shock and the following 5d return, multiplied by the current shock, gives a stock-specific prediction from the shock.",
+   "reason": "DVSHOCK_XS5 applies one negative coefficient to every stock. The success of conditional reversal (N51) suggests that stock-specific coefficients learned from each stock's own history add information that a pooled linear model cannot form.",
+   "round": 18,
+   "notes": [],
+   "n": 2,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.012,
+   "best_delta": 0.00056
+  },
+  "N54": {
+   "parent": "R",
+   "hypothesis": "Intraday mean reversion and microstructure bounce (two-day range small relative to one-day ranges, negative autocorrelation of intraday returns) mark stocks dominated by liquidity-providing noise trading, whose prices are closer to fair value and drift differently over the next week.",
+   "reason": "Alpha158 has single-day candlestick shapes and close-to-close statistics, but nothing that compares ranges across days or measures how intraday moves follow each other. This is a high-low spread-estimator style signal that is new to the library.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 0,
+   "best_score": 0.00669,
+   "best_delta": -0.00079
   }
  },
  "rounds": [
@@ -1467,6 +1510,29 @@
     0.04601508390578118
    ],
    "seconds": 29.6
+  },
+  {
+   "round": 18,
+   "expanded": [
+    "N52",
+    "N53",
+    "N54"
+   ],
+   "n": 9,
+   "statuses": {
+    "invalid": 1,
+    "unstable": 4,
+    "unoriginal": 2,
+    "accepted": 1,
+    "checked_fail": 1
+   },
+   "accepted": "COND_DVSHOCK40_XS",
+   "base_blocks": [
+    0.055604712107544634,
+    0.0967884630964498,
+    0.046485083905781176
+   ],
+   "seconds": 34.5
   }
  ]
 }

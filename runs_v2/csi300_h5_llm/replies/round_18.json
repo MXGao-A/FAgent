@@ -1,0 +1,39 @@
+{
+  "notes": [
+    {"node": "N49", "note": "The character of the year-ago window adds nothing beyond its return. The year-ago intraday return (rho 0.84), the vol-adjusted return (rho 0.97) and the excess-trend return (rho 0.90; incr +0.022/+0.023/+0.023) were copies of SEASON_RET20_LAG222_RANK. The year-ago up-day share (+0.021/+0.033/-0.016) and relative range (+0.019/-0.007/+0.004) flipped sign. The seasonal family is saturated by the return itself."},
+    {"node": "N50", "note": "Range-surprise event shares relative to the stock's own norm went over the depth limit (depth 9-10), so they were never tested. The joint wide-range plus |ret|>5% share was a copy of WIDE_RANGE_DV_WEIGHT250 (rho 0.93, incr -0.008/-0.012/-0.032). Event-share definitions are exhausted unless they are written more compactly."},
+    {"node": "N51", "note": "Conditional reversal gave the largest gain so far: COND_REV5_XS (120d serial correlation of 5d returns times the current 5d return) was accepted with incr -0.022/-0.030/-0.014 and gain +0.0034/+0.0022/+0.0017. The daily-return version (1d autocorrelation times the 5d sum) flipped (+0.004/+0.007/-0.008), so the weekly horizon matters. Range CV60 flipped in Y3 (-0.046/-0.042/+0.016). This family deserves expansion at other horizons and on idiosyncratic returns."}
+  ],
+  "expansions": [
+    {
+      "parent": "N51",
+      "hypothesis": "Stock-specific reversal strength also works at other horizons and on market-adjusted returns: a past return weighted by the stock's own estimated serial correlation at that horizon predicts the next week's return, and the serial correlation itself marks stocks prone to overreaction.",
+      "reason": "Alpha158 reversal features (ROC, MA) assume the same reversal coefficient for every stock. COND_REV5_XS showed that a stock-specific coefficient adds a lot. Horizons of 10 and 20 days and idiosyncratic weekly returns are different interactions that the library does not contain.",
+      "factors": [
+        {"name": "COND_REV10_XS", "description": "240d serial correlation of non-overlapping 10d returns times the current 10d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 10), delay(pct_change(close, 10), 10), 240) * pct_change(close, 10)))"},
+        {"name": "COND_REV20_XS", "description": "200d serial correlation of 20d returns times the current 20d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 20), delay(pct_change(close, 20), 20), 200) * pct_change(close, 20)))"},
+        {"name": "COND_REV5_IDIO_XS", "description": "Conditional reversal built on the 5d sum of cross-sectionally demeaned daily returns", "expression": "demean((ts_corr(ts_sum(demean(returns), 5), delay(ts_sum(demean(returns), 5), 5), 120) * ts_sum(demean(returns), 5)))"},
+        {"name": "WEEKLY_AUTOCORR120_XS", "description": "The stock's own 120d serial correlation of 5d returns, demeaned (reversal propensity on its own)", "expression": "demean(ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120))"}
+      ]
+    },
+    {
+      "parent": "N14",
+      "hypothesis": "How a stock's price has responded after its own past turnover shocks differs by stock. The historical correlation between a lagged turnover shock and the following 5d return, multiplied by the current shock, gives a stock-specific prediction from the shock.",
+      "reason": "DVSHOCK_XS5 applies one negative coefficient to every stock. The success of conditional reversal (N51) suggests that stock-specific coefficients learned from each stock's own history add information that a pooled linear model cannot form.",
+      "factors": [
+        {"name": "COND_DVSHOCK40_XS", "description": "120d corr between the 5d/40d DV shock lagged 5 days and the 5d return, times the current shock, demeaned", "expression": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40))), 5), pct_change(close, 5), 120) * log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40)))))"},
+        {"name": "COND_REV5_DVSCALED_XS", "description": "Conditional 5d reversal scaled by the 5d/40d dollar-volume ratio (reversal stronger after heavy trading)", "expression": "demean(((ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120) * pct_change(close, 5)) * (ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40))))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Intraday mean reversion and microstructure bounce (two-day range small relative to one-day ranges, negative autocorrelation of intraday returns) mark stocks dominated by liquidity-providing noise trading, whose prices are closer to fair value and drift differently over the next week.",
+      "reason": "Alpha158 has single-day candlestick shapes and close-to-close statistics, but nothing that compares ranges across days or measures how intraday moves follow each other. This is a high-low spread-estimator style signal that is new to the library.",
+      "factors": [
+        {"name": "RANGE2D_RATIO20_XS", "description": "20d mean of the log two-day range over the 20d mean of the log one-day range, demeaned", "expression": "demean((ts_mean(log((max(high, delay(high, 1)) / min(low, delay(low, 1)))), 20) / (ts_mean(log((high / low)), 20) + 1e-06)))"},
+        {"name": "RANGE2D_RATIO60_XS", "description": "60d version of the two-day to one-day range ratio, demeaned", "expression": "demean((ts_mean(log((max(high, delay(high, 1)) / min(low, delay(low, 1)))), 60) / (ts_mean(log((high / low)), 60) + 1e-06)))"},
+        {"name": "INTRADAY_AUTOCORR60_XS", "description": "60d first-order autocorrelation of intraday (open-to-close) log returns, demeaned", "expression": "demean(ts_corr(log((close / open)), delay(log((close / open)), 1), 60))"}
+      ]
+    }
+  ]
+}

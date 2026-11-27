@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N49", "note": "Other horizons of IVOL x illiquidity did not add to IVOL10_X_IDIOILLIQ20. Three variants screened negative in every year but failed the full check: IVOL5_X_MEDILLIQ60 (-0.0003/+0.0003/-0.0001), IVOL30_X_LOWSIZE120 (+0.0005/-0.0008/-0.0007) and MEDIDIO10_X_AGGILLIQ40 (+0.0001/-0.0003/-0.0003). IVOL40 x idio burst flipped sign in Y2. The interaction looks used up at every horizon."},
+    {"node": "N50", "note": "Size-surprise variants are redundant or unstable. The rank form correlated 0.98 with IDIO_MOVE_SURPRISE20. The 1-day lagged surprise flipped sign in Y2 (+0.0003). TWO_DAY_SURPRISE60 (-0.019/-0.005/-0.017) lost in 2 of 3 years. SURPRISE40_X_LOWSIZE60 screened (-0.009/-0.011/-0.005) but was not full-checked."},
+    {"node": "N51", "note": "Failed breakouts and breakdowns are unstable: all three breakout measures flipped sign in Y2. Only the position of the open within the prior day's range (GAP_POS_PRIOR_RANGE20) screened, with a consistent negative incr IC (-0.008/-0.002/-0.014), weak in Y2. That suggests the opening auction carries some information."}
+  ],
+  "expansions": [
+    {
+      "parent": "N51",
+      "hypothesis": "Where the open lands relative to the prior day's range shows overnight demand pressure from retail. Opens that are high in the prior range, or outside it, are often reversed, and this is a persistent trait over 10-40 days.",
+      "reason": "Alpha158 measures the open only against the same day's bar (KMID, OPEN0). Comparing the open with the previous day's range is new information, and GAP_POS_PRIOR_RANGE20 already screened with the same sign in all three years.",
+      "factors": [
+        {"name": "GAP_POS_PRIOR_RANGE10", "description": "10-day mean of the open's position within the prior day's high-low range, clipped", "expression": "rank(ts_mean(clip(((open - delay(low, 1)) / ((delay(high, 1) - delay(low, 1)) + 0.0001)), -1, 2), 10))"},
+        {"name": "GAP_POS_PRIOR_RANGE_XS40", "description": "40-day mean of the cross-sectionally demeaned open position within the prior day's range", "expression": "rank(ts_mean(demean(clip(((open - delay(low, 1)) / ((delay(high, 1) - delay(low, 1)) + 0.0001)), -1, 2)), 40))"},
+        {"name": "GAP_RANGE_SCALED20", "description": "20-day mean of the overnight gap scaled by the prior day's range, clipped", "expression": "rank(ts_mean(clip(((open - delay(close, 1)) / ((delay(high, 1) - delay(low, 1)) + 0.0001)), -2, 2), 20))"},
+        {"name": "OPEN_OUTSIDE_RANGE_FREQ20", "description": "Share of the last 20 days on which the open was above the prior high or below the prior low", "expression": "rank(ts_mean(((open > delay(high, 1)) + (open < delay(low, 1))), 20))"},
+        {"name": "OPEN_ABOVE_PRIOR_HIGH_FREQ40", "description": "Share of the last 40 days on which the open was above the prior day's high", "expression": "rank(ts_mean((open > delay(high, 1)), 40))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Large idiosyncratic jump days carry news that the market under-reacts to, so the signed sum of recent jump-day idiosyncratic returns predicts drift. The steady non-jump part behaves differently.",
+      "reason": "Alpha158 momentum (ROC, SUMP/SUMN, CNTP) treats all days alike. Splitting returns into jump days, defined against each stock's own typical move size, separates news-driven moves from noise and has not been tested.",
+      "factors": [
+        {"name": "JUMP_DRIFT60", "description": "Sum of idio returns over 60 days on days whose |idio| is more than 3 times its 60-day mean", "expression": "rank(ts_sum(where((abs(demean(returns)) > (3 * ts_mean(abs(demean(returns)), 60))), demean(returns), 0), 60))"},
+        {"name": "JUMP_SIGN_COUNT120", "description": "Net count of up minus down idio jump days over 120 days", "expression": "rank(ts_sum(where((abs(demean(returns)) > (3 * ts_mean(abs(demean(returns)), 120))), sign(demean(returns)), 0), 120))"},
+        {"name": "JUMP_DRIFT_DECAY40", "description": "Linearly decayed idio return on jump days (more than 2.5 times the 60-day mean of |idio|) over 40 days", "expression": "rank(decay_linear(where((abs(demean(returns)) > (2.5 * ts_mean(abs(demean(returns)), 60))), demean(returns), 0), 40))"},
+        {"name": "NONJUMP_DRIFT60", "description": "Sum of idio returns over 60 days excluding jump days (continuous information)", "expression": "rank(ts_sum(where((abs(demean(returns)) < (2 * ts_mean(abs(demean(returns)), 60))), demean(returns), 0), 60))"}
+      ]
+    },
+    {
+      "parent": "N2",
+      "hypothesis": "Idiosyncratic risk measured in cross-sectional z-score units (each day's move divided by that day's dispersion) removes market-wide dispersion regimes. It captures persistent firm-specific risk and tail frequency that the raw demeaned IVOL20 mixes with time variation in dispersion.",
+      "reason": "IVOL20_XS uses raw demeaned returns, so high-dispersion days dominate it. Z-score-based mean, median and tail frequency weight every day equally and may add information while staying below the 0.8 correlation cap.",
+      "factors": [
+        {"name": "ZIVOL_MEDIAN40", "description": "40-day median of absolute cross-sectional z-score of returns", "expression": "rank(ts_median(abs(zscore(returns)), 40))"},
+        {"name": "ZTAIL_FREQ60", "description": "Share of the last 60 days with |cross-sectional z| > 2", "expression": "rank(ts_mean((abs(zscore(returns)) > 2), 60))"},
+        {"name": "ZQUIET_FREQ40", "description": "Share of the last 40 days with |cross-sectional z| < 0.3 (persistently boring stocks)", "expression": "rank(ts_mean((abs(zscore(returns)) < 0.3), 40))"},
+        {"name": "ZUPTAIL_FREQ60", "description": "Share of the last 60 days with cross-sectional z > 2 (lottery-like up-days in dispersion units)", "expression": "rank(ts_mean((zscore(returns) > 2), 60))"}
+      ]
+    }
+  ]
+}
