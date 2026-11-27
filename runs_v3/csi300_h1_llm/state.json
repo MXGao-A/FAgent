@@ -116,7 +116,11 @@
   "RANKQ90_DVRANK_MINUS_MED120": "(ts_quantile(rank(dollar_volume), 20, 0.9) - ts_median(rank(dollar_volume), 120))",
   "RANKQ90_EFFICIENCY_MINUS_MED120": "(ts_quantile(rank((returns / ((high / low) - 0.999))), 20, 0.9) - ts_median(rank((returns / ((high / low) - 0.999))), 120))",
   "RANKQ90_20_MINUS_Q90_120": "(ts_quantile(rank(returns), 20, 0.9) - ts_quantile(rank(returns), 120, 0.9))",
-  "RANKQ90_PEAK5_MINUS_MED120": "(ts_quantile(rank((ts_max(high, 5) / delay(close, 5))), 20, 0.9) - ts_median(rank((ts_max(high, 5) / delay(close, 5))), 120))"
+  "RANKQ90_PEAK5_MINUS_MED120": "(ts_quantile(rank((ts_max(high, 5) / delay(close, 5))), 20, 0.9) - ts_median(rank((ts_max(high, 5) / delay(close, 5))), 120))",
+  "RANKQ90_HEAVYRET_MINUS_MED120": "(ts_quantile(rank(where((volume > ts_quantile(volume, 120, 0.8)), returns, 0)), 20, 0.9) - ts_median(rank(where((volume > ts_quantile(volume, 120, 0.8)), returns, 0)), 120))",
+  "DVRANK_PEAK_VS_MEAN20": "(ts_max(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 20))",
+  "RANKQ90_RANGE_MINUS_MED120": "(ts_quantile(rank((high / low)), 20, 0.9) - ts_median(rank((high / low)), 120))",
+  "ACTIVE20D_RANKQ90_MINUS_MED120": "(ts_quantile(where((ts_mean(volume, 20) > ts_mean(volume, 120)), rank(pct_change(close, 20)), 0.5), 40, 0.9) - ts_median(rank(pct_change(close, 20)), 120))"
  },
  "origin": {
   "RESI5": "Alpha20",
@@ -231,7 +235,11 @@
   "RANKQ90_DVRANK_MINUS_MED120": "round 23",
   "RANKQ90_EFFICIENCY_MINUS_MED120": "round 23",
   "RANKQ90_20_MINUS_Q90_120": "round 23",
-  "RANKQ90_PEAK5_MINUS_MED120": "round 23"
+  "RANKQ90_PEAK5_MINUS_MED120": "round 23",
+  "RANKQ90_HEAVYRET_MINUS_MED120": "round 24",
+  "DVRANK_PEAK_VS_MEAN20": "round 24",
+  "RANKQ90_RANGE_MINUS_MED120": "round 24",
+  "ACTIVE20D_RANKQ90_MINUS_MED120": "round 24"
  },
  "tree": {
   "R": {
@@ -3553,7 +3561,9 @@
    "hypothesis": "A stock's systematic exposure to the market (beta, downside correlation, co-movement with the size of market moves) is mispriced by A-share retail investors, who prefer high-beta lottery-like stocks.",
    "reason": "Under the low-beta anomaly and with leverage-constrained investors, high-beta and high-downside-correlation stocks are overbought and earn lower subsequent returns.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Market beta, downside-minus-total correlation and coskew all flip sign across years (|IC| <= 0.015 in Y1 only); systematic exposure carries no stable 1-day signal in CSI 300. Drop."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3566,7 +3576,9 @@
    "hypothesis": "Information that arrives continuously as many small moves (frog-in-the-pan) is underreacted to, while the same cumulative move made in a few large jumps is overreacted to.",
    "reason": "Limited attention means investors notice discrete jumps but not gradual drifts, so the discreteness of a past move predicts whether it continues or reverses.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Frog-in-the-pan discreteness measures are weak (0.003-0.006); sign-count information continuity adds nothing. Drop."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3579,7 +3591,9 @@
    "hypothesis": "Lower shadows (intraday dips that were bought back) mark absorbed selling pressure and price support, especially on active days, while upper-shadow dominance marks distribution.",
    "reason": "The upper shadow already predicts negative returns. Its counterpart, the lower shadow, should carry opposite or complementary information about demand at lower prices.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "All lower-shadow formulas are unoriginal (similarity 1.00 with KLOW), including the rank-q90 form; the lower-shadow field is blocked."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3592,7 +3606,9 @@
    "hypothesis": "How far price deviates from its own recent linear trend, and how clean that trend is, separates orderly trends from stretched moves that revert.",
    "reason": "Prices that overshoot their local trend line attract short-term liquidity provision and mean-revert, while smooth trends reflect slow information diffusion.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Trend residual over volatility is consistently negative but weak (0.012); signed R2 is Y1-driven; the 60-day residual rank is 0.77 with XS_REV20_DECAY. Trend deviation restates reversal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3605,7 +3621,9 @@
    "hypothesis": "Heavy-volume gains revert, but raw gain magnitudes are saturated; the weakest step is the gain's unit, so measure heavy-day gains per unit of volume surge, relative to the stock's own gain history, or as a share of total movement.",
    "reason": "Gains that came with little price impact per unit of excess volume, or that are extreme relative to the stock's own history, signal attention-driven overbuying that is different from plain size.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Changing the unit of heavy-day gains (ts-rank, per volume ratio, share of total move) stays 0.86-0.90 with XSGAIN_HEAVY2X_DECAY60; heavy-gain magnitudes are saturated in every unit."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3618,7 +3636,9 @@
    "hypothesis": "The MAX effect survives in rank space; the weakest step is the field, so apply rank-space upper-tail normalisation to attention and price-efficiency fields rather than to returns.",
    "reason": "Extreme attention (volume spikes) and efficient one-directional gains are lottery signals that are not mechanically tied to volatility.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Return-per-range rank q90 was accepted (-0.024/-0.020/-0.017); the volume-ratio rank q90 dies in Y3 and the return-minus-liquidity rank flips, so only price-based fields transfer."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3631,7 +3651,9 @@
    "hypothesis": "MAX alone collapses onto IVOL; the weakest step is the statistic, so compare the recent rank-space tail with the stock's own long-run tail or with its recent typical day, instead of with volatility.",
    "reason": "A shift in a stock's tail relative to its own history signals a new lottery-like episode, which raw MAX and volatility do not separate.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Recent q90 minus the stock's own long q90 was accepted (-0.023/-0.014/-0.023); q90 minus a same-window median is weak (0.006) and weekly-max averages are 0.87 with RANKQ90_20_MINUS_MED120. The long-window baseline is essential."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3644,7 +3666,9 @@
    "hypothesis": "Rank-space upper-tail normalisation works, and heavy-volume moves revert; put the volume information inside the ranked field (liquidity rank and the return-times-liquidity rank) rather than gating outside it.",
    "reason": "Days when a stock is both a top performer and a top-liquidity name in the cross-section capture attention-driven overbuying, and normalising against the stock's own history removes static size effects.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Liquidity-rank q90 minus median was accepted (-0.025/-0.020/-0.020); return x liquidity rank products flip and surge-scaled 5-day returns are 0.94 with the plain 5-day version."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3657,7 +3681,9 @@
    "hypothesis": "Rank-space q90-minus-median transfers to new fields; apply it to multi-day stretch fields (5-day peak excursion, distance from the short moving average) that capture overextension at horizons between daily MAX and monthly gains.",
    "reason": "Overextension measured against the recent base, normalised in rank space against the stock's own history, should revert like MAX while being computed from different price paths.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "5-day peak excursion rank q90 and q80 over 10 days minus 250-day median were both accepted (the latter strong, -0.033/-0.024/-0.028); close over 5-day MA is 0.85 with the 5-day return version."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -3670,11 +3696,143 @@
    "hypothesis": "Rank-space tails of abnormal-volume days revert asymmetrically (the accepted positive tail asymmetry); extend the asymmetry to intraday extremes and weekly moves on heavy days, and isolate the heavy loss tail.",
    "reason": "Heavy-volume capitulation days and heavy-volume euphoria days are handled differently by retail investors, so the balance of the two tails predicts the next-day return.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Extending heavy-day rank tail asymmetry to 2x volume, intraday extremes or heavy weeks is weak (0.008-0.014); only the original 1.5x median close-to-close asymmetry works."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.01393
+  },
+  "N231": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Concentration of recent trading in a single burst day (attention shock) rather than steady activity marks transient retail attention that unwinds.",
+   "reason": "Attention-driven buying concentrated in one day pushes prices above value and subsequently reverses, while evenly spread volume reflects informed, persistent demand.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0179
+  },
+  "N232": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Anchoring on the 52-week high and low makes investors under- or over-react near those reference prices.",
+   "reason": "Stocks close to their 52-week high face anchoring resistance and stocks far below face disposition selling, creating short-horizon predictable flows distinct from return-based reversal.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01147
+  },
+  "N233": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Lead-lag between abnormal volume and the next day's excess return reveals whether volume shocks carry information that is incorporated with delay or noise that reverses.",
+   "reason": "Stocks where yesterday's abnormal activity predicts today's return have slow-moving order flow; the sign and strength of that dependence should persist one more day.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0094
+  },
+  "N234": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Path efficiency (net move divided by total distance travelled) separates clean directional moves from choppy noise; efficient excess moves reflect concentrated one-way flow that reverts.",
+   "reason": "A move made with little back-and-forth signals crowded one-sided trading, which in A-shares tends to overshoot and revert at short horizons.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01707
+  },
+  "N235": {
+   "parent": "N156",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Heavy-volume days set reference prices for the investors who traded on them; the weakest step was measuring gains, so instead measure where price stands relative to the high and low printed on heavy days.",
+   "reason": "Price below heavy-day highs leaves trapped buyers who sell into recoveries (overhang), while price above heavy-day lows reflects supported positions; this uses levels, not gain magnitudes.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01437
+  },
+  "N236": {
+   "parent": "N96",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "The MAX effect is relative to each stock's own history; the weakest step is the normaliser, so compare the recent extreme with the stock's own long-run tail or its time-series rank instead of volatility.",
+   "reason": "A daily extreme that is unusual for that particular stock signals a lottery-like shock that attracts overpaying buyers and later reverts.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0242
+  },
+  "N237": {
+   "parent": "N176",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "MAX collapses onto IVOL because both rank stocks by dispersion; the weakest step is the normalisation, so subtract the volatility rank from the MAX rank to isolate extremes that are large relative to a stock's typical volatility.",
+   "reason": "Lottery demand is about skewed one-day jumps, not overall volatility; removing the volatility rank leaves the jump component that should revert.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00827
+  },
+  "N238": {
+   "parent": "N206",
+   "second_parent": "N168",
+   "op": "crossover",
+   "hypothesis": "Rank-space q90-minus-baseline normalisation works and gains on heavy volume and at weekly-to-monthly horizons revert; apply it to 10-day returns with longer windows and to fields where volume enters inside the ranked quantity.",
+   "reason": "Repeated extreme ranks of multi-day or heavy-volume gains relative to the stock's own history mark overextended attention-driven moves.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02163
+  },
+  "N239": {
+   "parent": "N206",
+   "second_parent": "N218",
+   "op": "crossover",
+   "hypothesis": "Rank-space upper tails revert and conditions must enter inside the ranked field; apply q90 to returns on liquidity-rising days and to risk-adjusted monthly gains.",
+   "reason": "Extreme ranks that coincide with rising relative liquidity or that are large per unit of risk are the most crowded and should revert.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01627
+  },
+  "N240": {
+   "parent": "N206",
+   "second_parent": "N229",
+   "op": "crossover",
+   "hypothesis": "Rank-space q90-minus-median transfers to stretch fields; apply it to daily range, rebound from the recent low and multi-day range, which are not yet used in rank space.",
+   "reason": "Repeatedly extreme ranges or rebounds relative to the stock's own history signal speculative episodes that revert.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0186
   }
  },
  "rounds": [
@@ -4404,6 +4562,39 @@
    "accepted": 5,
    "library_size": 113,
    "seconds": 49.1
+  },
+  {
+   "round": 24,
+   "expanded": [
+    "N231",
+    "N232",
+    "N233",
+    "N234",
+    "N235",
+    "N236",
+    "N237",
+    "N238",
+    "N239",
+    "N240"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "correlated": 7,
+    "accepted": 4,
+    "weak": 10,
+    "invalid": 3,
+    "unstable": 4,
+    "repeat": 1,
+    "unoriginal": 1
+   },
+   "accepted": 4,
+   "library_size": 117,
+   "seconds": 44.9
   }
  ]
 }
