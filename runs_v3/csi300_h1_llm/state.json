@@ -69,7 +69,13 @@
   "XSGAIN_ON_DVRANK_RISE40": "ts_sum(where(((rank(dollar_volume) > (ts_mean(rank(dollar_volume), 20) + 0.1)) * (demean(returns) > 0)), demean(returns), 0), 40)",
   "CLOSE_VWAP_MAX10": "ts_max(demean((close / vwap)), 10)",
   "XSRET_DECAY_VOL15X60_15": "decay_linear(where((volume > (1.5 * ts_median(volume, 60))), demean(returns), 0), 15)",
-  "MAX_BEYOND_2SIGMA10": "max((ts_max(demean(returns), 10) - (2 * ts_std(demean(returns), 60))), 0)"
+  "MAX_BEYOND_2SIGMA10": "max((ts_max(demean(returns), 10) - (2 * ts_std(demean(returns), 60))), 0)",
+  "XSGAIN_ON_VOL15X60_40": "ts_sum(where((volume > (1.5 * ts_median(volume, 60))), max(demean(returns), 0), 0), 40)",
+  "XSGAIN_ON_RANGERANK_JUMP40": "ts_sum(where((rank((high / low)) > (ts_mean(rank((high / low)), 20) + 0.2)), max(demean(returns), 0), 0), 40)",
+  "XSGAIN_ON_VOLDOUBLE40": "ts_sum(where((volume > (2 * delay(volume, 1))), max(demean(returns), 0), 0), 40)",
+  "ABSXS_DVRANK_CORR60": "ts_corr(abs(demean(returns)), rank(dollar_volume), 60)",
+  "ZMAX_EXCESS10": "max((ts_max(zscore(returns), 10) - 2), 0)",
+  "XSRET_ON_VOLQ90_120_20": "ts_sum(where((volume > ts_quantile(volume, 120, 0.9)), demean(returns), 0), 20)"
  },
  "origin": {
   "RESI5": "Alpha20",
@@ -137,7 +143,13 @@
   "XSGAIN_ON_DVRANK_RISE40": "round 13",
   "CLOSE_VWAP_MAX10": "round 13",
   "XSRET_DECAY_VOL15X60_15": "round 13",
-  "MAX_BEYOND_2SIGMA10": "round 13"
+  "MAX_BEYOND_2SIGMA10": "round 13",
+  "XSGAIN_ON_VOL15X60_40": "round 14",
+  "XSGAIN_ON_RANGERANK_JUMP40": "round 14",
+  "XSGAIN_ON_VOLDOUBLE40": "round 14",
+  "ABSXS_DVRANK_CORR60": "round 14",
+  "ZMAX_EXCESS10": "round 14",
+  "XSRET_ON_VOLQ90_120_20": "round 14"
  },
  "tree": {
   "R": {
@@ -1959,7 +1971,9 @@
    "hypothesis": "Momentum acceleration: a stock whose recent price change is speeding up relative to the previous period attracts trend-chasers, which overshoots and partially reverses the next day.",
    "reason": "Acceleration captures the second derivative of price, which differs from level reversal and momentum and reflects crowding by short-horizon traders.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Momentum acceleration is weak (10-day acceleration 0.011, excess-return slope 0.012) and the slope shift flips sign in Y3; acceleration adds nothing beyond reversal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1972,7 +1986,9 @@
    "hypothesis": "Drawdown depth from the recent peak captures loss aversion and forced selling: stocks far below their recent high face supply from trapped holders, while those at the high face less.",
    "reason": "Distance to the recent peak is a reference-point effect at a horizon (60-120 days) different from the 52-week anchor that failed.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Drawdown and close-to-high flip sign; max drawdown depth is consistent positive but just below threshold (0.0146), so drawdown is at most a weak signal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1985,7 +2001,9 @@
    "hypothesis": "Jump concentration: when a stock's recent excess-return variation is dominated by one or few large days (jumpy, news-driven) rather than many small moves (diffusive), its next-day return differs.",
    "reason": "Jump-driven volatility reflects discrete information or speculative spikes that are priced differently from diffusive noise; the share measure is scale-free and so less tied to raw volatility.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Jump concentration (max share, Herfindahl, 2-sigma frequency) is weak or unstable (<= 0.010); how jumpy returns are carries no 1-day information."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1998,7 +2016,9 @@
    "hypothesis": "Intraday excursion asymmetry around the open: how far the price explored above versus below the opening price reveals intraday buying or selling pressure that is not fully reflected in the close.",
    "reason": "Upward exploration from the open that is not held marks rejected demand, while downward exploration marks absorbed selling; upper shadows worked when conditioned on volume.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Open excursion skew is consistently negative but weak (0.013), driven by Y1, and the rank-gap version flips; open-anchored asymmetry is marginal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2011,7 +2031,9 @@
    "hypothesis": "The MAX effect exists, but dividing by volatility or own history repeats existing factors; replace the normalisation by orthogonalising MAX against volatility via rank difference, by a threshold excess over a volatility band, or by measuring multi-day lottery runs.",
    "reason": "Subtractive rank normalisation removes the volatility component without the ratio instability, and multi-day runs capture lottery demand that single-day MAX misses.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "MAX beyond 2-sigma was accepted (-0.021/-0.014/-0.012); the rank difference flips and the 3-day-run MAX is 0.79 with IVOL_DEMEAN20, so only a thresholded excess over vol works."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2024,7 +2046,9 @@
    "hypothesis": "Lottery demand exists and the vwap field worked; the weakest step is still the field, so measure extremes of the close relative to the day's typical price, cross-sectional frequency of top vwap gains, and vwap MAX on attention days.",
    "reason": "Smoothed price fields filter closing noise; closing strength extremes and repeated top vwap gains reflect speculative buying that reverses.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Close-vs-vwap MAX was accepted (-0.027/-0.009/-0.026); the vwap top-5% frequency is empty and the high-volume vwap MAX is 0.88 with VWAP_MAX10."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2037,7 +2061,9 @@
    "hypothesis": "Reversal interacts with turnover instability, but turnover CV and liquidity-rank std are poor instability measures; use log-volume dispersion rank and weekly volume range instead.",
    "reason": "Log-volume dispersion and the max/min volume range within a week capture erratic participation scale-free, so moves made amid erratic participation are more likely liquidity-driven and revert.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Log-volume erratic conditioning is empty (log of zero volume likely), the volume-range product is 0.78 with XS_REV20_DECAY and the volume-dispersion loss version is weak (0.007)."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2050,7 +2076,9 @@
    "hypothesis": "Excess-return reversal is concentrated in moves made under sustained or long-baseline abnormal own activity, rather than single-day spikes against short baselines.",
    "reason": "Two-day sustained volume surges and surges against a long baseline mark genuine attention shocks whose price pressure later unwinds; the 20-day baseline faded in Y3.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Decay-weighted reversal on 1.5x-median-volume days was accepted (-0.021/-0.020/-0.015); the 120-day baseline is 0.75 with XSRET_VW_MINUS_EW20 and the sustained-volume version is weak (0.013)."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2063,7 +2091,9 @@
    "hypothesis": "Reversal is concentrated in moves made when the stock's volatility rank jumps or while its range rank is unstable, extending the accepted range-rank jump factor with shallower formulas.",
    "reason": "Moves made during volatility-regime shifts are likely liquidity or noise-trader driven and revert; vol-of-vol in rank space is distinct from level volatility.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Vol-rank jump conditioning is weak (0.012), and range-rank instability conditioning and product are just below threshold (0.0145/0.0147) with a weak Y2."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2076,11 +2106,143 @@
    "hypothesis": "Reversal around liquidity-rank shocks depends on the joint attention-volatility shock and on the day after the shock; gains on rank rises are the counterpart of the accepted loss version.",
    "reason": "Joint liquidity and range rank jumps mark strong attention events; the day after an attention shock carries residual price pressure; winners on rank rises are bought by attention-driven traders.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Gains on liquidity-rank rise days over 40 days were accepted (-0.028/-0.018/-0.023); the joint dv-range jump is 0.75 with XSRET_ON_DVRANK_JUMP20 and the day-after-jump version is weak (0.006)."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.02323
+  },
+  "N131": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How persistent a stock's volatility and activity are (their day-to-day autocorrelation) separates information-driven clustering from transient noise shocks that revert.",
+   "reason": "VOL_AUTOCORR20 shows that volume persistence is priced; range and absolute excess-return persistence measure volatility clustering, which reflects slow information arrival versus liquidity shocks.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01317
+  },
+  "N132": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "When the attention peak happened and how skewed the volume distribution is matter: a recent volume peak or a heavily right-skewed volume history marks attention-driven buying that then fades.",
+   "reason": "Investors with limited attention buy after attention shocks; the price pressure decays with the age of the shock, so peak recency and skew should predict returns in a different way than volume levels.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0131
+  },
+  "N133": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How tightly volume and volatility move together shows whether price moves come with informed trading (they move together) or with illiquidity, where prices move without volume.",
+   "reason": "Under the mixture-of-distributions model volume and volatility co-move with information flow; when they decouple, moves reflect liquidity frictions that revert.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01747
+  },
+  "N134": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Cross-sectional return seasonality extends beyond the four most recent same-weekday lags to longer weekly lags and to monthly and annual cycles.",
+   "reason": "XS_WEEKDAY_SEASON4 shows recurring patterns from periodic flows (fund rebalancing, payroll, reporting); monthly and annual lags pick up calendar-driven flows that recur.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00793
+  },
+  "N135": {
+   "parent": "N96",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "The MAX effect exists, but normalising by own volatility repeats IVOL; normalise each day's return by that day's cross-sectional dispersion, or by the stock's next-largest returns, instead.",
+   "reason": "Cross-sectional z-scoring removes market-wide dispersion regimes without using the stock's own volatility, and a spike gap separates a single lottery day from broad strength.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02073
+  },
+  "N136": {
+   "parent": "N97",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Lottery demand shows in smoothed price fields; the weakest step is still the field, so use typical price against the previous close, weak closes against vwap, and a vwap MAX measured against the stock's own upper tail.",
+   "reason": "VWAP_MAX10 and CLOSE_VWAP_MAX10 worked because typical-price fields filter out tick noise; related fields should capture overpricing from speculative demand without repeating close-to-close volatility.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01933
+  },
+  "N137": {
+   "parent": "N78",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Reversal interacts with turnover instability, but turnover CV and log-volume std are poor measures; measure instability as day-to-day volume doubling or a wide 5-day volume range, built from raw volume ratios.",
+   "reason": "Sharp volume discontinuities mark liquidity shocks whose price effects revert; raw volume ratios avoid the log of zero volume that made earlier versions empty.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0176
+  },
+  "N138": {
+   "parent": "N7",
+   "second_parent": "N11",
+   "op": "crossover",
+   "hypothesis": "Reversal of moves made on abnormal own-volume days is asymmetric: gains and losses made on high-volume days revert differently, and extreme-quantile volume days stand apart from median-multiple days.",
+   "reason": "Splitting gains and losses gave distinct, accepted signals for liquidity-rank rises; attention-driven buying (gains) and liquidity-driven selling (losses) should revert at different speeds.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 2,
+   "n_accepted": 2,
+   "best_score": 0.02477
+  },
+  "N139": {
+   "parent": "N7",
+   "second_parent": "N73",
+   "op": "crossover",
+   "hypothesis": "Reversal of moves made on range-rank jump days is asymmetric between gains and losses, and the most recent volatility-jump moves revert most.",
+   "reason": "XSRET_ON_RANGERANK_JUMP20 works; volatility shocks with gains likely reflect overreaction from speculative demand, while losses reflect forced selling, so splitting the sides and recency weighting may add information.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02213
+  },
+  "N140": {
+   "parent": "N7",
+   "second_parent": "N63",
+   "op": "crossover",
+   "hypothesis": "Liquidity-rank shocks condition reversal in both directions: moves made while the stock's liquidity rank falls (fading interest) also revert, and losses on liquidity-rank jump days rebound.",
+   "reason": "Rises in liquidity rank worked as conditions; falls mark moves made with little liquidity, whose price impact should revert, a mirror image that is likely only weakly correlated with the rise factors.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0032
   }
  },
  "rounds": [
@@ -2494,6 +2656,37 @@
    "accepted": 4,
    "library_size": 66,
    "seconds": 24.1
+  },
+  {
+   "round": 14,
+   "expanded": [
+    "N131",
+    "N132",
+    "N133",
+    "N134",
+    "N135",
+    "N136",
+    "N137",
+    "N138",
+    "N139",
+    "N140"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 13,
+    "unstable": 6,
+    "accepted": 6,
+    "invalid": 1,
+    "correlated": 4
+   },
+   "accepted": 6,
+   "library_size": 72,
+   "seconds": 24.6
   }
  ]
 }
