@@ -1,17 +1,30 @@
 {
-  "feedback": "Round 1 added three reversal/abnormal-volume factors and improved every validation metric: IC 0.0407 -> 0.0466, Rank IC 0.0393 -> 0.0446, ARR +12.15% -> +17.90%, IR 0.98 -> 1.38, MDD -13.27% -> -12.00%. REV5 alone has a stable single-factor Rank IC (+0.053 train, +0.052 valid), which strongly supports short-term reversal. VWREV5 is also strong (+0.044 / +0.051) but correlated 0.83 with REV5, so its separate contribution is unclear. VRATIO20 is weak but stable in sign (-0.012 / -0.013), consistent with high abnormal volume predicting lower returns. The three factors were tested together, so their individual marginal contributions to the model are not identified. Next step: try a different, untested family instead of more reversal variants. The library has no measure of return-based volatility or lottery-like extreme returns.",
+  "feedback": "Round 1 was accepted: validation IC rose from 0.0401 to 0.0478 (+19%), Rank IC from 0.0392 to 0.0466, and ARR from +14.87% to +17.82% with IR up to 1.41 and a slightly smaller drawdown. The single-factor results support the overreaction hypothesis: REV5 is strong and stable (Rank IC +0.052 train, +0.052 valid), VREV5 is nearly as strong but is 0.93 correlated with REV5, so volume-scaling added little distinct information. MAXRET20 is weak in train (+0.010) but better in validation (+0.034), so the lottery effect is less reliable than plain reversal. What follows: the reversal gap is now filled; the next unexploited dimension is the level of trading activity and risk itself (abnormal turnover and volatility), which the library only touches through dispersion ratios (VSTD/WVMA) and not through levels.",
   "notes": [
-    "Baseline Alpha20 library: validation IC 0.0407, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%.",
-    "Short-term reversal works: REV5 = -pct_change(close,5) has single-factor Rank IC about +0.053 in both train and validation.",
-    "Volume-weighted reversal (VWREV5) is also strong (valid Rank IC +0.051) but correlated 0.83 with REV5.",
-    "Abnormal volume (VRATIO20, 5d/20d mean volume) has a weak but stable negative Rank IC (about -0.012); high recent volume predicts lower returns.",
-    "Adding REV5, VRATIO20 and VWREV5 together raised validation IC to 0.0466 and ARR to +17.90% (IR 1.38, MDD -12.00%); this is the current best.",
-    "The library still lacks return-volatility, extreme-return (lottery), and overnight-vs-intraday return factors; these are candidate directions."
+    "Alpha20 baseline: IC 0.0401, Rank IC 0.0392, ARR +14.87%, IR 1.16; current best after round 1: IC 0.0478, Rank IC 0.0466, ARR +17.82%, IR 1.41, MDD -11.69%.",
+    "Short-horizon reversal works in CSI 300: REV5 = -ts_sum(returns,5) has stable single-factor Rank IC about +0.052 in both train and validation.",
+    "Volume-weighting the reversal (VREV5) gives similar IC but is 0.93 correlated with REV5; further reversal variants are likely near-duplicates with little incremental value.",
+    "The MAX/lottery factor (MAXRET20) is weak in train (+0.010) and moderate in validation (+0.034); treat extreme-return signals as less robust than cumulative reversal.",
+    "Library still lacks level-based activity/risk factors (abnormal volume relative to its own history, realized volatility); existing volume factors are dispersion ratios (VSTD, WVMA) or correlations (CORR, CORD).",
+    "Adding economically distinct factor families (not re-parameterisations of existing ones) has so far improved both IC and ARR."
   ],
-  "hypothesis": "CSI 300 stocks with lottery-like features, meaning a large recent maximum daily return and high idiosyncratic return volatility, underperform over the next day.",
-  "reason": "Retail-dominated A-share investors prefer stocks with lottery-like payoffs and overpay for them, so these stocks earn lower subsequent returns. The MAX and idiosyncratic-volatility anomalies are well documented in Chinese equities. The current library measures volatility of price levels (STD5) and intraday range (KLEN), but not the volatility or extremes of daily returns.",
+  "hypothesis": "In the retail-dominated A-share market, stocks attracting abnormally high trading activity and high recent volatility are overpriced by speculative demand and underperform the next day, so abnormal-turnover and low-volatility signals add predictive power beyond reversal and the existing price-volume factors.",
+  "reason": "The turnover and idiosyncratic/total volatility anomalies are among the most robust documented effects in Chinese equities, driven by short-sale constraints plus speculative retail trading that pushes attention stocks above fundamental value. The current library measures volume dispersion and price-volume correlation but not the level of volume relative to a stock's own norm or the level of return volatility, so these should be largely non-duplicate. Using ratios to each stock's own history removes the size effect that raw volume would carry in a large-cap universe.",
   "factors": [
-    {"name": "MAX20", "description": "Negative of the largest daily return over the past 20 days (lottery/MAX effect)", "expression": "-ts_max(returns, 20)"},
-    {"name": "IVOL20", "description": "Negative 20-day volatility of the stock's return in excess of the cross-sectional mean return (idiosyncratic volatility proxy)", "expression": "-ts_std(demean(returns), 20)"}
+    {
+      "name": "ABVOL5",
+      "description": "Negative log ratio of 5-day average volume to 60-day average volume (abnormal short-term turnover; high attention predicts lower returns)",
+      "expression": "-log((ts_mean(volume, 5) + 1) / (ts_mean(volume, 60) + 1))"
+    },
+    {
+      "name": "LOWVOL20",
+      "description": "Negative 20-day standard deviation of daily returns (low-volatility anomaly)",
+      "expression": "-(ts_std(returns, 20))"
+    },
+    {
+      "name": "DVOLZ20",
+      "description": "Negative 20-day time-series z-score of log dollar volume (today's trading value relative to its recent norm)",
+      "expression": "-(ts_zscore(log(dollar_volume + 1), 20))"
+    }
   ]
 }

@@ -71,7 +71,7 @@ class Workspace:
         """Values of one factor on the sample table (cached in memory and, optionally, on disk)."""
         key = dsl.to_string(dsl.parse(expr))
         if key not in self._cols:
-            path = self._cache_dir / (hashlib.sha1(key.encode()).hexdigest()[:16] + ".npy") if self._cache_dir else None
+            path = self._cache_dir / (hashlib.sha1(f"v{dsl.VERSION}:{key}".encode()).hexdigest()[:16] + ".npy") if self._cache_dir else None
             if path is not None and path.exists():
                 col = np.load(path)
             else:

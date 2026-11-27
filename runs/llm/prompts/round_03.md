@@ -34,9 +34,10 @@ OPERATORS  (x, y = expressions; d = integer window in trading days, at most 252;
   cross-section   rank(x) zscore(x) demean(x) scale(x)      (across index members within each day)
 
 All time-series operators use only the current day and the d-1 days before it; there is no way to
-reference future data. Windows and constants must be literals.
+reference future data. Missing days (suspensions) inside a window are skipped. Windows and constants
+must be literals.
 
-== Current factor library (25 factors) ==
+== Current factor library (26 factors) ==
   RESI5 = ts_resi(close,5)/close   (Alpha20)
   WVMA5 = ts_std(abs(close/delay(close,1)-1)*volume,5)/(ts_mean(abs(close/delay(close,1)-1)*volume,5)+1e-12)   (Alpha20)
   RSQR5 = ts_rsquare(close,5)   (Alpha20)
@@ -57,40 +58,42 @@ reference future data. Windows and constants must be literals.
   CORD10 = ts_corr(close/delay(close,1),log(volume/delay(volume,1)+1),10)   (Alpha20)
   CORR20 = ts_corr(close,log(volume+1),20)   (Alpha20)
   KLOW = (min(open,close)-low)/open   (Alpha20)
-  REV5 = -(pct_change(close, 5))   (round 1)
-  VRATIO20 = log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 20) + 1)))   (round 1)
-  VWREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1)), 5))   (round 1)
-  MAX20 = -(ts_max(returns, 20))   (round 2)
-  IVOL20 = -(ts_std(demean(returns), 20))   (round 2)
+  REV5 = -(ts_sum(returns, 5))   (round 1)
+  MAXRET20 = -(ts_max(returns, 20))   (round 1)
+  VREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1e-12)), 5))   (round 1)
+  ABVOL5 = -(log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 60) + 1))))   (round 2)
+  LOWVOL20 = -(ts_std(returns, 20))   (round 2)
+  DVOLZ20 = -(ts_zscore(log((dollar_volume + 1)), 20))   (round 2)
 
-Best validation result so far: IC 0.0505, ICIR 0.373, Rank IC 0.0518, ARR +20.95%, IR 1.73, MDD -12.09%
-Starting point (Alpha20 library): IC 0.0407, ICIR 0.328, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%
+Best validation result so far: IC 0.0507, ICIR 0.368, Rank IC 0.0501, ARR +19.64%, IR 1.56, MDD -13.93%
+Starting point (Alpha20 library): IC 0.0401, ICIR 0.323, Rank IC 0.0392, ARR +14.87%, IR 1.16, MDD -12.56%
 
 == Your research notes from the previous round ==
-- Baseline Alpha20 library: validation IC 0.0407, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%.
-- Short-term reversal works: REV5 = -pct_change(close,5) has single-factor Rank IC about +0.053 in both train and validation.
-- Volume-weighted reversal (VWREV5) is also strong (valid Rank IC +0.051) but correlated 0.83 with REV5.
-- Abnormal volume (VRATIO20, 5d/20d mean volume) has a weak but stable negative Rank IC (about -0.012); high recent volume predicts lower returns.
-- Adding REV5, VRATIO20 and VWREV5 together raised validation IC to 0.0466 and ARR to +17.90% (IR 1.38, MDD -12.00%); this is the current best.
-- The library still lacks return-volatility, extreme-return (lottery), and overnight-vs-intraday return factors; these are candidate directions.
+- Alpha20 baseline: IC 0.0401, Rank IC 0.0392, ARR +14.87%, IR 1.16; current best after round 1: IC 0.0478, Rank IC 0.0466, ARR +17.82%, IR 1.41, MDD -11.69%.
+- Short-horizon reversal works in CSI 300: REV5 = -ts_sum(returns,5) has stable single-factor Rank IC about +0.052 in both train and validation.
+- Volume-weighting the reversal (VREV5) gives similar IC but is 0.93 correlated with REV5; further reversal variants are likely near-duplicates with little incremental value.
+- The MAX/lottery factor (MAXRET20) is weak in train (+0.010) and moderate in validation (+0.034); treat extreme-return signals as less robust than cumulative reversal.
+- Library still lacks level-based activity/risk factors (abnormal volume relative to its own history, realized volatility); existing volume factors are dispersion ratios (VSTD, WVMA) or correlations (CORR, CORD).
+- Adding economically distinct factor families (not re-parameterisations of existing ones) has so far improved both IC and ARR.
 
 == Experiment history (oldest first) ==
-Round 1: In CSI 300 stocks, short-term returns reverse, and the reversal is stronger when the move came on unusually high volume. Stocks with high recent volume relative to their own history also tend to underperform the next day.
-  - REV5 = -(pct_change(close, 5))  [ok]; single-factor Rank IC train +0.0526, valid +0.0523; max corr -0.47 with CORD5
-  - VRATIO20 = log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 20) + 1)))  [ok]; single-factor Rank IC train -0.0121, valid -0.0126; max corr -0.26 with REV5
-  - VWREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1)), 5))  [ok]; single-factor Rank IC train +0.0439, valid +0.0507; max corr +0.83 with REV5
-  library + new factors: IC 0.0466, ICIR 0.348, Rank IC 0.0446, ARR +17.90%, IR 1.38, MDD -12.00% -> ACCEPTED into the library
+Round 1: CSI 300 stocks show short-term overreaction: stocks with large recent cumulative gains or extreme single-day gains, especially on heavy volume, underperform over the next day, so short-horizon reversal and lottery-type (MAX) signals add predictive power beyond the current library.
+  - REV5 = -(ts_sum(returns, 5))  [ok]; single-factor Rank IC train +0.0521, valid +0.0519; max corr -0.47 with CORD5
+  - MAXRET20 = -(ts_max(returns, 20))  [ok]; single-factor Rank IC train +0.0102, valid +0.0343; max corr -0.43 with KLEN
+  - VREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1e-12)), 5))  [ok]; single-factor Rank IC train +0.0438, valid +0.0515; max corr +0.93 with REV5
+  library + new factors: IC 0.0478, ICIR 0.357, Rank IC 0.0466, ARR +17.82%, IR 1.41, MDD -11.69% -> ACCEPTED into the library
 
-Round 2: CSI 300 stocks with lottery-like features, meaning a large recent maximum daily return and high idiosyncratic return volatility, underperform over the next day.
-  - MAX20 = -(ts_max(returns, 20))  [ok]; single-factor Rank IC train +0.0100, valid +0.0335; max corr -0.40 with KLEN
-  - IVOL20 = -(ts_std(demean(returns), 20))  [ok]; single-factor Rank IC train +0.0214, valid +0.0552; max corr +0.67 with MAX20
-  library + new factors: IC 0.0505, ICIR 0.373, Rank IC 0.0518, ARR +20.95%, IR 1.73, MDD -12.09% -> ACCEPTED into the library
+Round 2: In the retail-dominated A-share market, stocks attracting abnormally high trading activity and high recent volatility are overpriced by speculative demand and underperform the next day, so abnormal-turnover and low-volatility signals add predictive power beyond reversal and the existing price-volume factors.
+  - ABVOL5 = -(log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 60) + 1))))  [ok]; single-factor Rank IC train +0.0152, valid +0.0299; max corr -0.30 with STD5
+  - LOWVOL20 = -(ts_std(returns, 20))  [ok]; single-factor Rank IC train +0.0067, valid +0.0284; max corr +0.78 with MAXRET20
+  - DVOLZ20 = -(ts_zscore(log((dollar_volume + 1)), 20))  [ok]; single-factor Rank IC train +0.0230, valid +0.0261; max corr +0.45 with ABVOL5
+  library + new factors: IC 0.0507, ICIR 0.368, Rank IC 0.0501, ARR +19.64%, IR 1.56, MDD -13.93% -> ACCEPTED into the library
 
 == Previous round (round 2) in detail ==
-Hypothesis: CSI 300 stocks with lottery-like features, meaning a large recent maximum daily return and high idiosyncratic return volatility, underperform over the next day.
-Reason: Retail-dominated A-share investors prefer stocks with lottery-like payoffs and overpay for them, so these stocks earn lower subsequent returns. The MAX and idiosyncratic-volatility anomalies are well documented in Chinese equities. The current library measures volatility of price levels (STD5) and intraday range (KLEN), but not the volatility or extremes of daily returns.
-Best before it: IC 0.0466, ICIR 0.348, Rank IC 0.0446, ARR +17.90%, IR 1.38, MDD -12.00%
-Result: IC 0.0505, ICIR 0.373, Rank IC 0.0518, ARR +20.95%, IR 1.73, MDD -12.09%
+Hypothesis: In the retail-dominated A-share market, stocks attracting abnormally high trading activity and high recent volatility are overpriced by speculative demand and underperform the next day, so abnormal-turnover and low-volatility signals add predictive power beyond reversal and the existing price-volume factors.
+Reason: The turnover and idiosyncratic/total volatility anomalies are among the most robust documented effects in Chinese equities, driven by short-sale constraints plus speculative retail trading that pushes attention stocks above fundamental value. The current library measures volume dispersion and price-volume correlation but not the level of volume relative to a stock's own norm or the level of return volatility, so these should be largely non-duplicate. Using ratios to each stock's own history removes the size effect that raw volume would carry in a large-cap universe.
+Best before it: IC 0.0478, ICIR 0.357, Rank IC 0.0466, ARR +17.82%, IR 1.41, MDD -11.69%
+Result: IC 0.0507, ICIR 0.368, Rank IC 0.0501, ARR +19.64%, IR 1.56, MDD -13.93%
 Decision: accepted
 
 == This is round 3 ==

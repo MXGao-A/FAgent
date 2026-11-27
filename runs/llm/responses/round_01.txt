@@ -1,27 +1,26 @@
 {
   "feedback": "",
   "notes": [
-    "Baseline Alpha20 library (price-volume shape, trend-fit, price-volume correlation, volatility factors): validation IC 0.0407, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%.",
-    "The library has no plain short-horizon return (reversal) factor and no volume-relative-to-own-history (abnormal turnover) factor; only ROC60 covers past returns.",
-    "To try: short-term reversal and abnormal-volume factors, which are well-documented effects in China A-shares."
+    "Baseline Alpha20 library (20 factors): validation IC 0.0401, Rank IC 0.0392, ARR +14.87%, IR 1.16, MDD -12.56%; this is the bar new factors must beat on both IC and ARR.",
+    "The library is dominated by price-volume correlation (CORR/CORD), trend-fit (RSQR/RESI), volume dispersion (WVMA/VSTD) and candle shape (KLEN/KLOW); it has no explicit short-horizon return (reversal) or extreme-return (lottery) factor, and only one momentum factor (ROC60)."
   ],
-  "hypothesis": "In CSI 300 stocks, short-term returns reverse, and the reversal is stronger when the move came on unusually high volume. Stocks with high recent volume relative to their own history also tend to underperform the next day.",
-  "reason": "A-share trading is dominated by retail investors, whose overreaction and attention-driven buying push prices away from fair value over a few days, and the prices then correct. Volume spikes are a proxy for attention and crowded speculative trades. These reversal and abnormal-turnover effects are robust in Chinese equities, and the current library covers neither directly.",
+  "hypothesis": "CSI 300 stocks show short-term overreaction: stocks with large recent cumulative gains or extreme single-day gains, especially on heavy volume, underperform over the next day, so short-horizon reversal and lottery-type (MAX) signals add predictive power beyond the current library.",
+  "reason": "China A-shares are retail-dominated with strong documented 1-week to 1-month reversal and a MAX/lottery effect driven by attention-seeking speculative buying. The current library captures trend smoothness and price-volume co-movement but not the signed magnitude of recent returns or their extremes, so these factors should carry incremental, largely non-duplicate information. Scaling returns by relative volume targets the attention-driven component of overreaction that is most likely to revert.",
   "factors": [
     {
       "name": "REV5",
-      "description": "Negative 5-day cumulative return (short-term reversal)",
-      "expression": "-pct_change(close, 5)"
+      "description": "Negative 5-day cumulative return; short-term reversal signal.",
+      "expression": "-ts_sum(returns,5)"
     },
     {
-      "name": "VRATIO20",
-      "description": "Log ratio of 5-day average volume to 20-day average volume (abnormal turnover / attention)",
-      "expression": "log((ts_mean(volume, 5) + 1) / (ts_mean(volume, 20) + 1))"
+      "name": "MAXRET20",
+      "description": "Largest single-day return over the past 20 days, negated; lottery/MAX effect (high recent max return predicts low future return).",
+      "expression": "-ts_max(returns,20)"
     },
     {
-      "name": "VWREV5",
-      "description": "Reversal of the 5-day volume-weighted return: the past 5 daily returns weighted by volume relative to their 20-day average volume",
-      "expression": "-ts_sum(returns * volume / (ts_mean(volume, 20) + 1), 5)"
+      "name": "VREV5",
+      "description": "Negative 5-day sum of returns weighted by volume relative to its 20-day mean; reversal of attention-driven (high-volume) price moves.",
+      "expression": "-ts_sum(returns*volume/(ts_mean(volume,20)+1e-12),5)"
     }
   ]
 }

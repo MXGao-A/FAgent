@@ -1,0 +1,27 @@
+{
+  "feedback": "Round 3 raised IC slightly (0.0507 -> 0.0521, ICIR 0.368 -> 0.372) but Rank IC fell (0.0501 -> 0.0495), ARR dropped from +19.64% to +17.26%, IR from 1.56 to 1.27, and MDD worsened to -15.03%, so it was correctly rejected. The overnight-gap reversal hypothesis is not supported: OVNREV20 is essentially noise (Rank IC +0.005 train, +0.002 valid). CLV5 works as a single factor (+0.041 / +0.033) but is 0.52 correlated with REV5 and mostly re-expresses close-to-close reversal. KUP5 has a negative IC (-0.015 / -0.040), meaning large upper shadows predict higher, not lower, next-day returns, which contradicts the 'rejected buying pressure reverses' story; LightGBM can use the sign, but adding it alongside the others did not help the portfolio. Conclusion: intraday path-shape and overnight decomposition add little beyond the existing reversal and candle factors; move to a different economic family.",
+  "notes": [
+    "Accepted progression: Alpha20 IC 0.0401 / ARR +14.87%; round 1 (reversal/MAX) IC 0.0478 / ARR +17.82%; round 2 (activity/volatility) IC 0.0507 / ARR +19.64%, IR 1.56, MDD -13.93% (current best).",
+    "Short-horizon reversal is the strongest family: REV5 single-factor Rank IC about +0.052 in train and validation; VREV5 (0.93 corr) and CLV5 (0.52 corr) largely re-express it, so further reversal variants add little.",
+    "MAXRET20 and LOWVOL20 are weak in train (+0.007 to +0.010) but moderate in validation (+0.028 to +0.034) and 0.78 correlated; treat as less robust.",
+    "Abnormal activity relative to own history works modestly and stably: ABVOL5 (train +0.015, valid +0.030), DVOLZ20 (train +0.023, valid +0.026).",
+    "Overnight-gap reversal (OVNREV20) has near-zero IC in train and validation; do not pursue overnight decomposition further.",
+    "Upper shadow (KUP5) has negative IC (-0.015 train, -0.040 valid): large upper shadows precede higher returns, opposite to the overreaction story.",
+    "Higher pooled IC does not guarantee better ARR: round 3 raised IC but cut ARR and IR and deepened MDD, so factors overlapping with reversal can hurt the top-50 portfolio.",
+    "Untested families: liquidity/size (Amihud illiquidity, level of dollar volume) and longer-horizon momentum beyond ROC60."
+  ],
+  "hypothesis": "Within the CSI 300, less liquid and smaller-trading stocks earn a liquidity premium over the next day, so price-impact illiquidity and the level of average dollar volume add predictive power beyond the existing reversal, volatility and abnormal-activity factors.",
+  "reason": "The current library measures activity only relative to a stock's own history (ABVOL5, DVOLZ20, VSTD5) and never the cross-sectional level of liquidity, which is a well-documented and persistent premium in A-shares where small and illiquid names outperform. Amihud illiquidity (absolute return per unit of dollar volume) and log average dollar volume are slow-moving, economically distinct characteristics, so they should be low-correlated with the short-horizon reversal factors and add stable rather than overlapping information to the portfolio.",
+  "factors": [
+    {
+      "name": "AMIHUD20",
+      "description": "Log of 20-day average Amihud illiquidity: absolute daily return per unit of dollar volume; higher means less liquid, expected higher next-day return.",
+      "expression": "log(ts_mean(abs(returns) / (dollar_volume + 1), 20) + 1e-12)"
+    },
+    {
+      "name": "LOWDV60",
+      "description": "Negative log of 60-day average dollar volume, a liquidity/size proxy; higher means smaller trading size, expected higher next-day return.",
+      "expression": "-(log(ts_mean(dollar_volume, 60) + 1))"
+    }
+  ]
+}

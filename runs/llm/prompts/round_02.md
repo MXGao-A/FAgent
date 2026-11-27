@@ -34,7 +34,8 @@ OPERATORS  (x, y = expressions; d = integer window in trading days, at most 252;
   cross-section   rank(x) zscore(x) demean(x) scale(x)      (across index members within each day)
 
 All time-series operators use only the current day and the d-1 days before it; there is no way to
-reference future data. Windows and constants must be literals.
+reference future data. Missing days (suspensions) inside a window are skipped. Windows and constants
+must be literals.
 
 == Current factor library (23 factors) ==
   RESI5 = ts_resi(close,5)/close   (Alpha20)
@@ -57,30 +58,29 @@ reference future data. Windows and constants must be literals.
   CORD10 = ts_corr(close/delay(close,1),log(volume/delay(volume,1)+1),10)   (Alpha20)
   CORR20 = ts_corr(close,log(volume+1),20)   (Alpha20)
   KLOW = (min(open,close)-low)/open   (Alpha20)
-  REV5 = -(pct_change(close, 5))   (round 1)
-  VRATIO20 = log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 20) + 1)))   (round 1)
-  VWREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1)), 5))   (round 1)
+  REV5 = -(ts_sum(returns, 5))   (round 1)
+  MAXRET20 = -(ts_max(returns, 20))   (round 1)
+  VREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1e-12)), 5))   (round 1)
 
-Best validation result so far: IC 0.0466, ICIR 0.348, Rank IC 0.0446, ARR +17.90%, IR 1.38, MDD -12.00%
-Starting point (Alpha20 library): IC 0.0407, ICIR 0.328, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%
+Best validation result so far: IC 0.0478, ICIR 0.357, Rank IC 0.0466, ARR +17.82%, IR 1.41, MDD -11.69%
+Starting point (Alpha20 library): IC 0.0401, ICIR 0.323, Rank IC 0.0392, ARR +14.87%, IR 1.16, MDD -12.56%
 
 == Your research notes from the previous round ==
-- Baseline Alpha20 library (price-volume shape, trend-fit, price-volume correlation, volatility factors): validation IC 0.0407, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%.
-- The library has no plain short-horizon return (reversal) factor and no volume-relative-to-own-history (abnormal turnover) factor; only ROC60 covers past returns.
-- To try: short-term reversal and abnormal-volume factors, which are well-documented effects in China A-shares.
+- Baseline Alpha20 library (20 factors): validation IC 0.0401, Rank IC 0.0392, ARR +14.87%, IR 1.16, MDD -12.56%; this is the bar new factors must beat on both IC and ARR.
+- The library is dominated by price-volume correlation (CORR/CORD), trend-fit (RSQR/RESI), volume dispersion (WVMA/VSTD) and candle shape (KLEN/KLOW); it has no explicit short-horizon return (reversal) or extreme-return (lottery) factor, and only one momentum factor (ROC60).
 
 == Experiment history (oldest first) ==
-Round 1: In CSI 300 stocks, short-term returns reverse, and the reversal is stronger when the move came on unusually high volume. Stocks with high recent volume relative to their own history also tend to underperform the next day.
-  - REV5 = -(pct_change(close, 5))  [ok]; single-factor Rank IC train +0.0526, valid +0.0523; max corr -0.47 with CORD5
-  - VRATIO20 = log(((ts_mean(volume, 5) + 1) / (ts_mean(volume, 20) + 1)))  [ok]; single-factor Rank IC train -0.0121, valid -0.0126; max corr -0.26 with REV5
-  - VWREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1)), 5))  [ok]; single-factor Rank IC train +0.0439, valid +0.0507; max corr +0.83 with REV5
-  library + new factors: IC 0.0466, ICIR 0.348, Rank IC 0.0446, ARR +17.90%, IR 1.38, MDD -12.00% -> ACCEPTED into the library
+Round 1: CSI 300 stocks show short-term overreaction: stocks with large recent cumulative gains or extreme single-day gains, especially on heavy volume, underperform over the next day, so short-horizon reversal and lottery-type (MAX) signals add predictive power beyond the current library.
+  - REV5 = -(ts_sum(returns, 5))  [ok]; single-factor Rank IC train +0.0521, valid +0.0519; max corr -0.47 with CORD5
+  - MAXRET20 = -(ts_max(returns, 20))  [ok]; single-factor Rank IC train +0.0102, valid +0.0343; max corr -0.43 with KLEN
+  - VREV5 = -(ts_sum(((returns * volume) / (ts_mean(volume, 20) + 1e-12)), 5))  [ok]; single-factor Rank IC train +0.0438, valid +0.0515; max corr +0.93 with REV5
+  library + new factors: IC 0.0478, ICIR 0.357, Rank IC 0.0466, ARR +17.82%, IR 1.41, MDD -11.69% -> ACCEPTED into the library
 
 == Previous round (round 1) in detail ==
-Hypothesis: In CSI 300 stocks, short-term returns reverse, and the reversal is stronger when the move came on unusually high volume. Stocks with high recent volume relative to their own history also tend to underperform the next day.
-Reason: A-share trading is dominated by retail investors, whose overreaction and attention-driven buying push prices away from fair value over a few days, and the prices then correct. Volume spikes are a proxy for attention and crowded speculative trades. These reversal and abnormal-turnover effects are robust in Chinese equities, and the current library covers neither directly.
-Best before it: IC 0.0407, ICIR 0.328, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%
-Result: IC 0.0466, ICIR 0.348, Rank IC 0.0446, ARR +17.90%, IR 1.38, MDD -12.00%
+Hypothesis: CSI 300 stocks show short-term overreaction: stocks with large recent cumulative gains or extreme single-day gains, especially on heavy volume, underperform over the next day, so short-horizon reversal and lottery-type (MAX) signals add predictive power beyond the current library.
+Reason: China A-shares are retail-dominated with strong documented 1-week to 1-month reversal and a MAX/lottery effect driven by attention-seeking speculative buying. The current library captures trend smoothness and price-volume co-movement but not the signed magnitude of recent returns or their extremes, so these factors should carry incremental, largely non-duplicate information. Scaling returns by relative volume targets the attention-driven component of overreaction that is most likely to revert.
+Best before it: IC 0.0401, ICIR 0.323, Rank IC 0.0392, ARR +14.87%, IR 1.16, MDD -12.56%
+Result: IC 0.0478, ICIR 0.357, Rank IC 0.0466, ARR +17.82%, IR 1.41, MDD -11.69%
 Decision: accepted
 
 == This is round 2 ==

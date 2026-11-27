@@ -1,0 +1,22 @@
+{
+  "feedback": "XEFF20 failed on every count. Its single-factor Rank IC was weak and negative in both periods (train -0.0032, valid -0.0125), below the roughly 0.013 train threshold that has predicted harm before. Adding it lowered IC from 0.0507 to 0.0479 and ARR from +19.64% to +17.58%, although MDD improved to -12.01%. The hypothesis is not supported: unsigned trend quality of excess returns has no stable relation to next-day returns, and the small negative sign suggests efficient trends mildly reverse rather than persist. Across many rounds, the weak factors that only improve MDD have not improved ARR. The next factor needs a clearly non-trivial train IC and must come from a dimension the library does not have: not reversal, volatility, activity, liquidity or path shape.",
+  "notes": [
+    "Accepted progression: Alpha20 IC 0.0401 / ARR +14.87%; round 1 (REV5, MAXRET20, VREV5) IC 0.0478 / ARR +17.82%; round 2 (ABVOL5, LOWVOL20, DVOLZ20) IC 0.0507 / ARR +19.64%, IR 1.56, MDD -13.93% (current best). Rounds 3-18 were all rejected.",
+    "Reversal is saturated at every horizon tried (VREV5, CLV5, INTRAREV10, VSREV5, REV1, MABIAS20, REV20_5): these raise IC at most but cut ARR to +13-18.5%. Do not propose signed reversal variants.",
+    "Volatility, dispersion and risk are saturated: IVOL20, RANKSTD20 and LOWBETA60 all cut ARR; each correlates 0.55-0.76 with LOWVOL20.",
+    "Factors with train |Rank IC| below about 0.013 hurt ARR, even when added alone (RNGEXP5_60, AUTOCORR60, REV20_5, LOWBETA60, XEFF20). A validation-only IC is not enough.",
+    "Activity/attention and liquidity/size families are saturated or harmful: LVSTD20, AVCORR20, UPVOLSH20, RNGEXP5_60, AMIHUD20, LOWDV60 all cut ARR.",
+    "Dead ends (near-zero or wrong-sign IC): overnight-gap reversal, return skewness, 12-1 month momentum, abs-return/volume correlation, return autocorrelation, market beta, unsigned excess-return path efficiency (XEFF20). Upper shadow (KUP5) has negative IC.",
+    "Market co-movement (MKTCORR20, train Rank IC +0.029), price anchors (RNGPOS60, HIGH252) and rank volume/intraday-return correlation (RVCORR6) improve MDD but miss the bar. RVCORR6 came closest (ARR +19.16%, but IC fell to 0.0486). Test one factor per round.",
+    "Not yet tried: price delay, i.e. how a stock's return responds to the previous day's market return (slow information diffusion)."
+  ],
+  "hypothesis": "Stocks whose returns follow the previous day's market return absorb market-wide information slowly. This price delay is a separate dimension from same-day market co-movement, so the rolling correlation of a stock's return with the lagged market return predicts next-day returns beyond the current library.",
+  "reason": "Same-day market correlation (MKTCORR20) had the strongest train IC of any rejected factor, which suggests that how a stock relates to the market carries information. The lead-lag response (the Hou-Moskowitz price delay) is a different, slow-moving property. Delayed stocks are less efficiently priced, and they let the trees condition reversal on how fast information reaches the stock. It is unsigned with respect to the stock's own past returns, so it should correlate weakly with REV5, LOWVOL20 and the volume factors, and a 60-day window keeps it stable for a low-turnover top-50 portfolio.",
+  "factors": [
+    {
+      "name": "MKTLAG60",
+      "description": "60-day rolling correlation of the stock's daily return with the previous day's cross-sectional mean return (price delay to market information).",
+      "expression": "ts_corr(returns, delay((returns - demean(returns)), 1), 60)"
+    }
+  ]
+}

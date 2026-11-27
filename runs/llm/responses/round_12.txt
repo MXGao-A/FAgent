@@ -1,0 +1,19 @@
+{
+  "feedback": "AUTOCORR60 was essentially noise as a single factor (Rank IC train +0.0010, valid +0.0033), and adding it hurt everything: IC fell from 0.0507 to 0.0496 and ARR from +19.64% to +13.69%, the worst ARR of any round so far. The hypothesis is not supported. A 60-day autocorrelation estimate is too noisy to work as a reversal-regime indicator. As earlier rounds showed, a weak-in-train factor gives LightGBM extra splits to overfit and damages the top-50 portfolio. The rule that train strength predicts usefulness held again. The next attempt should be a factor with clearly non-trivial train IC, built on the reversal family that works, but carrying information REV5 lacks.",
+  "notes": [
+    "Accepted progression: Alpha20 IC 0.0401 / ARR +14.87%; round 1 (reversal/MAX) IC 0.0478 / ARR +17.82%; round 2 (activity/volatility) IC 0.0507 / ARR +19.64%, IR 1.56, MDD -13.93% (current best). Rounds 3-11 were all rejected.",
+    "Short-horizon reversal is the strongest family (REV5 Rank IC about +0.052 in train and validation). Simple restatements (VREV5, CLV5, INTRAREV10) raise IC but lower top-50 ARR.",
+    "Train strength predicts usefulness. Factors with train |Rank IC| below about 0.013 hurt ARR even when added alone (RNGEXP5_60 +0.0003 -> ARR +15.38%; AUTOCORR60 +0.0010 -> ARR +13.69%). Examples: MAXRET20, LOWVOL20, AMIHUD20, LOWDV60, LVSTD20, HIGH252, AUTOCORR60.",
+    "The activity/attention family looks saturated: extensions (LVSTD20, AVCORR20, UPVOLSH20, RNGEXP5_60) cut ARR. Do not pursue liquidity or size levels.",
+    "Dead ends (near-zero or wrong-sign IC): overnight-gap reversal, return skewness, 12-1 month momentum, abs-return/volume correlation, intraday range expansion, return autocorrelation. Upper shadow (KUP5) has negative IC.",
+    "Market co-movement (MKTCORR20) and price-anchor positions (RNGPOS60, HIGH252) raise IC and improve MDD but cut ARR to about +18.1-18.6%.",
+    "Main failure mode (rounds 3, 5-11): IC or MDD gains without ARR gains, especially when the new factors are weak in train.",
+    "Still untested: reversal scaled by the volatility state (risk-adjusted reversal) and 1-day reversal."
+  ],
+  "hypothesis": "Short-horizon reversal is driven by overreaction measured relative to a stock's normal volatility. A 5-day move that is large compared with the stock's own recent return volatility reverses more reliably than the same raw move in a volatile stock. So volatility-scaled reversal, together with the most recent one-day reversal, adds predictive power beyond raw REV5.",
+  "reason": "Both factors belong to the reversal family, which is the only family with a strong, stable train Rank IC (~0.05), so they should clear the train-strength bar where the last eight rounds failed. Dividing by 20-day return volatility changes the cross-sectional ranking: it ranks surprise rather than raw move size, so the ranking moves away from REV5 and from the high-volatility names that dominate it. One-day reversal targets the fastest overreaction, which a 5-day sum dilutes.",
+  "factors": [
+    {"name": "VSREV5", "description": "5-day cumulative return scaled by 20-day return volatility, negated (risk-adjusted short-term reversal)", "expression": "-(ts_sum(returns, 5) / (ts_std(returns, 20) + 1e-4))"},
+    {"name": "REV1", "description": "Negated latest daily return (one-day reversal)", "expression": "-(returns)"}
+  ]
+}

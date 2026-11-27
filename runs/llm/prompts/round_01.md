@@ -34,7 +34,8 @@ OPERATORS  (x, y = expressions; d = integer window in trading days, at most 252;
   cross-section   rank(x) zscore(x) demean(x) scale(x)      (across index members within each day)
 
 All time-series operators use only the current day and the d-1 days before it; there is no way to
-reference future data. Windows and constants must be literals.
+reference future data. Missing days (suspensions) inside a window are skipped. Windows and constants
+must be literals.
 
 == Current factor library (20 factors) ==
   RESI5 = ts_resi(close,5)/close   (Alpha20)
@@ -58,8 +59,8 @@ reference future data. Windows and constants must be literals.
   CORR20 = ts_corr(close,log(volume+1),20)   (Alpha20)
   KLOW = (min(open,close)-low)/open   (Alpha20)
 
-Best validation result so far: IC 0.0407, ICIR 0.328, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%
-Starting point (Alpha20 library): IC 0.0407, ICIR 0.328, Rank IC 0.0393, ARR +12.15%, IR 0.98, MDD -13.27%
+Best validation result so far: IC 0.0401, ICIR 0.323, Rank IC 0.0392, ARR +14.87%, IR 1.16, MDD -12.56%
+Starting point (Alpha20 library): IC 0.0401, ICIR 0.323, Rank IC 0.0392, ARR +14.87%, IR 1.16, MDD -12.56%
 
 == This is round 1 ==
 Your task this round:

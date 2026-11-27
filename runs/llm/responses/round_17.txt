@@ -1,0 +1,22 @@
+{
+  "feedback": "LOWBETA60 had a near-zero, wrong-sign single-factor Rank IC in both train (-0.0031) and validation (-0.0047). Adding it raised the library IC slightly (0.0507 to 0.0525), but ARR fell from +19.64% to +18.21%, IR from 1.56 to 1.29 and MDD worsened to -14.70%. The hypothesis is not supported: in CSI 300 over this sample, low beta carries no next-day premium beyond LOWVOL20 and the existing correlation factors. The trees used it as noise. Like the other volatility and co-movement variants, it shows the failure mode again: small IC gains with ARR losses. Next, leave the risk-based families and test a cross-sectionally ranked price-volume interaction, which the library only has in time-series form.",
+  "notes": [
+    "Accepted progression: Alpha20 IC 0.0401 / ARR +14.87%; round 1 (REV5, MAXRET20, VREV5) IC 0.0478 / ARR +17.82%; round 2 (ABVOL5, LOWVOL20, DVOLZ20) IC 0.0507 / ARR +19.64%, IR 1.56, MDD -13.93% (current best). Rounds 3-16 were all rejected.",
+    "Reversal is saturated at every horizon tried (VREV5, CLV5, INTRAREV10, VSREV5, REV1, MABIAS20, REV20_5): these raise IC at most but cut ARR to +13-18.5%. Do not propose more reversal variants.",
+    "Volatility, dispersion and risk are saturated: IVOL20, RANKSTD20 and LOWBETA60 (wrong-sign IC) all cut ARR. Each correlates 0.55-0.76 with LOWVOL20.",
+    "Factors with train |Rank IC| below about 0.013 hurt ARR, even when added alone (RNGEXP5_60, AUTOCORR60, REV20_5, LOWBETA60). A validation-only IC is not enough.",
+    "Activity/attention and liquidity/size families are saturated or harmful: LVSTD20, AVCORR20, UPVOLSH20, RNGEXP5_60, AMIHUD20, LOWDV60 all cut ARR.",
+    "Dead ends (near-zero or wrong-sign IC): overnight-gap reversal, return skewness, 12-1 month momentum, abs-return/volume correlation, intraday range expansion, return autocorrelation, market beta. Upper shadow (KUP5) has negative IC.",
+    "Market co-movement (MKTCORR20) and price anchors (RNGPOS60, HIGH252) raise IC and improve MDD but cut ARR slightly. The main failure mode is IC or MDD gains without ARR gains, so test one factor per round.",
+    "Directions not yet tried: cross-sectionally ranked price-volume interactions (rank-based correlations of volume change with intraday return), trend quality relative to the market."
+  ],
+  "hypothesis": "When a stock's daily volume changes move together with its intraday (open-to-close) return relative to other stocks, retail trading is chasing intraday moves, and the stock underperforms the next day. So the negative rolling correlation between the cross-sectional rank of volume change and the cross-sectional rank of intraday return predicts next-day returns.",
+  "reason": "The library's CORR/CORD factors are time-series correlations of raw close or close ratios with log volume. A correlation of cross-sectional ranks removes market-wide days and fat tails, so it measures stock-specific volume-chasing, which the trees cannot rebuild from the existing factors. This is a classic formulaic alpha (Alpha101 #2 form) known to carry a stable signal in A-shares, so it should show a train-period IC, not only a validation one.",
+  "factors": [
+    {
+      "name": "RVCORR6",
+      "description": "Negative 6-day correlation between the cross-sectional rank of the daily change in log volume and the cross-sectional rank of the open-to-close return",
+      "expression": "-(ts_corr(rank(delta(log(volume + 1), 1)), rank((close - open) / open), 6))"
+    }
+  ]
+}

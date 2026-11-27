@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 MAX_WINDOW = 252
+VERSION = 2              # bump when operator semantics change (invalidates factor caches)
 FIELDS = ("open", "high", "low", "close", "volume", "vwap", "returns", "dollar_volume")
 
 
@@ -47,43 +48,64 @@ def _div(a, b):
     return _safe(a / b)
 
 
+def _roll(x: pd.DataFrame, d: int):
+    """Rolling window that skips missing days (suspensions), as Qlib does (``min_periods=1``)."""
+    return x.rolling(d, min_periods=1)
+
+
 def _decay_linear(x: pd.DataFrame, d: int) -> pd.DataFrame:
-    """Linearly weighted moving average; the most recent day has weight d."""
-    out = x * d
-    for lag in range(1, d):
-        out = out + x.shift(lag) * (d - lag)
-    return out / (d * (d + 1) / 2)
+    """Linearly weighted moving average (weight d on today, 1 on the oldest day), skipping missing days."""
+    num = pd.DataFrame(0.0, index=x.index, columns=x.columns)
+    den = num.copy()
+    for lag in range(d):
+        xs = x.shift(lag)
+        w = float(d - lag)
+        num = num + xs.fillna(0.0) * w
+        den = den + xs.notna() * w
+    return num / den.where(den > 0)
 
 
-def _ts_argext(x: pd.DataFrame, d: int, fn) -> pd.DataFrame:
-    """1-based position of the window extreme (1 = oldest, d = today) divided by d, as in Qlib's IdxMax/d."""
+def _ts_argext(x: pd.DataFrame, d: int, which: str) -> pd.DataFrame:
+    """1-based position of the window maximum/minimum (1 = oldest, d = today) divided by d (Qlib's IdxMax/d).
+
+    Missing days are skipped; an all-missing window gives NaN.
+    """
     v = x.to_numpy(dtype=float)
-    out = np.full_like(v, np.nan)
-    if len(v) >= d:
-        for c0 in range(0, v.shape[1], 16):                      # chunk columns to bound memory
-            win = np.lib.stride_tricks.sliding_window_view(v[:, c0:c0 + 16], d, axis=0)
-            bad = np.isnan(win).any(axis=-1)
-            idx = fn(np.where(np.isnan(win), 0.0, win), axis=-1).astype(float)
-            idx[bad] = np.nan
-            out[d - 1:, c0:c0 + 16] = (idx + 1) / d
+    fill = -np.inf if which == "max" else np.inf
+    fn = np.argmax if which == "max" else np.argmin
+    pad = np.vstack([np.full((d - 1, v.shape[1]), np.nan), v])          # so early rows get a (shorter) window
+    out = np.empty_like(v)
+    for c0 in range(0, v.shape[1], 32):                                  # chunk columns to bound memory
+        win = np.lib.stride_tricks.sliding_window_view(pad[:, c0:c0 + 32], d, axis=0)
+        nan = np.isnan(win)
+        idx = fn(np.where(nan, fill, win), axis=-1).astype(float)
+        idx[nan.all(axis=-1)] = np.nan
+        out[:, c0:c0 + 32] = (idx + 1) / d
     return pd.DataFrame(out, index=x.index, columns=x.columns)
 
 
 def _ts_reg(x: pd.DataFrame, d: int, what: str) -> pd.DataFrame:
-    """Rolling OLS of x on time (0..d-1): slope, R-squared, or the residual of the latest point."""
-    v = x.to_numpy(dtype=float)
-    stx = np.full_like(v, np.nan)
-    t = np.arange(d) - (d - 1) / 2
-    if len(v) >= d:
-        win = np.lib.stride_tricks.sliding_window_view(v, d, axis=0)      # (T-d+1, N, d), no copy
-        stx[d - 1:] = np.einsum("tnd,d->tn", win, t)
-    slope = pd.DataFrame(stx / (t ** 2).sum(), index=x.index, columns=x.columns)
+    """Rolling OLS of x on time over the last d days, skipping missing days.
+
+    ``slope``: trend per day; ``rsquare``: R-squared of the fit; ``resi``: residual of the latest point.
+    Needs at least 2 valid points (3 for R-squared).
+    """
+    x = x.astype(float)
+    t = pd.DataFrame(np.repeat(np.arange(len(x), dtype=float)[:, None] - len(x) / 2, x.shape[1], axis=1),
+                     index=x.index, columns=x.columns)
+    ok = x.notna()
+    t = t.where(ok)
+    n = ok.astype(float).rolling(d, min_periods=1).sum()
+    st, sx = t.rolling(d, min_periods=1).sum(), x.rolling(d, min_periods=1).sum()
+    stt, sxx = (t * t).rolling(d, min_periods=1).sum(), (x * x).rolling(d, min_periods=1).sum()
+    stx = (t * x).rolling(d, min_periods=1).sum()
+    vt, vx, cov = n * stt - st * st, n * sxx - sx * sx, n * stx - st * sx
+    slope = (cov / vt.where(vt > 1e-9)).where(n >= 2)
     if what == "slope":
         return slope
     if what == "resi":
-        return x - (x.rolling(d).mean() + slope * (d - 1) / 2)
-    sst = x.rolling(d).var(ddof=0) * d
-    return _safe(slope ** 2 * (t ** 2).sum() / sst.where(sst > 1e-20)).clip(0, 1)
+        return x - (sx / n + slope * (t - st / n))
+    return _safe(cov * cov / (vt * vx).where(vx > 1e-20 * n * n)).clip(0, 1).where(n >= 3)
 
 
 def _where(cond, a, b):
@@ -114,25 +136,25 @@ OPS: dict[str, tuple[str, Callable]] = {
     "delay": ("xd", lambda x, d: x.shift(d)),
     "delta": ("xd", lambda x, d: x - x.shift(d)),
     "pct_change": ("xd", lambda x, d: _div(x, x.shift(d)) - 1.0),
-    "ts_mean": ("xd", lambda x, d: x.rolling(d).mean()),
-    "ts_sum": ("xd", lambda x, d: x.rolling(d).sum()),
-    "ts_std": ("xd", lambda x, d: x.rolling(d).std()),
-    "ts_min": ("xd", lambda x, d: x.rolling(d).min()),
-    "ts_max": ("xd", lambda x, d: x.rolling(d).max()),
-    "ts_median": ("xd", lambda x, d: x.rolling(d).median()),
-    "ts_rank": ("xd", lambda x, d: x.rolling(d).rank(pct=True)),
-    "ts_zscore": ("xd", lambda x, d: _div(x - x.rolling(d).mean(), x.rolling(d).std())),
-    "ts_skew": ("xd", lambda x, d: x.rolling(d).skew()),
-    "ts_quantile": ("xdc", lambda x, d, q: x.rolling(d).quantile(min(max(q, 0.0), 1.0))),
+    "ts_mean": ("xd", lambda x, d: _roll(x, d).mean()),
+    "ts_sum": ("xd", lambda x, d: _roll(x, d).sum().where(_roll(x, d).count() > 0)),
+    "ts_std": ("xd", lambda x, d: _roll(x, d).std()),
+    "ts_min": ("xd", lambda x, d: _roll(x, d).min()),
+    "ts_max": ("xd", lambda x, d: _roll(x, d).max()),
+    "ts_median": ("xd", lambda x, d: _roll(x, d).median()),
+    "ts_rank": ("xd", lambda x, d: _roll(x, d).rank(pct=True).where(x.notna())),
+    "ts_zscore": ("xd", lambda x, d: _div(x - _roll(x, d).mean(), _roll(x, d).std())),
+    "ts_skew": ("xd", lambda x, d: _roll(x, d).skew()),
+    "ts_quantile": ("xdc", lambda x, d, q: _roll(x, d).quantile(min(max(q, 0.0), 1.0))),
     "ts_slope": ("xd", lambda x, d: _ts_reg(x, d, "slope")),
     "ts_rsquare": ("xd", lambda x, d: _ts_reg(x, d, "rsquare")),
     "ts_resi": ("xd", lambda x, d: _ts_reg(x, d, "resi")),
-    "ts_argmax": ("xd", lambda x, d: _ts_argext(x, d, np.argmax)),
-    "ts_argmin": ("xd", lambda x, d: _ts_argext(x, d, np.argmin)),
-    "ts_corr": ("xxd", lambda a, b, d: _safe(a.rolling(d).corr(b)).clip(-1, 1)),
-    "ts_cov": ("xxd", lambda a, b, d: a.rolling(d).cov(b)),
+    "ts_argmax": ("xd", lambda x, d: _ts_argext(x, d, "max")),
+    "ts_argmin": ("xd", lambda x, d: _ts_argext(x, d, "min")),
+    "ts_corr": ("xxd", lambda a, b, d: _safe(_roll(a, d).corr(b)).clip(-1, 1)),
+    "ts_cov": ("xxd", lambda a, b, d: _roll(a, d).cov(b)),
     "decay_linear": ("xd", _decay_linear),
-    "ema": ("xd", lambda x, d: x.ewm(span=d, min_periods=d, adjust=False).mean()),
+    "ema": ("xd", lambda x, d: x.ewm(span=d, min_periods=1, adjust=False, ignore_na=True).mean().where(_roll(x, d).count() > 0)),
     # cross-sectional (within each day)
     "rank": ("x", _cs_rank),
     "zscore": ("x", _cs_zscore),
@@ -351,4 +373,5 @@ OPERATORS  (x, y = expressions; d = integer window in trading days, at most 252;
   cross-section   rank(x) zscore(x) demean(x) scale(x)      (across index members within each day)
 
 All time-series operators use only the current day and the d-1 days before it; there is no way to
-reference future data. Windows and constants must be literals."""
+reference future data. Missing days (suspensions) inside a window are skipped. Windows and constants
+must be literals."""

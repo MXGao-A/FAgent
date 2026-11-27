@@ -1,0 +1,22 @@
+{
+  "feedback": "RNGEXP5_60 had essentially zero train Rank IC (+0.0003) and only a modest validation IC (+0.0182). It correlated +0.62 with ABVOL5, so it mostly restated abnormal activity. Adding it lowered IC slightly (0.0507 -> 0.0502), lowered Rank IC (0.0501 -> 0.0484) and cut ARR sharply (+19.64% -> +15.38%, IR 1.56 -> 1.19). This contradicts the hypothesis: range expansion against a stock's own history carries no robust next-day information beyond the library and adds noise to the top-50 selection. Range-based attention measures should be dropped. The pattern holds again: a factor with no train signal hurts ARR even when added alone.",
+  "notes": [
+    "Accepted progression: Alpha20 IC 0.0401 / ARR +14.87%; round 1 (reversal/MAX) IC 0.0478 / ARR +17.82%; round 2 (activity/volatility) IC 0.0507 / ARR +19.64%, IR 1.56, MDD -13.93% (current best). Rounds 3-10 were all rejected.",
+    "Short-horizon reversal is the strongest family (REV5 Rank IC about +0.052 in both train and validation). Variants (VREV5, CLV5, INTRAREV10) restate it: they raise IC but lower top-50 ARR.",
+    "Abnormal activity against a stock's own history works modestly (ABVOL5, DVOLZ20). Extensions cut ARR: volume instability (LVSTD20), signed volume (AVCORR20, UPVOLSH20) and range expansion (RNGEXP5_60, ARR +15.38%). The activity/attention family looks saturated.",
+    "Train strength predicts usefulness. Factors with train |Rank IC| below about 0.013 hurt ARR even when added alone (RNGEXP5_60 +0.0003 train). Examples: MAXRET20, LOWVOL20, AMIHUD20, LOWDV60, LVSTD20, HIGH252. Do not pursue liquidity or size levels.",
+    "Dead ends (near-zero or wrong-sign IC): overnight-gap reversal, return skewness, 12-1 month momentum, abs-return/volume correlation, intraday range expansion. Upper shadow (KUP5) has negative IC.",
+    "Market co-movement (MKTCORR20) and price-anchor positions (RNGPOS60, HIGH252) raise IC and improve MDD but cut ARR to about +18.1-18.6%.",
+    "Main failure mode (rounds 3, 5-10): IC or MDD gains without ARR gains. Adding a single factor (round 10) did not avoid it when the factor was weak in train.",
+    "Untested dimensions: return autocorrelation (the persistence or reversal of daily returns) and the interaction of reversal with volatility state."
+  ],
+  "hypothesis": "Stocks whose daily returns have recently been negatively autocorrelated are in a noisy, overreaction-driven trading regime in which the latest move tends to reverse. Stocks with positive autocorrelation trend instead. So the rolling first-order autocorrelation of daily returns tells the model when short-horizon reversal is strong, which adds predictive power beyond reversal itself.",
+  "reason": "The library measures the size of recent moves (REV5, STD5, LOWVOL20) but not their serial dependence. Autocorrelation is a property of the return process, not a level, so it should be only weakly correlated with REV5 and the volume factors. LightGBM can interact it with REV5 to emphasise reversal where it is reliable rather than restating it. A 60-day window keeps the estimate stable enough to have a chance of a non-trivial train IC.",
+  "factors": [
+    {
+      "name": "AUTOCORR60",
+      "description": "Rolling 60-day correlation of daily returns with their one-day lag (first-order return autocorrelation)",
+      "expression": "ts_corr(returns, delay(returns, 1), 60)"
+    }
+  ]
+}

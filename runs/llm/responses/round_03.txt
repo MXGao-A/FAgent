@@ -1,31 +1,30 @@
 {
-  "feedback": "Adding MAX20 and IVOL20 raised validation IC from 0.0466 to 0.0505, Rank IC from 0.0446 to 0.0518, ARR from +17.90% to +20.95% and IR from 1.38 to 1.73, while MDD was about the same (-12.09% vs -12.00%). Both factors have positive single-factor Rank IC, so the evidence supports the lottery/idiosyncratic-volatility hypothesis. One caution: their train Rank ICs (+0.010 and +0.021) are much weaker than their validation ICs (+0.034 and +0.055). The 2015-2016 validation window had very high volatility, so part of the gain may depend on that regime and may not carry over to the test period. IVOL20 is the stronger and more stable of the two, and the two correlate at 0.67. With volatility and extremes now covered, the next gap from the notes is splitting returns into overnight and intraday parts.",
+  "feedback": "Round 2 improved IC from 0.0478 to 0.0507, Rank IC from 0.0466 to 0.0501, ARR from +17.82% to +19.64% and IR from 1.41 to 1.56, so the abnormal-activity and low-volatility family added incremental value, consistent with the hypothesis. The support is moderate rather than strong: single-factor Rank ICs were modest (train +0.007 to +0.023, valid +0.026 to +0.030), and LOWVOL20 was weak in train and 0.78 correlated with MAXRET20, so it partly overlaps the lottery signal. ABVOL5 and DVOLZ20 (corr 0.45) look like the more robust contributors. MDD worsened from -11.69% to -13.93%, so the gain came with more drawdown risk. What follows: the level-based activity gap is now filled; further turnover/volatility re-parameterisations are likely low value. Next, test a different, economically distinct family such as the decomposition of returns into overnight and intraday parts and the intraday price-path shape, which the library covers only partly (KLEN, KLOW).",
   "notes": [
-    "Short-term reversal works: REV5 = -pct_change(close,5) has a single-factor Rank IC of about +0.053 in both train and validation; VWREV5 is similar (+0.051 valid) but correlated 0.83 with REV5.",
-    "Abnormal volume (VRATIO20, 5d/20d mean volume) has a weak but stable negative Rank IC (about -0.012): high recent volume predicts lower next-day returns.",
-    "Lottery and volatility effects work: IVOL20 = -ts_std(demean(returns),20) has a valid Rank IC of +0.055 (train +0.021); MAX20 = -ts_max(returns,20) has a valid Rank IC of +0.034 (train +0.010). The two correlate at 0.67.",
-    "Train ICs of the volatility and lottery factors are much weaker than their validation ICs, so their benefit may depend on the high-volatility 2015-2016 regime.",
-    "Library progression: Alpha20 baseline IC 0.0407 / ARR +12.15%; with reversal and volume factors IC 0.0466 / ARR +17.90%; with lottery and volatility factors IC 0.0505 / ARR +20.95% / IR 1.73 (current best).",
-    "Simple, economically motivated single-concept factors have been accepted in each round so far.",
-    "Untested directions: overnight vs intraday return decomposition, and price position within a recent range (for example, distance to the 20d high or low)."
+    "Baseline Alpha20: IC 0.0401, ARR +14.87%; after round 1 (reversal/MAX): IC 0.0478, ARR +17.82%; after round 2 (activity/volatility): IC 0.0507, ARR +19.64%, IR 1.56, MDD -13.93%.",
+    "Short-horizon reversal is the strongest single family: REV5 has stable single-factor Rank IC about +0.052 in train and validation; VREV5 is 0.93 correlated with it, so more reversal variants are near-duplicates.",
+    "Extreme-return and volatility signals (MAXRET20, LOWVOL20) are weak in train (+0.007 to +0.010) but moderate in validation (+0.028 to +0.034); they are 0.78 correlated with each other; treat them as less robust.",
+    "Abnormal activity relative to own history works modestly and is fairly stable: ABVOL5 (train +0.015, valid +0.030) and DVOLZ20 (train +0.023, valid +0.026), 0.45 correlated with each other.",
+    "Adding economically distinct factor families, not re-parameterisations, has improved both IC and ARR in both rounds so far; round 2 raised MDD, so watch drawdown.",
+    "Untested families: overnight vs intraday return decomposition, upper shadow and close-location (intraday path shape), and longer-horizon momentum beyond ROC60."
   ],
-  "hypothesis": "In CSI 300 stocks, the short-term reversal comes mainly from the intraday (open-to-close) part of returns, and stocks with large recent overnight gaps (close-to-open) underperform. Splitting returns into overnight and intraday parts therefore adds information beyond REV5.",
-  "reason": "In A-shares, under T+1 trading, retail attention-driven buying is concentrated at the open, which drives overnight gaps that later reverse. Intraday moves reflect liquidity demand that tends to mean-revert. Prior research on Chinese equities finds that overnight and intraday returns have different, often opposite, predictive patterns, and the library only uses close-to-close returns, so it cannot tell the two apart.",
+  "hypothesis": "In the A-share market, retail-driven buying pressure shows up in overnight gaps and in prices that close near the intraday high, and these moves partly reverse the next day, so overnight-return and intraday path-shape signals add predictive power beyond close-to-close reversal.",
+  "reason": "Retail investors trade on attention at the open and late in the session, while institutions trade against them during the day, so the overnight and intraday parts of returns carry different information that a close-to-close sum (REV5) mixes together. Candle-shape measures such as the upper shadow and the close's place in the day's range capture rejected buying pressure and are only partly covered by KLEN and KLOW. Each factor is a scale-free ratio, so it should be mostly non-duplicate with the existing reversal and volume factors.",
   "factors": [
     {
-      "name": "INTRAREV5",
-      "description": "Negative sum of intraday (open-to-close) returns over the last 5 days; intraday reversal",
-      "expression": "-(ts_sum(close / open - 1, 5))"
+      "name": "OVNREV20",
+      "description": "Negative 20-day mean overnight return (log open over previous close); stocks with persistent overnight gains are expected to underperform.",
+      "expression": "-(ts_mean(log(open / delay(close, 1)), 20))"
     },
     {
-      "name": "OVNREV5",
-      "description": "Negative sum of overnight (previous close to open) returns over the last 5 days; overnight-gap reversal",
-      "expression": "-(ts_sum(open / delay(close, 1) - 1, 5))"
+      "name": "CLV5",
+      "description": "Negative 5-day mean close-location value: where the close sits in the day's high-low range; closing near the high is expected to reverse.",
+      "expression": "-(ts_mean((2 * close - high - low) / (high - low + 1e-12), 5))"
     },
     {
-      "name": "OVNINTRA20",
-      "description": "20-day mean of overnight return minus intraday return (tug of war between opening and intraday traders), negated",
-      "expression": "-(ts_mean((open / delay(close, 1) - 1) - (close / open - 1), 20))"
+      "name": "KUP5",
+      "description": "5-day mean upper shadow relative to the open, a measure of rejected intraday buying pressure.",
+      "expression": "ts_mean((high - max(open, close)) / open, 5)"
     }
   ]
 }
