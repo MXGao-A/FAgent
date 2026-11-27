@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N241", "note": "Overnight-versus-intraday clientele measures fail: the overnight-minus-intraday sum is weak after Y1 (0.022/0.006/0.009); the overnight-intraday correlation and volatility ratio flip. Drop."},
+    {"node": "N242", "note": "Down-day volume share is consistently positive but below threshold (0.024/0.011/0.009); the liquidity-rank slope dies in Y3 (-0.002) and up-minus-down liquidity rank flips. Distribution volume is marginal."},
+    {"node": "N243", "note": "Volume-distribution shape is weak or unstable: log-volume skew flips, the quiet-floor ratio is weak (0.008) and volume-ratio rank dispersion is just below threshold (0.0145, consistently negative)."},
+    {"node": "N244", "note": "Gap fade and extension measures are empty of signal (0.005-0.006) or flip; also the gap field (open / delay(close,1)) is over-used. Drop."},
+    {"node": "N245", "note": "Heavy-day (q80 120-day volume) intraday excess return was accepted (-0.019/-0.010/-0.019); heavy upper shadow is 0.73 with XSGAIN_ON_VOL15X60_40 and heavy-day range rank mean flips. New intraday fields on heavy days can still pass."},
+    {"node": "N246", "note": "A time-series rank of the 10-day peak rank q90 over 120 days was accepted (-0.029/-0.020/-0.018); ts-zscore versions of return rank q90 and rank max collapse onto existing factors (0.72-0.86). The ts_rank normaliser on the peak field is what works."},
+    {"node": "N247", "note": "Body-per-range rank q90 was accepted (-0.015/-0.021/-0.019); intraday and vwap-change rank q90 are 0.74-0.80 with RANKQ90_20_MINUS_MED120. Fields too close to close-to-close returns collapse."},
+    {"node": "N248", "note": "10-day return rank q90 over 40 minus 200-day median and the active-5d gated q90 were accepted; the 3-day version is 0.85 with the 5-day one. Horizons 5/10/20 are now all covered."},
+    {"node": "N249", "note": "Conditions inside the ranked field work: liquidity-rank-high returns and wide-range-day returns q90 were both accepted; heavy close/vwap is 0.75 with RANKQ90_HEAVYRET_MINUS_MED120."},
+    {"node": "N250", "note": "20-day peak excursion rank q90 was accepted (-0.021/-0.016/-0.020); upside-path and vwap-deviation versions failed for an infrastructure error (mmap) and remain untested."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the close sits inside the daily range (close location value) measures end-of-day buying pressure; stocks that repeatedly close near their highs relative to their own history are crowded by late momentum buyers and revert.",
+      "reason": "Late-session buying in A-shares is dominated by retail chasing, and closes near the high reflect transient demand that is unwound the next days.",
+      "factors": [
+        {"name": "RANKQ90_CLV_MINUS_MED120", "expression": "(ts_quantile(rank(((close - low) / ((high - low) + (0.001 * close)))), 20, 0.9) - ts_median(rank(((close - low) / ((high - low) + (0.001 * close)))), 120))", "mechanism": "Compares the recent upper tail of the close-location rank with its long-run median, so stocks with unusually strong closes relative to their own history score high."},
+        {"name": "CLV_RANK_SHIFT5_60", "expression": "(ts_mean(rank(((close - low) / ((high - low) + (0.001 * close)))), 5) - ts_mean(rank(((close - low) / ((high - low) + (0.001 * close)))), 60))", "mechanism": "Measures a short-term rise in the average close-location rank relative to the 60-day norm, capturing a recent bout of strong closes."},
+        {"name": "HEAVY_CLV_MEAN40", "expression": "ts_mean(where((volume > ts_quantile(volume, 120, 0.8)), (((close - low) / ((high - low) + (0.001 * close))) - 0.5), 0), 40)", "mechanism": "Averages close location only on heavy-volume days, testing whether strong closes on crowded days mark overextension."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A temporary rise in price impact per unit of trading (Amihud illiquidity) relative to the stock's own norm signals thin, fragile pricing in which recent moves overshoot.",
+      "reason": "When liquidity dries up relative to normal, price moves are driven by order imbalance rather than information, and they revert as liquidity returns; the level effect is size, but the shift is a short-term liquidity shock.",
+      "factors": [
+        {"name": "AMIHUD_RANK_SHIFT5_120", "expression": "(ts_mean(rank((abs(returns) / (dollar_volume + 1))), 5) - ts_mean(rank((abs(returns) / (dollar_volume + 1))), 120))", "mechanism": "Measures how much the cross-sectional illiquidity rank rose in the last week versus its 120-day norm."},
+        {"name": "RANKQ90_AMIHUD_MINUS_MED120", "expression": "(ts_quantile(rank((abs(returns) / (dollar_volume + 1))), 20, 0.9) - ts_median(rank((abs(returns) / (dollar_volume + 1))), 120))", "mechanism": "Applies the working rank-space q90-minus-median normalisation to price impact, picking stocks with recent extreme impact days relative to their history."},
+        {"name": "SIGNED_IMPACT_XS20", "expression": "ts_sum((demean(returns) * rank((abs(returns) / (dollar_volume + 1)))), 20)", "mechanism": "Weights excess returns by their illiquidity rank, so moves made on thin trading dominate, testing whether impact-driven moves revert more than liquid ones."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The lower tail of a stock's cross-sectional return rank relative to its own history (recent capitulation days) carries information distinct from the upper tail: absent capitulation means a stock is held by complacent holders.",
+      "reason": "Upper-tail rank extremes revert; the lower tail captures forced selling and its absence, which is a different investor-behaviour channel and should be less correlated with existing MAX factors.",
+      "factors": [
+        {"name": "RANKQ10_20_MINUS_MED120", "expression": "(ts_quantile(rank(returns), 20, 0.1) - ts_median(rank(returns), 120))", "mechanism": "Compares the recent lower-tail return rank with the long-run median, so stocks with no deep down days score high."},
+        {"name": "RANKQ10_LOW_MINUS_MED120", "expression": "(ts_quantile(rank((low / delay(close, 1))), 20, 0.1) - ts_median(rank((low / delay(close, 1))), 120))", "mechanism": "Measures the recent worst intraday dips in rank space against history, testing whether shallow trough behaviour predicts reversal."},
+        {"name": "RANK_TAIL_SKEW20_MINUS_120", "expression": "((ts_quantile(rank(returns), 20, 0.9) + ts_quantile(rank(returns), 20, 0.1)) - (ts_quantile(rank(returns), 120, 0.9) + ts_quantile(rank(returns), 120, 0.1)))", "mechanism": "Compares rank-space tail asymmetry in the recent month with the stock's long-run asymmetry."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-volume divergence (prices near recent highs without matching trading activity, or rank-space co-movement of returns and abnormal volume) reveals whether a move is supported by participation.",
+      "reason": "Moves on rising participation reflect retail herding that reverts, while the correlation between daily return rank and abnormal-volume rank measures how much a stock's moves are attention driven.",
+      "factors": [
+        {"name": "RET_VOLRATIO_RANKCORR20", "expression": "ts_corr(rank(returns), rank((volume / ts_mean(volume, 20))), 20)", "mechanism": "Correlates daily return rank with abnormal-volume rank, so stocks whose up days coincide with volume bursts score high."},
+        {"name": "PRICE_VS_DV_TSRANK20", "expression": "(ts_rank(close, 20) - ts_rank(dollar_volume, 20))", "mechanism": "Measures whether price is near its 20-day high while trading is not, a divergence between price position and participation."},
+        {"name": "DVRANK_AT_HIGHS40", "expression": "(ts_mean(where((close >= ts_max(close, 20)), rank(dollar_volume), 0.5), 40) - ts_mean(rank(dollar_volume), 40))", "mechanism": "Compares liquidity rank on days that set new 20-day closing highs with the average liquidity rank, testing whether breakouts on heavy participation revert."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N156", "second_parent": "",
+      "hypothesis": "Heavy-volume gains revert, but close-to-close gain magnitudes are saturated; the weakest step is the field, so measure intraday-path fields (peak excursion, close versus vwap trend, multi-day stretch) on heavy-volume days.",
+      "reason": "HEAVY_INTRA_XS40 showed that changing the field on heavy days produces a new factor; intraday peaks and short-term stretch on heavy days capture overshoot that close-to-close gains miss.",
+      "factors": [
+        {"name": "HEAVY_PEAK_XS40", "expression": "ts_sum(where((volume > ts_quantile(volume, 120, 0.8)), demean((high / delay(close, 1))), 0), 40)", "mechanism": "Accumulates the cross-sectionally demeaned intraday peak excursion only on heavy days."},
+        {"name": "HEAVY_STRETCH5_XS40", "expression": "ts_mean(where((volume > ts_quantile(volume, 120, 0.8)), demean((close / ts_mean(close, 5))), 0), 40)", "mechanism": "Averages how far price is stretched above its 5-day mean on heavy days, a multi-day field rather than a daily gain."},
+        {"name": "DVJUMP_INTRA_XS40", "expression": "ts_sum(where(((rank(dollar_volume) - delay(rank(dollar_volume), 1)) > 0.2), demean((close / open)), 0), 40)", "mechanism": "Uses a cross-sectional liquidity-rank jump as the heavy-day gate and accumulates intraday excess returns on those days."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N236", "second_parent": "",
+      "hypothesis": "The MAX effect is relative to each stock's own history; the ts_rank normaliser on the peak field works, so the weakest step is the field: apply ts_rank of the 10-day rank q90 to other accepted price fields.",
+      "reason": "TSRANK_PEAKRANKQ90_120 was accepted while ts_zscore collapsed; the ordinal own-history normaliser is robust to outliers and may transfer to close/vwap, efficiency and multi-day stretch fields.",
+      "factors": [
+        {"name": "TSRANK_CLOSEVWAP_RANKQ90_120", "expression": "ts_rank(ts_quantile(rank((close / vwap)), 10, 0.9), 120)", "mechanism": "Ranks the recent close-over-vwap rank tail within its own 120-day history."},
+        {"name": "TSRANK_RET5_RANKQ90_120", "expression": "ts_rank(ts_quantile(rank(pct_change(close, 5)), 10, 0.9), 120)", "mechanism": "Ranks the recent weekly-return rank tail against its own history, extending the ts_rank normaliser to multi-day returns."},
+        {"name": "TSRANK_EFFICIENCY_RANKQ90_120", "expression": "ts_rank(ts_quantile(rank((returns / ((high / low) - 0.999))), 10, 0.9), 120)", "mechanism": "Ranks the recent tail of return-per-range rank within its 120-day history."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N96", "second_parent": "",
+      "hypothesis": "The MAX effect survives in rank space; the weakest step is the field, so apply rank-space q90-minus-median to fields far from close-to-close returns: intraday high versus vwap, the intraday low versus the prior close, and closeness to the 5-day high.",
+      "reason": "Fields close to daily returns collapse onto RANKQ90_20_MINUS_MED120, while intraday-shape fields (upper shadow, body, range) were accepted; more distinct shape fields should add new information.",
+      "factors": [
+        {"name": "RANKQ90_HIGHVWAP_MINUS_MED120", "expression": "(ts_quantile(rank((high / vwap)), 20, 0.9) - ts_median(rank((high / vwap)), 120))", "mechanism": "Applies the rank tail normalisation to how far the intraday high spiked above the day's typical price."},
+        {"name": "RANKQ90_LOWHOLD_MINUS_MED120", "expression": "(ts_quantile(rank((low / delay(close, 1))), 20, 0.9) - ts_median(rank((low / delay(close, 1))), 120))", "mechanism": "Measures recent extreme days on which the intraday low stayed well above the prior close (no dip at all), relative to history."},
+        {"name": "RANKQ90_NEAR5HIGH_MINUS_MED120", "expression": "(ts_quantile(rank((close / ts_max(high, 5))), 20, 0.9) - ts_median(rank((close / ts_max(high, 5))), 120))", "mechanism": "Applies the rank tail normalisation to how close price closes to its 5-day high."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N168",
+      "hypothesis": "Rank-space own-history normalisation works, and heavy-volume gains and weekly-to-monthly gains revert; put heavy-volume multi-day gains inside the ranked field and take the rank-space tail against history.",
+      "reason": "Conditions must enter inside the ranked field; combining heavy activity with weekly horizons gives a field not yet covered by either the daily heavy version or the ungated weekly version.",
+      "factors": [
+        {"name": "RANKQ90_HEAVY5D_MINUS_MED120", "expression": "(ts_quantile(rank(where((volume > ts_quantile(volume, 60, 0.8)), pct_change(close, 5), 0)), 20, 0.9) - ts_median(rank(where((volume > ts_quantile(volume, 60, 0.8)), pct_change(close, 5), 0)), 120))", "mechanism": "Ranks 5-day returns only on heavy days and compares their recent upper tail with the long-run median."},
+        {"name": "RANKMAX_HEAVY_DECAY20", "expression": "decay_linear(where((volume > ts_quantile(volume, 60, 0.8)), (rank(returns) - ts_median(rank(returns), 120)), 0), 20)", "mechanism": "Decay-weights the return rank above its own 120-day median, counted only on heavy days."},
+        {"name": "RANKQ90_DVRISE10D_MINUS_MED120", "expression": "(ts_quantile(rank(where((ts_mean(rank(dollar_volume), 5) > ts_mean(rank(dollar_volume), 60)), pct_change(close, 10), 0)), 20, 0.9) - ts_median(rank(where((ts_mean(rank(dollar_volume), 5) > ts_mean(rank(dollar_volume), 60)), pct_change(close, 10), 0)), 120))", "mechanism": "Ranks 10-day returns only when the liquidity rank is rising and takes their recent rank tail against history."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N218",
+      "hypothesis": "Rank-space upper-tail normalisation works and heavy-volume and weekly gains revert; replace the median baseline with an own-history lower-tail baseline to measure how stretched the rank range has become on heavy and multi-day fields.",
+      "reason": "q90-minus-median templates are dense in the library; a q90-minus-q10 recent-range against the long-range in rank space on heavy-day and weekly fields changes the statistic while keeping the working rank-space ingredient.",
+      "factors": [
+        {"name": "RANKQ90_WIDE5D_MINUS_MED120", "expression": "(ts_quantile(rank(where(((high / low) > ts_quantile((high / low), 120, 0.8)), pct_change(close, 5), 0)), 20, 0.9) - ts_median(rank(where(((high / low) > ts_quantile((high / low), 120, 0.8)), pct_change(close, 5), 0)), 120))", "mechanism": "Ranks 5-day returns on wide-range days and compares their recent upper tail with history."},
+        {"name": "HEAVY_RANKQ90_MINUS_ALL_Q90_60", "expression": "(ts_quantile(where((volume > ts_quantile(volume, 60, 0.8)), rank(pct_change(close, 5)), 0.5), 40, 0.9) - ts_quantile(rank(pct_change(close, 5)), 120, 0.9))", "mechanism": "Compares the upper tail of weekly-return rank on heavy days with the stock's own long-run upper tail."},
+        {"name": "RANKQ90_STRETCH20_40_MINUS_MED120", "expression": "(ts_quantile(rank((close / ts_mean(close, 20))), 40, 0.9) - ts_median(rank((close / ts_mean(close, 20))), 120))", "mechanism": "Applies the rank tail normalisation to distance above the 20-day mean over a 40-day tail window."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N229",
+      "hypothesis": "Rank-space q90-minus-median transfers to multi-day stretch fields; apply it to the cumulative upside path, the deviation of vwap from its 10-day mean, and the 10-day close-location of price within its range.",
+      "reason": "The 5- and 20-day peak excursions were accepted; the untested upside-path and vwap-deviation fields (lost to an infrastructure error) and the 10-day range position measure stretch differently from point returns.",
+      "factors": [
+        {"name": "RANKQ90_UPPATH5_MINUS_MED120", "expression": "(ts_quantile(rank(ts_sum(max(returns, 0), 5)), 20, 0.9) - ts_median(rank(ts_sum(max(returns, 0), 5)), 120))", "mechanism": "Applies the rank tail normalisation to the sum of up-moves over 5 days, a path measure that ignores down days."},
+        {"name": "RANKQ90_VWAPDEV10_MINUS_MED120", "expression": "(ts_quantile(rank((vwap / ts_mean(vwap, 10))), 20, 0.9) - ts_median(rank((vwap / ts_mean(vwap, 10))), 120))", "mechanism": "Applies the rank tail normalisation to the typical price stretched above its 10-day mean."},
+        {"name": "RANKQ90_RANGEPOS10_MINUS_MED120", "expression": "(ts_quantile(rank(((close - ts_min(low, 10)) / ((ts_max(high, 10) - ts_min(low, 10)) + (0.001 * close)))), 20, 0.9) - ts_median(rank(((close - ts_min(low, 10)) / ((ts_max(high, 10) - ts_min(low, 10)) + (0.001 * close)))), 120))", "mechanism": "Applies the rank tail normalisation to where the close sits inside its 10-day range."}
+      ]
+    }
+  ]
+}
