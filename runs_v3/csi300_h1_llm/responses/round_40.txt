@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N381", "note": "Down-day volume share is weak in Y2/Y3 (0.011/0.009), the excess-return version is weak (0.0136) and the dollar-volume up/down imbalance repeats UPDOWN_VOL_SHARE20 (0.97). Distribution-volume share adds nothing new. Drop."},
+    {"node": "N382", "note": "Return-range correlations are weak (0.009-0.014) and the close/vwap-range correlation flips in Y1. Co-movement of return and range carries no stable signal. Drop."},
+    {"node": "N383", "note": "Nearness to the 52-week high is weak (0.0115, strong only in Y2) and both 250-day transforms exceed the 252-day look-back. Annual-high anchoring is weak and hard to express within limits. Drop."},
+    {"node": "N384", "note": "The signed R-squared trend of dollar-volume rank was accepted (-0.019/-0.016/-0.014); log-volume skew flips and the plain rank slope fades in Y3. Turnover-trend persistence works only when weighted by trend fit."},
+    {"node": "N385", "note": "Breakout-gated MA10 deviation is 0.73 with the breakout-return factor, sigma2 close/prior-high is 0.80 with the new-high factor and up-streak off-low flips in Y3. Changing the field under price-event gates still lands on existing factors."},
+    {"node": "N386", "note": "The 5/60 dollar-volume shift q90 was accepted (-0.018/-0.015/-0.013); the Sharpe and 5-day off-low fields are 0.72-0.78 with existing stretch factors. Activity-shift fields work under q90-minus-median; price-stretch fields are saturated."},
+    {"node": "N387", "note": "The record-volume return q80 is 0.75 with a heavy factor, up-streak close/vwap is weak (0.008) and new-high off-low flips in Y3. Swapping the gate on return and close-location fields does not escape saturation."},
+    {"node": "N388", "note": "All three accepted: gap-above 10-day, up-streak 5-day and big-up close/vwap excess rank max. Price-event gates in the rank-max form remain the most productive branch."},
+    {"node": "N389", "note": "Record dollar-volume 10-day and median-heavy 3-day are 0.73-0.78 with existing heavy factors, and the cross-sectional top dollar-volume gate is weak in Y1/Y3. New volume gates collapse onto existing heavy-volume factors."},
+    {"node": "N390", "note": "Only the median-heavy 10-day ts_rank was accepted (weak Y3); gap-above and sigma2 ts_rank forms are weak (0.011). The ts_rank normaliser loses strength versus the median-difference form on price-event gates."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Information discreteness (frog-in-the-pan): gains built from many small consistent days are underreacted to and persist, while gains made in a few large jumps attract attention and reverse.",
+      "reason": "Investors underreact to continuous information and overreact to salient discrete jumps, so the consistency of daily outperformance carries signal separate from the size of the move.",
+      "factors": [
+        {"name": "FROG_ID60", "expression": "(sign(pct_change(close, 60)) * (ts_mean((returns < 0), 60) - ts_mean((returns > 0), 60)))", "mechanism": "The classic information-discreteness score is high when a 60-day move came from a few large days against many opposite-sign days."},
+        {"name": "XSWINRATE20", "expression": "ts_mean((rank(returns) > 0.5), 20)", "mechanism": "The share of the last 20 days on which the stock beat the cross-sectional median measures how continuous its relative strength is."},
+        {"name": "XSWINRATE20_TSRANK120", "expression": "ts_rank(ts_sum((demean(returns) > 0), 20), 120)", "mechanism": "Ranking the 20-day count of market-beating days against the stock's own 120-day history detects unusually consistent recent outperformance."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The elasticity of trading activity to absolute price moves separates stocks where moves are information-driven (volume reacts to moves) from those where volume is noise or liquidity-driven.",
+      "reason": "Stocks whose volume tracks absolute moves closely are dominated by attention-driven traders, whose crowding should forecast short-term reversal; weak coupling indicates more informed trading.",
+      "factors": [
+        {"name": "ABSRET_LOGVOL_CORR40", "expression": "ts_corr(abs(returns), log((volume + 1)), 40)", "mechanism": "The 40-day correlation between absolute returns and log volume measures how strongly activity reacts to price moves."},
+        {"name": "XSABSRET_RELVOL_CORR60", "expression": "ts_corr(abs(demean(returns)), (volume / ts_mean(volume, 60)), 60)", "mechanism": "Using absolute excess returns removes market-wide volume days and isolates stock-specific volume reaction to idiosyncratic moves."},
+        {"name": "RANGE_DV_RANKCORR20", "expression": "ts_corr(rank((high / low)), rank(dollar_volume), 20)", "mechanism": "The correlation of cross-sectional range rank with dollar-volume rank tests whether wide days coincide with crowded trading."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetry between the upper and lower tails of a stock's return distribution captures lottery preference more robustly than the third moment.",
+      "reason": "Stocks with fatter right tails than left tails are overpriced by lottery-seeking investors and earn lower subsequent returns; quantiles are less noisy than skewness.",
+      "factors": [
+        {"name": "TAIL_ASYM60", "expression": "(ts_quantile(returns, 60, 0.9) + ts_quantile(returns, 60, 0.1))", "mechanism": "The sum of the 90th and 10th percentile daily returns is positive when upside moves are larger than downside moves."},
+        {"name": "XSTAIL_ASYM120_NORM", "expression": "((ts_quantile(demean(returns), 120, 0.95) + ts_quantile(demean(returns), 120, 0.05)) / (ts_std(returns, 120) + 0.001))", "mechanism": "Volatility-scaled tail asymmetry of excess returns isolates the shape of the idiosyncratic distribution rather than its width."},
+        {"name": "UPTAIL_RATIO40", "expression": "(ts_quantile(returns, 40, 0.9) / (abs(ts_quantile(returns, 40, 0.1)) + 0.001))", "mechanism": "The ratio of the upper to the lower tail quantile measures upside lottery-ness relative to downside risk."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How often overnight gaps are reversed during the trading session reveals the balance between overnight (retail, news-chasing) and intraday (institutional) traders.",
+      "reason": "Frequent fading of gap-ups shows intraday sellers absorbing overnight enthusiasm, which predicts weaker subsequent returns, while recovered gap-downs show intraday support.",
+      "factors": [
+        {"name": "GAPUP_FADE_FREQ20", "expression": "ts_mean(((open > delay(close, 1)) * (close < open)), 20)", "mechanism": "The share of the last 20 days with an up gap followed by an intraday decline measures how often overnight enthusiasm is sold."},
+        {"name": "GAPDOWN_RECOVER_FREQ40", "expression": "ts_mean(((open < delay(close, 1)) * (close > open)), 40)", "mechanism": "The share of days with a down gap followed by an intraday rally measures intraday buying support against overnight selling."},
+        {"name": "OVN_INTRA_CORR60", "expression": "ts_corr((log(open) - delay(log(close), 1)), (log(close) - log(open)), 60)", "mechanism": "The 60-day correlation between the overnight and intraday log returns is negative when sessions systematically reverse overnight moves."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N278", "second_parent": "",
+      "hypothesis": "Short rank-space q80 against a long median works on event-gated fields, but return fields collapse onto existing factors; replace the field with short moving-average and vwap deviations and the 3-day mean return under median-spike and record-volume gates.",
+      "reason": "Deviation-from-average fields measure stretch relative to a recent anchor rather than raw gain, which should keep the overreaction signal while lowering correlation with return-based factors.",
+      "factors": [
+        {"name": "RANKQ80_10_MEDHEAVY_MADEV5_MINUS_MED180", "expression": "(ts_quantile(rank(where((volume > (2 * ts_median(volume, 40))), (close / ts_mean(close, 5)), 1)), 10, 0.8) - ts_median(rank((close / ts_mean(close, 5))), 180))", "mechanism": "The upper quantile of 5-day MA stretch on volume-spike days is compared with its long median to find unusually stretched heavy days."},
+        {"name": "RANKQ80_10_RECORDVOL_PATH3_MINUS_MED150", "expression": "(ts_quantile(rank(where((volume > ts_max(delay(volume, 1), 20)), ts_mean(returns, 3), 0)), 10, 0.8) - ts_median(rank(ts_mean(returns, 3)), 150))", "mechanism": "The 3-day mean return on record-volume days replaces the single-day return field, measuring multi-day stretch into the volume record."},
+        {"name": "RANKQ80_10_HEAVYQ90_VWAPDEV10_MINUS_MED180", "expression": "(ts_quantile(rank(where((volume > ts_quantile(volume, 40, 0.9)), (vwap / ts_mean(vwap, 10)), 1)), 10, 0.8) - ts_median(rank((vwap / ts_mean(vwap, 10))), 180))", "mechanism": "Typical-price deviation from its 10-day mean on top-decile volume days measures heavy-day stretch with a smoother price field."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N275", "second_parent": "",
+      "hypothesis": "Rank-space q90-minus-median works on compact stretch fields, and activity shifts worked last round; the weakest step is repeated price-stretch fields, so use compact path-shape fields: up-day counts, trend slope and rising lows.",
+      "reason": "Path-shape fields describe how a stretch was built rather than its size, so their extreme-versus-typical gap should capture overextension with low correlation to level-based stretch factors.",
+      "factors": [
+        {"name": "RANKQ90_UPDAYS10_MINUS_MED120", "expression": "(ts_quantile(rank(ts_sum((returns > 0), 10)), 20, 0.9) - ts_median(rank(ts_sum((returns > 0), 10)), 120))", "mechanism": "The gap between the recent upper quantile and the long median of the 10-day up-day count rank detects unusually persistent recent buying."},
+        {"name": "RANKQ90_SLOPE10_MINUS_MED120", "expression": "(ts_quantile(rank((ts_slope(close, 10) / close)), 20, 0.9) - ts_median(rank((ts_slope(close, 10) / close)), 120))", "mechanism": "The normalised 10-day price trend slope in rank space is compared at its recent extreme against its long median."},
+        {"name": "RANKQ90_LOWLIFT5_20_MINUS_MED120", "expression": "(ts_quantile(rank((ts_min(low, 5) / ts_min(low, 20))), 20, 0.9) - ts_median(rank((ts_min(low, 5) / ts_min(low, 20))), 120))", "mechanism": "The rise of the 5-day low above the 20-day low measures support lifting, and its recent extreme against history flags overextended uptrends."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N315", "second_parent": "",
+      "hypothesis": "The short q80 against a long median works on close-location fields under price-event gates; the weakest step is the gate-field pairing, so pair a cross-sectional top-decile return gate and 20-day breakout and up-streak gates with close-to-high and close/vwap fields not yet used with them.",
+      "reason": "Strong closes on event days reflect late-session chasing that tends to reverse, and new gate-field pairs should avoid the saturated combinations.",
+      "factors": [
+        {"name": "RANKQ80_10_XSTOP_CLOSEHIGH_MINUS_MED180", "expression": "(ts_quantile(rank(where((rank(returns) > 0.9), (close / high), 1)), 10, 0.8) - ts_median(rank((close / high)), 180))", "mechanism": "How close the stock finished to its high on days it was in the top return decile, at its recent upper quantile versus its long median."},
+        {"name": "RANKQ80_10_BREAKOUT20_CV_MINUS_MED180", "expression": "(ts_quantile(rank(where((high > delay(ts_max(high, 20), 1)), (close / vwap), 1)), 10, 0.8) - ts_median(rank((close / vwap)), 150))", "mechanism": "Close relative to typical price on 20-day breakout days measures late-session strength into breakouts against its normal level."},
+        {"name": "RANKQ80_10_UPSTREAK2_CLOSEHIGH_MINUS_MED180", "expression": "(ts_quantile(rank(where((ts_min(returns, 2) > 0), (close / high), 1)), 10, 0.8) - ts_median(rank((close / high)), 180))", "mechanism": "Close-at-high strength during two-day up streaks, relative to its long median, captures chasing on consecutive gains."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N368",
+      "hypothesis": "The rank-space MAX of excess gains gated by non-volume price events, normalised against own history, extends to new gates (20-day breakouts, cross-sectional top-5% days, closes at the high) at 3- and 20-day horizons, which are not yet saturated.",
+      "reason": "Salient price events attract lottery-seeking attention; the largest event-linked excess gain relative to the stock's typical gain measures overreaction that reverses.",
+      "factors": [
+        {"name": "BREAKOUT20_XSGAIN3_RANKMAX10_MINUS_MED150", "expression": "(ts_max(rank(where((high > delay(ts_max(high, 20), 1)), demean(pct_change(close, 3)), 0)), 10) - ts_median(rank(pct_change(close, 3)), 150))", "mechanism": "The largest recent 3-day excess-gain rank on 20-day breakout days, net of the stock's typical 3-day gain rank."},
+        {"name": "XSTOP5_XSGAIN20_RANKMAX20_MINUS_MED200", "expression": "(ts_max(rank(where((rank(returns) > 0.95), demean(pct_change(close, 20)), 0)), 20) - ts_median(rank(pct_change(close, 20)), 200))", "mechanism": "The largest 20-day excess-gain rank recorded on days the stock was in the cross-sectional top 5%, against its long median."},
+        {"name": "CLOSEATHIGH_XSGAIN3_RANKMAX20_MINUS_MED120", "expression": "(ts_max(rank(where((close > (0.995 * high)), demean(pct_change(close, 3)), 0)), 20) - ts_median(rank(pct_change(close, 3)), 120))", "mechanism": "The largest 3-day excess-gain rank on days closing at the high, a salient strength event, relative to the typical 3-day gain."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N339",
+      "hypothesis": "The rank-space MAX of heavy-volume excess moves at weekly-to-monthly horizons works, but new volume gates collapse onto existing factors; keep heavy gates and change the field to a 15-day horizon and to signed day-count persistence.",
+      "reason": "Fields that differ in horizon or measure path persistence rather than return size should keep the heavy-volume overreaction effect while staying uncorrelated with the 5/10/20-day gain factors.",
+      "factors": [
+        {"name": "TOPDV95_XSGAIN15_RANKMAX20_MINUS_MED200", "expression": "(ts_max(rank(where((dollar_volume > ts_quantile(dollar_volume, 60, 0.95)), demean(pct_change(close, 15)), 0)), 20) - ts_median(rank(pct_change(close, 15)), 200))", "mechanism": "The largest 15-day excess-gain rank on top-5% dollar-volume days, net of the stock's typical 15-day gain rank."},
+        {"name": "HEAVY120_XSSIGNSUM10_RANKMAX20_MINUS_MED120", "expression": "(ts_max(rank(where((volume > ts_quantile(volume, 120, 0.9)), demean(ts_sum(sign(returns), 10)), 0)), 20) - ts_median(rank(ts_sum(sign(returns), 10)), 120))", "mechanism": "The largest excess up-day-minus-down-day count on heavy days measures how persistently buying preceded heavy activity."},
+        {"name": "RELVOL25_XSGAIN20_RANKQ90_MINUS_MED200", "expression": "(ts_quantile(rank(where(((volume / ts_mean(volume, 60)) > 2.5), demean(pct_change(close, 20)), 0)), 20, 0.9) - ts_median(rank(pct_change(close, 20)), 200))", "mechanism": "The upper quantile of 20-day excess gains on extreme relative-volume days, against the long median, tests the monthly horizon with a stricter gate."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N318",
+      "hypothesis": "Own-history normalisation of heavy-activity weekly gains works; replace the ts_rank and median normalisers with a z-score and a rank-mean, and use the unsaturated 3-day horizon.",
+      "reason": "A z-score or rank-mean keeps the own-history comparison but weights extremes differently, which should produce distinct rankings while preserving the overreaction signal.",
+      "factors": [
+        {"name": "ZSCORE_HEAVY_XSGAIN3_RANKMAX10_120", "expression": "ts_zscore(ts_max(rank(where((volume > ts_quantile(volume, 40, 0.9)), demean(pct_change(close, 3)), 0)), 10), 120)", "mechanism": "The z-score of the recent heavy-day 3-day excess-gain rank max against its 120-day history measures an unusually large recent heavy gain."},
+        {"name": "MEDSPIKE20_XSPATH5_RANKMEAN10_MINUS_MED150", "expression": "(ts_mean(rank(where((volume > (2 * ts_median(volume, 20))), demean(ts_mean(returns, 5)), 0)), 10) - ts_median(rank(ts_mean(returns, 5)), 150))", "mechanism": "The 10-day mean rank of 5-day excess path returns on volume-spike days, minus its long median, smooths the max into an average of heavy gains."},
+        {"name": "RECORDVOL_XSGAIN3_RANKMAX10_MINUS_MED120", "expression": "(ts_max(rank(where((volume > ts_max(delay(volume, 1), 20)), demean(pct_change(close, 3)), 0)), 10) - ts_median(rank(pct_change(close, 3)), 120))", "mechanism": "The largest 3-day excess-gain rank on 20-day record-volume days, relative to the stock's typical 3-day gain rank."}
+      ]
+    }
+  ]
+}
