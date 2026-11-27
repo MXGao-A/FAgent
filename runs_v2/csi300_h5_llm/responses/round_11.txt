@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {"node": "N28", "note": "Longer or alternative attention-episode timing did not add to DV_ARGMAX60_XS. DV_ARGMAX120_XS kept the sign (-0.011/-0.001/-0.026) but its full-check gain was ~0 (-0.0001/-0.0003/+0.0002). The 60d argmin, the |ret| and range argmax, and the peak magnitude (max/median, -0.040/-0.052/+0.015) all flipped sign. Volume-peak timing is saturated at 60d."},
+    {"node": "N29", "note": "The turnover share traded on extreme days is the most productive family: TAIL_DV_WEIGHT120 (gain +0.0011/+0.0007/+0.0008) and WIDE_RANGE_DV_WEIGHT60 (gain +0.0014/+0.0018/+0.0001) were both accepted. Splitting by direction failed: the up-tail share was a copy of TAIL_DV_WEIGHT60 (rho 0.87) and the down-tail share flipped. A lower 4% threshold with demeaning flipped in Y3 (+0.006/+0.002/-0.038), so the extreme threshold matters."},
+    {"node": "N30", "note": "Turnover distribution shape is strong in Y1/Y2 but flips in Y3 every time: log-DV skew 60d XS (-0.012/-0.040/+0.020), skew 120d (-0.020/-0.031/+0.012), median/mean (+0.026/+0.061/-0.019), q90/q10 spread (-0.032/-0.035/+0.002). Burstiness of turnover is regime-dependent, the same Y3 flip seen in N17 and N22."}
+  ],
+  "expansions": [
+    {
+      "parent": "N29",
+      "hypothesis": "The turnover share traded on extreme days works because it marks speculative event trading. Other definitions of an event day (opening gaps, near-limit moves, moves that stand out from the cross-section) and their opposite (turnover on quiet days) should carry the same information in partly separate forms.",
+      "reason": "Accepted tail-share factors condition on |close-to-close| or range. Gap-defined, limit-defined and cross-sectionally defined events pick different days, so they can add information without being copies. Quiet-day share is the other end of the same distribution.",
+      "factors": [
+        {"name": "GAP_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on days with an opening gap larger than 4%", "expression": "(ts_sum(where((abs(((open / delay(close, 1)) - 1)) > 0.04), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06))"},
+        {"name": "LIMIT_DV_WEIGHT120", "description": "Share of 120d dollar volume traded on near-limit days (|ret| > 9.5%)", "expression": "(ts_sum(where((abs(returns) > 0.095), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"},
+        {"name": "WIDE_RANGE_DV_WEIGHT120", "description": "Share of 120d dollar volume traded on days whose high/low range exceeds 9%", "expression": "(ts_sum(where(((high / low) > 1.09), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"},
+        {"name": "QUIET_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on near-flat days (|ret| < 0.5%)", "expression": "(ts_sum(where((abs(returns) < 0.005), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06))"},
+        {"name": "XS_TAIL_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on days where the stock's return differed from the cross-sectional mean by more than 6%", "expression": "(ts_sum(where((abs(demean(returns)) > 0.06), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06))"}
+      ]
+    },
+    {
+      "parent": "N29",
+      "hypothesis": "How recent the event trading is, and whether event days ended with a real price move, matters as well as how much there was. A recent rise in the tail-turnover share and wide-range days that closed flat (intraday fights between buyers and sellers) should predict lower 5-day returns.",
+      "reason": "The accepted factors are long-window levels (60d/120d). A short-minus-long change and the wide-range-flat-close split are close to orthogonal to those levels and to the Alpha158 KLEN/STD features.",
+      "factors": [
+        {"name": "TAIL_DV_SHIFT20_120", "description": "Tail-day (|ret| > 7%) dollar-volume share over 20d minus the same share over 120d", "expression": "((ts_sum(where((abs(returns) > 0.07), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1e-06)) - (ts_sum(where((abs(returns) > 0.07), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06)))"},
+        {"name": "FLAT_WIDE_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on wide-range days (high/low > 1.07) whose close-to-close return was under 2% in magnitude", "expression": "(ts_sum(where((((high / low) > 1.07) * (abs(returns) < 0.02)), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06))"},
+        {"name": "TAIL_DV_PEAK_AGE60", "description": "Days since the highest dollar-volume tail day (|ret| > 7%) in the last 60 days", "expression": "ts_argmax(where((abs(returns) > 0.07), dollar_volume, 0), 60)"},
+        {"name": "SIGNED_TAIL_DV120", "description": "Net signed dollar-volume share of tail days (up-tail minus down-tail) over 120d", "expression": "(ts_sum(where((abs(returns) > 0.07), (sign(returns) * dollar_volume), 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "How the intraday session reacts to the overnight gap (continuation versus gap filling) shows whether overnight demand is informed. Stocks whose gaps keep getting filled, or that often open at the day's high, carry persistent selling pressure from retail opening-auction buyers.",
+      "reason": "N1 tested overnight and intraday aggregates separately, which were unstable or copies of ROC. The interaction between the two (correlation, gap-fill frequency, open-at-extreme frequency) is a different statistic and is not in Alpha158.",
+      "factors": [
+        {"name": "OVN_INTRA_CORR60", "description": "60d correlation between the overnight return and the following intraday return", "expression": "ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 60)"},
+        {"name": "OVN_INTRA_CORR120_XS", "description": "Cross-sectionally demeaned 120d overnight-intraday correlation", "expression": "demean(ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 120))"},
+        {"name": "GAP_FILL_SHARE60", "description": "Share of the last 60 days on which the intraday move went against the overnight gap", "expression": "ts_mean(((((open / delay(close, 1)) - 1) * ((close / open) - 1)) < 0), 60)"},
+        {"name": "OPEN_AT_HIGH_SHARE60", "description": "Share of the last 60 days on which the open was within 0.2% of the day's high", "expression": "ts_mean(((high / open) < 1.002), 60)"},
+        {"name": "OPEN_EXTREME_NET60", "description": "Share of days that opened at the low minus share that opened at the high, over 60 days", "expression": "(ts_mean(((open / low) < 1.002), 60) - ts_mean(((high / open) < 1.002), 60))"}
+      ]
+    }
+  ]
+}

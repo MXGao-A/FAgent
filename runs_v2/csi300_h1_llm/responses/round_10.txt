@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {"node": "N25", "note": "Activity-size surprise beyond IDIO_MOVE_SURPRISE20 does not convert. RANGE_SURPRISE20 had strong same-sign incr IC (-0.018/-0.009/-0.022) but lost about -0.0013 in every year. The 5-day mean of the 60d idio surprise was mixed (+0.0007/-0.0002/+0.0001). MOVE_WITHOUT_VOLUME20 was structurally identical to IDIO_MOVE_SURPRISE20, and the signed idio z-score was ~KMID (0.87)."},
+    {"node": "N26", "note": "Lower-frequency and robust idio risk still carries signal. IVOL_WEEKLY60 (std of demeaned 5-day returns) screened with -0.012/-0.007/-0.028, and the median-to-std ratio of idio moves screened weakly positive (+0.009/+0.004/+0.001). Neither was full-checked. The rank-based vol was ~IVOL20_XS (0.89). The weekly horizon is worth refining."},
+    {"node": "N27", "note": "Dollar-volume stability and trend all screened, but the signal fades in Y3. DV_CV20 (-0.024/-0.025/-0.003) gave small mixed gains (+0.0003/+0.0002/-0.0001). LOGDV_STD60 gained about 0. LOGDV_SLOPE20 (-0.024/-0.019/-0.003) and DV_RANK_SHIFT20_120 (-0.015/-0.011/-0.022, the most stable) screened but were not full-checked. Rank-based activity measures look more stable than raw ones."}
+  ],
+  "expansions": [
+    {
+      "parent": "N26",
+      "hypothesis": "Idiosyncratic risk measured over multi-day horizons or with robust quantiles captures persistent risk (and slow price drift) that daily 20-day IVOL misses. The gap between weekly and daily idio variance (a variance ratio) separates trending from noisy stocks.",
+      "reason": "IVOL_WEEKLY60 screened with strong Y3 incr IC while being structurally different from IVOL20_XS. Alpha158 STD uses raw close-to-close returns only, with no multi-day or quantile-based idio dispersion.",
+      "factors": [
+        {"name": "IVOL_WEEKLY120", "description": "Std of cross-sectionally demeaned 5-day returns over 120 days", "expression": "rank(ts_std(demean(pct_change(close, 5)), 120))"},
+        {"name": "IVOL_2DAY40", "description": "Std of demeaned 2-day returns over 40 days", "expression": "rank(ts_std(demean(pct_change(close, 2)), 40))"},
+        {"name": "IDIO_IQR60", "description": "90th minus 10th percentile of daily idio returns over 60 days", "expression": "rank((ts_quantile(demean(returns), 60, 0.9) - ts_quantile(demean(returns), 60, 0.1)))"},
+        {"name": "IDIO_VARRATIO60", "description": "Weekly idio vol rank minus daily idio vol rank (60d): positive means trending idio moves, negative means noisy reverting moves", "expression": "(rank(ts_std(demean(pct_change(close, 5)), 60)) - rank(ts_std(demean(returns), 60)))"},
+        {"name": "IDIO_ABS_MEDIAN60", "description": "Median absolute idio return over 60 days (robust idio risk)", "expression": "rank(ts_median(abs(demean(returns)), 60))"}
+      ]
+    },
+    {
+      "parent": "N27",
+      "hypothesis": "Cross-sectional rank measures of trading activity (a stock's share of index trading) are more stable than raw dollar-volume dispersion. Erratic or rising activity share signals attention that reverses.",
+      "reason": "DV_RANK_SHIFT20_120 was the only activity-trend factor with stable incr IC in all three years, while raw-dollar-volume versions faded in Y3. Alpha158 VMA/VSTD are raw-volume ratios, not cross-sectional share dynamics.",
+      "factors": [
+        {"name": "DV_RANK_STD20", "description": "Volatility of the stock's daily cross-sectional dollar-volume rank over 20 days", "expression": "rank(ts_std(rank(dollar_volume), 20))"},
+        {"name": "DV_RANK_SLOPE10", "description": "10-day trend of cross-sectional dollar-volume rank", "expression": "rank(ts_slope(rank(dollar_volume), 10))"},
+        {"name": "DV_RANK_Z60", "description": "Today's dollar-volume rank as a z-score against its own 60-day history", "expression": "rank(ts_zscore(rank(dollar_volume), 60))"},
+        {"name": "DV_MEDIAN5_120", "description": "5-day median dollar volume over 120-day median (robust activity shift)", "expression": "rank((ts_median(dollar_volume, 5) / (ts_median(dollar_volume, 120) + 1)))"},
+        {"name": "DV_MIN_MAX20", "description": "Min over max dollar volume in 20 days (evenness of activity)", "expression": "rank((ts_min(dollar_volume, 20) / (ts_max(dollar_volume, 20) + 1)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "How a stock behaves on market-stress days (relative return and co-movement on days when the equal-weighted index falls versus rises) is a persistent trait. Downside-asymmetric exposure is priced in A-shares.",
+      "reason": "Alpha158 has no market-conditional features, and the earlier symmetric market correlation and beta did not convert. Conditioning on market direction (market proxy = returns - demean(returns)) isolates downside risk and defensive behaviour, which differ from total or idiosyncratic volatility.",
+      "factors": [
+        {"name": "MKT_DOWN_IDIO60", "description": "Mean idio return on days when the market proxy falls more than 1% (60d)", "expression": "rank(ts_mean(where(((returns - demean(returns)) < -0.01), demean(returns), 0), 60))"},
+        {"name": "MKT_UP_IDIO60", "description": "Mean idio return on days when the market proxy rises more than 1% (60d)", "expression": "rank(ts_mean(where(((returns - demean(returns)) > 0.01), demean(returns), 0), 60))"},
+        {"name": "DOWN_UP_CORR_GAP60", "description": "Correlation with the negative part of the market return minus correlation with the positive part (60d)", "expression": "rank((ts_corr(returns, min((returns - demean(returns)), 0), 60) - ts_corr(returns, max((returns - demean(returns)), 0), 60)))"},
+        {"name": "DOWNSIDE_BETA120", "description": "Covariance with the negative part of the market return, scaled by its variance (120d)", "expression": "rank((ts_cov(returns, min((returns - demean(returns)), 0), 120) / (ts_std(min((returns - demean(returns)), 0), 120) * ts_std(min((returns - demean(returns)), 0), 120) + 0.000001)))"}
+      ]
+    }
+  ]
+}

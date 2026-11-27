@@ -1,0 +1,41 @@
+{
+  "notes": [
+    {"node": "N16", "note": "Splitting volume between quiet and loud days gives strong incremental IC but no gain beyond QUIET_VOLUME10. QUIET_SHARE20 had +0.020/+0.008/+0.034 yet lost about -0.0001 in every year. LOUD_VOLUME10 had -0.026/-0.014/-0.027 with gains of about 0 (-0.00001/+0.00005/+0.00001). The 5/60 quiet-volume shock flipped sign in Y3. Two threshold-scaled variants were too complex. The quiet-day volume information is already captured."},
+    {"node": "N17", "note": "Vol-of-vol and idio vol on high-activity days add nothing beyond IVOL20_XS. IDIO_VOLVOL60 was unstable (Y3 +0.0008). HIVOL_DAY_IVOL20 screened negative (-0.018/-0.008/-0.023), but its gains were about 0. The median/mean abs-idio ratio was unstable. The range-minus-IVOL difference was structurally identical to IVOL20_XS. The node looks exhausted."},
+    {"node": "N18", "note": "Daily-bar friction proxies are weak or unstable. The zero-return frequency flipped sign in Y2. The zero-return 10/60 shock screened only weakly (+0.006/+0.000/+0.003). CLOSE_VWAP_MEAN10 had negative incremental IC, but its full-check gains were mixed (-0.0003/-0.0016/+0.0014). CLOSE_VWAP_Z20 was about VWAP0 (-0.89). High-close persistence screened, driven mostly by Y3 (-0.004/-0.004/-0.018)."}
+  ],
+  "expansions": [
+    {
+      "parent": "N14",
+      "hypothesis": "Beyond how much trades on quiet days, the kind of quiet day matters: volume on small down moves versus small up moves (quiet distribution versus quiet accumulation), and volume on narrow-range or close-at-vwap days, carry information that a symmetric |idio|<1% filter misses.",
+      "reason": "QUIET_VOLUME10 worked but symmetric re-cuts of it are redundant. Conditioning on the sign of the quiet move or on intraday range or close location is a different selection of days that Alpha158's volume features (VSUMP/VSUMN use all days) do not capture.",
+      "factors": [
+        {"name": "QUIET_DOWN_UP_VOL20", "description": "Dollar volume on small idiosyncratic down days (0 to -1%) relative to dollar volume on small idiosyncratic up days (0 to +1%), over 20 days", "expression": "rank((ts_sum(where(((demean(returns) < 0) * (demean(returns) > -0.01)), dollar_volume, 0), 20) / (ts_sum(where(((demean(returns) > 0) * (demean(returns) < 0.01)), dollar_volume, 0), 20) + 1)))"},
+        {"name": "NARROW_RANGE_VOLUME10", "description": "Average dollar volume on narrow intraday-range days (range < 2% of close) over 10 days, relative to 60-day average dollar volume", "expression": "rank((ts_mean(where((((high - low) / close) < 0.02), dollar_volume, 0), 10) / (ts_mean(dollar_volume, 60) + 1)))"},
+        {"name": "CALM_CLOSE_VOLUME10", "description": "Average dollar volume on days when the close sits within 0.3% of the vwap proxy over 10 days, relative to 60-day average dollar volume", "expression": "rank((ts_mean(where((abs(((close / vwap) - 1)) < 0.003), dollar_volume, 0), 10) / (ts_mean(dollar_volume, 60) + 1)))"}
+      ]
+    },
+    {
+      "parent": "N5",
+      "hypothesis": "Following Campbell-Grossman-Wang, idiosyncratic returns made on low-volume days (liquidity-driven) reverse, while those made on high-volume days (information-driven) reverse less or continue, so splitting recent idiosyncratic returns by relative volume predicts returns.",
+      "reason": "Alpha158 ROC and the volume-weighted return mix both kinds of day together; the volume-weighted return was about -0.91 with ROC5. Splitting returns into low-volume and high-volume parts, and taking their spread, separates the reversal and continuation pieces that ROC averages out.",
+      "factors": [
+        {"name": "LOWVOL_IDIO_RET10", "description": "Sum of idiosyncratic returns over the last 10 days on days when dollar volume was below its 20-day median", "expression": "ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 10)"},
+        {"name": "HIGHVOL_IDIO_RET10", "description": "Sum of idiosyncratic returns over the last 10 days on days when dollar volume was above its 20-day median", "expression": "ts_sum(where((dollar_volume > ts_median(dollar_volume, 20)), demean(returns), 0), 10)"},
+        {"name": "VOLCOND_RET_SPREAD10", "description": "Rank of the 10-day low-volume-day idiosyncratic return minus rank of the 10-day high-volume-day idiosyncratic return", "expression": "(rank(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 10)) - rank(ts_sum(where((dollar_volume > ts_median(dollar_volume, 20)), demean(returns), 0), 10)))"},
+        {"name": "LOWVOL_IDIO_RET20_SCALED", "description": "Sum of idiosyncratic returns on below-median-volume days over 20 days, scaled by 60-day idiosyncratic volatility", "expression": "(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 20) / (ts_std(demean(returns), 60) + 0.001))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "The lead-lag dynamics between trading activity and returns inside each stock form a persistent trait that prices returns: whether yesterday's volume predicts today's return, how strongly attention (volume) responds to yesterday's idiosyncratic move, and how persistent volume is.",
+      "reason": "Alpha158 CORR and CORD are only same-day correlations between price or returns and volume. Lagged cross-correlations and volume autocorrelation describe how attention and information flow over time, which none of the 158 features or the accepted factors measure.",
+      "factors": [
+        {"name": "VOL_LEADS_RET20", "description": "20-day correlation between yesterday's log dollar volume and today's return", "expression": "ts_corr(delay(log((dollar_volume + 1)), 1), returns, 20)"},
+        {"name": "VOL_LEADS_RET60", "description": "60-day correlation between yesterday's log dollar volume and today's idiosyncratic return", "expression": "ts_corr(delay(log((dollar_volume + 1)), 1), demean(returns), 60)"},
+        {"name": "ATTN_RESPONSE20", "description": "20-day correlation between yesterday's absolute idiosyncratic return and today's log dollar volume", "expression": "ts_corr(delay(abs(demean(returns)), 1), log((dollar_volume + 1)), 20)"},
+        {"name": "VOL_AUTOCORR20", "description": "20-day first-order autocorrelation of log dollar volume", "expression": "ts_corr(log((dollar_volume + 1)), delay(log((dollar_volume + 1)), 1), 20)"}
+      ]
+    }
+  ]
+}

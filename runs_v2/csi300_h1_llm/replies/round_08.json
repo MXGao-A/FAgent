@@ -1,0 +1,40 @@
+{
+  "notes": [
+    {"node": "N19", "note": "Kind of quiet day did not help: the only measurable test, NARROW_RANGE_VOLUME10 (range<2% volume over 60d mean), had strong positive incr IC (+0.017/+0.008/+0.034) but clearly negative full-check gains in every year (-0.0007/-0.0007/-0.0014), likely competing with QUIET_VOLUME10. The down/up quiet split and the calm-close variant were too deep (depth 9) and were never evaluated."},
+    {"node": "N20", "note": "The Campbell-Grossman-Wang volume-conditioned reversal is weak beyond Alpha158 momentum: low-volume idio returns had almost no incr IC (-0.005/-0.000/-0.001). High-volume idio returns had strong same-sign incr IC (-0.020/-0.008/-0.015) but gains of about 0 (+0.0001/+0.0000/-0.0000). The low-high spread and the scaled 20d low-volume return screened (+0.011/+0.007/+0.009; -0.009/-0.002/-0.006) without a full check."},
+    {"node": "N21", "note": "The volume-return lead-lag is not a stable trait: volume-leads-return correlations flipped sign at both 20d and 60d. Attention response (yesterday's |idio| vs today's volume) had negative incr IC (-0.019/-0.014/-0.010) but negative gains. Volume autocorrelation was nearly zero in Y3 (-0.0003) and its gains were mixed (+0.0002/+0.0002/-0.0001)."}
+  ],
+  "expansions": [
+    {
+      "parent": "N14",
+      "hypothesis": "Volume that trades when the close settles near the day's average price, or when the market as a whole falls, reflects patient or defensive liquidity provision. This differs from volume on quiet idiosyncratic-return days.",
+      "reason": "QUIET_VOLUME10 shows that volume conditioned on price behaviour carries new information. Conditioning on close-vs-vwap calm or on the market's direction uses different states that Alpha158's unconditional VMA/VSTD and the accepted factor do not capture.",
+      "factors": [
+        {"name": "CALM_CLOSE_VOLUME10B", "description": "10d mean dollar volume on days with |close-vwap| < 0.3% of close, over 60d mean dollar volume (depth-reduced recast of the too-complex round 7 formula)", "expression": "rank((ts_mean(where((abs((close - vwap)) < (0.003 * close)), dollar_volume, 0), 10) / (ts_mean(dollar_volume, 60) + 1)))"},
+        {"name": "MKTDOWN_VOLUME_SHARE20", "description": "Share of 20d dollar volume traded on days when the cross-sectional market return is negative", "expression": "rank((ts_sum(where(((returns - demean(returns)) < 0), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1)))"},
+        {"name": "MKTDOWN_VOLUME_INTENSITY20", "description": "20d mean dollar volume on market-down days relative to the 60d mean dollar volume", "expression": "rank((ts_mean(where(((returns - demean(returns)) < 0), dollar_volume, 0), 20) / (ts_mean(dollar_volume, 60) + 1)))"}
+      ]
+    },
+    {
+      "parent": "N9",
+      "hypothesis": "Wick structure and the intraday share of volatility over several weeks show persistent selling or buying pressure and where information arrives (overnight vs during trading). Both are absent from Alpha158's single-day candlestick features.",
+      "reason": "Alpha158 has KUP/KLOW only for day t. Shadows averaged over 20 days, intraday vs total volatility, and path efficiency summarise the intraday path over weeks without using the over-used gap/candle sub-formulas.",
+      "factors": [
+        {"name": "UPPER_SHADOW20", "description": "20d mean upper shadow relative to close", "expression": "rank(ts_mean(((high - max(open, close)) / close), 20))"},
+        {"name": "SHADOW_IMBALANCE20", "description": "20d upper-minus-lower shadow, normalised by the 20d total range", "expression": "rank((ts_sum(((high - max(open, close)) - (min(open, close) - low)), 20) / (ts_sum((high - low), 20) + 0.0001)))"},
+        {"name": "INTRADAY_VOL_SHARE20", "description": "Volatility of the open-to-close log return over volatility of the close-to-close return, 20d", "expression": "rank((ts_std((log(close) - log(open)), 20) / (ts_std(returns, 20) + 0.001)))"},
+        {"name": "PATH_EFFICIENCY10", "description": "Net 10d price move over the sum of daily ranges (trend efficiency)", "expression": "rank((abs((close - delay(close, 10))) / (ts_sum((high - low), 10) + 0.0001)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "The most recent day's idiosyncratic move, together with how surprising it is in size and how much volume came with it, predicts next-day reversal. Alpha158's shortest windows (5 days) and candle shapes do not fully capture this.",
+      "reason": "Exploratory. One-day idiosyncratic reversal is strong in A-shares and is conditioned by volume (Lee-Swaminathan / Conrad-style). Alpha158 has no market-demeaned 1-day return and no size-surprise of today's move relative to its own history.",
+      "factors": [
+        {"name": "IDIO_RET1", "description": "Cross-sectional rank of today's market-demeaned return", "expression": "rank(demean(returns))"},
+        {"name": "IDIO_RET1_X_TURN", "description": "Today's idio return rank times today's dollar-volume surprise rank", "expression": "(rank(demean(returns)) * rank((dollar_volume / (ts_mean(dollar_volume, 20) + 1))))"},
+        {"name": "IDIO_MOVE_SURPRISE20", "description": "Today's absolute idio return over its 20d mean", "expression": "rank((abs(demean(returns)) / (ts_mean(abs(demean(returns)), 20) + 0.001)))"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N34", "note": "Only the 250d wide-range (>9%) turnover share was accepted (incr -0.012/-0.008/-0.034, gain +0.0003/+0.0007/+0.0007). The 250d |ret|>7% share was sign-stable (-0.004/-0.015/-0.034) but its gain was too small (-0.0001/+0.0002/+0.0004). The softer 5% return threshold and the 7% range threshold at 30d flipped in Y2. The combined return-or-range event share at 120d was a near-copy of TAIL_DV_WEIGHT120 (rho 0.82). The family is close to saturated on plain return/range thresholds, and its signal sits mostly in Y3."},
+    {"node": "N35", "note": "Smoothed volume-peak ages were sign-stable but did not add to DV_ARGMAX60_XS. DV5_ARGMAX60_XS (-0.029/-0.019/-0.023) gained +0.0002/+0.0003/-0.0001 and DV3_ARGMAX90_XS (-0.016/-0.028/-0.027) gained -0.0007/+0.0010/+0.0001. The 40d raw argmax passed the screen but was weak in Y1/Y2 (-0.004/-0.008/-0.023). The 10d rank-mean was a copy (rho 0.82). Re-timing the same peak adds no new information."},
+    {"node": "N36", "note": "Cross-sectional standing statistics failed everywhere. Extreme-rank frequency (+0.010/-0.029/+0.024), top-minus-bottom net (+0.001/+0.031/-0.050), rank std (+0.015/+0.019/-0.044) and the return-DV rank correlation (-0.031/+0.013/-0.016) all flipped sign, usually in Y3 like the volatility and MAX features. The 120d top-decile frequency came out empty (a constant boolean mean on training). The time-series behaviour of cross-sectional ranks gives nothing stable."}
+  ],
+  "expansions": [
+    {
+      "parent": "N34",
+      "hypothesis": "The turnover share on event days works because it marks speculative trading. Days whose price action itself was rejected (long upper or lower shadows, wide-range days that close at an extreme) or that are large relative to the stock's own volatility mark speculative turnover that plain return or range thresholds miss.",
+      "reason": "The accepted tail shares use absolute thresholds, so they mostly pick high-volatility names. Shadow-based and own-volatility-scaled event definitions select different days (failed probes, surprise moves in quiet stocks), and the sign-stable failed limit-up counts in N11 suggest that rejection days carry signal. Using 120d/250d sums avoids the over-used 60d denominator.",
+      "factors": [
+        {"name": "UPSHADOW_DV_WEIGHT120", "description": "Share of 120d dollar volume traded on days with an upper shadow above 4% (high over max(open, close)).", "expression": "(ts_sum(where(((high / max(open, close)) > 1.04), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"},
+        {"name": "LOWSHADOW_DV_WEIGHT120", "description": "Share of 120d dollar volume traded on days with a lower shadow above 4% (min(open, close) over low).", "expression": "(ts_sum(where(((min(open, close) / low) > 1.04), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"},
+        {"name": "FADE_DAY_DV_WEIGHT120", "description": "Share of 120d dollar volume on wide-range days (>6%) that closed in the bottom 30% of the range.", "expression": "(ts_sum(where((((high / low) > 1.06) * (((close - low) / ((high - low) + 1e-06)) < 0.3)), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"},
+        {"name": "SURPRISE_DV_WEIGHT120", "description": "Share of 120d dollar volume on days whose absolute return exceeds 3 times the stock's own 60d return std.", "expression": "(ts_sum(where((abs(returns) > (3 * ts_std(returns, 60))), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"},
+        {"name": "UPSHADOW_DV_WEIGHT250", "description": "Share of 250d dollar volume on days with an upper shadow above 4%.", "expression": "(ts_sum(where(((high / max(open, close)) > 1.04), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1e-06))"}
+      ]
+    },
+    {
+      "parent": "N26",
+      "hypothesis": "The age of the attention episode matters more when the episode was large relative to the stock's long-run norm. A peak defined against a one-year baseline, or the age weighted by the size of the peak, separates real attention episodes from ordinary volume noise.",
+      "reason": "DV_ARGMAX60_XS measures only timing, so every stock has some 60d maximum even when nothing happened. Weighting by peak magnitude, or locating peaks in long-horizon z-scores, should keep the timing signal while dropping the noise. This differs structurally from the re-timed smoothed argmaxes that failed in N35.",
+      "factors": [
+        {"name": "DV_PEAK_AGE_MAG60_XS", "description": "Demeaned 60d dollar-volume peak age times the log ratio of the peak to the 60d median.", "expression": "demean((ts_argmax(dollar_volume, 60) * log((ts_max(dollar_volume, 60) / (ts_median(dollar_volume, 60) + 1e-06)))))"},
+        {"name": "DVZ250_ARGMAX60_XS", "description": "Demeaned days since the highest 250d z-score of log dollar volume within the last 60 days.", "expression": "demean(ts_argmax(ts_zscore(log(dollar_volume), 250), 60))"},
+        {"name": "DV_PEAK_REL250_XS", "description": "Demeaned log ratio of the 60d max dollar volume to the 250d mean (how big the recent episode was against the yearly norm).", "expression": "demean(log((ts_max(dollar_volume, 60) / (ts_mean(dollar_volume, 250) + 1e-06))))"},
+        {"name": "DV_PEAK_AGE_DIFF", "description": "Cross-sectional rank of the 60d peak age minus the rank of the 250d peak age.", "expression": "(rank(ts_argmax(dollar_volume, 60)) - rank(ts_argmax(dollar_volume, 250)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "A-share returns and turnover have annual seasonality (earnings-report calendars, holiday effects, the same firm-specific events each year). A stock's return and abnormal volume over the same calendar week one year earlier predict its next-week return (Heston-Sadka style).",
+      "reason": "Alpha158 has no feature older than 60 days, and none at a seasonal lag, so a one-year-lagged return or volume shock is orthogonal to the library by construction. It is also unrelated to the volatility and momentum regimes that caused the Y3 flips.",
+      "factors": [
+        {"name": "SEASON_RET5_1Y", "description": "5-day return over the window one trading year before the target window (t-251 to t-246).", "expression": "delay(pct_change(close, 5), 246)"},
+        {"name": "SEASON_RET5_1Y_XS", "description": "Cross-sectionally demeaned 5-day return one trading year before the target window.", "expression": "demean(delay(pct_change(close, 5), 246))"},
+        {"name": "SEASON_RET20_1Y_XS", "description": "Demeaned 20-day return around the same calendar month one year ago (t-252 to t-232).", "expression": "demean(delay(pct_change(close, 20), 232))"},
+        {"name": "SEASON_DVSHOCK_1Y_XS", "description": "Demeaned abnormal dollar volume (5d over 20d mean, log) one trading year before the target window, to capture recurring event weeks.", "expression": "demean(delay(log((ts_mean(dollar_volume, 5) / (ts_mean(dollar_volume, 20) + 1e-06))), 246))"}
+      ]
+    }
+  ]
+}

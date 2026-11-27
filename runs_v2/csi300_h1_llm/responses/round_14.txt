@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N37", "note": "Other risk measures did not convert when interacted with illiquidity. MAXIDIO20_X_IDIOILLIQ60 had same-sign incr IC (-0.010/-0.013/-0.014) but lost in every year (-0.00015/-0.00045/-0.00025). The rank-vol x rank-illiq variant lost more (-0.0001/-0.0006/-0.0013). Weekly IVOL x median illiq was weak in Y1 (-0.0009). The DV dry-up interaction flipped sign. The surprise x illiq product was structurally identical to IDIO_MOVE_SURPRISE20. So far only 10-day IVOL x idio illiquidity works."},
+    {"node": "N38", "note": "Robust and rank-based liquidity shocks are weak. The idio Amihud median shock 10/120 screened (+0.002/+0.011/+0.004). The range-illiquidity median shock had a steady incr IC (+0.012/+0.008/+0.013) but gained about 0 (-0.00002/+0.00002/+0.00001), so it is redundant with AMIHUD_SHOCK5_60. The illiquidity rank slope and z-score flipped sign."},
+    {"node": "N39", "note": "Burstiness of activity is unstable. The skew and tail ratio of dollar volume, of DV rank and of range all flipped sign in Y3 (Y1/Y2 negative, Y3 positive). Only ABS_IDIO_TAIL_RATIO60 was stable (-0.011/-0.012/-0.015), and its gains were small but positive in every year (+0.00009/+0.00019/+0.00014), below the threshold."}
+  ],
+  "expansions": [
+    {
+      "parent": "N34",
+      "hypothesis": "The IVOL x illiquidity effect is robust to how illiquidity is measured. Two proxies should add to the accepted IVOL10_X_IDIOILLIQ20 because they are less noisy than a mean of daily ratios: aggregate price impact (the ratio of mean idio move to mean dollar volume) and square-root impact. A shorter or longer IVOL window may also help.",
+      "reason": "The accepted interaction gained steadily (+0.0006 in every year), so the conditional effect looks real. Aggregate-ratio and square-root impact measures weight high-volume days differently from the daily Amihud mean, which makes them only partly redundant with the accepted factor. None of them uses the banned per-day Amihud sub-formula.",
+      "factors": [
+        {"name": "IVOL10_X_AGGILLIQ20", "description": "10-day idio vol rank times the rank of aggregate idio impact (mean |idio| over mean dollar volume, 20d)", "expression": "(rank(ts_std(demean(returns), 10)) * rank((ts_mean(abs(demean(returns)), 20) / ts_mean(dollar_volume, 20))))"},
+        {"name": "IVOL5_X_AGGILLIQ60", "description": "5-day idio vol rank times the rank of 60-day aggregate idio impact", "expression": "(rank(ts_std(demean(returns), 5)) * rank((ts_mean(abs(demean(returns)), 60) / ts_mean(dollar_volume, 60))))"},
+        {"name": "IVOL10_X_SQRTIMPACT20", "description": "10-day idio vol rank times the rank of the 20-day mean of |idio| over sqrt dollar volume (square-root impact)", "expression": "(rank(ts_std(demean(returns), 10)) * rank(ts_mean((abs(demean(returns)) / sqrt((dollar_volume + 1))), 20)))"},
+        {"name": "IVOL30_X_SQRTIMPACT60", "description": "30-day idio vol rank times the rank of 60-day square-root impact", "expression": "(rank(ts_std(demean(returns), 30)) * rank(ts_mean((abs(demean(returns)) / sqrt((dollar_volume + 1))), 60)))"},
+        {"name": "IVOL10_X_LOWDVMED60", "description": "10-day idio vol rank times the rank of low 60-day median dollar volume (multiplicative size conditioning)", "expression": "(rank(ts_std(demean(returns), 10)) * rank(-ts_median(dollar_volume, 60)))"}
+      ]
+    },
+    {
+      "parent": "N5",
+      "hypothesis": "A liquidity shock measured with square-root price impact (|idio| over sqrt dollar volume, short window versus long window) captures the same priced shock as AMIHUD_SHOCK5_60. It should be less dominated by tiny-volume days and should use the idiosyncratic move rather than the raw move.",
+      "reason": "AMIHUD_SHOCK5_60 converted, which shows that shocks rather than levels carry the information. Square-root impact is the empirically better impact law. The idio version removes market moves that hit every stock alike, so the factor may be only partly redundant with the accepted raw-return Amihud shock.",
+      "factors": [
+        {"name": "SQRTIMPACT_SHOCK5_60", "description": "rank of 5-day minus rank of 60-day mean |idio|/sqrt(dollar volume)", "expression": "(rank(ts_mean((abs(demean(returns)) / sqrt((dollar_volume + 1))), 5)) - rank(ts_mean((abs(demean(returns)) / sqrt((dollar_volume + 1))), 60)))"},
+        {"name": "SQRTIMPACT_SHOCK3_40", "description": "rank of 3-day minus rank of 40-day mean square-root idio impact", "expression": "(rank(ts_mean((abs(demean(returns)) / sqrt((dollar_volume + 1))), 3)) - rank(ts_mean((abs(demean(returns)) / sqrt((dollar_volume + 1))), 40)))"},
+        {"name": "AGGIMPACT_SHOCK5_60", "description": "rank of the 5-day aggregate idio impact ratio minus rank of the 60-day ratio", "expression": "(rank((ts_sum(abs(demean(returns)), 5) / ts_sum(dollar_volume, 5))) - rank((ts_sum(abs(demean(returns)), 60) / ts_sum(dollar_volume, 60))))"},
+        {"name": "DV_RANK_SHIFT5_60", "description": "change in the cross-sectional dollar-volume rank, 5-day mean minus 60-day mean", "expression": "rank((ts_mean(rank(dollar_volume), 5) - ts_mean(rank(dollar_volume), 60)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Market depth relative to risk (how much dollar volume a stock absorbs per unit of volatility or range) and the elasticity of range to trading activity are persistent traits. They price the next-day return differently from liquidity or volatility alone.",
+      "reason": "This is exploratory. Alpha158 and the library hold volatility and liquidity separately, or as a product. A ratio of activity to risk, and the time-series coupling of range with cross-sectional activity rank, are different functional forms not yet tested. They may also be more stable than liquidity levels.",
+      "factors": [
+        {"name": "DEPTH_PER_IVOL20", "description": "rank of the 20-day median dollar volume divided by 10-day idio vol (activity absorbed per unit of idio risk)", "expression": "rank((ts_median(dollar_volume, 20) / (ts_std(demean(returns), 10) + 0.001)))"},
+        {"name": "DEPTH_PER_RANGE20", "description": "rank of the 20-day median of dollar volume divided by the relative daily range", "expression": "rank(ts_median((dollar_volume / (((high - low) / close) + 0.001)), 20))"},
+        {"name": "RANGE_DVRANK_CORR20", "description": "20-day time-series correlation between the relative range and the cross-sectional dollar-volume rank", "expression": "rank(ts_corr(((high - low) / close), rank(dollar_volume), 20))"},
+        {"name": "IDIO_DVRANK_CORR40", "description": "40-day correlation between |idio move| rank and dollar-volume rank (coupling of attention and moves)", "expression": "rank(ts_corr(rank(abs(demean(returns))), rank(dollar_volume), 40))"}
+      ]
+    }
+  ]
+}

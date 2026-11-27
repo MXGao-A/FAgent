@@ -1,0 +1,35 @@
+{
+  "notes": [
+    {"node": "N22", "note": "Patient/defensive volume adds nothing beyond QUIET_VOLUME10: CALM_CLOSE_VOLUME10B had same-sign positive incr IC (+0.006/+0.011/+0.013) but full-check gains ~0 (-0.00002/+0.00001/+0.00002); market-down volume share flipped sign in Y3; market-down volume intensity had negative incr IC (-0.016/-0.008/-0.020) but lost in every year (-0.0002/-0.0002/-0.0003)."},
+    {"node": "N23", "note": "Wick and intraday-share signals are strong in incr IC but do not convert: UPPER_SHADOW20 (-0.020/-0.003/-0.030) gave mixed gains (-0.0007/+0.0004/-0.0012); shadow imbalance flipped sign; INTRADAY_VOL_SHARE20 (-0.010/-0.008/-0.012) and PATH_EFFICIENCY10 (-0.010/-0.006/-0.001, weak Y3) screened but were not full-checked."},
+    {"node": "N24", "note": "Size surprise works, direction does not: IDIO_MOVE_SURPRISE20 (today's |idio| over its 20d mean) accepted with incr -0.019/-0.011/-0.011 and gains +0.0011/+0.0005/+0.0003; raw idio return is ~KMID (0.89) and idio return x turnover flipped sign. Further surprise measures (range, multi-day, volume-relative) are worth testing."}
+  ],
+  "expansions": [
+    {"parent": "N24",
+     "hypothesis": "Surprise in the size of activity, not only today's idiosyncratic close move, predicts next-day returns: an unusually wide range, a sustained run of surprising days, and big moves that come without matching volume each carry separate information.",
+     "reason": "IDIO_MOVE_SURPRISE20 shows that normalised move size adds to Alpha158; range surprise uses high/low (different from close-to-close), multi-day surprise captures persistence, and move-minus-volume surprise separates information-driven from liquidity-driven moves, none of which Alpha158 normalises by the stock's own history.",
+     "factors": [
+       {"name": "RANGE_SURPRISE20", "description": "Today's high-low range relative to its 20-day mean", "expression": "rank((((high - low) / close) / (ts_mean(((high - low) / close), 20) + 0.001)))"},
+       {"name": "IDIO_SURPRISE_MEAN5_60", "description": "5-day average of |idio return| relative to its 60-day mean", "expression": "rank(ts_mean((abs(demean(returns)) / (ts_mean(abs(demean(returns)), 60) + 0.001)), 5))"},
+       {"name": "MOVE_WITHOUT_VOLUME20", "description": "Idio move surprise minus dollar-volume surprise (vs 20d median): big moves on light volume", "expression": "(rank((abs(demean(returns)) / (ts_mean(abs(demean(returns)), 20) + 0.001))) - rank((dollar_volume / (ts_median(dollar_volume, 20) + 1))))"},
+       {"name": "SIGNED_IDIO_Z20", "description": "Today's idio return scaled by its 20-day idio volatility", "expression": "rank((demean(returns) / (ts_std(demean(returns), 20) + 0.001)))"}
+     ]},
+    {"parent": "N2",
+     "hypothesis": "Idiosyncratic risk measured at a lower frequency or in a rank-robust way captures persistent risk that the daily 20-day IVOL misses, and the low-vol anomaly applies to it too.",
+     "reason": "IVOL20_XS is the strongest addition so far; weekly-horizon idio vol and the volatility of cross-sectional ranks are less dominated by single extreme days and by daily microstructure noise, so they may correlate below 0.8 with IVOL20_XS while still pricing risk.",
+     "factors": [
+       {"name": "IVOL_WEEKLY60", "description": "60-day std of cross-sectionally demeaned 5-day returns", "expression": "rank(ts_std(demean(pct_change(close, 5)), 60))"},
+       {"name": "RANK_VOL20", "description": "20-day std of the stock's daily cross-sectional return rank", "expression": "rank(ts_std(rank(returns), 20))"},
+       {"name": "IDIO_MAD_TO_STD20", "description": "Median absolute idio return over idio std (tail-heaviness proxy)", "expression": "rank((ts_median(abs(demean(returns)), 20) / (ts_std(demean(returns), 20) + 0.001)))"}
+     ]},
+    {"parent": "R",
+     "hypothesis": "The stability and trend of a stock's trading activity (how erratic its dollar volume is, and whether its share of market trading is rising) proxy for attention and retail churn, which predict lower next-day returns.",
+     "reason": "Alpha158 volume features (VMA, VSTD, WVMA) normalise by today's volume and use <=60-day windows; dispersion of log dollar volume, its time trend, and the shift of cross-sectional volume rank versus a 120-day base are different constructions not yet in the library.",
+     "factors": [
+       {"name": "DV_CV20", "description": "Coefficient of variation of dollar volume over 20 days", "expression": "rank((ts_std(dollar_volume, 20) / (ts_mean(dollar_volume, 20) + 1)))"},
+       {"name": "LOGDV_SLOPE20", "description": "20-day time trend of log dollar volume", "expression": "rank(ts_slope(log((dollar_volume + 1)), 20))"},
+       {"name": "DV_RANK_SHIFT20_120", "description": "Change in average cross-sectional dollar-volume rank, 20d vs 120d", "expression": "rank((ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 120)))"},
+       {"name": "LOGDV_STD60", "description": "60-day std of log dollar volume", "expression": "rank(ts_std(log((dollar_volume + 1)), 60))"}
+     ]}
+  ]
+}

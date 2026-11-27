@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {"node": "N25", "note": "Idiosyncratic volatility share was mostly negative but weak. IDIO_SHARE20 (-0.019/-0.001/-0.012) and the XS rank of idio vol 60/252 (-0.003/-0.003/-0.020) passed the screen near the floor. The 20/120 share change flipped in Y2. The idio abs-move ratio 10/60 (-0.029/-0.010/-0.013) failed the full check because its gain came only from Y1 (+0.0025/-0.0007/-0.0005). Idiosyncratic vol mostly duplicates STD/VSTD plus MKT_CORR60."},
+    {"node": "N26", "note": "Volume-peak timing worked only when demeaned across stocks at 60d. DV_ARGMAX60_XS was accepted (incr -0.019/-0.009/-0.026, gain +0.0008/-0.0003/+0.0015). The raw 20d argmax and argmin, the price-peak gap and the sign of the peak-day return all flipped sign, usually in Y3. The 20d argmin was strong in Y1/Y2 (+0.047/+0.033) but negative in Y3. Cross-sectional demeaning and a longer window are what stabilise it."},
+    {"node": "N27", "note": "Of the continuous tail-intensity measures, only the dollar-volume share traded on |ret|>7% days was accepted (incr -0.004/-0.011/-0.029, gain -0.0018/+0.0037/+0.0011). Return-magnitude intensities (up-tail sum, net tail sum, close fade after a limit-up probe) had their signal almost entirely in Y3 and were unstable or failed the check. Weighting events by turnover share beats weighting them by return size."}
+  ],
+  "expansions": [
+    {
+      "parent": "N26",
+      "hypothesis": "How old the latest attention episode is, measured against the cross-section over longer windows or by other markers of an episode (biggest absolute move, widest range, quietest day), predicts reversal of attention-driven pricing in the same way as the accepted 60d DV argmax.",
+      "reason": "Alpha158 IMAX/IMIN time only price extremes, not turnover or move-size extremes. The demeaned 60d DV argmax added information, so nearby timing measures that are demeaned across stocks may capture other parts of the attention-decay effect.",
+      "factors": [
+        {"name": "DV_ARGMAX120_XS", "description": "Days since the highest dollar-volume day in 120d, demeaned across stocks", "expression": "demean(ts_argmax(dollar_volume, 120))"},
+        {"name": "DV_ARGMIN60_XS", "description": "Days since the lowest dollar-volume day in 60d, demeaned across stocks", "expression": "demean(ts_argmin(dollar_volume, 60))"},
+        {"name": "ABSRET_ARGMAX60_XS", "description": "Days since the largest absolute return in 60d, demeaned across stocks", "expression": "demean(ts_argmax(abs(returns), 60))"},
+        {"name": "RANGE_ARGMAX60_XS", "description": "Days since the widest daily high/low range in 60d, demeaned across stocks", "expression": "demean(ts_argmax((high / low), 60))"},
+        {"name": "DV_PEAK_MAG60_XS", "description": "Size of the 60d dollar-volume peak relative to the 60d median, log, demeaned across stocks", "expression": "demean(log((ts_max(dollar_volume, 60) / (ts_median(dollar_volume, 60) + 1e-06))))"}
+      ]
+    },
+    {
+      "parent": "N27",
+      "hypothesis": "The turnover share traded on extreme days is the useful form of tail events. Splitting it by direction, extending the window, defining extremes by intraday range, or demeaning across stocks should keep or sharpen the negative signal.",
+      "reason": "TAIL_DV_WEIGHT60 was accepted while return-magnitude versions failed. Direction-split and range-defined versions test whether the effect comes from limit-up lottery demand or from distribution on limit-down days, which Alpha158's volume features cannot tell apart.",
+      "factors": [
+        {"name": "UP_TAIL_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on days with return > 7%", "expression": "(ts_sum(where((returns > 0.07), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06))"},
+        {"name": "DN_TAIL_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on days with return < -7%", "expression": "(ts_sum(where((returns < -0.07), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06))"},
+        {"name": "TAIL_DV_WEIGHT120", "description": "Share of 120d dollar volume traded on days with |return| > 7%", "expression": "(ts_sum(where((abs(returns) > 0.07), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"},
+        {"name": "WIDE_RANGE_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on days with high/low range above 9%", "expression": "(ts_sum(where(((high / low) > 1.09), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06))"},
+        {"name": "MID_TAIL_DV_WEIGHT60_XS", "description": "Share of 60d dollar volume on days with |return| > 4%, demeaned across stocks", "expression": "demean((ts_sum(where((abs(returns) > 0.04), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "The shape of a stock's turnover distribution (skewness, tail spread, median versus mean) captures how bursty its trading is. Bursty, spike-prone turnover reflects intermittent retail attention, and these names underperform.",
+      "reason": "Alpha158 VMA/VSTD give only the first two moments of volume, and the accepted factors capture recent shocks and timing. Higher-moment and quantile shape of turnover is a separate, slower attribute that is robust to outliers.",
+      "factors": [
+        {"name": "LDV_SKEW60_XS", "description": "60d skewness of log dollar volume, demeaned across stocks", "expression": "demean(ts_skew(log(dollar_volume), 60))"},
+        {"name": "LDV_SKEW120", "description": "120d skewness of log dollar volume", "expression": "ts_skew(log(dollar_volume), 120)"},
+        {"name": "DV_MED_MEAN60", "description": "Log ratio of the 60d median to the 60d mean of dollar volume (negative means spiky)", "expression": "log((ts_median(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1e-06)))"},
+        {"name": "DV_Q90_Q10_120_XS", "description": "Log spread between the 90th and 10th percentiles of dollar volume over 120d, demeaned across stocks", "expression": "demean(log((ts_quantile(dollar_volume, 120, 0.9) / (ts_quantile(dollar_volume, 120, 0.1) + 1e-06))))"}
+      ]
+    }
+  ]
+}

@@ -9,7 +9,7 @@ One round, for every arm:
      the part of the label the current model does not already predict - in each validation year
   3. full check (best 4 that pass the screen): refit a ridge combiner on library + factor and compare validation
      Rank IC per year with the current library; accept if the mean gain exceeds a threshold set from pure-noise
-     factors and the gain is positive in at least 2 of the 3 years. At most one factor joins per round.
+     factors and the gain is positive in at least 2 of the 3 years. Up to 3 factors join per round, accepted greedily (from round 4 of the LLM arms on; rounds 1-3 allowed one).
      (A LightGBM check was tried first: with the benchmark parameters it stops after 2-16 trees and adding one
      factor to 158 changed validation IC by less than its seed noise, so it could not tell factors apart.)
 Every candidate and its numbers are appended to ledger.jsonl, whatever happens to it.
@@ -41,6 +41,7 @@ CANDIDATES_PER_ROUND = 18
 EXPANSIONS = 3
 FACTORS_PER_EXPANSION = 6
 FULL_CHECKS = 4
+MAX_ACCEPT = 3                     # per round, accepted greedily (each re-checked on top of the previous)
 SEEDS = (0, 1, 2)
 TRAIN_DAY_STEP = 2
 MAX_SIZE, MAX_DEPTH = 40, 8
@@ -164,12 +165,12 @@ RIDGE_LAMBDAS = (1e1, 1e3, 1e4, 1e5)
 
 def _design(ws: Workspace, lib: dict[str, str], rows: np.ndarray) -> np.ndarray:
     tr = ws.segment["train"]
-    x = np.empty((len(rows), len(lib)), dtype=np.float64)
+    x = np.empty((len(rows), len(lib)), dtype=np.float32)
     for j, e in enumerate(lib.values()):
         col = ws.column(e)
         med = np.nanmedian(col[tr][::4])
         mad = (np.nanmedian(np.abs(col[tr][::4] - med)) + 1e-12) * 1.4826
-        x[:, j] = np.nan_to_num(np.clip((np.asarray(col[rows], dtype=np.float64) - med) / mad, -3, 3), nan=0.0)
+        x[:, j] = np.nan_to_num(np.clip((np.asarray(col[rows], dtype=np.float32) - med) / mad, -3, 3), nan=0.0)
     return x
 
 
@@ -183,12 +184,15 @@ def ridge_scores(ws: Workspace, lib: dict[str, str], lam: float) -> tuple[np.nda
     y = _zscore_by_day(ws.label, ws.day)
     trr = np.flatnonzero(tr & np.isfinite(y))
     xt = _design(ws, lib, trr)
-    xt_mean = xt.mean(axis=0)
-    xc = xt - xt_mean
-    w = np.linalg.solve(xc.T @ xc + lam * np.eye(xc.shape[1]), xc.T @ (y[trr] - y[trr].mean()))
+    xt_mean = xt.mean(axis=0, dtype=np.float64).astype(np.float32)
+    xt -= xt_mean                                                    # in place: one copy of the design in memory
+    yt = (y[trr] - y[trr].mean()).astype(np.float32)
+    gram = (xt.T @ xt).astype(np.float64)
+    w = np.linalg.solve(gram + lam * np.eye(gram.shape[0]), (xt.T @ yt).astype(np.float64))
+    del xt
     vr = np.flatnonzero(va)
     pred = np.full(len(ws.day), np.nan)
-    pred[vr] = (_design(ws, lib, vr) - xt_mean) @ w
+    pred[vr] = (_design(ws, lib, vr) - xt_mean) @ w.astype(np.float32)
     return np.array([[ws.ic(pred, b)["RankIC"] for b in VALID_BLOCKS]]), pred
 
 
@@ -300,32 +304,41 @@ def run_round(arm: Arm, ws: Workspace, proposals: list[dict], meta: dict) -> dic
         r |= {"name": p.get("name", ""), "description": p.get("description", ""), "node": p.get("node", "")}
         results.append(r)
     passed = sorted([r for r in results if r["status"] == "screened"], key=lambda r: -r["score"])[:FULL_CHECKS]
+    lam = st.get("lambda")
     base = np.array(st["base_blocks"])
-    best = None
-    for r in passed:
-        sc, _ = block_scores(ws, {**st["library"], "_cand": r["expression"]}, lam=st.get("lambda"))
+    for r in passed:                                     # every full check is against the library as it stood
+        sc, _ = block_scores(ws, {**st["library"], "_cand": r["expression"]}, lam=lam)
         delta = sc.mean(axis=0) - base
         r["delta"] = [round(float(d), 5) for d in delta]
         r["delta_mean"] = round(float(delta.mean()), 5)
         r["passed_full"] = bool(delta.mean() > st["threshold"] and (delta > 0).sum() >= 2)
         r["status"] = "checked_pass" if r["passed_full"] else "checked_fail"
-        if r["passed_full"] and (best is None or r["delta_mean"] > best["delta_mean"]):
-            best = (r | {"blocks": sc.mean(axis=0).tolist()})
-    accepted = None
-    if best is not None:
-        name = re.sub(r"\W", "_", best["name"] or f"M{arm.round}").upper()[:32] or f"M{arm.round}"
+    # greedy acceptance: best gain first, then re-check the others on top of the enlarged library
+    queue = sorted([r for r in passed if r["passed_full"]], key=lambda r: -r["delta_mean"])
+    accepted = []
+    for i, r in enumerate(queue[:MAX_ACCEPT]):
+        if i > 0:
+            sc, _ = block_scores(ws, {**st["library"], "_cand": r["expression"]}, lam=lam)
+            delta = sc.mean(axis=0) - np.array(st["base_blocks"])
+            r["delta_after_earlier"] = [round(float(d), 5) for d in delta]
+            if not (delta.mean() > st["threshold"] and (delta > 0).sum() >= 2):
+                r["status"] = "checked_redundant"
+                continue
+            blocks = sc.mean(axis=0).tolist()
+        else:
+            blocks = (base + np.array(r["delta"])).tolist()
+        name = re.sub(r"\W", "_", r["name"] or f"M{arm.round}").upper()[:32] or f"M{arm.round}"
         if name in st["library"]:
             name = f"{name}_{arm.round}"
-        st["library"][name] = best["expression"]
+        st["library"][name] = r["expression"]
         st["origin"][name] = f"round {arm.round}"
-        st["base_blocks"] = best["blocks"]
-        for r in results:
-            if r is best or r.get("expression") == best["expression"]:
-                r["status"] = "accepted"
-                r["library_name"] = name
-        accepted = name
-        _, pred = block_scores(ws, st["library"], lam=st.get("lambda"))
+        st["base_blocks"] = blocks
+        r["status"], r["library_name"] = "accepted", name
+        accepted.append(name)
+    if accepted:
+        _, pred = block_scores(ws, st["library"], lam=lam)
         np.save(arm.path / "base_pred.npy", pred)
+    accepted = ", ".join(accepted) or None
     for r in results:
         arm.log({"round": arm.round, "arm": st["method"], **r})
     rnd = {"round": arm.round, **meta, "n": len(results), "statuses": dict(Counter(r["status"] for r in results)),
@@ -344,7 +357,7 @@ def _update_tree(st: dict, results: list[dict], meta: dict) -> None:
             continue
         node = tree[nid]
         node["n"] += 1
-        node["n_screened"] += r["status"] in ("screened", "checked_pass", "checked_fail", "accepted")
+        node["n_screened"] += r["status"] in ("screened", "checked_pass", "checked_fail", "checked_redundant", "accepted")
         node["n_accepted"] += r["status"] == "accepted"
         node["best_score"] = max(node["best_score"], r.get("score") or 0.0)
         if r.get("delta_mean") is not None:
@@ -380,8 +393,7 @@ Setting (fixed):
   predict - must have the same sign in Y1, Y2 and Y3 with a mean magnitude >= {minc}.
 - Full check (best {fc} screened candidates per round): refit with the factor; accepted only if validation Rank IC
   rises by more than {thr:.4f} on average (set from adding pure-noise factors) and rises in at least 2 of the 3
-  years.
-  At most one factor is accepted per round.
+  years. Up to {ma} factors can join per round: the best first, each further one re-checked on top of it.
 """
 
 TASK_V2 = """== Your task (round {round}) ==
@@ -413,7 +425,7 @@ def build_prompt_v2(arm: Arm) -> str:
     st = arm.state
     pool = {"csi300": "CSI 300", "csi500": "CSI 500", "csi1000": "CSI 1000"}[st["pool"]]
     parts = [SCENARIO_V2.format(pool=pool, h=st["horizon"], hp1=st["horizon"] + 1, max_size=MAX_SIZE, max_depth=MAX_DEPTH,
-                                sim=MAX_STRUCT_SIM, corr=MAX_RANK_CORR, minc=MIN_INCR, thr=st["threshold"], fc=FULL_CHECKS),
+                                sim=MAX_STRUCT_SIM, corr=MAX_RANK_CORR, minc=MIN_INCR, thr=st["threshold"], fc=FULL_CHECKS, ma=MAX_ACCEPT),
              "== Factor expression language ==\n" + dsl.reference(),
              "== Library ==\n" + alpha158_summary()]
     mined = [(n, e, o) for n, e in st["library"].items() if (o := st["origin"][n]) != "Alpha158"]

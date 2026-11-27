@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {"node": "N4", "note": "Systematic/idiosyncratic split added little beyond IVOL20_XS: market correlation (60d) had strong same-sign incr IC (+0.023/+0.009/+0.017) but full-check gains were all slightly negative; market beta and range-vs-close vol flipped sign; the 5/60 IVOL shock helped only Y1 (+0.0021) and hurt Y2/Y3, so it is mostly redundant with the accepted IVOL level."},
+    {"node": "N5", "note": "Liquidity shocks work, activity asymmetry is mostly already in Alpha158: AMIHUD_SHOCK5_60 accepted (incr +0.019/+0.013/+0.006, gains +0.0011/+0.0014/+0.0000), while down-day dollar-volume share (~CNTN20, 0.85), volume-weighted return (~ROC5, -0.91) and abnormal-volume x return (~VMA60, 0.88) were rejected as correlated despite consistent incr IC."},
+    {"node": "N6", "note": "Long-horizon anchors are unstable in validation: 52-week high distance was the only one with same-sign incr IC (+0.006/+0.023/+0.004) and gave small positive gains (+0.0002/+0.0002/+0.0003) below threshold; 52-week low distance, 12-1 momentum and days-since-high all flipped sign in Y3."}
+  ],
+  "expansions": [
+    {
+      "parent": "N2",
+      "hypothesis": "Beyond the level of idiosyncratic volatility, its shape (downside vs upside share, extreme-day concentration and the change versus a longer horizon) carries additional lottery/overpricing information.",
+      "reason": "IVOL20_XS captures total cross-sectional dispersion; max-return failed as redundant, so testing components orthogonal to the IVOL level (asymmetry, concentration, trend) targets residual information not in Alpha158 STD/MAX features computed on raw prices.",
+      "factors": [
+        {"name": "IDIO_DOWNSIDE_SHARE20", "description": "Share of 20-day idiosyncratic volatility coming from below-market days", "expression": "ts_std(min(demean(returns), 0), 20) / (ts_std(demean(returns), 20) + 0.0001)"},
+        {"name": "IDIO_MAX_NET_IVOL20", "description": "Rank of max idiosyncratic return minus rank of idiosyncratic volatility (lottery-ness net of volatility)", "expression": "rank(ts_max(demean(returns), 20)) - rank(ts_std(demean(returns), 20))"},
+        {"name": "IVOL_TREND20_120", "description": "Change in idiosyncratic volatility rank between 20-day and 120-day windows", "expression": "rank(ts_std(demean(returns), 20)) - rank(ts_std(demean(returns), 120))"},
+        {"name": "IDIO_EXTREME_CONC20", "description": "Concentration of idiosyncratic moves: largest absolute idiosyncratic day relative to 20-day sum of absolute idiosyncratic returns", "expression": "ts_max(abs(demean(returns)), 20) / (ts_sum(abs(demean(returns)), 20) + 0.0001)"},
+        {"name": "IDIO_SKEW60_XS", "description": "Cross-sectional rank of 60-day skewness of idiosyncratic returns", "expression": "rank(ts_skew(demean(returns), 60))"}
+      ]
+    },
+    {
+      "parent": "N5",
+      "hypothesis": "Price-impact shocks measured with intraday range and split by direction (impact on down days versus up days) add to the accepted close-to-close Amihud shock.",
+      "reason": "The accepted Amihud shock uses |close-to-close return|; range-based impact captures intraday liquidity stress, and down-vs-up impact asymmetry measures selling pressure without the volume-count overlap that made DOWN_DV_SHARE20 correlated with CNTN20.",
+      "factors": [
+        {"name": "RANGE_IMPACT_SHOCK5_60", "description": "Rank of 5-day mean range-per-dollar-volume minus rank of its 60-day mean", "expression": "rank(ts_mean(((high - low) / close) / (dollar_volume + 1), 5)) - rank(ts_mean(((high - low) / close) / (dollar_volume + 1), 60))"},
+        {"name": "DOWN_IMPACT_SHARE20", "description": "Share of 20-day Amihud price impact occurring on down days", "expression": "ts_sum(where(returns < 0, abs(returns) / (dollar_volume + 1), 0), 20) / (ts_sum(abs(returns) / (dollar_volume + 1), 20) + 1e-15)"},
+        {"name": "IMPACT_VOL_CORR20", "description": "20-day correlation between daily price impact rank and returns (does illiquidity coincide with falls or rises)", "expression": "ts_corr(rank(abs(returns) / (dollar_volume + 1)), returns, 20)"},
+        {"name": "DV_CV_SHOCK5_60", "description": "Change in dollar-volume coefficient of variation, short vs long window (erratic trading)", "expression": "rank(ts_std(dollar_volume, 5) / (ts_mean(dollar_volume, 5) + 1)) - rank(ts_std(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Intraday price-path structure aggregated over weeks (where the close sits within the daily range, and whether volume accompanies intraday versus overnight moves) reflects retail vs institutional pressure that one-day candlestick features miss.",
+      "reason": "Alpha158 candlestick features (KSFT, KLOW, etc.) are single-day; their multi-day averages and their co-movement with volume are not in the library, and the overnight/intraday split showed consistent incr IC even though simple means failed.",
+      "factors": [
+        {"name": "CLOSE_LOC_MEAN20_XS", "description": "Cross-sectional rank of 20-day mean close location within the daily range", "expression": "rank(ts_mean((close - low) / (high - low + 0.0001 * close), 20))"},
+        {"name": "INTRADAY_VOL_CORR20", "description": "20-day correlation of intraday return with dollar-volume surprise", "expression": "ts_corr((close / open) - 1, dollar_volume / (ts_mean(dollar_volume, 20) + 1), 20)"},
+        {"name": "OVN_VOL_CORR20", "description": "20-day correlation of overnight gap with dollar-volume surprise", "expression": "ts_corr((open / delay(close, 1)) - 1, dollar_volume / (ts_mean(dollar_volume, 20) + 1), 20)"},
+        {"name": "OVN_INTRA_CORR20", "description": "20-day correlation between overnight gap and subsequent intraday return (gap continuation vs reversal)", "expression": "ts_corr((open / delay(close, 1)) - 1, (close / open) - 1, 20)"},
+        {"name": "INTRA_XS_STD20", "description": "Cross-sectional rank of 20-day std of market-demeaned intraday return", "expression": "rank(ts_std(demean((close / open) - 1), 20)) - rank(ts_std(demean(returns), 20))"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "notes": [
+    {"node": "N28", "note": "Multi-day and robust idio risk keeps strong incr IC but does not convert beyond IVOL20_XS: IVOL_WEEKLY120 (-0.010/-0.006/-0.029) lost slightly in all years (-0.00003/-0.00007/-0.00004); IDIO_IQR60 (-0.014/-0.006/-0.031) gains +0.00004/-0.0004/-0.0001; IVOL_2DAY40 was correlated 0.81 with IVOL20_XS. Only IDIO_VARRATIO60 (+0.012/+0.003/+0.011) and IDIO_ABS_MEDIAN60 (-0.010/-0.003/-0.029) screened without a full check. Risk-level variants look exhausted."},
+    {"node": "N29", "note": "Rank-based activity measures screen strongly but compete with VMA/VSTD and the accepted liquidity factors: DV_RANK_STD20 (-0.027/-0.018/-0.014) lost clearly (-0.0012/-0.0009/-0.0001); DV_MEDIAN5_120 (-0.019/-0.015/-0.019) gained ~0; DV_RANK_Z60 correlated -0.92 with VMA60. DV_MIN_MAX20 (+0.022/+0.016/+0.003, weak Y3) and DV_RANK_SLOPE10 screened only. Linear activity-level variants appear saturated."},
+    {"node": "N30", "note": "Market-stress behaviour is weak: MKT_DOWN_IDIO60 screened only marginally (+0.002/+0.004/+0.005); MKT_UP_IDIO60 and the down/up correlation gap flipped sign; downside beta was too complex. Conditional-on-market-direction traits do not look like a stable priced characteristic here."}
+  ],
+  "expansions": [
+    {
+      "parent": "N2",
+      "hypothesis": "The idiosyncratic-volatility and lottery effects are conditional: high idio risk predicts low returns mainly when combined with illiquidity, recent winning, or a rising trading-activity shock. Interaction terms capture this.",
+      "reason": "The ridge model is linear in its inputs, so it cannot form products of features; level variants of IVOL have stopped adding, but interactions between risk and liquidity/reversal are new information to a linear model.",
+      "factors": [
+        {"name": "IVOL60_X_REV5", "description": "60d idio vol rank times centered 5d idio return rank (high-vol recent winners)", "expression": "(rank(ts_std(demean(returns), 60)) * (rank(ts_sum(demean(returns), 5)) - 0.5))"},
+        {"name": "IVOL10_X_ILLIQ20", "description": "10d idio vol rank times 20d Amihud illiquidity rank", "expression": "(rank(ts_std(demean(returns), 10)) * rank(ts_mean((abs(returns) / (dollar_volume + 1)), 20)))"},
+        {"name": "IVOL60_X_DVSHOCK5_120", "description": "60d idio vol rank times rank of 5d/120d dollar-volume ratio (attention on risky names)", "expression": "(rank(ts_std(demean(returns), 60)) * rank((ts_mean(dollar_volume, 5) / (ts_mean(dollar_volume, 120) + 1))))"},
+        {"name": "MAXIDIO_X_ILLIQ60", "description": "centered rank of 20d max idio return times centered 60d Amihud rank", "expression": "((rank(ts_max(demean(returns), 20)) - 0.5) * (rank(ts_mean((abs(returns) / (dollar_volume + 1)), 60)) - 0.5))"}
+      ]
+    },
+    {
+      "parent": "N24",
+      "hypothesis": "Today's idiosyncratic size surprise predicts reversal more strongly when it comes with a volume shock or runs against the recent idiosyncratic trend; the interaction of surprise with direction and volume adds to the unsigned surprise factor.",
+      "reason": "IDIO_MOVE_SURPRISE20 is unsigned and linear; signed and volume-conditioned versions are products that a ridge on the current library cannot reconstruct.",
+      "factors": [
+        {"name": "SIGNED_SURPRISE20", "description": "centered size-surprise rank times sign of today's idio return", "expression": "((rank((abs(demean(returns)) / (ts_mean(abs(demean(returns)), 20) + 0.001))) - 0.5) * sign(demean(returns)))"},
+        {"name": "SURPRISE60_X_VOLSHOCK", "description": "60d idio move surprise rank times today's dollar volume over its 20d mean rank", "expression": "(rank((abs(demean(returns)) / (ts_mean(abs(demean(returns)), 60) + 0.001))) * rank((dollar_volume / (ts_mean(dollar_volume, 20) + 1))))"},
+        {"name": "MOVE_VS_TREND20", "description": "today's idio return times 20d mean idio return, scaled by 20d mean abs idio move (positive = continuation)", "expression": "rank(((demean(returns) * ts_mean(demean(returns), 20)) / (ts_mean(abs(demean(returns)), 20) + 0.001)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Returns relate non-monotonically to short-horizon reversal, activity shocks and range position: both extremes behave alike (U-shape), and momentum interacts with volume trend. Distance-from-median and product transforms capture this.",
+      "reason": "Alpha158 and the accepted factors enter the ridge linearly, so U-shaped and interaction effects of well-known signals are invisible to the model; this is an exploratory direction distinct from the exhausted risk/liquidity level variants.",
+      "factors": [
+        {"name": "REV5_EXTREMENESS", "description": "distance of the 5d idio return rank from the median", "expression": "abs((rank(ts_sum(demean(returns), 5)) - 0.5))"},
+        {"name": "VOLSHOCK_EXTREMENESS", "description": "distance of today's dollar volume over 20d mean rank from the median", "expression": "abs((rank((dollar_volume / (ts_mean(dollar_volume, 20) + 1))) - 0.5))"},
+        {"name": "RANGEPOS20_EXTREMENESS", "description": "distance of the 20d stochastic position rank from the median", "expression": "abs((rank(((close - ts_min(low, 20)) / ((ts_max(high, 20) - ts_min(low, 20)) + 0.001))) - 0.5))"},
+        {"name": "MOM20_X_DVTREND", "description": "centered 20d idio return rank times centered 10d/120d dollar-volume ratio rank", "expression": "((rank(ts_sum(demean(returns), 20)) - 0.5) * (rank((ts_mean(dollar_volume, 10) / (ts_mean(dollar_volume, 120) + 1))) - 0.5))"}
+      ]
+    }
+  ]
+}

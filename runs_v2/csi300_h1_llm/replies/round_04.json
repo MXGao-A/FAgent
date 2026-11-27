@@ -1,0 +1,42 @@
+{
+  "notes": [
+    {"node": "N7", "note": "IVOL shape adds nothing beyond IVOL20_XS: downside share of idio vol had same-sign incr IC (+0.014/+0.006/+0.013) but full-check gains ~0 (0/-0.0001/-0.0000); extreme-day concentration and 60d idio skew flipped sign in Y3; max-net-IVOL and IVOL trend were structurally identical to IVOL20_XS (similarity 1.00). Treat the idio-vol shape branch as exhausted."},
+    {"node": "N8", "note": "Range-based and direction-split price impact is redundant with AMIHUD_SHOCK5_60 and SUMN20: range-impact shock had strong incr IC (+0.019/+0.007/+0.013) but negative gains in all years; down-day impact share correlated 0.84 with SUMN20; impact-return correlation gave mixed tiny gains (-0.0001/+0.0000/+0.0000); dollar-volume CV shock flipped sign in Y3."},
+    {"node": "N9", "note": "Intraday path structure is weak but not empty: overnight-intraday return correlation (20d) screened with consistent positive incr IC (+0.011/+0.007/+0.003) and intraday-return/volume correlation screened negative (-0.009/-0.004/-0.002); close-location mean had negative incr IC but failed full check (gains -0.0002/-0.0001/+0.0004); overnight-volume correlation flipped sign; intraday idio vol was structurally identical to IVOL20_XS. The overnight-vs-intraday interaction is the most promising thread."}
+  ],
+  "expansions": [
+    {
+      "parent": "N9",
+      "hypothesis": "The co-movement between a stock's overnight gap and its subsequent intraday move (continuation vs reversal of gaps) is a persistent stock trait reflecting the retail/institutional clientele, and it predicts next-day returns beyond levels of either component.",
+      "reason": "Alpha158 has no feature combining open-gap and open-to-close moves over time; OVN_INTRA_CORR20 already showed same-sign incr IC in all 3 years, so longer windows, cross-sectional normalisation and the sign-conditioned version may strengthen it enough to pass the full check.",
+      "factors": [
+        {"name": "OVN_INTRA_CORR60", "description": "60-day correlation between overnight gap and intraday return", "expression": "ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 60)"},
+        {"name": "OVN_INTRA_COV_XS20", "description": "Cross-sectional rank of 20-day covariance of market-demeaned overnight and intraday returns", "expression": "rank(ts_cov(demean(((open / delay(close, 1)) - 1)), demean(((close / open) - 1)), 20))"},
+        {"name": "GAP_FOLLOW_THROUGH20", "description": "Average intraday return signed by the direction of that day's gap (positive = gaps continue, negative = gaps fade)", "expression": "ts_mean((sign(((open / delay(close, 1)) - 1)) * ((close / open) - 1)), 20)"},
+        {"name": "OVN_INTRA_CORR_SHOCK10_60", "description": "Recent change in gap/intraday correlation: 10-day minus 60-day", "expression": "(ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 10) - ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 60))"}
+      ]
+    },
+    {
+      "parent": "N2",
+      "hypothesis": "Lottery preference shows up in co-skewness with the market and in the frequency (not the size) of extreme idiosyncratic up-days and the depth of the left tail; stocks with these traits are overpriced and underperform.",
+      "reason": "IVOL20_XS captures dispersion, and MAX20 failed as redundant with it; co-skewness, event counts and a left-tail quantile measure distinct moments that neither Alpha158 (no higher moments vs market) nor IVOL20_XS contain.",
+      "factors": [
+        {"name": "COSKEW60", "description": "Correlation of stock idio return with squared market return over 60 days (co-skewness proxy)", "expression": "ts_corr(demean(returns), signed_power((returns - demean(returns)), 2), 60)"},
+        {"name": "LOTTERY_CNT20", "description": "Number of days in last 20 with idiosyncratic return above 5%", "expression": "ts_sum((demean(returns) > 0.05), 20)"},
+        {"name": "LEFT_TAIL_Q60_XS", "description": "Cross-sectional rank of the 5th percentile of idiosyncratic returns over 60 days", "expression": "rank(ts_quantile(demean(returns), 60, 0.05))"},
+        {"name": "TAIL_ASYM60", "description": "Upper tail (95th pct) plus lower tail (5th pct) of idio returns: positive = right-skewed extremes", "expression": "(ts_quantile(demean(returns), 60, 0.95) + ts_quantile(demean(returns), 60, 0.05))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "A-share daily price limits (+/-10%) create attention and liquidity frictions: stocks that recently hit or closed near the limit, especially with closes pinned at the high or low, experience predictable next-day continuation or reversal.",
+      "reason": "Alpha158 is built from continuous price/volume ratios and has no notion of the A-share limit regime; limit hits are discrete, attention-driven events whose information is not captured by ROC or MAX features.",
+      "factors": [
+        {"name": "LIMIT_UP_CNT20", "description": "Count of near-limit-up days (return > 9.5%) in the last 20 days", "expression": "ts_sum((returns > 0.095), 20)"},
+        {"name": "LIMIT_DOWN_CNT20", "description": "Count of near-limit-down days (return < -9.5%) in the last 20 days", "expression": "ts_sum((returns < -0.095), 20)"},
+        {"name": "PINNED_HIGH_UP5", "description": "Share of last 5 days that were strong up days closing at the daily high", "expression": "ts_mean(where((returns > 0.05), (close > (high - (0.001 * close))), 0), 5)"},
+        {"name": "ATTENTION_DV_PEAK5_60", "description": "Peak 5-day dollar volume relative to 60-day median, cross-sectionally ranked", "expression": "rank((ts_max(dollar_volume, 5) / (ts_median(dollar_volume, 60) + 1)))"}
+      ]
+    }
+  ]
+}

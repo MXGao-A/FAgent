@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N43", "note": "Other year-ago window lengths did not add to the accepted seasonal factors. SEASON_RET10_1Y_XS (lag 242, i.e. the year-ago first two weeks) was sign-stable but NEGATIVE (-0.010/-0.014/-0.013), gain +0.0002/+0.0006/+0.0006 (mean just under threshold). The 60d version was positive in Y1/Y2 only (+0.027/+0.037/-0.002). Year-ago up-day share and big-move share flipped in Y3. Since the 10d year-ago window is negative while the 20d/40d windows are positive, the persistence seems to come from the year-ago days AFTER the first two weeks (t-241..t-212)."},
+    {"node": "N44", "note": "Information discreteness works only at 120d. The 250d (+0.015/-0.012/-0.024), 180d (-0.009/-0.005/+0.000), skip-20 100d (-0.007/+0.012/+0.012) and DV-weighted 120d (+0.013/-0.027/+0.021) versions all flipped sign. INFO_DISCRETE120_XS looks like an isolated hit, not a broad family; do not expand further."},
+    {"node": "N45", "note": "Event-day frequency (counts) does not beat turnover-weighted shares. The 250d wide-range frequency was a copy of WIDE_RANGE_DV_WEIGHT250 (rho 0.92), the 250d |ret|>7% frequency flipped (+0.004/-0.003/-0.043, signal mostly Y3). The stricter 12% wide-range DV share 250d was sign-stable (-0.008/-0.017/-0.030) but gained only +0.0000/+0.0007/+0.0003. The 250d event-share family is close to saturated."}
+  ],
+  "expansions": [
+    {
+      "parent": "N40",
+      "hypothesis": "Same-period-last-year persistence comes from the year-ago weeks just after the aligned holding window (t-241 to t-212), while the year-ago first two weeks reverse. A window that skips the year-ago first 10 days should isolate the persistent part.",
+      "reason": "SEASON_RET10_1Y (t-251..t-242) was stably negative while the 20d and 40d year-ago windows were positive; separating the two pieces gives a cleaner, less collinear seasonal signal that Alpha158 (max 60d look-back) cannot see.",
+      "factors": [
+        {"name": "SEASON_RET10_LAG232_XS", "description": "Demeaned return over year-ago days t-241..t-232", "expression": "demean(delay(pct_change(close, 10), 232))"},
+        {"name": "SEASON_RET20_LAG222_XS", "description": "Demeaned return over year-ago days t-241..t-222", "expression": "demean(delay(pct_change(close, 20), 222))"},
+        {"name": "SEASON_RET30_LAG212_XS", "description": "Demeaned return over year-ago days t-241..t-212", "expression": "demean(delay(pct_change(close, 30), 212))"},
+        {"name": "SEASON_SPLIT_1Y_XS", "description": "Year-ago post-window return minus year-ago first-two-weeks return, demeaned", "expression": "demean((delay(pct_change(close, 20), 222) - delay(pct_change(close, 10), 242)))"},
+        {"name": "SEASON_RET20_LAG222_RANK", "description": "Cross-sectional rank of year-ago t-241..t-222 return (robust to outliers)", "expression": "rank(delay(pct_change(close, 20), 222))"}
+      ]
+    },
+    {
+      "parent": "N29",
+      "hypothesis": "Turnover traded on days with an intraday probe toward the price limit (high far above or low far below the previous close) marks speculative event trading even when the close does not end at an extreme, and adds to the close-based and range-based tail shares.",
+      "reason": "Accepted tail shares use close-to-close returns or high/low range; probe days relative to the previous close capture intraday limit chasing that neither measure fully covers, and use mean-based denominators that avoid the over-used sums.",
+      "factors": [
+        {"name": "UP_PROBE_DV_SHARE120", "description": "Share of 120d dollar volume on days whose high was >7% above the previous close", "expression": "(ts_mean(where(((high / delay(close, 1)) > 1.07), dollar_volume, 0), 120) / (ts_mean(dollar_volume, 120) + 1e-06))"},
+        {"name": "DOWN_PROBE_DV_SHARE120", "description": "Share of 120d dollar volume on days whose low was >7% below the previous close", "expression": "(ts_mean(where(((low / delay(close, 1)) < 0.93), dollar_volume, 0), 120) / (ts_mean(dollar_volume, 120) + 1e-06))"},
+        {"name": "PROBE_DV_SHARE250", "description": "Share of 250d dollar volume on days with an intraday excursion >7% from the previous close in either direction", "expression": "(ts_mean(where((max((high / delay(close, 1)), (delay(close, 1) / low)) > 1.07), dollar_volume, 0), 250) / (ts_mean(dollar_volume, 250) + 1e-06))"},
+        {"name": "WIDE_RANGE7_DV_SHARE120_XS", "description": "Demeaned share of 120d dollar volume on days with high/low > 1.07", "expression": "demean((ts_mean(where(((high / low) > 1.07), dollar_volume, 0), 120) / (ts_mean(dollar_volume, 120) + 1e-06)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Firm-specific recurring events (earnings reports, annual meetings, dividend dates) bring turnover and volatility bursts at the same time each year. Abnormal activity in the year-ago window aligned with the coming holding period predicts the upcoming event and its attention-driven underperformance.",
+      "reason": "Return seasonality was accepted, and abnormal turnover is the strongest negative signal family; combining the two (activity seasonality) is new, and year-ago activity is not observable from Alpha158's 60d windows or the current turnover shocks.",
+      "factors": [
+        {"name": "SEASON_DV20_1Y_XS", "description": "Demeaned log ratio of year-ago 20d mean dollar volume (t-251..t-232) to the 250d mean", "expression": "demean(log((delay(ts_mean(dollar_volume, 20), 232) / (ts_mean(dollar_volume, 250) + 1e-06))))"},
+        {"name": "SEASON_RANGE20_1Y_XS", "description": "Demeaned ratio of year-ago 20d mean daily range to its 250d mean", "expression": "demean((delay(ts_mean(((high / low) - 1), 20), 232) / (ts_mean(((high / low) - 1), 250) + 1e-06)))"},
+        {"name": "SEASON_WIDE_DV20_1Y", "description": "Year-ago 20d dollar volume on wide-range days (>9%) as a share of 250d dollar volume", "expression": "(delay(ts_mean(where(((high / low) > 1.09), dollar_volume, 0), 20), 232) / (ts_mean(dollar_volume, 250) + 1e-06))"},
+        {"name": "SEASON_DVMAX10_1Y_XS", "description": "Demeaned log ratio of the year-ago 10d peak dollar volume (around the aligned holding window) to the 250d median", "expression": "demean(log((delay(ts_max(dollar_volume, 10), 241) / (ts_median(dollar_volume, 250) + 1e-06))))"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "notes": [
+    {"node": "N16", "note": "Longer-horizon idiosyncratic DV shocks were unstable: XS20/120 (-0.008/+0.001/-0.036) and XS60/252 (-0.004/+0.018/-0.027) flipped in Y2. Persistence (20d mean of daily XS shock, -0.010/-0.005/-0.037) and 20d max (-0.020/-0.016/-0.022) were sign-stable but failed the full check (gains -0.0023/-0.0006/+0.0030 and -0.0016/+0.0002/-0.0003), so they overlap DVSHOCK_XS5. The rank-acceleration variant was structurally identical to DVSHOCK_XS5. The usable signal stays at the 5d/60d horizon."},
+    {"node": "N17", "note": "Liquidity level shows the usual Y3 regime flip: LIQ_LEVEL60 +0.033/+0.030/-0.034, LIQ_LEVEL252_RANK +0.037/+0.026/-0.032. Liquidity instability (-0.038/-0.044/+0.004) and the 120d rank trend (-0.017/+0.016/-0.029) also changed sign. There is no stable size or attention level effect in CSI 300 beyond Alpha158."},
+    {"node": "N18", "note": "Cross-sectional or volume weighting did not stabilise price-limit events. Near-limit-up count (+0.001/-0.003/-0.037), limit-up DV surge (-0.013/+0.001/-0.019) and the big-move asymmetry (+0.003/+0.026/-0.031) all flipped, with the signal mostly in Y3. The up-spike unwind was a copy of ROC5 (rho 0.83). Plain counts (N11) were more stable than these refinements."}
+  ],
+  "expansions": [
+    {
+      "parent": "N14",
+      "hypothesis": "The negative effect of the idiosyncratic turnover shock comes from attention or noise trading that is not justified by information. So the part of the 5d/60d dollar-volume shock that a matching volatility or price-impact shock does not explain should predict more cleanly, and a median-based shock should be robust to single-day outliers.",
+      "reason": "DVSHOCK_XS5 was accepted, but longer horizons and persistence failed. Refining the same 5d/60d horizon by removing the volatility-driven part of turnover targets information that VSTD/STD and the accepted factor do not hold.",
+      "factors": [
+        {"name": "DVSHOCK_NET_VOL_XS", "description": "Cross-sectionally demeaned 5d/60d dollar-volume shock minus the 5d/60d return-volatility shock (turnover not explained by volatility)", "expression": "demean(log(ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)) - log((ts_std(returns, 5) + 0.001) / (ts_std(returns, 60) + 0.001)))"},
+        {"name": "DVSHOCK_MED_XS", "description": "Median-based idiosyncratic dollar-volume shock (5d median over 60d median), robust to single spikes", "expression": "demean(log(ts_median(dollar_volume, 5) / ts_median(dollar_volume, 60)))"},
+        {"name": "DVSHOCK_NET_RANGE_XS", "description": "Idiosyncratic DV shock net of the 5d/60d intraday range shock", "expression": "demean(log(ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)) - log(ts_mean((high - low) / close, 5) / ts_mean((high - low) / close, 60)))"}
+      ]
+    },
+    {
+      "parent": "N4",
+      "hypothesis": "Abnormal volume (relative to the stock's own 60d norm) on down days versus up days, demeaned across stocks, separates distribution from accumulation. N14 showed that removing the market-wide volume component is what makes volume signals stable.",
+      "reason": "Raw direction-conditioned volume features were strong in Y1 but were absorbed by CNTN/ROC or decayed. Using the log abnormal volume per day, rather than shares or counts, and demeaning across stocks keeps them apart from up/down day counts and from market volume regimes.",
+      "factors": [
+        {"name": "DOWN_ABNVOL_XS20", "description": "20d mean of log abnormal dollar volume on down days only (0 otherwise), cross-sectionally demeaned", "expression": "demean(ts_mean(where(returns < 0, log(dollar_volume / ts_mean(dollar_volume, 60)), 0), 20))"},
+        {"name": "UP_ABNVOL_XS20", "description": "20d mean of log abnormal dollar volume on up days only, cross-sectionally demeaned", "expression": "demean(ts_mean(where(returns > 0, log(dollar_volume / ts_mean(dollar_volume, 60)), 0), 20))"},
+        {"name": "ABNVOL_DIR_ASYM20", "description": "Return-sign-weighted abnormal volume over 20d (up-day minus down-day abnormal volume), ranked", "expression": "rank(ts_mean(sign(returns) * log(dollar_volume / ts_mean(dollar_volume, 60)), 20))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Short-term changes in price impact (Amihud illiquidity shock) and volume-price decoupling (heavy trading on quiet-price days) show liquidity provision and hidden order flow. Stocks whose price impact suddenly falls, or that trade heavily without moving, behave differently over the next week.",
+      "reason": "Alpha158 has no price-per-volume terms. N2 tested only the level of illiquidity, which was unstable. Shock and decoupling forms, demeaned across stocks, follow the one construction that has worked here (an idiosyncratic short/long ratio).",
+      "factors": [
+        {"name": "AMIHUD_SHOCK_XS", "description": "Cross-sectionally demeaned log ratio of 5d to 60d Amihud illiquidity (|return| per dollar traded)", "expression": "demean(log((ts_mean(abs(returns) / dollar_volume, 5) + 1e-12) / (ts_mean(abs(returns) / dollar_volume, 60) + 1e-12)))"},
+        {"name": "QUIET_ABNVOL_XS20", "description": "20d mean of log abnormal dollar volume on days with |return| < 1%, cross-sectionally demeaned", "expression": "demean(ts_mean(where(abs(returns) < 0.01, log(dollar_volume / ts_mean(dollar_volume, 60)), 0), 20))"},
+        {"name": "RANGE_SHOCK_XS", "description": "Idiosyncratic intraday range shock: 5d over 60d mean high-low range, demeaned across stocks", "expression": "demean(log(ts_mean((high - low) / close, 5) / ts_mean((high - low) / close, 60)))"}
+      ]
+    }
+  ]
+}

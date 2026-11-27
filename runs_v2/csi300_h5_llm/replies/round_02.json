@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N1", "note": "All 5 overnight/intraday factors failed: 4 unstable (sign flips, typically Y3 opposite to Y1/Y2, e.g. OVN_STD20 +0.009/+0.017/-0.050) and the 20d intraday sum is just ROC20 in disguise (rho -0.85). Raw 20-day overnight/intraday aggregates add no stable information beyond Alpha158 in CSI 300."},
+    {"node": "N2", "note": "Liquidity/lottery features flip sign by year, mostly driven by Y3 (volatility and MAX factors strongly negative in Y3 only). Only the dollar-volume shock (5d/60d) was consistently negative in all three years (-0.023/-0.015/-0.017) but its full-check gain was +0.0001/+0.0015/-0.0022, i.e. largely overlapping VMA/VSTD. Skewness at 20d was empty (likely NaN handling)."},
+    {"node": "N3", "note": "Volume-by-direction signals were the strongest raw incremental signals (down-day dollar-volume share +0.048/+0.009/+0.001) but were rejected as correlated with CNTN20 or ROC10 because they mostly encode up/down day counts and returns. Price-volume correlations flipped sign. Need volume conditioning normalised by the number of up/down days to separate intensity from frequency."}
+  ],
+  "expansions": [
+    {
+      "parent": "N3",
+      "hypothesis": "The intensity of trading on down days relative to up days (average volume per down day versus per up day), rather than the share of down days, reveals selling pressure from informed traders and predicts lower 5-day returns.",
+      "reason": "Dividing by the count of down/up days removes the CNTN/CNTP component that made DOWN_DV_SHARE20 correlated, while Alpha158 VSUMP/VSUMN use volume changes, not volume levels conditioned on return sign.",
+      "factors": [
+        {"name": "DOWN_UP_VOL_INTENSITY20", "description": "log of mean volume on down days over mean volume on up days, 20d", "expression": "log(((ts_sum(where((returns < 0), volume, 0), 20) / (ts_sum((returns < 0), 20) + 1)) + 1) / ((ts_sum(where((returns > 0), volume, 0), 20) / (ts_sum((returns > 0), 20) + 1)) + 1))"},
+        {"name": "DOWN_UP_VOL_INTENSITY60", "description": "same intensity ratio at 60d", "expression": "log(((ts_sum(where((returns < 0), volume, 0), 60) / (ts_sum((returns < 0), 60) + 1)) + 1) / ((ts_sum(where((returns > 0), volume, 0), 60) / (ts_sum((returns > 0), 60) + 1)) + 1))"},
+        {"name": "BIGMOVE_VOL_SHARE20", "description": "share of 20d volume traded on days with absolute return above its 20d median", "expression": "ts_sum(where((abs(returns) > ts_median(abs(returns), 20)), volume, 0), 20) / (ts_sum(volume, 20) + 1)"},
+        {"name": "VOL_CONCENTRATION20", "description": "max single-day volume relative to 20d total volume (volume spikiness)", "expression": "ts_max(volume, 20) / (ts_sum(volume, 20) + 1)"}
+      ]
+    },
+    {
+      "parent": "N2",
+      "hypothesis": "Systematic risk exposure (rolling beta and correlation to the cross-sectional market return) is priced differently from total volatility: the low-beta anomaly predicts higher returns for low-beta CSI 300 stocks, and this is more stable than raw volatility.",
+      "reason": "Alpha158 has no market-relative features; BETA there is a time-trend slope, not market beta. The equal-weight market return is available as returns - demean(returns).",
+      "factors": [
+        {"name": "MKT_BETA60", "description": "60d beta of stock returns to cross-sectional mean return", "expression": "ts_cov(returns, (returns - demean(returns)), 60) / (ts_std((returns - demean(returns)), 60) * ts_std((returns - demean(returns)), 60) + 0.000001)"},
+        {"name": "MKT_CORR60", "description": "60d correlation with the cross-sectional mean return", "expression": "ts_corr(returns, (returns - demean(returns)), 60)"},
+        {"name": "MKT_CORR120", "description": "120d correlation with the cross-sectional mean return", "expression": "ts_corr(returns, (returns - demean(returns)), 120)"},
+        {"name": "DOWN_MKT_EXCESS20", "description": "mean excess return of the stock on days the market fell, 20d (downside resilience)", "expression": "ts_sum(where(((returns - demean(returns)) < 0), demean(returns), 0), 20) / (ts_sum(((returns - demean(returns)) < 0), 20) + 1)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Long-horizon price anchoring (distance from 52-week high/low, intermediate momentum skipping the last month, long-term reversal) carries information beyond Alpha158, whose windows stop at 60 days.",
+      "reason": "Exploratory new direction: all Alpha158 rolling features use windows <= 60, so 120-252 day anchors and skip-month momentum are structurally absent and less likely to be correlated with the library.",
+      "factors": [
+        {"name": "HIGH252_DIST", "description": "close relative to 252d max close (52-week high anchoring)", "expression": "log(close / ts_max(close, 252))"},
+        {"name": "LOW252_DIST", "description": "close relative to 252d min close", "expression": "log(close / ts_min(close, 252))"},
+        {"name": "MOM120_SKIP20", "description": "momentum from t-120 to t-20, skipping the last month", "expression": "log(delay(close, 20) / delay(close, 120))"},
+        {"name": "LT_REV250", "description": "long-term return over 250 days", "expression": "log(close / delay(close, 250))"},
+        {"name": "TS_RANK_CLOSE252", "description": "time-series rank of close within the last 252 days", "expression": "ts_rank(close, 252)"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "notes": [
+    {"node": "N40", "note": "Annual seasonality works only when the lagged window ends exactly one year ago: SEASON_RET40_1Y_XS (lag 212, look-back 252) was accepted (incr +0.015/+0.045/+0.002, gain +0.0005/+0.0013/-0.0003). The 5d forward-aligned window (-0.009/-0.006/+0.003), quarterly lags (-0.003/+0.030/-0.010) and seasonal DV (+0.003/-0.016/+0.020) flipped sign. Seasonal range was sign-stable (+0.018/+0.007/+0.008) but its gains were negative (-0.0015/-0.0006/+0.0001)."},
+    {"node": "N41", "note": "Cross-sectional event definitions (rank(|ret|) or rank(high/low) > 0.95) came back empty: all 4 were constant or mostly missing in training, so rank-threshold conditions inside where() do not work in this engine. TAIL_DV_SHARE90 was a copy of TAIL_DV_WEIGHT120 (rho 0.89), with its signal almost all in Y3 (-0.001/-0.002/-0.030)."},
+    {"node": "N42", "note": "Information discreteness worked at 120d when demeaned: INFO_DISCRETE120_XS was accepted (incr -0.011/-0.008/-0.003, gain +0.0010/+0.0005/+0.0003). The raw 60d version flipped (+0.003/-0.008/-0.002). Path efficiency was ROC/SUMD in disguise (rho 0.95), and the jump-share momentum flipped in Y2 (-0.013/+0.005/-0.025)."}
+  ],
+  "expansions": [
+    {
+      "parent": "N40",
+      "hypothesis": "Same-period-last-year persistence is a firm-specific calendar effect (earnings reports, recurring events). It should show at other window lengths that end one year ago, and in the character of last year's trading in that window (share of up days, frequency of big moves), not only in the return.",
+      "reason": "Alpha158 has no feature with a look-back of about one year, and the 20d and 40d year-ago returns were accepted with different yearly gains, so other windows and non-return descriptions of the same calendar period may add separate information.",
+      "factors": [
+        {"name": "SEASON_RET10_1Y_XS", "description": "Demeaned 10-day return over the window ending 242 days ago (covers the year-ago holding window).", "expression": "demean(delay(pct_change(close, 10), 242))"},
+        {"name": "SEASON_RET60_1Y_XS", "description": "Demeaned 60-day return over the window ending 192 days ago (look-back 252).", "expression": "demean(delay(pct_change(close, 60), 192))"},
+        {"name": "SEASON_UPSHARE20_1Y_XS", "description": "Demeaned share of up days in the 20-day window ending 232 days ago.", "expression": "demean(delay(ts_mean((returns > 0), 20), 232))"},
+        {"name": "SEASON_BIGMOVE20_1Y_XS", "description": "Demeaned frequency of |return| > 5% days in the 20-day window ending 232 days ago (recurring event intensity).", "expression": "demean(delay(ts_mean((abs(returns) > 0.05), 20), 232))"}
+      ]
+    },
+    {
+      "parent": "N42",
+      "hypothesis": "Momentum built from many small moves persists while momentum from a few large moves reverses. The accepted 120d measure should also hold at longer windows, with the latest month skipped, and when the up/down balance is counted in turnover rather than days.",
+      "reason": "INFO_DISCRETE120_XS was accepted, while Alpha158 counts up/down days (CNTP/CNTN) only up to 60 days and never interacts them with the sign of the past return; longer or turnover-weighted versions capture a different horizon and intensity of the same effect.",
+      "factors": [
+        {"name": "INFO_DISCRETE250_XS", "description": "Demeaned sign of the 250d return times (share of down days minus share of up days) over 250d.", "expression": "demean((sign(pct_change(close, 250)) * (ts_mean((returns < 0), 250) - ts_mean((returns > 0), 250))))"},
+        {"name": "INFO_DISCRETE180_XS", "description": "Demeaned 180-day information discreteness.", "expression": "demean((sign(pct_change(close, 180)) * (ts_mean((returns < 0), 180) - ts_mean((returns > 0), 180))))"},
+        {"name": "INFO_DISCRETE_SKIP100_XS", "description": "Demeaned information discreteness over the 100 days ending 20 days ago (skips the reversal month).", "expression": "demean(delay((sign(pct_change(close, 100)) * (ts_mean((returns < 0), 100) - ts_mean((returns > 0), 100))), 20))"},
+        {"name": "INFO_DISCRETE_DV120_XS", "description": "Demeaned sign of 120d return times (down-day minus up-day share of dollar volume) over 120d.", "expression": "demean((sign(pct_change(close, 120)) * ((ts_mean(where((returns < 0), dollar_volume, 0), 120) - ts_mean(where((returns > 0), dollar_volume, 0), 120)) / (ts_mean(dollar_volume, 120) + 1e-06))))"}
+      ]
+    },
+    {
+      "parent": "N29",
+      "hypothesis": "Speculative event trading is also captured by how often event days happen over a full year (a count, not turnover-weighted), and by a stricter range threshold that isolates near-limit days, measured against the cross-section.",
+      "reason": "The accepted tail shares weight events by turnover. A plain frequency of event days and a stricter 12% range threshold measure the persistence of speculative status in a different way, and none of Alpha158's features condition on fixed absolute return or range levels.",
+      "factors": [
+        {"name": "WIDE_RANGE_FREQ250_XS", "description": "Demeaned share of days in 250d with high/low > 1.09.", "expression": "demean(ts_mean(((high / low) > 1.09), 250))"},
+        {"name": "TAIL_FREQ250_XS", "description": "Demeaned share of days in 250d with |return| > 7%.", "expression": "demean(ts_mean((abs(returns) > 0.07), 250))"},
+        {"name": "XWIDE_RANGE_DV_SHARE250", "description": "Share of 250d dollar volume traded on days with high/low > 1.12 (near limit-to-limit swings).", "expression": "(ts_mean(where(((high / low) > 1.12), dollar_volume, 0), 250) / (ts_mean(dollar_volume, 250) + 1e-06))"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N40", "note": "Other illiquidity proxies did not add to IVOL10_X_IDIOILLIQ20. Aggregate idio illiquidity at 20d (0.98), sqrt-impact at 20d (0.85) and low DV median (0.86) were rejected as correlated with it. The two longer-window variants that screened had negative incr IC in every year, but their gains were mixed and about 0: IVOL5_X_AGGILLIQ60 gained -0.00036/+0.00016/-0.0002 and IVOL30_X_SQRTIMPACT60 gained +0.00016/-0.00011/+0.00005. The interaction is already captured."},
+    {"node": "N41", "note": "Square-root and aggregate price-impact shocks are unstable. In all three shock variants Y2 was positive and Y1/Y3 negative (SQRTIMPACT_SHOCK5_60 -0.0075/+0.0077/-0.0074), the opposite of AMIHUD_SHOCK5_60's sign. DV_RANK_SHIFT5_60 screened strongly (-0.023/-0.010/-0.021) but lost in all years (-0.0003/-0.0001/-0.0001), so it is redundant with VMA and the accepted liquidity factors."},
+    {"node": "N42", "note": "Depth relative to risk flips sign in Y3: DV per IVOL went +0.022/+0.013/-0.004, DV per range +0.014/+0.010/-0.006, and the range-DV rank correlation -0.018/-0.018/+0.001, so it behaves like the size/liquidity levels in N3. IDIO_DVRANK_CORR40 screened but was weak in Y3 (-0.002), and its gains were about 0 (-0.0002/-0.0001/+0.0001)."}
+  ],
+  "expansions": [
+    {
+      "parent": "N34",
+      "hypothesis": "Idiosyncratic risk is priced more negatively when it is paired with a second friction or lottery feature that the 10d IVOL x 20d idio-illiquidity product does not capture: distance from the 52-week high (lottery stocks far below their peak), very short-window illiquidity, or long-window robust illiquidity.",
+      "reason": "IVOL x illiquidity was the only conditional effect that converted, and it converted steadily. Conditioning variables that are not liquidity, together with horizons different from 10/20, should give rank structures below 0.8 correlation with the accepted product while keeping its steady sign.",
+      "factors": [
+        {"name": "IVOL30_X_HIGHDIST252", "description": "30d idio vol rank times rank of distance below the 52-week high", "expression": "(rank(ts_std(demean(returns), 30)) * rank((ts_max(close, 252) / close)))"},
+        {"name": "IVOL5_X_IDIOILLIQ5", "description": "5d idio vol rank times 5d aggregate idio illiquidity rank (very short-horizon friction)", "expression": "(rank(ts_std(demean(returns), 5)) * rank((ts_mean(abs(demean(returns)), 5) / ts_mean(dollar_volume, 5))))"},
+        {"name": "IVOL40_X_MEDILLIQ120", "description": "40d idio vol rank times rank of median abs idio move over median dollar volume (120d)", "expression": "(rank(ts_std(demean(returns), 40)) * rank((ts_median(abs(demean(returns)), 120) / ts_median(dollar_volume, 120))))"},
+        {"name": "IVOL30_X_DVCV20", "description": "30d idio vol rank times rank of the coefficient of variation of dollar volume (erratic trading)", "expression": "(rank(ts_std(demean(returns), 30)) * rank((ts_std(dollar_volume, 20) / ts_mean(dollar_volume, 20))))"}
+      ]
+    },
+    {
+      "parent": "N39",
+      "hypothesis": "How concentrated idiosyncratic moves are in a few extreme days, measured robustly on absolute idio moves, is a stable negative predictor that volatility level does not capture. ABS_IDIO_TAIL_RATIO60 was the only burstiness measure that held its sign, and its gains were small but positive in every year.",
+      "reason": "The tail ratio normalises out the volatility level, so it is nearly orthogonal to IVOL20_XS and STD features. Quantile-based, kurtosis-based and longer-window versions may make the steady but small effect stronger.",
+      "factors": [
+        {"name": "ABS_IDIO_Q90_MED60", "description": "90th percentile over median of absolute idio moves (60d)", "expression": "rank((ts_quantile(abs(demean(returns)), 60, 0.9) / (ts_median(abs(demean(returns)), 60) + 0.001)))"},
+        {"name": "ABS_IDIO_MAX_MEAN120", "description": "Max over mean absolute idio move over 120 days", "expression": "rank((ts_max(abs(demean(returns)), 120) / (ts_mean(abs(demean(returns)), 120) + 0.001)))"},
+        {"name": "IDIO_KURT60", "description": "Kurtosis proxy of idio returns: mean 4th power over squared mean 2nd power (60d)", "expression": "rank((ts_mean(signed_power(demean(returns), 4), 60) / (signed_power(ts_mean(signed_power(demean(returns), 2), 60), 2) + 1e-10)))"},
+        {"name": "ABS_IDIO_TOPSHARE40", "description": "Share of 40-day total absolute idio movement made on the single largest day", "expression": "rank((ts_max(abs(demean(returns)), 40) / (ts_sum(abs(demean(returns)), 40) + 0.001)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Where volume traded in price relative to the equal-weighted path (a volume-weighted cost basis against a simple average, and the volume-weighted return against the equal-weighted return) captures reference-point and disposition effects that are not in the price-only and volume-only Alpha158 features.",
+      "reason": "Alpha158 uses VWAP only for today (VWAP0) and treats volume and price separately or through correlation. The gap between turnover-weighted and simple averages measures whether investors bought high or low, which drives capital-gains-overhang selling pressure.",
+      "factors": [
+        {"name": "VW_VS_EW_PRICE20", "description": "20d volume-weighted average price over the 20d simple average close", "expression": "rank(((ts_sum(dollar_volume, 20) / ts_sum(volume, 20)) / ts_mean(close, 20)))"},
+        {"name": "VW_VS_EW_PRICE60", "description": "60d volume-weighted average price over the 60d simple average close", "expression": "rank(((ts_sum(dollar_volume, 60) / ts_sum(volume, 60)) / ts_mean(close, 60)))"},
+        {"name": "CGO_VW120", "description": "Capital gains overhang: close over the 120d volume-weighted cost basis", "expression": "rank((close / (ts_sum(dollar_volume, 120) / ts_sum(volume, 120))))"},
+        {"name": "VWRET_MINUS_EWRET20", "description": "Dollar-volume-weighted mean idio return minus equal-weighted mean idio return (20d)", "expression": "rank(((ts_sum((demean(returns) * dollar_volume), 20) / ts_sum(dollar_volume, 20)) - ts_mean(demean(returns), 20)))"},
+        {"name": "CGO_GAP_20_120", "description": "Short versus long cost-basis gap: 20d VWAP-basis over 120d VWAP-basis", "expression": "rank(((ts_sum(dollar_volume, 20) / ts_sum(volume, 20)) / (ts_sum(dollar_volume, 120) / ts_sum(volume, 120))))"}
+      ]
+    }
+  ]
+}

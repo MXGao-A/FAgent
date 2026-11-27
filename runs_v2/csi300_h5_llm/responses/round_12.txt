@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {"node": "N31", "note": "Other event-day definitions did not add to the accepted tail shares. The 9.5% limit share over 120d was sign-stable (-0.011/-0.006/-0.026) but its gain was ~0 (-0.0003/+0.0001/-0.0001). The 120d wide-range share was stable (-0.010/-0.002/-0.035) but its gains were too small (+0.0000/+0.0004/+0.0002). The quiet-day share (-0.021/-0.017/+0.032) and the XS-tail share flipped in Y3. The gap-day share was too deep (depth 9)."},
+    {"node": "N32", "note": "Recency and direction of event trading added nothing. The 20-minus-120 shift was a structural copy of TAIL_DV_WEIGHT120 (sim 1.00). The flat-but-wide share (-0.002/+0.004/-0.019), the tail peak age (-0.000/+0.010/-0.028) and the signed tail share 120d (-0.008/+0.014/-0.034) all flipped in Y2, with the signal concentrated in Y3."},
+    {"node": "N33", "note": "The gap-reaction family was weak. The overnight-intraday correlation was positive in Y1/Y2 only: the 60d version flipped in Y3 (+0.014/+0.008/-0.006), and the 120d XS version passed the screen but its Y3 gain was -0.0016. The gap-fill share was stable (-0.002/-0.014/-0.015), but its gains were ~0. Open-at-extreme shares flipped in Y3 (-0.010/-0.029/+0.023)."}
+  ],
+  "expansions": [
+    {
+      "parent": "N29",
+      "hypothesis": "The turnover share on extreme days measures speculative event trading. It should work at a full-year horizon, with a softer 5% threshold, and with a combined event definition (large return OR wide range). It may also be computed through means rather than sums.",
+      "reason": "TAIL_DV_WEIGHT60/120 and WIDE_RANGE_DV_WEIGHT60 were all accepted, and the family is still the most productive one. A 250d window reflects a stock's speculative character, which changes slowly and is not in Alpha158. Softer and combined event definitions catch event days that the 7%/9% cut-offs miss.",
+      "factors": [
+        {"name": "TAIL_DV_WEIGHT250", "description": "Share of 250d dollar volume traded on |ret|>7% days", "expression": "(ts_sum(where((abs(returns) > 0.07), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1e-06))"},
+        {"name": "TAIL5_DV_WEIGHT60M", "description": "Mean-based share of 60d dollar volume on |ret|>5% days", "expression": "(ts_mean(where((abs(returns) > 0.05), dollar_volume, 0), 60) / (ts_mean(dollar_volume, 60) + 1e-06))"},
+        {"name": "WIDE_RANGE_DV_WEIGHT250", "description": "Share of 250d dollar volume on days with high/low > 1.09", "expression": "(ts_sum(where(((high / low) > 1.09), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1e-06))"},
+        {"name": "WIDE7_DV_WEIGHT30", "description": "Share of 30d dollar volume on days with high/low > 1.07", "expression": "(ts_sum(where(((high / low) > 1.07), dollar_volume, 0), 30) / (ts_sum(dollar_volume, 30) + 1e-06))"},
+        {"name": "EVENT_DV_WEIGHT120", "description": "Share of 120d dollar volume on days where max(|ret|, range) > 8%", "expression": "(ts_sum(where((max(abs(returns), ((high / low) - 1)) > 0.08), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-06))"}
+      ]
+    },
+    {
+      "parent": "N26",
+      "hypothesis": "The age of the latest attention episode, relative to the cross-section, is the useful signal. Measuring the peak on smoothed dollar volume (multi-day episodes rather than one-day spikes), or at intermediate windows, should give a more robust timing signal.",
+      "reason": "DV_ARGMAX60_XS was accepted, while 20d and 120d raw timing failed. Smoothing removes one-off block trades, and 30/40d windows test whether the effect is specific to the 60d horizon. Timing features are not in Alpha158, apart from IMAX on price.",
+      "factors": [
+        {"name": "DV5_ARGMAX60_XS", "description": "Demeaned days since the peak of 5d mean dollar volume over 60d", "expression": "demean(ts_argmax(ts_mean(dollar_volume, 5), 60))"},
+        {"name": "DV_ARGMAX40_XS", "description": "Demeaned days since the 40d dollar-volume peak", "expression": "demean(ts_argmax(dollar_volume, 40))"},
+        {"name": "DV3_ARGMAX90_XS", "description": "Demeaned days since the peak of 3d mean dollar volume over 90d", "expression": "demean(ts_argmax(ts_mean(dollar_volume, 3), 90))"},
+        {"name": "DV_ARGMAX60_RANKMEAN", "description": "10d mean of the cross-sectional rank of the 60d DV peak age", "expression": "ts_mean(rank(ts_argmax(dollar_volume, 60)), 10)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "How a stock's cross-sectional standing behaves over time carries information that is not in raw-return statistics. This covers how often it sits in the extreme deciles of daily returns, how volatile its daily return rank is, and whether its relative return co-moves with its relative turnover.",
+      "reason": "Alpha158 uses only each stock's own time series. Rank-based relative measures remove market-wide regimes, which have caused the repeated Y3 flips, and they are bounded, so they are robust to outliers.",
+      "factors": [
+        {"name": "XS_EXTREME_FREQ60", "description": "60d mean distance of the daily return rank from the median", "expression": "ts_mean(abs((rank(returns) - 0.5)), 60)"},
+        {"name": "XS_TOPBOT_NET60", "description": "Share of days in the top return decile minus share in the bottom decile, 60d", "expression": "(ts_mean((rank(returns) > 0.9), 60) - ts_mean((rank(returns) < 0.1), 60))"},
+        {"name": "XS_RANK_STD60", "description": "Std of the daily cross-sectional return rank over 60d", "expression": "ts_std(rank(returns), 60)"},
+        {"name": "XS_RET_DV_RANKCORR60", "description": "60d correlation between the daily return rank and the dollar-volume rank", "expression": "ts_corr(rank(returns), rank(dollar_volume), 60)"},
+        {"name": "XS_TOP_FREQ120", "description": "Share of days in the top return decile over 120d", "expression": "ts_mean((rank(returns) > 0.9), 120)"}
+      ]
+    }
+  ]
+}

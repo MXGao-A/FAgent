@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 MAX_WINDOW = 252
-VERSION = 3              # bump when operator semantics change (invalidates factor caches)
+VERSION = 4              # bump when operator semantics change (invalidates factor caches)
 FIELDS = ("open", "high", "low", "close", "volume", "vwap", "returns", "dollar_volume")
 
 
@@ -113,6 +113,20 @@ def _where(cond, a, b):
     return pd.DataFrame(out, index=cond.index, columns=cond.columns).where(cond.notna())
 
 
+def _ts_skew(x: pd.DataFrame, d: int) -> pd.DataFrame:
+    """Rolling sample skewness from raw moments, skipping missing days (needs >= 3 values).
+
+    pandas' own rolling skew is not used: after a long run of missing values (a suspension) it returns NaN for
+    the rest of the series."""
+    x = x.astype(float)
+    n = _roll(x.notna().astype(float).where(x.notna()), d).count()
+    m1, m2, m3 = _roll(x, d).mean(), _roll(x * x, d).mean(), _roll(x ** 3, d).mean()
+    mu2 = m2 - m1 ** 2
+    mu3 = m3 - 3 * m1 * m2 + 2 * m1 ** 3
+    g1 = mu3 / mu2.where(mu2 > 1e-14) ** 1.5
+    return _safe(g1 * np.sqrt(n * (n - 1)) / (n - 2)).where(n >= 3)
+
+
 def _cs_rank(x):   return x.rank(axis=1, pct=True) - 0.5
 def _cs_zscore(x): return _safe(x.sub(x.mean(axis=1), axis=0).div(x.std(axis=1), axis=0))
 def _cs_demean(x): return x.sub(x.mean(axis=1), axis=0)
@@ -144,7 +158,7 @@ OPS: dict[str, tuple[str, Callable]] = {
     "ts_median": ("xd", lambda x, d: _roll(x, d).median()),
     "ts_rank": ("xd", lambda x, d: _roll(x, d).rank(pct=True).where(x.notna())),
     "ts_zscore": ("xd", lambda x, d: _div(x - _roll(x, d).mean(), _roll(x, d).std())),
-    "ts_skew": ("xd", lambda x, d: _roll(x.astype(float), d).skew()),
+    "ts_skew": ("xd", lambda x, d: _ts_skew(x, d)),
     "ts_quantile": ("xdc", lambda x, d, q: _roll(x, d).quantile(min(max(q, 0.0), 1.0))),
     "ts_slope": ("xd", lambda x, d: _ts_reg(x, d, "slope")),
     "ts_rsquare": ("xd", lambda x, d: _ts_reg(x, d, "rsquare")),

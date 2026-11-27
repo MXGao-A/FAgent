@@ -1,0 +1,42 @@
+{
+  "notes": [
+    {"node": "N10", "note": "Asymmetric/weekly co-movement added nothing beyond MKT_CORR60: downside correlation was rejected as a near-copy (rho 0.88 with MKT_CORR60; incr +0.004/-0.005/+0.032), and upside correlation (+0.015/-0.005/+0.011), weekly 120d correlation (-0.012/-0.008/+0.026) and range commonality (-0.003/-0.011/+0.018) all flipped sign, with Y2 or Y1 against Y3. 0 of 4 screened."},
+    {"node": "N11", "note": "Price-limit event counts are the most sign-stable family so far: limit-up count 60d (-0.011/-0.012/-0.019), failed limit-up 60d (-0.017/-0.016/-0.019) and net limit count 120d (-0.008/-0.011/-0.021) were negative in all years. But full-check gains were tiny or mixed (best +0.0002/+0.0005/+0.0002, mean 0.0003 < 0.0005), so ridge already captures most of it through MAX/STD/ROC. The limit-down count flipped sign."},
+    {"node": "N12", "note": "Conditioning the dollar-volume shock on the 5d return direction weakened it. The signed shock (-0.001/-0.011/-0.001) and the down-only shock (-0.017/-0.001/-0.002) passed the screen but were close to the 0.003 floor. DV autocorrelation flipped in Y3 (-0.033/-0.044/+0.006). The normalised 60d DV trend was negative in all years (-0.022/-0.003/-0.052), but its gain was negative in Y1 and Y2 (-0.0002/-0.0016/+0.0013). Volume level and trend overlap VMA/VSTD heavily."}
+  ],
+  "expansions": [
+    {
+      "parent": "N5",
+      "hypothesis": "Beyond return co-movement, a stock's exposure to market-wide liquidity and volatility shocks is a priced systematic risk: stocks whose turnover moves with aggregate turnover (liquidity commonality), or whose returns fall when market liquidity or volatility rises, earn different future returns.",
+      "reason": "MKT_CORR60 is the only accepted factor, which suggests systematic exposures are under-represented in Alpha158. Alpha158 has no cross-sectional market aggregates of volume or range, so liquidity and volatility betas are structurally new and should have low correlation with MKT_CORR60.",
+      "factors": [
+        {"name": "DV_COMMONALITY60", "description": "60d correlation between the stock's daily change in log dollar volume and the market-average change (liquidity commonality).", "expression": "ts_corr(delta(log(dollar_volume), 1), delta((log(dollar_volume) - demean(log(dollar_volume))), 1), 60)"},
+        {"name": "LIQ_BETA60", "description": "60d correlation of stock returns with shocks to market-average log dollar volume (Pastor-Stambaugh style liquidity sensitivity).", "expression": "ts_corr(returns, delta((log(dollar_volume) - demean(log(dollar_volume))), 1), 60)"},
+        {"name": "VOL_BETA60", "description": "60d correlation of stock returns with changes in the market-average log daily range (aggregate volatility risk, Ang et al.).", "expression": "ts_corr(returns, delta((log((high / low)) - demean(log((high / low)))), 1), 60)"},
+        {"name": "RANGE_MKTVOL_CORR60", "description": "60d correlation between the stock's own log range and the market-average log range in levels, i.e. how much the stock's volatility follows market volatility.", "expression": "ts_corr(log((high / low)), ts_mean((log((high / low)) - demean(log((high / low)))), 5), 60)"}
+      ]
+    },
+    {
+      "parent": "N12",
+      "hypothesis": "A dollar-volume shock matters most when it is idiosyncratic and not explained by a price move. Turnover that rises relative to the market and to the stock's own volatility shows attention or disagreement-driven trading, which predicts low 5-day returns.",
+      "reason": "The raw 5d/60d shock was negative in all three years but overlapped VMA/VSTD and was diluted by market-wide volume swings. Demeaning it across stocks and scaling it by the change in volatility removes the parts Alpha158 already sees (volume level, return volatility).",
+      "factors": [
+        {"name": "DVSHOCK_XS5", "description": "Cross-sectionally demeaned 5d/60d log dollar-volume shock (removes market-wide volume surges).", "expression": "demean(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))))"},
+        {"name": "DVSHOCK_PER_VOL5", "description": "Dollar-volume shock minus the matching volatility shock: excess turnover not explained by larger price moves.", "expression": "(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))) - log(((ts_std(returns, 5) + 0.001) / (ts_std(returns, 60) + 0.001))))"},
+        {"name": "DV_ZSCORE_DECAY10", "description": "Linearly decayed 10d average of the daily 60d z-score of log dollar volume (persistent abnormal attention).", "expression": "decay_linear(ts_zscore(log(dollar_volume), 60), 10)"},
+        {"name": "QUIET_VOLUME20", "description": "Share of 20d dollar volume traded on low-move days (|return| below its 20d median): volume without price discovery.", "expression": "(ts_sum(where((abs(returns) < ts_median(abs(returns), 20)), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Short-horizon reversal in A-shares works through the idiosyncratic part of returns: the past-week return relative to the cross-section, scaled by the stock's own idiosyncratic volatility, reverses more reliably than raw ROC5, which mixes market and stock components.",
+      "reason": "Alpha158's ROC/MA features use raw prices, and the market component dominates them on volatile days. The volatility-scaled residual return is a cleaner reversal signal. It uses only demean(returns), not the banned market-return sub-formula, so it is new information rather than a rescaling of ROC5.",
+      "factors": [
+        {"name": "RESID_REV5_SCALED", "description": "5d sum of cross-sectionally demeaned returns divided by the 60d std of demeaned returns (idiosyncratic t-stat of last week's move).", "expression": "(ts_sum(demean(returns), 5) / (ts_std(demean(returns), 60) + 0.001))"},
+        {"name": "RESID_REV_DECAY10", "description": "Linearly decayed 10d sum of demeaned returns, weighting the most recent days most.", "expression": "decay_linear(demean(returns), 10)"},
+        {"name": "RESID_MOM_CONSIST20", "description": "Share of the last 20 days with a positive demeaned return minus 0.5 (consistency of relative outperformance; frog-in-the-pan).", "expression": "(ts_mean((demean(returns) > 0), 20) - 0.5)"},
+        {"name": "RESID_SKEW_BASED_REV", "description": "Reversal of last week's relative return, scaled up when that return came from one jump (5d max of demeaned return / 5d sum of |demeaned return|).", "expression": "(ts_sum(demean(returns), 5) * (ts_max(abs(demean(returns)), 5) / (ts_sum(abs(demean(returns)), 5) + 0.0001)))"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {"node": "N13", "note": "Direction of idiosyncratic returns is already in Alpha158 momentum/reversal: IDIO_IR20 (-0.94 with ROC20) and IDIO_REV5_SCALED60 (-0.96 with ROC5) were rejected as correlated; idio hit rate had same-sign incr IC (-0.016/-0.003/-0.016) but full-check gains ~0 (-0.0001/-0.0000/-0.0000); the 5/60 IR shock screened only weakly (-0.002/-0.012/-0.001). Not worth further expansion."},
+    {"node": "N14", "note": "Volume conditioned on price behaviour works: QUIET_VOLUME10 (dollar volume on |idio|<1% days over 60d mean) accepted with incr +0.013/+0.010/+0.020 and gains +0.0006/+0.0011/+0.0006. Impact-sensitivity correlations (abs idio vs dollar volume) gave same-sign negative incr IC but ~0 gains; Amihud slope was unstable. The useful content is the split of volume by move size, not price-volume correlation."},
+    {"node": "N15", "note": "Price delay and residual autocorrelation give consistent negative incr IC (MKT_LAG_CORR60 -0.012/-0.002/-0.007, PRICE_DELAY_RATIO60 -0.018/-0.009/-0.017) but the full check was negative in all years (-0.0003/-0.0002/-0.0002); 20d idio autocorrelation was unstable; variance-ratio factor was invalid (constant inside sqrt). Information appears redundant with IVOL/correlation features."}
+  ],
+  "expansions": [
+    {
+      "parent": "N14",
+      "hypothesis": "How a stock's trading activity is distributed across quiet versus large-move days (share of volume on quiet days, volume intensity on large-move days, and quiet thresholds scaled to the stock's own volatility) predicts next-day returns beyond the level of volume and the accepted QUIET_VOLUME10.",
+      "reason": "Alpha158 volume features (VMA, VSTD, WVMA, VSUM*) aggregate volume without conditioning on move size; QUIET_VOLUME10 showed that conditioning adds information, and shares/relative thresholds measure different aspects (informed vs noise trading) than the raw quiet-volume level.",
+      "factors": [
+        {"name": "QUIET_SHARE20", "description": "Share of 20-day dollar volume traded on days with |idiosyncratic return| < 1%.", "expression": "rank(ts_sum(where(abs(demean(returns)) < 0.01, dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1))"},
+        {"name": "LOUD_VOLUME10", "description": "Mean dollar volume on large idiosyncratic-move days (|idio| > 3%) over 10 days relative to 60-day mean dollar volume.", "expression": "rank(ts_mean(where(abs(demean(returns)) > 0.03, dollar_volume, 0), 10) / (ts_mean(dollar_volume, 60) + 1))"},
+        {"name": "QUIET_REL_THRESH20", "description": "Dollar volume on days whose |idio return| is below half the stock's own 60-day idio volatility, relative to 60-day mean dollar volume.", "expression": "rank(ts_mean(where(abs(demean(returns)) < 0.5 * ts_std(demean(returns), 60), dollar_volume, 0), 20) / (ts_mean(dollar_volume, 60) + 1))"},
+        {"name": "QUIET_LOUD_INTENSITY20", "description": "Average dollar volume per quiet day minus average per loud day (|idio|>2%), ranked, over 20 days.", "expression": "rank(ts_sum(where(abs(demean(returns)) < 0.01, dollar_volume, 0), 20) / (ts_sum(abs(demean(returns)) < 0.01, 20) + 1)) - rank(ts_sum(where(abs(demean(returns)) > 0.02, dollar_volume, 0), 20) / (ts_sum(abs(demean(returns)) > 0.02, 20) + 1))"},
+        {"name": "QUIET_VOL_SHOCK5_60", "description": "Short vs long horizon quiet-day dollar volume intensity (shock in quiet trading).", "expression": "rank(ts_mean(where(abs(demean(returns)) < 0.01, dollar_volume, 0), 5)) - rank(ts_mean(where(abs(demean(returns)) < 0.01, dollar_volume, 0), 60))"}
+      ]
+    },
+    {
+      "parent": "N2",
+      "hypothesis": "The stability of idiosyncratic risk (volatility of volatility) and idiosyncratic volatility measured on high-activity days carry pricing information that the level of 20-day idiosyncratic volatility misses.",
+      "reason": "IVOL20_XS captures the level; uncertainty about risk (vol-of-vol) and whether volatility comes with heavy trading are distinct characteristics not represented by Alpha158's STD/RESI or the accepted factors.",
+      "factors": [
+        {"name": "IDIO_VOLVOL60", "description": "Std over 60 days of the 5-day mean absolute idio return, scaled by its 60-day mean.", "expression": "rank(ts_std(ts_mean(abs(demean(returns)), 5), 60) / (ts_mean(abs(demean(returns)), 60) + 0.001))"},
+        {"name": "HIVOL_DAY_IVOL20", "description": "Mean absolute idio return on days with above-60-day-average dollar volume, relative to overall mean absolute idio return (20 days).", "expression": "rank(ts_mean(where(dollar_volume > ts_mean(dollar_volume, 60), abs(demean(returns)), 0), 20) / (ts_mean(abs(demean(returns)), 20) + 0.001))"},
+        {"name": "IDIO_ABS_MEDIAN_RATIO20", "description": "Median vs mean absolute idio return over 20 days (how evenly volatility is spread across days).", "expression": "rank(ts_median(abs(demean(returns)), 20) / (ts_mean(abs(demean(returns)), 20) + 0.001))"},
+        {"name": "RANGE_IDIO_XS20", "description": "Cross-sectional rank of 20-day mean intraday range minus rank of 20-day idio volatility (intraday noise beyond close-to-close idio risk).", "expression": "rank(ts_mean((high - low) / close, 20)) - rank(ts_std(demean(returns), 20))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Trading frictions visible in daily bars, namely the frequency of near-zero return days (Lesmond-style illiquidity) and the persistent position of the close relative to the day's typical price, predict short-horizon returns in A-shares.",
+      "reason": "Alpha158 has only same-day close-vs-vwap (VWAP0) and no zero-return frequency; these frictions differ from Amihud-type impact measures and from volatility levels, giving an exploratory direction after several failed volatility rounds.",
+      "factors": [
+        {"name": "ZERO_RET_FREQ20", "description": "Fraction of the last 20 days with |return| < 0.2%.", "expression": "ts_mean(abs(returns) < 0.002, 20)"},
+        {"name": "ZERO_RET_SHOCK10_60", "description": "Change in near-zero-return frequency: 10-day vs 60-day.", "expression": "ts_mean(abs(returns) < 0.003, 10) - ts_mean(abs(returns) < 0.003, 60)"},
+        {"name": "CLOSE_VWAP_MEAN10", "description": "10-day mean of close relative to typical price, cross-sectionally ranked.", "expression": "rank(ts_mean(close / vwap - 1, 10))"},
+        {"name": "CLOSE_VWAP_Z20", "description": "Today's close-vs-typical-price deviation standardized by its own 20-day history.", "expression": "ts_zscore(close / vwap - 1, 20)"},
+        {"name": "HIGH_CLOSE_PERSIST20", "description": "Fraction of last 20 days closing in the top fifth of the daily range.", "expression": "ts_mean((close - low) / (high - low + 0.001) > 0.8, 20)"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N22", "note": "The idiosyncratic turnover family is saturated by DVSHOCK_XS5. The decayed z-score (rho 0.91) and the rank-change 5/60 (rho 0.92) were near-copies, and the 1d/20d shock was VMA20 (rho -0.99). DVTREND_XS60 flipped in Y2 (-0.020/+0.002/-0.050). The 10/120 shock was sign-stable (-0.017/-0.009/-0.023) but its gain was negative (-0.0025/-0.0003/+0.0001). Re-weighting the same 5/60 shock adds nothing more."},
+    {"node": "N23", "note": "Returns split by high vs low volume days (Gervais/Llorente) flipped sign in Y2 every time: HIVOL_RET20 -0.031/+0.010/-0.017, the high-low gap at 20d and 60d (XS) behaved the same way, and abnormal-volume-weighted returns gave -0.034/+0.014/-0.020. The volume-conditioned return signal is regime-dependent in Y2 and does not survive."},
+    {"node": "N24", "note": "Turnover-weighted cost-basis gaps are moving-average distance in disguise: close/VWAP20 had rho -0.98 with MA20 and close/VWAP60 had rho -0.98 with MA60. The VWAP-vs-MA gaps had rho 0.80/0.84 with CORR20/CORR60 and flipped in Y3 (-0.045/-0.027/+0.007). With the vwap proxy there is no separate disposition signal."}
+  ],
+  "expansions": [
+    {
+      "parent": "N5",
+      "hypothesis": "The idiosyncratic share of total volatility (idio std over total std), and how it changes, measures how far a stock is priced on firm-specific news rather than market flows. Stocks dominated by idiosyncratic moves earn lower 5-day returns.",
+      "reason": "MKT_CORR60 captures co-movement with the market, but a variance-share ratio at different windows, plus its recent change, measures something else: a volatility decomposition that the STD features and plain correlation do not normalise the same way. It avoids the over-used market sub-formula by using demean(returns) directly.",
+      "factors": [
+        {"name": "IDIO_SHARE20", "description": "20d std of cross-sectionally demeaned returns divided by 20d std of raw returns", "expression": "ts_std(demean(returns), 20) / (ts_std(returns, 20) + 1e-06)"},
+        {"name": "IDIO_SHARE_CHG20_120", "description": "Change in idiosyncratic volatility share, 20d vs 120d", "expression": "log((ts_std(demean(returns), 20) / (ts_std(returns, 20) + 1e-06)) / (ts_std(demean(returns), 120) / (ts_std(returns, 120) + 1e-06) + 1e-06))"},
+        {"name": "IDIO_VOL_XS_RANK60", "description": "Cross-sectional rank of 60d idiosyncratic volatility relative to own 252d idiosyncratic volatility", "expression": "rank(ts_std(demean(returns), 60) / (ts_std(demean(returns), 252) + 1e-06))"},
+        {"name": "IDIO_ABS_MEAN_RATIO10", "description": "Mean absolute idiosyncratic return over 10d relative to 60d (short-term idiosyncratic activity)", "expression": "ts_mean(abs(demean(returns)), 10) / (ts_mean(abs(demean(returns)), 60) + 1e-06)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "When the volume peak happened (days since the highest dollar-volume day) and where price sat on that day show whether an attention episode is fresh or fading. A recent volume climax predicts reversal, and an old one does not.",
+      "reason": "Alpha158 has IMAX/IMIN only for price, and the DV-shock factors measure the size of the volume rise, not when it happened or how it lines up with price extremes. This is an exploratory direction using a different statistic (timing) instead of another level or ratio.",
+      "factors": [
+        {"name": "DV_ARGMAX20", "description": "Position of the max dollar-volume day within the last 20 days", "expression": "ts_argmax(dollar_volume, 20)"},
+        {"name": "DV_ARGMAX60_XS", "description": "Cross-sectionally demeaned position of the 60d dollar-volume peak", "expression": "demean(ts_argmax(dollar_volume, 60))"},
+        {"name": "DV_PRICE_PEAK_GAP20", "description": "Days between the 20d volume peak and the 20d price high (volume leading or lagging price)", "expression": "ts_argmax(dollar_volume, 20) - ts_argmax(close, 20)"},
+        {"name": "DV_PEAK_RET_SIGN20", "description": "Sign of the return on the 20d max-volume day, carried via max-volume indicator sum", "expression": "ts_sum(where(dollar_volume >= ts_max(dollar_volume, 20), sign(returns), 0), 20)"},
+        {"name": "DV_ARGMIN20", "description": "Position of the min dollar-volume day within the last 20 days (volume drought timing)", "expression": "ts_argmin(dollar_volume, 20)"}
+      ]
+    },
+    {
+      "parent": "N11",
+      "hypothesis": "Price-limit events are sign-stable but weak as counts. Measuring how close a stock's large moves come to the limit, as a continuous intensity (the mean of clipped excess returns above 7% in absolute terms), should keep that stable negative sign with more cross-sectional spread.",
+      "reason": "The counts were negative in all 3 years but too sparse to move the ridge model. A continuous measure of tail intensity based on the limit uses the same A-share mechanism but changes more across stocks, and it differs from MAX/STD because it ignores ordinary-sized days.",
+      "factors": [
+        {"name": "UP_TAIL_INTENSITY60", "description": "60d sum of daily return excess above +7%", "expression": "ts_sum(max(returns - 0.07, 0), 60)"},
+        {"name": "NET_TAIL_INTENSITY120", "description": "120d sum of up-tail excess minus down-tail excess (beyond +/-7%)", "expression": "ts_sum(max(returns - 0.07, 0) - max(-0.07 - returns, 0), 120)"},
+        {"name": "UP_TAIL_CLOSE_FADE60", "description": "60d sum of (high-to-close fade) on days where the intraday high reached +7% from previous close", "expression": "ts_sum(where(high / delay(close, 1) > 1.07, (high - close) / delay(close, 1), 0), 60)"},
+        {"name": "TAIL_DV_WEIGHT60", "description": "Share of 60d dollar volume traded on days with absolute return above 7%", "expression": "ts_sum(where(abs(returns) > 0.07, dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1e-06)"}
+      ]
+    }
+  ]
+}

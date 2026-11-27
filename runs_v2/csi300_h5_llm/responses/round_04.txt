@@ -1,0 +1,42 @@
+{
+  "notes": [
+    {"node": "N7", "note": "Lagged and dynamic co-movement did not add to MKT_CORR60. The lagged market correlation was negative in all 3 years (-0.026/-0.003/-0.006) but its full-check gain was negative every year. The 20d-minus-120d correlation shift was positive in all 3 years (+0.016/+0.005/+0.018) but its gain was concentrated in Y3 (-0.0002/-0.0011/+0.0030). Liquidity commonality flipped sign in Y2. Abs-return co-movement duplicates MKT_CORR60 (rho 0.86). The contemporaneous 60d level already captures most of the co-movement signal."},
+    {"node": "N8", "note": "Close-location-in-range features (volume-weighted CLV20, CLV-volume correlation, |ret|-volume correlation) all flipped sign across years, with |incr| <= 0.025 (-0.025/+0.003/-0.016 for VW_CLOSE_LOC20). Intraday accumulation/distribution proxies from OHLC add no stable information beyond the KSFT/KLOW candlestick features."},
+    {"node": "N9", "note": "Path-structure features were weak and unstable: 60d autocorrelation (-0.007/+0.001/+0.012), variance ratio 5/60 (-0.012/-0.012/+0.020) and range-to-close volatility (-0.002/+0.008/+0.015) all changed sign. Y3 was opposite to Y1 each time, the same Y3 regime flip seen in N1/N2/N6."}
+  ],
+  "expansions": [
+    {
+      "parent": "N5",
+      "hypothesis": "Co-movement with the market is asymmetric. Correlation measured on market-down days (downside co-movement) and at a weekly frequency (less exposed to non-synchronous trading) carries risk-premium information that the symmetric daily 60d correlation does not.",
+      "reason": "MKT_CORR60 is the only accepted direction. Downside correlation is a known priced risk separate from total correlation. Weekly correlation removes daily microstructure noise. Both change which days enter the window, so their rank correlation with MKT_CORR60 should stay below 0.8.",
+      "factors": [
+        {"name": "MKT_DOWNCORR60", "description": "Correlation of stock and market returns on market-down days only (other days set to 0), 60d", "expression": "ts_corr(where(((returns - demean(returns)) < 0), returns, 0), where(((returns - demean(returns)) < 0), (returns - demean(returns)), 0), 60)"},
+        {"name": "MKT_UPCORR60", "description": "Correlation of stock and market returns on market-up days only, 60d", "expression": "ts_corr(where(((returns - demean(returns)) > 0), returns, 0), where(((returns - demean(returns)) > 0), (returns - demean(returns)), 0), 60)"},
+        {"name": "MKT_CORR_WEEKLY120", "description": "Correlation of overlapping 5-day stock returns with 5-day market returns over 120 days", "expression": "ts_corr(ts_sum(returns, 5), ts_sum((returns - demean(returns)), 5), 120)"},
+        {"name": "RANGE_COMMONALITY60", "description": "Correlation of the stock's daily log range with the cross-sectional mean log range (volatility commonality), 60d", "expression": "ts_corr(log((high / low)), (log((high / low)) - demean(log((high / low)))), 60)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "A-share daily price limits (+/-10%) create distinct events. Frequent limit-up hits attract retail lottery demand and then reverse, limit-down hits reflect forced selling that is not yet absorbed, and failed limit-up attempts (touched but closed below) signal distribution.",
+      "reason": "Alpha158 has only continuous return statistics (MAX, CNTP, SUMP). It cannot pick out the threshold behaviour at the price limit, which is specific to the China market microstructure. This direction is exploratory after recent failures.",
+      "factors": [
+        {"name": "LIMITUP_CNT60", "description": "Number of near-limit-up days (return > 9.5%) in 60 days", "expression": "ts_sum((returns > 0.095), 60)"},
+        {"name": "LIMITDN_CNT60", "description": "Number of near-limit-down days (return < -9.5%) in 60 days", "expression": "ts_sum((returns < -0.095), 60)"},
+        {"name": "FAILED_LIMITUP60", "description": "Days in 60 where the high reached about +9.5% over the previous close but the close was more than 2% below the high", "expression": "ts_sum(((high > (delay(close, 1) * 1.095)) * (close < (high * 0.98))), 60)"},
+        {"name": "LIMIT_NET_CNT120", "description": "Near-limit-up days minus near-limit-down days over 120 days", "expression": "(ts_sum((returns > 0.095), 120) - ts_sum((returns < -0.095), 120))"}
+      ]
+    },
+    {
+      "parent": "N2",
+      "hypothesis": "The dollar-volume shock (5d/60d) is consistently negative, but on its own it overlaps the VMA/VSTD features. Conditioning the shock on the direction of the recent price move, and measuring how persistent volume is, separates attention-driven overpricing from informed accumulation.",
+      "reason": "LOG(DV5/DV60) was the only liquidity signal with the same sign in all years but did not pass the full check. Alpha158 volume features are unconditional ratios, so an interaction with return direction and volume autocorrelation are new dimensions.",
+      "factors": [
+        {"name": "DVSHOCK_SIGNED5", "description": "Dollar-volume shock (5d vs 60d) times the sign of the 5-day return", "expression": "(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))) * sign(ts_sum(returns, 5)))"},
+        {"name": "DVSHOCK_DOWN5", "description": "Dollar-volume shock kept only when the 5-day return is negative, else 0", "expression": "where((ts_sum(returns, 5) < 0), log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))), 0)"},
+        {"name": "DV_AUTOCORR60", "description": "Persistence of log dollar volume: 60d correlation of log dollar volume with its 1-day lag", "expression": "ts_corr(log(dollar_volume), delay(log(dollar_volume), 1), 60)"},
+        {"name": "DV_SLOPE_NORM60", "description": "60d time-trend slope of log dollar volume divided by its 60d standard deviation", "expression": "(ts_slope(log(dollar_volume), 60) / (ts_std(log(dollar_volume), 60) + 1e-06))"}
+      ]
+    }
+  ]
+}

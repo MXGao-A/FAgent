@@ -1,0 +1,42 @@
+{
+  "notes": [],
+  "expansions": [
+    {
+      "parent": "R",
+      "hypothesis": "Overnight (close-to-open) and intraday (open-to-close) returns carry different information in A-shares: overnight gaps reflect news/retail order imbalance and tend to reverse, while the split between the two components predicts next-day returns.",
+      "reason": "Alpha158 only sees same-day candle shapes and close-based rolling stats; it never separates the overnight gap from the intraday move or aggregates them over time.",
+      "factors": [
+        {"name": "OVN_GAP_MEAN20", "description": "20-day mean overnight gap return", "expression": "ts_mean(open / delay(close, 1) - 1, 20)"},
+        {"name": "OVN_GAP_Z20", "description": "Today's overnight gap z-scored against its own 20-day history", "expression": "ts_zscore(open / delay(close, 1), 20)"},
+        {"name": "OVN_MINUS_INTRA20", "description": "Cumulative log overnight minus cumulative log intraday return over 20 days", "expression": "ts_sum(log(open / delay(close, 1)), 20) - ts_sum(log(close / open), 20)"},
+        {"name": "OVN_INTRA_VOLRATIO20", "description": "Volatility of overnight gaps relative to intraday volatility", "expression": "ts_std(open / delay(close, 1) - 1, 20) / (ts_std(close / open - 1, 20) + 0.0001)"},
+        {"name": "INTRA_MEAN5_XS", "description": "Cross-sectional rank of 5-day mean intraday return", "expression": "rank(ts_mean(close / open - 1, 5))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Lottery-like and idiosyncratic risk characteristics (max daily return, return skewness, downside share of volatility, idiosyncratic volatility relative to the index cross-section) predict short-horizon reversal in a retail-dominated market.",
+      "reason": "Alpha158 STD/MAX use price levels and total volatility; it has no higher moments of returns, no downside/upside decomposition and no cross-sectionally demeaned (market-neutral) volatility.",
+      "factors": [
+        {"name": "MAXRET20_XS", "description": "Cross-sectional rank of max daily return over 20 days (MAX effect)", "expression": "rank(ts_max(returns, 20))"},
+        {"name": "RET_SKEW20", "description": "20-day skewness of daily returns", "expression": "ts_skew(returns, 20)"},
+        {"name": "DOWNVOL_SHARE20", "description": "Downside semi-volatility as share of total volatility", "expression": "ts_std(min(returns, 0), 20) / (ts_std(returns, 20) + 0.0001)"},
+        {"name": "IVOL20_XS", "description": "Volatility of cross-sectionally demeaned returns, ranked", "expression": "rank(ts_std(demean(returns), 20))"},
+        {"name": "REL_RET_SKEW60", "description": "60-day skewness of market-relative returns", "expression": "ts_skew(demean(returns), 60)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Liquidity level and liquidity shocks measured in dollar terms and across the cross-section (Amihud illiquidity, size proxy, turnover surprise, range-volume coupling) predict next-day returns.",
+      "reason": "Alpha158 volume features are per-stock time-series ratios of share volume; it lacks price impact (|return|/dollar volume), a size/liquidity level, and cross-sectional turnover shocks.",
+      "factors": [
+        {"name": "AMIHUD20", "description": "Log 20-day Amihud illiquidity", "expression": "log(ts_mean(abs(returns) / (dollar_volume + 1), 20) + 0.0000000001)"},
+        {"name": "AMIHUD_SHOCK", "description": "Today's price impact rank minus its 20-day average rank", "expression": "rank(abs(returns) / (dollar_volume + 1)) - rank(ts_mean(abs(returns) / (dollar_volume + 1), 20))"},
+        {"name": "DV_SIZE_XS", "description": "Cross-sectional rank of log 20-day mean dollar volume (size/liquidity proxy)", "expression": "rank(log(ts_mean(dollar_volume, 20) + 1))"},
+        {"name": "DV_SHOCK_XS", "description": "Cross-sectional dollar volume rank today minus rank of its 20-day mean", "expression": "rank(dollar_volume) - rank(ts_mean(dollar_volume, 20))"},
+        {"name": "RANGE_VOL_CORR20", "description": "20-day correlation of high-low range with log volume", "expression": "ts_corr((high - low) / close, log(volume + 1), 20)"},
+        {"name": "ABSRET_VOL_CORR20", "description": "20-day correlation of absolute return with log dollar volume", "expression": "ts_corr(abs(returns), log(dollar_volume + 1), 20)"}
+      ]
+    }
+  ]
+}

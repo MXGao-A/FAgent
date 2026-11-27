@@ -70,3 +70,14 @@ def test_cross_section_only_sees_index_members(panel):
     ev = dsl.Evaluator(panel.fields, panel.universe)
     r = ev("rank(close)")
     assert r.where(~panel.universe).isna().all().all()
+
+
+def test_skew_survives_long_suspension(panel):
+    f = {k: v.copy() for k, v in panel.fields.items()}
+    f["returns"] = f["returns"].astype(float)
+    f["returns"].iloc[60:120, 2] = np.nan                       # three-month suspension
+    ev = dsl.Evaluator(f, panel.universe)
+    sk = ev("ts_skew(returns, 20)")
+    assert sk.iloc[150:, 2].notna().all()
+    w = f["returns"].iloc[181:201, 2]
+    assert sk.iloc[200, 2] == pytest.approx(w.skew(), rel=1e-6)

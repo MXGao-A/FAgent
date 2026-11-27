@@ -1,0 +1,45 @@
+{
+  "notes": [
+    {"node": "N37", "note": "Rejected-price-action turnover shares failed. Upper-shadow DV share 120d (-0.021/+0.005/-0.021) and 250d (-0.021/+0.001/-0.021) flipped weakly in Y2. Lower-shadow share flipped (+0.008/-0.006/-0.029). The 3-sigma surprise share was strong in Y1 only (-0.036/-0.009/+0.000). The fade-day share was too deep (depth 9). Shadow-based event days do not add to the |ret| and range tail shares."},
+    {"node": "N38", "note": "Magnitude-weighted peak age was a copy of DV_ARGMAX60_XS (rho 0.88). Peak relative to the 250d mean was sign-stable (-0.026/-0.012/-0.012) but its gain was negative (+0.0002/-0.0004/-0.0008). The 60-minus-250 argmax rank difference flipped in Y3. The 250d z-score argmax was invalid (look-back 310). Peak size adds nothing beyond peak age."},
+    {"node": "N39", "note": "Annual seasonality produced an accepted factor: SEASON_RET20_1Y_XS (incr +0.005/+0.020/+0.006, gain +0.0000/+0.0014/+0.0005), positive, i.e. same-period-last-year returns persist. The 5d versions were negative and failed (gains ~0), because they cover the week before the year-ago target window, not the window itself. The DV seasonal shock was invalid (look-back 266 > 252)."}
+  ],
+  "expansions": [
+    {
+      "parent": "N39",
+      "hypothesis": "Seasonality works when the lagged window lines up with the coming holding period a year ago, and it should also show up at quarterly lags (the earnings-report cycle) and in year-ago turnover and range at the same calendar point.",
+      "reason": "Alpha158 only uses windows up to 60 days, so it has no calendar-aligned information. The accepted 20d seasonal return shows that firm-specific annual events repeat. Quarterly and turnover analogues use other parts of the same calendar effect.",
+      "factors": [
+        {"name": "SEASON_RET5_FWD_1Y_XS", "description": "Demeaned 5d return over the window one year before the target window (t-246 to t-241).", "expression": "demean(delay(pct_change(close, 5), 241))"},
+        {"name": "SEASON_RET40_1Y_XS", "description": "Demeaned 40d return starting one year ago (t-252 to t-212), covering the year-ago target period and the weeks after it.", "expression": "demean(delay(pct_change(close, 40), 212))"},
+        {"name": "SEASON_RET20_QTR_XS", "description": "Sum of 20d returns over the same window 1, 2 and 3 quarters ago (quarterly earnings cycle), demeaned.", "expression": "demean(((delay(pct_change(close, 20), 43) + delay(pct_change(close, 20), 106)) + delay(pct_change(close, 20), 169)))"},
+        {"name": "SEASON_DV_1Y_XS", "description": "Year-ago 20d dollar volume at the same calendar point relative to the stock's average over the year, demeaned (recurring attention events).", "expression": "demean(log((delay(ts_mean(dollar_volume, 20), 232) / (ts_mean(dollar_volume, 232) + 1e-06))))"},
+        {"name": "SEASON_RANGE_1Y_XS", "description": "Year-ago 20d mean daily range at the same calendar point relative to the 232d mean range, demeaned.", "expression": "demean((delay(ts_mean((high / low), 20), 232) - ts_mean((high / low), 232)))"}
+      ]
+    },
+    {
+      "parent": "N29",
+      "hypothesis": "The turnover share on event days works because it marks speculative trading. Defining event days relative to the cross-section (top 5% |return| or range that day), rather than by fixed thresholds, should make the measure robust across volatility regimes.",
+      "reason": "Fixed 7%/9% thresholds pick out very different numbers of days in calm and volatile years. A cross-sectional definition removes the market-wide volatility component that causes the Y3 flips, while keeping the speculative-turnover meaning. Alpha158 has no turnover-weighted event measure.",
+      "factors": [
+        {"name": "XS_TAIL_DV_SHARE60", "description": "Share of 60d dollar volume traded on days when the stock's |return| was in the top 5% of the index that day.", "expression": "(ts_mean(where((rank(abs(returns)) > 0.95), dollar_volume, 0), 60) / (ts_mean(dollar_volume, 60) + 1e-06))"},
+        {"name": "XS_TAIL_DV_SHARE120", "description": "Same as above over 120 days.", "expression": "(ts_mean(where((rank(abs(returns)) > 0.95), dollar_volume, 0), 120) / (ts_mean(dollar_volume, 120) + 1e-06))"},
+        {"name": "XS_RANGE_DV_SHARE120", "description": "Share of 120d dollar volume traded on days when the stock's high/low range was in the top 5% of the index.", "expression": "(ts_mean(where((rank((high / low)) > 0.95), dollar_volume, 0), 120) / (ts_mean(dollar_volume, 120) + 1e-06))"},
+        {"name": "XS_RANGE_DV_SHARE250", "description": "Cross-sectional top-5% range turnover share over 250 days.", "expression": "(ts_mean(where((rank((high / low)) > 0.95), dollar_volume, 0), 250) / (ts_mean(dollar_volume, 250) + 1e-06))"},
+        {"name": "TAIL_DV_SHARE90", "description": "Fixed |ret|>7% turnover share at an intermediate 90d window.", "expression": "(ts_mean(where((abs(returns) > 0.07), dollar_volume, 0), 90) / (ts_mean(dollar_volume, 90) + 1e-06))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "How a past return was earned matters: momentum built from many small moves (continuous information, 'frog in the pan') persists, while momentum from a few large jumps reverses. Information discreteness and path efficiency measure this.",
+      "reason": "Alpha158 has ROC, CNTP/CNTN and SUMP/SUMN separately but not the interaction between the sign of the cumulative return and how evenly it was earned. This is an exploratory direction not yet tried in the tree.",
+      "factors": [
+        {"name": "INFO_DISCRETE60", "description": "Da-Gurun-Warachka information discreteness: sign of the 60d return times (share of down days minus share of up days).", "expression": "(sign(pct_change(close, 60)) * (ts_mean((returns < 0), 60) - ts_mean((returns > 0), 60)))"},
+        {"name": "INFO_DISCRETE120_XS", "description": "120d information discreteness, demeaned across stocks.", "expression": "demean((sign(pct_change(close, 120)) * (ts_mean((returns < 0), 120) - ts_mean((returns > 0), 120))))"},
+        {"name": "PATH_EFFICIENCY20", "description": "Net 20d log return over the sum of absolute daily returns (how directly price moved).", "expression": "(log((close / delay(close, 20))) / (ts_sum(abs(returns), 20) + 1e-06))"},
+        {"name": "PATH_EFFICIENCY60_XS", "description": "Net 60d log return over the sum of absolute daily returns, demeaned.", "expression": "demean((log((close / delay(close, 60))) / (ts_sum(abs(returns), 60) + 1e-06)))"},
+        {"name": "JUMP_SHARE_MOM60", "description": "Share of the 60d absolute-return path that came from the 5 largest moves, signed by the 60d return direction.", "expression": "(sign(pct_change(close, 60)) * (ts_sum(where((abs(returns) > ts_quantile(abs(returns), 60, 0.92)), abs(returns), 0), 60) / (ts_sum(abs(returns), 60) + 1e-06)))"}
+      ]
+    }
+  ]
+}

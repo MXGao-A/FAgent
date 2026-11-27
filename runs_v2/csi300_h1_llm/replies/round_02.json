@@ -1,0 +1,42 @@
+{
+  "notes": [
+    {"node": "N1", "note": "Overnight/intraday split gave consistent-sign incremental IC (OVN_GAP_Z20 +0.008/+0.004/+0.005, OVN_MINUS_INTRA20 +0.021/+0.005/+0.008) but both failed the full check (gains <= 0); the 20-day overnight gap mean was unstable and the 5-day intraday mean is ~ROC5 (corr -0.88). The information looks mostly spanned by Alpha158 price/ROC features in a linear model."},
+    {"node": "N2", "note": "Most productive node: cross-sectionally demeaned 20-day volatility (IVOL20_XS) accepted with strong negative incr IC in all years (-0.027/-0.012/-0.037) and gains +0.0021/+0.0006/+0.0013. Max return had same-sign incr IC but failed full check (likely redundant with IVOL once added); skewness measures were empty or unstable."},
+    {"node": "N3", "note": "Liquidity levels were unstable (Amihud level and dollar-volume size flip sign in Y3); dollar-volume shock is ~VMA20 (corr -0.92). Only the Amihud shock (daily vs 20-day illiquidity rank difference) screened with weak positive incr IC (+0.002/+0.007/+0.004), suggesting shocks rather than levels carry stable information."}
+  ],
+  "expansions": [
+    {
+      "parent": "N2",
+      "hypothesis": "Beyond total idiosyncratic volatility, the split between systematic and idiosyncratic risk (co-movement with the cross-sectional market return, beta) and short-term changes in idiosyncratic volatility predict next-day returns in A-shares (low-beta / low-comovement and vol-shock effects).",
+      "reason": "Alpha158 has no market-relative features at all (no beta to the market, no correlation with the market); IVOL20_XS captures the level of idiosyncratic risk but not its systematic share or its recent change.",
+      "factors": [
+        {"name": "MKT_CORR60", "description": "60-day correlation of stock returns with the cross-sectional mean return (market proxy = returns - demean(returns)).", "expression": "ts_corr(returns, returns - demean(returns), 60)"},
+        {"name": "MKT_BETA60", "description": "60-day beta to the equal-weighted index-member market return.", "expression": "ts_cov(returns, returns - demean(returns), 60) / (ts_std(returns - demean(returns), 60) * ts_std(returns - demean(returns), 60) + 0.00000001)"},
+        {"name": "IVOL_SHOCK5_60", "description": "Ratio of 5-day to 60-day idiosyncratic (demeaned) volatility: recent idiosyncratic volatility surprise.", "expression": "ts_std(demean(returns), 5) / (ts_std(demean(returns), 60) + 0.0001)"},
+        {"name": "RANGE_VS_CLOSE_VOL20", "description": "Cross-sectional rank of 20-day average high-low range minus rank of 20-day close-to-close volatility: intraday noise not reflected in closes.", "expression": "rank(ts_mean((high - low) / close, 20)) - rank(ts_std(returns, 20))"}
+      ]
+    },
+    {
+      "parent": "N3",
+      "hypothesis": "Liquidity shocks and the sign-asymmetry of trading activity (how much dollar volume trades on down days versus up days, and price moves made on abnormal volume) carry stable short-horizon information, unlike liquidity levels.",
+      "reason": "The only N3 candidate that screened was a liquidity shock; Alpha158 volume features (VSUMP/VSUMN, CORD) condition on volume changes, not on the sign of returns, and do not combine abnormal volume with the day's return.",
+      "factors": [
+        {"name": "AMIHUD_SHOCK5_60", "description": "Rank of 5-day mean Amihud illiquidity minus rank of its 60-day mean.", "expression": "rank(ts_mean(abs(returns) / (dollar_volume + 1), 5)) - rank(ts_mean(abs(returns) / (dollar_volume + 1), 60))"},
+        {"name": "DOWN_DV_SHARE20", "description": "Share of 20-day dollar volume traded on down days.", "expression": "ts_sum(where(returns < 0, dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1)"},
+        {"name": "VOL_WEIGHTED_RET5", "description": "5-day sum of returns weighted by abnormal dollar volume (dollar volume relative to its 20-day mean).", "expression": "ts_sum(returns * dollar_volume / (ts_mean(dollar_volume, 20) + 1), 5)"},
+        {"name": "ABN_DV_RET_XS", "description": "Interaction of today's return rank and abnormal dollar volume rank (high-volume winners vs losers).", "expression": "(rank(returns) - 0.5) * rank(dollar_volume / (ts_mean(dollar_volume, 60) + 1))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Long-horizon price anchors (distance to the 52-week high/low and 12-1 month momentum) carry information beyond the <=60-day windows of Alpha158, through anchoring and slow-diffusion effects.",
+      "reason": "Every Alpha158 rolling feature uses windows of at most 60 days, so yearly price position and intermediate-horizon momentum are absent from the library; exploratory direction after the short-horizon N1 failures.",
+      "factors": [
+        {"name": "HIGH52_DIST", "description": "Close relative to the 252-day high.", "expression": "close / ts_max(high, 252)"},
+        {"name": "LOW52_DIST", "description": "Log of close relative to the 252-day low.", "expression": "log(close / ts_min(low, 252))"},
+        {"name": "MOM_12_1", "description": "Return from 250 days ago to 20 days ago (skips last month).", "expression": "delay(close, 20) / delay(close, 250) - 1"},
+        {"name": "DAYS_SINCE_HIGH252", "description": "Days since the 252-day closing high.", "expression": "ts_argmax(close, 252)"}
+      ]
+    }
+  ]
+}

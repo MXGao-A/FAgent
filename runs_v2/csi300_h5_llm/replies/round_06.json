@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N13", "note": "All 4 liquidity/volatility-beta factors were unstable: DV commonality (+0.014/-0.005/+0.031), liquidity beta (+0.034/-0.017/-0.007), range-vol beta (+0.022/-0.026/+0.006) and range-market-vol corr (+0.011/-0.017/+0.004). Each flipped sign in Y2, so exposure to market liquidity/volatility shocks adds no stable information beyond MKT_CORR60."},
+    {"node": "N14", "note": "All 4 passed the screen, and the cross-sectionally demeaned DV shock (5d/60d) was accepted (incr -0.023/-0.015/-0.017, gain +0.0019/+0.0017/+0.0008). The raw version failed, so removing the market-wide volume component is what mattered. Scaling by return volatility and decayed DV z-scores had strong incr but negative gains in 2 of 3 years, and quiet-day volume share decayed to ~0 in Y3."},
+    {"node": "N15", "note": "Residual short-term reversal is the same thing as ROC5/MA10: 3 of 4 factors had rho -0.97 with them. The non-correlated one, the residual up-day share over 20d, flipped sign (-0.023/+0.005/-0.018). Using idiosyncratic returns adds nothing beyond the Alpha158 reversal features."}
+  ],
+  "expansions": [
+    {
+      "parent": "N14",
+      "hypothesis": "The idiosyncratic (cross-sectionally demeaned) dollar-volume shock predicts negatively at other horizons as well. The medium-horizon shock (20d vs 120d) and long-horizon attention drift (60d vs 252d) carry information separate from the 5d/60d shock.",
+      "reason": "DVSHOCK_XS5 works only once market-wide volume is removed. Alpha158 volume features (VMA, VSTD) are raw time-series ratios with windows of 60 or less, and the accepted factor covers only the short horizon, so slower idiosyncratic attention cycles are not in the library.",
+      "factors": [
+        {"name": "DVSHOCK_XS20_120", "description": "Demeaned log ratio of 20d to 120d mean dollar volume", "expression": "demean(log((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 120))))"},
+        {"name": "DVSHOCK_XS60_252", "description": "Demeaned log ratio of 60d to 252d mean dollar volume (slow attention drift)", "expression": "demean(log((ts_mean(dollar_volume, 60) / ts_mean(dollar_volume, 252))))"},
+        {"name": "DVSHOCK_XS_RANK_ACCEL", "description": "Rank of the change in the demeaned 5d/60d DV shock over the last 5 days", "expression": "rank(delta(demean(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)))), 5))"},
+        {"name": "DVSHOCK_XS_PERSIST", "description": "20d mean of the demeaned daily log DV relative to its own 60d mean (persistence of idiosyncratic attention)", "expression": "ts_mean(demean(log((dollar_volume / ts_mean(dollar_volume, 60)))), 20)"},
+        {"name": "DVSHOCK_XS_MAX20", "description": "Max over 20d of the demeaned daily log DV relative to its 60d mean (peak idiosyncratic attention spike)", "expression": "ts_max(demean(log((dollar_volume / ts_mean(dollar_volume, 60)))), 20)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "The level of trading liquidity (average log dollar volume, a size/attention proxy) is priced in CSI 300. Large, heavily traded names underperform over the next week relative to less-traded members, and the stability of that liquidity matters too.",
+      "reason": "Alpha158 has only scale-free ratios and no size or liquidity-level feature. Dollar-volume level is a cross-sectional characteristic that none of the library factors cover, and its sign should be stable because it moves slowly.",
+      "factors": [
+        {"name": "LIQ_LEVEL60", "description": "Demeaned 60d mean log dollar volume", "expression": "demean(ts_mean(log(dollar_volume), 60))"},
+        {"name": "LIQ_LEVEL252_RANK", "description": "Cross-sectional rank of the 252d mean log dollar volume", "expression": "rank(ts_mean(log(dollar_volume), 252))"},
+        {"name": "LIQ_INSTABILITY60", "description": "Demeaned 60d std of log dollar volume (liquidity risk)", "expression": "demean(ts_std(log(dollar_volume), 60))"},
+        {"name": "LIQ_RANK_TREND120", "description": "Change over 120d in the cross-sectional rank of 20d mean log dollar volume", "expression": "delta(rank(ts_mean(log(dollar_volume), 20)), 120)"}
+      ]
+    },
+    {
+      "parent": "N11",
+      "hypothesis": "Price-limit events are sign-stable but weak as plain counts. They should matter more when weighted by how far they stand out from the cross-section (demeaned) and when near-limit large moves come with an idiosyncratic volume surge, the pattern of retail chasing.",
+      "reason": "N11 counts were negative in every year but added little in the full check, likely because they are sparse and partly captured by MAX/CNTP. Demeaning and combining them with the idiosyncratic volume shock that just worked should give a denser, more distinct signal.",
+      "factors": [
+        {"name": "NEAR_LIMIT_UP_XS60", "description": "Demeaned 60d count of days with return above 7%", "expression": "demean(ts_sum((returns > 0.07), 60))"},
+        {"name": "LIMITUP_DVSURGE20", "description": "20d sum of dollar volume on days with return above 7%, relative to 60d mean dollar volume", "expression": "log(1 + (ts_sum(where((returns > 0.07), dollar_volume, 0), 20) / ts_mean(dollar_volume, 60)))"},
+        {"name": "BIGMOVE_ASYM60", "description": "Demeaned difference between 60d counts of big up days (>5%) and big down days (<-5%)", "expression": "demean((ts_sum((returns > 0.05), 60) - ts_sum((returns < -0.05), 60)))"},
+        {"name": "UPSPIKE_UNWIND20", "description": "Max 20d return minus 5d cumulative return: how much of a recent spike has already been given back", "expression": "(ts_max(returns, 20) - ts_sum(returns, 5))"}
+      ]
+    }
+  ]
+}

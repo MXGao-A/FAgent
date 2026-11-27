@@ -1,0 +1,41 @@
+{
+  "notes": [
+    {"node": "N43", "note": "Second frictions paired with IVOL did not add to IVOL10_X_IDIOILLIQ20. IVOL30 x 52-week-high distance flipped sign in Y3 (-0.007/-0.016/+0.004). IVOL5 x 5d idio illiquidity was weak in Y1 (-0.0007) and gained only -0.0001/+0.0002/+0.0000. IVOL40 x 120d median illiquidity gained in Y1 (+0.00055) but lost in Y2/Y3 (-0.0007/-0.0005). IVOL30 x DV coefficient of variation had steady incr IC (-0.015/-0.012/-0.008) but gains of about 0. The interaction effect looks saturated by the accepted factor."},
+    {"node": "N44", "note": "Concentration of idio moves in a few extreme days is not stable. The 120d max/mean ratio, the 40d top-day share and 60d idio kurtosis all flipped sign in Y3 (Y1/Y2 negative, Y3 slightly positive), the same pattern as the burstiness measures in N39. The q90/median ratio was a repeat of ABS_IDIO_TAIL_RATIO60. Nothing screened, so this direction is closed."},
+    {"node": "N45", "note": "Volume-weighted cost basis is mostly in Alpha158. The VW vs EW price at 20d and 60d correlated 0.80/0.84 with CORR20/CORR60 and also flipped sign in Y3. The 120d CGO correlated -0.85 with ROC60, and the 20/120 cost-basis gap correlated 0.81 with BETA60. Only the VW minus EW idio return screened (-0.017/-0.006/-0.013), and its gains were about 0."}
+  ],
+  "expansions": [
+    {
+      "parent": "N2",
+      "hypothesis": "Idiosyncratic risk that comes from the intraday session (open-to-close) and risk that comes from overnight gaps are priced differently. The intraday part (retail trading noise) should carry the negative IVOL premium beyond the close-to-close IVOL20_XS.",
+      "reason": "Alpha158 and the accepted factors only measure close-to-close idio volatility. A-share overnight gaps reflect news and the T+1 rule, while intraday moves reflect speculative trading, so splitting the two sessions may separate priced lottery risk from news risk.",
+      "factors": [
+        {"name": "INTRA_IVOL20", "description": "20d std of cross-sectionally demeaned log intraday (open-to-close) return", "expression": "rank(ts_std(demean(log(close / open)), 20))"},
+        {"name": "OVN_IVOL20", "description": "20d std of cross-sectionally demeaned log overnight gap", "expression": "rank(ts_std(demean(log(open) - log(delay(close, 1))), 20))"},
+        {"name": "INTRA_MINUS_OVN_IVOL30", "description": "Rank difference between 30d intraday and overnight idio volatility", "expression": "(rank(ts_std(demean(log(close / open)), 30)) - rank(ts_std(demean(log(open) - log(delay(close, 1))), 30)))"},
+        {"name": "INTRA_IVOL_SHARE30", "description": "Share of 30d idio variance that comes from the intraday session", "expression": "rank(ts_std(demean(log(close / open)), 30) / (ts_std(demean(returns), 30) + 0.001))"}
+      ]
+    },
+    {
+      "parent": "N34",
+      "hypothesis": "IVOL is priced where trading is hard, and the effect is strongest when both conditions hold together. A joint-extreme form (minimum of the two ranks) or a robust median-based illiquidity may capture this better than the product used in IVOL10_X_IDIOILLIQ20.",
+      "reason": "The accepted product factor gains steadily in every year, so the conditional effect is real. A min() shape and robust medians change the functional form without repeating the exact over-used sub-formulas, and may pick up the part of the interaction the product misses.",
+      "factors": [
+        {"name": "IVOL15_MIN_MEDILLIQ20", "description": "Minimum of the 15d IVOL rank and the 20d median idio-illiquidity rank (both conditions high)", "expression": "min(rank(ts_std(demean(returns), 15)), rank(ts_median(abs(demean(returns)), 20) / (ts_median(dollar_volume, 20) + 1)))"},
+        {"name": "IVOL15_X_ILLIQ_X_SURPRISE", "description": "Triple interaction of 15d IVOL, 20d median idio illiquidity and today's idio size surprise", "expression": "(rank(ts_std(demean(returns), 15)) * rank(ts_median(abs(demean(returns)), 20) / (ts_median(dollar_volume, 20) + 1)) * rank(abs(demean(returns)) / (ts_mean(abs(demean(returns)), 40) + 0.001)))"},
+        {"name": "IVOL_X_ILLIQ_DECAY10", "description": "Linearly decayed 10d average of the IVOL x median-illiquidity product, smoothing daily noise", "expression": "decay_linear(rank(ts_std(demean(returns), 15)) * rank(ts_median(abs(demean(returns)), 20) / (ts_median(dollar_volume, 20) + 1)), 10)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "How persistent a stock's volatility is (volatility clustering: whether a large idiosyncratic move is followed by more large moves) is a stable trait. Stocks with persistent idio volatility carry ongoing information or speculative flow and earn lower returns, apart from the level of their volatility.",
+      "reason": "Alpha158 and the library measure volatility levels, shocks and tail shapes, not the autocorrelation of absolute moves. Clustering is a second-moment dynamic that is separate from the level, so it should have low correlation with STD, IVOL20_XS and the surprise factor.",
+      "factors": [
+        {"name": "ABS_IDIO_AUTOCORR60", "description": "60d correlation of |idio return| with its 1-day lag", "expression": "rank(ts_corr(abs(demean(returns)), delay(abs(demean(returns)), 1), 60))"},
+        {"name": "ABS_IDIO_WEEK_PERSIST120", "description": "120d correlation of today's |idio| with the prior 5-day mean |idio| (slow clustering)", "expression": "rank(ts_corr(abs(demean(returns)), delay(ts_mean(abs(demean(returns)), 5), 1), 120))"},
+        {"name": "RANGE_AUTOCORR60", "description": "60d autocorrelation of the log daily range", "expression": "rank(ts_corr(log(high / low), delay(log(high / low), 1), 60))"},
+        {"name": "ABS_IDIO_RANK_AUTOCORR60", "description": "60d autocorrelation of the cross-sectional rank of |idio return| (robust clustering)", "expression": "rank(ts_corr(rank(abs(demean(returns))), delay(rank(abs(demean(returns))), 1), 60))"}
+      ]
+    }
+  ]
+}

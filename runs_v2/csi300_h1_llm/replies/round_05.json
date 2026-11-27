@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N10", "note": "Gap continuation/reversal is weak and not a stable trait: 60d overnight-intraday correlation and its 10/60 shock flipped sign in Y3 (+0.0096/+0.0023/-0.0042; -0.0014/+0.0055/+0.0001); only the demeaned 20d covariance (+0.007/+0.002/+0.005) and gap follow-through mean (+0.008/+0.008/+0.0005) screened, with small magnitudes and fading Y3. Built on over-used overnight/intraday sub-formulas, so the branch is effectively closed."},
+    {"node": "N11", "note": "Lottery frequency and tail shape give strong same-sign incr IC but no gain beyond IVOL20_XS: idio up-day count (-0.020/-0.007/-0.024) and 5% left-tail quantile (+0.011/+0.010/+0.028) failed full check (gains ~0 or negative); tail asymmetry screened (-0.012/-0.004/-0.015); co-skewness flipped sign. Tail measures appear to be re-expressions of idiosyncratic volatility."},
+    {"node": "N12", "note": "Price-limit proxies all screened with consistent negative incr IC (limit-up count -0.014/-0.008/-0.011, limit-down count -0.010/-0.007/-0.008, pinned-high -0.008/-0.008/-0.017, DV peak -0.021/-0.015/-0.018) yet full-check gains were negative (best +0.00013 in one year only); the limit/attention effect is largely captured by IVOL20_XS, AMIHUD_SHOCK5_60 and VMA/VSTD features."}
+  ],
+  "expansions": [
+    {
+      "parent": "N2",
+      "hypothesis": "Once the level of idiosyncratic risk is controlled for, the direction and consistency of recent idiosyncratic (market-demeaned) returns, scaled by that risk, predicts short-term reversal: risk-adjusted residual moves carry information that raw ROC features mix with market moves and volatility.",
+      "reason": "Alpha158 ROC/SUMP/CNTP use raw returns, and IVOL20_XS only measures dispersion; a residual-return information ratio separates a stock-specific signal from noise and from market beta, which Alpha158 does not do.",
+      "factors": [
+        {"name": "IDIO_IR20", "description": "20-day information ratio of market-demeaned returns", "expression": "ts_mean(demean(returns), 20) / (ts_std(demean(returns), 20) + 0.001)"},
+        {"name": "IDIO_REV5_SCALED60", "description": "5-day mean residual return scaled by 60-day residual volatility", "expression": "rank(ts_mean(demean(returns), 5) / (ts_std(demean(returns), 60) + 0.001))"},
+        {"name": "IDIO_HIT_RATE20", "description": "Share of the last 20 days on which the stock beat the cross-sectional mean", "expression": "ts_mean(demean(returns) > 0, 20)"},
+        {"name": "IDIO_IR_SHOCK5_60", "description": "Short vs long residual information ratio difference", "expression": "rank(ts_mean(demean(returns), 5) / (ts_std(demean(returns), 5) + 0.001)) - rank(ts_mean(demean(returns), 60) / (ts_std(demean(returns), 60) + 0.001))"}
+      ]
+    },
+    {
+      "parent": "N5",
+      "hypothesis": "Beyond the size of a liquidity shock, how strongly a stock's price moves co-vary with its trading activity (price-impact sensitivity) and whether illiquidity is trending identifies stocks whose recent moves are liquidity-driven and likely to reverse.",
+      "reason": "AMIHUD_SHOCK5_60 compares two window means; Alpha158 CORR/CORD relate signed close or returns to volume, not absolute residual moves to dollar volume, and nothing captures the trend of illiquidity.",
+      "factors": [
+        {"name": "ABSIDIO_DV_CORR60", "description": "60-day correlation between absolute residual return and log dollar volume", "expression": "ts_corr(abs(demean(returns)), log(dollar_volume + 1), 60)"},
+        {"name": "ABSIDIO_DV_CORR20_XS", "description": "Cross-sectional rank of 20-day correlation of absolute residual return with dollar volume rank", "expression": "rank(ts_corr(abs(demean(returns)), rank(dollar_volume), 20))"},
+        {"name": "AMIHUD_SLOPE20", "description": "Ranked 20-day time trend of daily Amihud illiquidity", "expression": "rank(ts_slope(rank(abs(returns) / (dollar_volume + 1)), 20))"},
+        {"name": "QUIET_VOLUME10", "description": "Dollar-volume surprise on days with small absolute residual moves (volume without price movement)", "expression": "rank(ts_mean(where(abs(demean(returns)) < 0.01, dollar_volume, 0), 10) / (ts_mean(dollar_volume, 60) + 1))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Stocks differ in how fast they incorporate market-wide information (price delay) and in the serial dependence of their own residual returns; slow-adjusting or autocorrelated stocks have predictable next-day returns.",
+      "reason": "Alpha158 has no lead-lag or autocorrelation features; price delay (Hou-Moskowitz) and residual autocorrelation measure information diffusion, distinct from volatility, liquidity or momentum levels.",
+      "factors": [
+        {"name": "MKT_LAG_CORR60", "description": "60-day correlation of stock return with the previous day's cross-sectional mean return (delayed response)", "expression": "ts_corr(returns, delay(returns - demean(returns), 1), 60)"},
+        {"name": "IDIO_AUTOCORR60", "description": "60-day first-order autocorrelation of residual returns", "expression": "ts_corr(demean(returns), delay(demean(returns), 1), 60)"},
+        {"name": "IDIO_AUTOCORR20_XS", "description": "Cross-sectional rank of 20-day residual-return autocorrelation", "expression": "rank(ts_corr(demean(returns), delay(demean(returns), 1), 20))"},
+        {"name": "PRICE_DELAY_RATIO60", "description": "Lagged vs contemporaneous market correlation difference (delay measure)", "expression": "abs(ts_corr(returns, delay(returns - demean(returns), 1), 60)) - abs(ts_corr(returns, returns - demean(returns), 60))"},
+        {"name": "VR_5_1_60", "description": "Variance ratio of 5-day to 1-day residual returns over 60 days", "expression": "ts_std(ts_sum(demean(returns), 5), 60) / (sqrt(5) * ts_std(demean(returns), 60) + 0.001)"}
+      ]
+    }
+  ]
+}

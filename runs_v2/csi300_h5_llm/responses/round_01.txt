@@ -1,0 +1,42 @@
+{
+  "notes": [],
+  "expansions": [
+    {
+      "parent": "R",
+      "hypothesis": "Overnight and intraday return components carry different information in A-shares: overnight gaps reflect informed or news-driven demand and persist, while intraday moves reflect retail trading and revert.",
+      "reason": "Alpha158 only uses close-to-close returns and same-day candle shapes, so it never separates gaps from the move after the open across several days.",
+      "factors": [
+        {"name": "OVN_SUM20", "description": "20-day cumulative log overnight return", "expression": "ts_sum(log(open / delay(close, 1)), 20)"},
+        {"name": "INTRA_SUM20", "description": "20-day cumulative log intraday (open-to-close) return", "expression": "ts_sum(log(close / open), 20)"},
+        {"name": "OVN_MINUS_INTRA10", "description": "Gap between mean overnight and mean intraday return over 10 days", "expression": "ts_mean(log(open / delay(close, 1)), 10) - ts_mean(log(close / open), 10)"},
+        {"name": "OVN_STD20", "description": "Volatility of overnight gaps over 20 days", "expression": "ts_std(log(open / delay(close, 1)), 20)"},
+        {"name": "OVN_INTRA_CORR20", "description": "Correlation between overnight and intraday returns over 20 days", "expression": "ts_corr(log(open / delay(close, 1)), log(close / open), 20)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Liquidity and lottery-like return features (Amihud illiquidity, extreme daily gains, return skewness, relative volatility) predict 5-day returns in large-cap A-shares beyond plain price and volume moments.",
+      "reason": "Alpha158 does not use the dollar-volume-scaled price impact, the highest daily return, higher moments of returns, or volatility measured against the cross-section, all of which are documented anomalies in China.",
+      "factors": [
+        {"name": "AMIHUD20", "description": "Cross-sectional rank of 20-day mean absolute return per dollar volume", "expression": "rank(ts_mean(abs(returns) / dollar_volume, 20))"},
+        {"name": "MAXRET20", "description": "Largest daily return in 20 days (lottery demand)", "expression": "ts_max(returns, 20)"},
+        {"name": "RET_SKEW20", "description": "Skewness of daily returns over 20 days", "expression": "ts_skew(returns, 20)"},
+        {"name": "REL_VOL20", "description": "Volatility of cross-sectionally demeaned returns over 20 days", "expression": "ts_std(demean(returns), 20)"},
+        {"name": "DV_SHOCK5_60", "description": "Log ratio of 5-day to 60-day average dollar volume", "expression": "log(ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))"},
+        {"name": "PARK_VOL20", "description": "Parkinson high-low range volatility relative to close-to-close volatility", "expression": "sqrt(ts_mean(log(high / low) * log(high / low), 20)) / (ts_std(returns, 20) + 0.0001)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "How volume is spread across up and down days and across sizes of move (volume conditioned on return) shows informed versus noise trading, and this predicts short-horizon continuation or reversal.",
+      "reason": "Alpha158 volume features use volume levels, volume changes, or a correlation of price level with volume. They never condition volume on return sign or size, and they never use rank-based price-volume correlations.",
+      "factors": [
+        {"name": "DOWN_DV_SHARE20", "description": "Share of 20-day dollar volume traded on down days", "expression": "ts_sum(where(returns < 0, dollar_volume, 0), 20) / ts_sum(dollar_volume, 20)"},
+        {"name": "VW_RET10", "description": "Volume-weighted mean daily return over 10 days", "expression": "ts_sum(returns * volume, 10) / ts_sum(volume, 10)"},
+        {"name": "ABSRET_VOL_CORR20", "description": "Correlation of absolute return with volume over 20 days", "expression": "ts_corr(abs(returns), volume, 20)"},
+        {"name": "RANK_PV_CORR10", "description": "10-day correlation of cross-sectional volume rank with return rank", "expression": "ts_corr(rank(volume), rank(returns), 10)"},
+        {"name": "CLV_DV20", "description": "Dollar-volume-weighted close location within the daily range over 20 days", "expression": "ts_sum((2 * close - high - low) / (high - low + 0.0001) * dollar_volume, 20) / ts_sum(dollar_volume, 20)"}
+      ]
+    }
+  ]
+}

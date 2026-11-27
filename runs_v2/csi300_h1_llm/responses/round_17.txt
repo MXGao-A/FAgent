@@ -1,0 +1,42 @@
+{
+  "notes": [
+    {"node": "N46", "note": "Splitting IVOL into intraday and overnight sessions is redundant with IVOL20_XS. INTRA_IVOL20 had rank correlation 0.95 with IVOL20_XS. OVN_IVOL20 had strong incr IC (-0.020/-0.008/-0.029) but gained only +0.0001/+0.0000/+0.0001. The intraday-minus-overnight difference and the intraday share of IVOL both flipped sign in Y2. The session decomposition adds no pricing information beyond total idio vol."},
+    {"node": "N47", "note": "Joint-extreme forms of IVOL x illiquidity compete with the accepted product and do not add to it. IVOL15_MIN_MEDILLIQ20 had the strongest incr IC (-0.027/-0.017/-0.028) but lost clearly (-0.0025/-0.0021/-0.0003). The triple product with size surprise flipped sign in Y2. The 10d decayed product lost in every year (-0.0002/-0.0002/-0.0007). Smoothing or tightening the interaction does not help."},
+    {"node": "N48", "note": "Volatility clustering is not a stable trait. The 60d autocorrelation of abs idio moves, of range and of the rank of abs idio moves all had negative incr IC in Y1/Y2 and flipped positive in Y3 (+0.005/+0.001/+0.006). The 120d weekly persistence was weak in Y3 (-0.0004) and gained -0.0003 to +0.00003. This pattern repeats the Y3 sign flips seen for burstiness (N39/N44)."}
+  ],
+  "expansions": [
+    {
+      "parent": "N34",
+      "hypothesis": "IVOL is priced where trading is hard, and the accepted 10d/20d product does not cover the horizons where this holds. Very short-term IVOL with long-horizon robust illiquidity, long-horizon IVOL with low trading size, and IVOL paired with a burst in idio activity should each give a separate conditional slice.",
+      "reason": "The product form is the only IVOL interaction that converted (steady gains of about +0.0006 per year). Untested horizon pairs (5/60, 30/120, 40/5-60) and a size-conditioned form make a different nonlinear surface, and they avoid the 10d IVOL and 20d Amihud sub-formulas already used.",
+      "factors": [
+        {"name": "IVOL5_X_MEDILLIQ60", "description": "5d idio vol rank times 60d median idio-illiquidity rank (median |idio| over median dollar volume)", "expression": "(rank(ts_std(demean(returns), 5)) * rank((ts_median(abs(demean(returns)), 60) / (ts_median(dollar_volume, 60) + 1))))"},
+        {"name": "IVOL30_X_LOWSIZE120", "description": "30d idio vol rank times rank of small 120d median dollar volume", "expression": "(rank(ts_std(demean(returns), 30)) * rank(-ts_median(dollar_volume, 120)))"},
+        {"name": "MEDIDIO10_X_AGGILLIQ40", "description": "Robust 10d idio-risk rank (median |idio|) times 40d aggregate illiquidity (sum |idio| / sum dollar volume)", "expression": "(rank(ts_median(abs(demean(returns)), 10)) * rank((ts_sum(abs(demean(returns)), 40) / (ts_sum(dollar_volume, 40) + 1))))"},
+        {"name": "IVOL40_X_IDIOBURST5_60", "description": "40d idio vol rank times rank of the 5d over 60d mean of |idio| moves (current activity burst)", "expression": "(rank(ts_std(demean(returns), 40)) * rank((ts_mean(abs(demean(returns)), 5) / (ts_mean(abs(demean(returns)), 60) + 0.001))))"}
+      ]
+    },
+    {
+      "parent": "N24",
+      "hypothesis": "The size-surprise reversal also shows up in rank form, with a one-day lag and over a 2-day window, and it is strongest in thinly traded stocks where liquidity-driven moves dominate.",
+      "reason": "IDIO_MOVE_SURPRISE20 converted, but the variants tried so far changed the measure of size (range, volume) rather than the normalisation, lag or liquidity condition. The rank-based surprise and the lagged surprise are closer to the 1-day-ahead target and are not monotone transforms of the accepted factor.",
+      "factors": [
+        {"name": "IDIO_RANK_SURPRISE20", "description": "Today's cross-sectional rank of |idio| minus its 20d mean rank", "expression": "(rank(abs(demean(returns))) - ts_mean(rank(abs(demean(returns))), 20))"},
+        {"name": "LAG_IDIO_SURPRISE60", "description": "Yesterday's |idio| move over its 60d mean", "expression": "rank((delay(abs(demean(returns)), 1) / (ts_mean(abs(demean(returns)), 60) + 0.001)))"},
+        {"name": "SURPRISE40_X_LOWSIZE60", "description": "Today's |idio| surprise vs 40d mean times rank of small 60d median dollar volume", "expression": "(rank((abs(demean(returns)) / (ts_mean(abs(demean(returns)), 40) + 0.001))) * rank(-ts_median(dollar_volume, 60)))"},
+        {"name": "TWO_DAY_SURPRISE60", "description": "Sum of the last 2 days of |idio| over the 60d mean |idio|", "expression": "rank((ts_sum(abs(demean(returns)), 2) / (ts_mean(abs(demean(returns)), 60) + 0.001)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Failed breakouts and breakdowns (an intraday push through the 20-day high or low that does not hold at the close) and where the open sits inside yesterday's range show supply and demand at price extremes, and these predict next-day returns.",
+      "reason": "Alpha158 MAX/MIN/RSV use closes and ranges at fixed windows, but not whether the extremes were tested intraday and rejected. The breakout-failure counts are event-based path features that the volatility and liquidity factors in the library do not capture.",
+      "factors": [
+        {"name": "FAILED_BREAKOUT60", "description": "60d count of days whose high broke the prior 20d high but whose close finished below it", "expression": "rank(ts_sum(((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(high, 20), 1))), 60))"},
+        {"name": "FAILED_BREAKDOWN60", "description": "60d count of days whose low broke the prior 20d low but whose close finished above it", "expression": "rank(ts_sum(((low < delay(ts_min(low, 20), 1)) * (close > delay(ts_min(low, 20), 1))), 60))"},
+        {"name": "BREAKOUT_HOLD60", "description": "Mean close location within the day's range on 20d-high breakout days (0.5 otherwise), over 60d", "expression": "rank(ts_mean(where((high > delay(ts_max(high, 20), 1)), ((close - low) / ((high - low) + 0.0001)), 0.5), 60))"},
+        {"name": "GAP_POS_PRIOR_RANGE20", "description": "20d mean of the open's position within the previous day's high-low range (clipped)", "expression": "rank(ts_mean(clip(((open - delay(low, 1)) / ((delay(high, 1) - delay(low, 1)) + 0.0001)), -1, 2), 20))"}
+      ]
+    }
+  ]
+}

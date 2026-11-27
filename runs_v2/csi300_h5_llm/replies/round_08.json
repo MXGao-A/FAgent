@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N19", "note": "Netting the idiosyncratic DV shock against volatility or range shocks did not help. Netting out volatility kept the sign (-0.011/-0.005/-0.002) but lost most of the signal, and the full-check gain was negative every year (-0.0028/-0.0016/-0.0025). Netting out range flipped in Y2. The median-based shock was a copy of DVSHOCK_XS5 (rho 0.90). The accepted mean-based XS shock already holds this signal; removing price-move components only weakens it."},
+    {"node": "N20", "note": "Direction-conditioned abnormal volume (vs own 60d norm) was mostly negative but did not add to the model. Down-day abnormal volume was sign-stable (-0.009/-0.009/-0.036) but its gain was concentrated in Y3 (-0.0028/-0.0006/+0.0020). Up-day abnormal volume flipped in Y2. The signed asymmetry rank gave essentially zero gain (~1e-05). Splitting abnormal volume by direction adds nothing beyond DVSHOCK_XS5."},
+    {"node": "N21", "note": "Price-impact and decoupling shocks were weak. The Amihud shock decayed from +0.024 to -0.002 (unstable), quiet-day abnormal volume was ~0 in Y1 and -0.037 in Y3 (unstable), and the range shock was sign-stable (-0.016/-0.011/-0.007) but had clearly negative gains (-0.0032/-0.0048/-0.0014), i.e. it duplicates the KLEN/STD information. Liquidity-change proxies other than plain DV are not useful."}
+  ],
+  "expansions": [
+    {
+      "parent": "N14",
+      "hypothesis": "The idiosyncratic turnover effect is a broad family: measured at other short horizons or as a smoothed z-score, the cross-sectionally demeaned version of a volume-attention signal should stay negative and add to DVSHOCK_XS5. The raw versions failed, as DVSHOCK did before demeaning.",
+      "reason": "Removing the market volume component turned a failing DV shock into the only strongly accepted factor. The strongest checked_fail signals (decayed DV z-score, normalised DV trend) were never tested in demeaned or rank-change form, which could fix their regime dependence the same way.",
+      "factors": [
+        {"name": "DVZ_DECAY_XS", "description": "Cross-sectionally demeaned 10d linear decay of the 60d time-series z-score of log dollar volume", "expression": "demean(decay_linear(ts_zscore(log(dollar_volume), 60), 10))"},
+        {"name": "DV_RANKCHG5_60", "description": "Change in cross-sectional liquidity rank: rank of 5d mean DV minus rank of 60d mean DV", "expression": "rank(ts_mean(dollar_volume, 5)) - rank(ts_mean(dollar_volume, 60))"},
+        {"name": "DVSHOCK_XS1_20", "description": "One-day idiosyncratic DV shock versus own 20d mean, demeaned", "expression": "demean(log(dollar_volume / ts_mean(dollar_volume, 20)))"},
+        {"name": "DVTREND_XS60", "description": "Demeaned normalised 60d slope of log dollar volume", "expression": "demean(ts_slope(log(dollar_volume), 60) / (ts_std(log(dollar_volume), 60) + 1e-06))"},
+        {"name": "DVSHOCK_XS10_120", "description": "Demeaned log ratio of 10d to 120d mean dollar volume", "expression": "demean(log(ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 120)))"}
+      ]
+    },
+    {
+      "parent": "N3",
+      "hypothesis": "Returns earned on high-volume days reverse and returns earned on low-volume days persist (Gervais-Kaniel-Mingelgrin, Llorente et al.). So the gap between a stock's high-volume-day return and its low-volume-day return over 20 days predicts the next 5 days negatively.",
+      "reason": "Earlier volume-by-direction factors failed because they encoded up/down day counts. Splitting the return by relative volume level (versus the stock's own median) rather than by return sign gives a return decomposition that ROC/CNTP do not capture.",
+      "factors": [
+        {"name": "HIVOL_RET20", "description": "Sum of returns on days with DV above own 20d median, over 20 days", "expression": "ts_sum(where(dollar_volume > ts_median(dollar_volume, 20), returns, 0), 20)"},
+        {"name": "HILO_VOL_RET_GAP20", "description": "High-volume-day return sum minus low-volume-day return sum, 20d", "expression": "ts_sum(where(dollar_volume > ts_median(dollar_volume, 20), returns, -returns), 20)"},
+        {"name": "HILO_VOL_RET_GAP60_XS", "description": "Demeaned 60d high-minus-low volume-day return gap", "expression": "demean(ts_sum(where(dollar_volume > ts_median(dollar_volume, 60), returns, -returns), 60))"},
+        {"name": "ABNVOL_WEIGHTED_RET20", "description": "20d mean of returns weighted by demeaned abnormal log volume", "expression": "ts_mean(returns * demean(log(dollar_volume / ts_mean(dollar_volume, 20))), 20)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "A turnover-weighted reference price (the average cost basis of recent holders) creates disposition-effect selling pressure: stocks trading well above their 20-60d volume-weighted cost basis face selling from holders with gains, separate from plain moving-average distance.",
+      "reason": "Alpha158 only has a one-day VWAP0 ratio and price-only MA features. A DV-weighted multi-day cost basis weights prices by where volume actually traded, which can differ from MA20/MA60 after volume spikes. Exploratory, because recent rounds stayed close to the DV-shock family.",
+      "factors": [
+        {"name": "COSTBASIS_GAP20", "description": "Log distance of close from 20d volume-weighted average price", "expression": "log(close / (ts_sum(dollar_volume, 20) / ts_sum(volume, 20)))"},
+        {"name": "COSTBASIS_GAP60_XS", "description": "Demeaned log distance of close from 60d VWAP", "expression": "demean(log(close / (ts_sum(dollar_volume, 60) / ts_sum(volume, 60))))"},
+        {"name": "COSTBASIS_VS_MA20", "description": "20d VWAP relative to 20d simple mean close (whether volume traded at high or low prices)", "expression": "log((ts_sum(dollar_volume, 20) / ts_sum(volume, 20)) / ts_mean(close, 20))"},
+        {"name": "COSTBASIS_VS_MA60_XS", "description": "Demeaned 60d VWAP over 60d mean close", "expression": "demean(log((ts_sum(dollar_volume, 60) / ts_sum(volume, 60)) / ts_mean(close, 60)))"}
+      ]
+    }
+  ]
+}

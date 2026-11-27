@@ -1,0 +1,40 @@
+{
+  "notes": [
+    {"node": "N4", "note": "Down/up volume-intensity ratios (20d, 60d) were strong in Y1 (+0.03) but decayed to ~0 or flipped in Y2/Y3; volume concentration (max/sum) was consistently negative in Y1/Y2 (-0.036/-0.033) but flipped in Y3; big-move volume share was stably negative in all years (-0.022/-0.025/-0.001) yet its full-check gain was negative in all 3 years, so it is redundant with Alpha158 volume features."},
+    {"node": "N5", "note": "Market correlation is the only direction to produce an accepted factor: MKT_CORR60 incr +0.018/+0.001/+0.031, gain +0.0013/-0.0003/+0.0009. The 120d version had the same sign pattern but smaller gains (fail). Beta (cov/var) lost the Y3 signal (incr ~0), so normalised co-movement (correlation) matters more than exposure size. Down-market excess return flipped sign."},
+    {"node": "N6", "note": "All 5 long-horizon anchoring factors (52w high/low distance, 120d skip-20 momentum, 250d reversal, 252d ts_rank) share one pattern: positive in Y1/Y2 (Y2 strongly, +0.04 to +0.05) and negative in Y3 (-0.015 to -0.04). Long-horizon momentum is regime-dependent in CSI 300 and not stable enough for the screen; do not expand further."}
+  ],
+  "expansions": [
+    {
+      "parent": "N5",
+      "hypothesis": "Beyond contemporaneous market correlation, the speed and stability of a stock's co-movement with the market (delayed response to market returns, recent change in correlation, and commonality in liquidity) captures information diffusion and crowding that Alpha158 does not measure.",
+      "reason": "MKT_CORR60 was accepted, showing cross-sectional co-movement is missing from Alpha158, which has only own-stock price-volume features. Lead-lag (Hou-Moskowitz price delay) and liquidity commonality are distinct, documented mechanisms rather than variants of the same correlation.",
+      "factors": [
+        {"name": "MKT_LAGCORR60", "description": "Correlation of stock return with the previous day's market return over 60 days (delayed price response).", "expression": "ts_corr(returns, delay((returns - demean(returns)), 1), 60)"},
+        {"name": "MKT_CORR_SHIFT", "description": "Short-term minus long-term market correlation: a recent rise in co-movement signals crowding or loss of idiosyncratic news.", "expression": "ts_corr(returns, (returns - demean(returns)), 20) - ts_corr(returns, (returns - demean(returns)), 120)"},
+        {"name": "LIQ_COMMONALITY60", "description": "Correlation of daily change in log dollar volume with the cross-sectional average change (liquidity commonality).", "expression": "ts_corr(delta(log(dollar_volume), 1), (delta(log(dollar_volume), 1) - demean(delta(log(dollar_volume), 1))), 60)"},
+        {"name": "MKT_ABSCORR60", "description": "Correlation between the stock's absolute return and the absolute market return over 60 days (volatility co-movement).", "expression": "ts_corr(abs(returns), abs((returns - demean(returns))), 60)"}
+      ]
+    },
+    {
+      "parent": "N4",
+      "hypothesis": "Where the close sits inside the daily range, weighted by that day's volume, measures accumulation versus distribution by informed traders; this differs from up/down day counts because it uses intraday positioning instead of close-to-close sign.",
+      "reason": "Volume-by-direction signals were strong but collapsed into CNTN/ROC because they condition on the sign of returns. Conditioning on close location within the high-low range (and on volume-volatility coupling) is a different axis; Alpha158 has single-day KSFT but no volume-weighted multi-day version.",
+      "factors": [
+        {"name": "VW_CLOSE_LOC20", "description": "Volume-weighted 20-day average close location value ((close-low)-(high-close))/(high-low).", "expression": "ts_sum(((((close - low) - (high - close)) / ((high - low) + 1e-06)) * volume), 20) / (ts_sum(volume, 20) + 1)"},
+        {"name": "CLOSE_LOC_VOLCORR20", "description": "Correlation of close location value with log volume over 20 days: whether heavy-volume days close near highs or lows.", "expression": "ts_corr((((close - low) - (high - close)) / ((high - low) + 1e-06)), log((volume + 1)), 20)"},
+        {"name": "ABSRET_VOL_CORR20", "description": "Correlation of absolute return with log volume over 20 days (volume-volatility coupling, information-driven trading).", "expression": "ts_corr(abs(returns), log((volume + 1)), 20)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "The path structure of returns (short-term autocorrelation, variance ratio, and range-based versus close-to-close volatility) reflects price efficiency and microstructure noise, which predicts 5-day returns separately from levels of momentum or volatility.",
+      "reason": "Alpha158 covers return levels, volatility levels and extremes but not the serial dependence of returns or the ratio of intraday range to close-to-close volatility. These are scale-free and should be less sensitive to the volatility regime that made level-based factors flip in Y3.",
+      "factors": [
+        {"name": "RET_AUTOCORR60", "description": "First-order autocorrelation of daily returns over 60 days.", "expression": "ts_corr(returns, delay(returns, 1), 60)"},
+        {"name": "VAR_RATIO5_60", "description": "Variance ratio: std of 5-day summed returns relative to sqrt(5) times daily std, over 60 days.", "expression": "ts_std(ts_sum(returns, 5), 60) / ((ts_std(returns, 60) * 2.236) + 1e-06)"},
+        {"name": "RANGE_TO_CC_VOL20", "description": "Average log high-low range relative to close-to-close return std over 20 days (intraday noise vs persistent moves).", "expression": "ts_mean(log((high / low)), 20) / (ts_std(returns, 20) + 1e-04)"}
+      ]
+    }
+  ]
+}

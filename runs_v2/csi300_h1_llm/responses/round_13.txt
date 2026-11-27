@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {"node": "N34", "note": "All 5 IVOL x illiquidity/size variants screened with negative incr IC in every year. IVOL10_X_IDIOILLIQ20 was accepted (incr -0.013/-0.013/-0.017, gains +0.0006/+0.0006/+0.0007, very steady). The additive IVOL10 minus DV-rank had the strongest incr IC (-0.030/-0.019/-0.016) but lost badly in Y1/Y2 (-0.0038/-0.0023), likely by competing with VMA/size. The multiplicative interaction converts and the additive spread does not. The 5/60 and 40/40 median versions screened but were weaker in Y1."},
+    {"node": "N35", "note": "Volume split by day type adds nothing beyond QUIET_VOLUME10. ABSORPTION_VOLUME20 screened but was weak in Y2 (-0.011/-0.002/-0.024). The absorption-day count and the reversal-day DV share flipped sign. CONTINUATION_DV_INTENSITY10 had same-sign incr IC (-0.014/-0.009/-0.020) but lost in all years (-0.0003/-0.0004/-0.0002)."},
+    {"node": "N36", "note": "Attention recency screens but does not convert. DAYS_SINCE_DV_PEAK60 had incr -0.017/-0.013/-0.019 with gains of about 0 (+0.00002/-0.00001/+0.00002). The DV-trough recency (+0.012/+0.001/+0.021) and the idio-shock recency (-0.014/-0.006/-0.003) were weak in one year. DV_PEAK_RECENCY_RANK20 was weak in Y3. The idio peak/trough order was weak (0.0015). Recency looks mostly like a restatement of VMA/IMAX information."}
+  ],
+  "expansions": [
+    {
+      "parent": "N34",
+      "hypothesis": "The conditional pricing of risk where trading is hard goes beyond 10-day IVOL. Lottery-like maxima, multi-week idio risk and drying-up trading activity are also priced most strongly in illiquid names, and only a multiplicative interaction captures this.",
+      "reason": "The multiplicative IVOL x idio-illiquidity form was the only conditional factor to convert, with very steady gains. Other risk measures (MAX, weekly IVOL, size surprise) had strong incr IC alone but were absorbed by IVOL20_XS, so interacting them with illiquidity may isolate the part that is not already linear in the library.",
+      "factors": [
+        {"name": "MAXIDIO20_X_IDIOILLIQ60", "description": "Max 20-day idiosyncratic return rank times 60-day idio-Amihud rank", "expression": "(rank(ts_max(demean(returns), 20)) * rank(ts_mean((abs(demean(returns)) / (dollar_volume + 1)), 60)))"},
+        {"name": "IVOLWEEK60_X_MEDILLIQ20", "description": "Std of 5-day summed idio returns over 60 days times 20-day median idio-Amihud rank", "expression": "(rank(ts_std(ts_sum(demean(returns), 5), 60)) * rank(ts_median((abs(demean(returns)) / (dollar_volume + 1)), 20)))"},
+        {"name": "IVOL10_X_DVDRYUP10_120", "description": "10-day IVOL rank times rank of the decline in dollar volume (120-day mean over 10-day mean)", "expression": "(rank(ts_std(demean(returns), 10)) * rank((ts_mean(dollar_volume, 120) / (ts_mean(dollar_volume, 10) + 1))))"},
+        {"name": "SURPRISE_X_IDIOILLIQ60", "description": "Today's idio size surprise rank times 60-day idio-Amihud rank", "expression": "(rank((abs(demean(returns)) / (ts_mean(abs(demean(returns)), 20) + 0.001))) * rank(ts_mean((abs(demean(returns)) / (dollar_volume + 1)), 60)))"},
+        {"name": "IVOL20RANK_X_ILLIQRANKMEAN20", "description": "Rank-robust IVOL (std of return ranks, 30d) times the mean daily cross-sectional rank of idio-Amihud over 20 days", "expression": "(rank(ts_std(rank(returns), 30)) * rank(ts_mean(rank((abs(demean(returns)) / (dollar_volume + 1))), 20)))"}
+      ]
+    },
+    {
+      "parent": "N5",
+      "hypothesis": "Liquidity shocks measured robustly (medians, cross-sectional ranks, idiosyncratic moves) and at different horizons carry information beyond the close-to-close 5/60 Amihud shock. The persistence or trend of a deterioration in liquidity matters, not only its size.",
+      "reason": "AMIHUD_SHOCK5_60 gained in Y1/Y2 but about 0 in Y3. Robust idio-based and trend versions may be more stable and less correlated with it, while still capturing a liquidity-shock premium that Alpha158 volume features (VMA/VSTD) do not price.",
+      "factors": [
+        {"name": "IDIO_AMIHUD_MEDSHOCK10_120", "description": "Rank of the 10-day median idio-Amihud minus rank of the 120-day median", "expression": "(rank(ts_median((abs(demean(returns)) / (dollar_volume + 1)), 10)) - rank(ts_median((abs(demean(returns)) / (dollar_volume + 1)), 120)))"},
+        {"name": "ILLIQ_RANK_SLOPE40", "description": "40-day time slope of the daily cross-sectional rank of idio-Amihud", "expression": "rank(ts_slope(rank((abs(demean(returns)) / (dollar_volume + 1))), 40))"},
+        {"name": "ILLIQ_RANK_Z60", "description": "60-day time z-score of the 5-day mean of daily idio-Amihud rank", "expression": "rank(ts_zscore(ts_mean(rank((abs(demean(returns)) / (dollar_volume + 1))), 5), 60))"},
+        {"name": "RANGE_ILLIQ_MEDSHOCK10_120", "description": "Median range-per-dollar-volume shock (10 vs 120 days), cross-sectional ranks", "expression": "(rank(ts_median(((high - low) / (close * (dollar_volume + 1))), 10)) - rank(ts_median(((high - low) / (close * (dollar_volume + 1))), 120)))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "How bursty a stock's trading and price activity is (the skewness and upper-tail concentration of dollar volume, range and absolute idio moves over a quarter) is a persistent attention trait. Stocks with bursty, episodic activity are retail-attention names and earn lower subsequent returns.",
+      "reason": "Alpha158 covers the mean and std of volume (VMA, VSTD) and the accepted factors cover levels and shocks, but none covers the shape (skewness, tail-to-median ratio) of the activity distribution. Burstiness is distinct from both the level and the recency of peaks, which was tested in N36.",
+      "factors": [
+        {"name": "DV_SKEW60", "description": "60-day skewness of dollar volume", "expression": "rank(ts_skew(dollar_volume, 60))"},
+        {"name": "DV_TAIL_RATIO60", "description": "90th percentile over median of dollar volume, 60 days", "expression": "rank((ts_quantile(dollar_volume, 60, 0.9) / (ts_median(dollar_volume, 60) + 1)))"},
+        {"name": "RANGE_SKEW60", "description": "60-day skewness of the relative daily range", "expression": "rank(ts_skew(((high - low) / close), 60))"},
+        {"name": "ABS_IDIO_TAIL_RATIO60", "description": "90th percentile over median of absolute idio moves, 60 days", "expression": "rank((ts_quantile(abs(demean(returns)), 60, 0.9) / (ts_median(abs(demean(returns)), 60) + 0.001)))"},
+        {"name": "DV_RANK_SKEW60", "description": "60-day skewness of the daily cross-sectional dollar-volume rank", "expression": "rank(ts_skew(rank(dollar_volume), 60))"}
+      ]
+    }
+  ]
+}
