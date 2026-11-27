@@ -122,12 +122,15 @@ def main(argv=None) -> None:
     ap.add_argument("--data", default="~/.qlib/qlib_data/cn_data_recent")
     ap.add_argument("--cache", default=".cache/factors_v3")
     ap.add_argument("--combiners", nargs="*", default=["lgb_qlib", "lgb_tuned", "rolling"])
+    ap.add_argument("--libs", nargs="*", default=None, help="evaluate only these libraries (default: all)")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     res = json.loads((out / "results.json").read_text()) if (out / "results.json").exists() else {}
     ws = make_workspace(args.data, "csi300", 1, args.cache, threads=2)
     for name, lib in libraries().items():
+        if args.libs and name not in args.libs:
+            continue
         for comb in args.combiners:
             key = f"{name}|{comb}"
             if key in res:
