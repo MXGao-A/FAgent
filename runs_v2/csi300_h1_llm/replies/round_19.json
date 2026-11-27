@@ -1,0 +1,41 @@
+{
+  "notes": [
+    {"node": "N52", "note": "Open position in the prior range gives a weak but consistent negative signal. GAP_POS_PRIOR_RANGE10 screened with the steadiest incr IC so far for this idea (-0.0076/-0.0096/-0.0080). OPEN_ABOVE_PRIOR_HIGH_FREQ40 (-0.0027/-0.0092/-0.0108) and OPEN_OUTSIDE_RANGE_FREQ20 (-0.0008/-0.0046/-0.0119) screened but were weak in Y1. The gap scaled by prior range flipped sign. The demeaned 40d version was too deep (depth 9). None was full-checked, so whether it converts is still open."},
+    {"node": "N53", "note": "Not tested: all 4 jump-drift formulas were too deep (depth 9), because the jump threshold 3*ts_mean(abs(demean(returns)),d) inside where() inside ts_sum inside rank uses up the depth budget. A test needs a shallower threshold (e.g. abs(zscore(returns)) > c) or no outer rank."},
+    {"node": "N54", "note": "Z-score-unit idio risk screened in every form but gives nothing beyond IVOL20_XS. ZIVOL_MEDIAN40 (-0.014/-0.004/-0.033), ZTAIL_FREQ60 (-0.018/-0.007/-0.028) and ZUPTAIL_FREQ60 (-0.019/-0.006/-0.028) all failed the full check with gains of 0 to -0.0003 in every year. ZQUIET_FREQ40 was about 0 in Y2. Removing market dispersion does not create new information."}
+  ],
+  "expansions": [
+    {
+      "parent": "R",
+      "hypothesis": "Effective bid-ask spread estimated from daily bars (Corwin-Schultz high-low, Abdi-Ranaldo close-vs-midrange, Roll serial covariance) is a transaction-cost friction distinct from volatility and dollar-volume illiquidity, and wide-spread stocks show next-day bid-ask bounce and liquidity-premium effects.",
+      "reason": "Alpha158 and the accepted factors measure volatility, price impact per dollar volume and range, but none isolates the spread part. Spread estimators use two-day range structure and close-to-midrange covariance, which no current factor combines. That should give a component with low correlation to IVOL and Amihud.",
+      "factors": [
+        {"name": "CS_TWO_DAY_RANGE_EXCESS20", "description": "20d mean of log two-day range minus log one-day range (Corwin-Schultz idea: the spread component does not scale with horizon)", "expression": "rank(ts_mean((log((max(high, delay(high, 1)) / min(low, delay(low, 1)))) - log((high / low))), 20))"},
+        {"name": "CS_GAMMA_BETA20", "description": "20d mean of squared two-day log range over the sum of squared one-day log ranges; high values show variance-driven range, low values show spread-driven range", "expression": "ts_mean((signed_power(log((max(high, delay(high, 1)) / min(low, delay(low, 1)))), 2) / ((signed_power(log((high / low)), 2) + signed_power(delay(log((high / low)), 1), 2)) + 0.0001)), 20)"},
+        {"name": "AR_SPREAD20", "description": "Abdi-Ranaldo style spread: positive part of the product of yesterday's and today's close deviations from the typical price, scaled by price squared, 20d mean", "expression": "rank(ts_mean((max((delay((close - vwap), 1) * (delay(close, 1) - vwap)), 0) / (close * close)), 20))"},
+        {"name": "ROLL_SPREAD40", "description": "Roll spread proxy: positive part of minus the 40d first-order autocovariance of returns", "expression": "rank(max(-ts_cov(returns, delay(returns, 1), 40), 0))"}
+      ]
+    },
+    {
+      "parent": "N34",
+      "hypothesis": "IVOL is priced more negatively when liquidity is drying up right now (recent dollar volume well below its longer-run median), so interacting IVOL with a liquidity-drought shock adds to the accepted product of IVOL and illiquidity level.",
+      "reason": "IVOL10_X_IDIOILLIQ20 uses an illiquidity level, and AMIHUD_SHOCK5_60 is a shock with no risk conditioning. A drought ratio built from dollar volume alone (no over-used Amihud sub-formula) interacted with IVOL is a different conditioning variable, so it should be less correlated with both.",
+      "factors": [
+        {"name": "IVOL15_X_DVDRY5_60", "description": "15d idio vol rank times rank of 60d median dollar volume over 5d mean dollar volume", "expression": "(rank(ts_std(demean(returns), 15)) * rank((ts_median(dollar_volume, 60) / (ts_mean(dollar_volume, 5) + 1))))"},
+        {"name": "IVOL25_X_DVDRY10_120", "description": "25d idio vol rank times rank of 120d mean dollar volume over 10d mean dollar volume", "expression": "(rank(ts_std(demean(returns), 25)) * rank((ts_mean(dollar_volume, 120) / (ts_mean(dollar_volume, 10) + 1))))"},
+        {"name": "MEDIDIO10_X_DVDRY5_60", "description": "Robust 10d median abs idio move rank times rank of the median-based dollar-volume drought ratio", "expression": "(rank(ts_median(abs(demean(returns)), 10)) * rank((ts_median(dollar_volume, 60) / (ts_median(dollar_volume, 5) + 1))))"}
+      ]
+    },
+    {
+      "parent": "N52",
+      "hypothesis": "Opening-auction pressure (opens high in or above the prior day's range) reflects retail overnight demand that later reverses. Robust medians, its below-range counterpart and its variability capture this more stably than the 10d mean.",
+      "reason": "GAP_POS_PRIOR_RANGE10 had a steady negative incr IC in all three years and was never full-checked. The open-in-prior-range construct is not in Alpha158 (OPEN0 compares with today's close only), and medians and frequencies should reduce outlier-driven instability.",
+      "factors": [
+        {"name": "GAP_POS_PRIOR_RANGE_MED20", "description": "20d median of the open's clipped position within the prior day's high-low range", "expression": "rank(ts_median(clip(((open - delay(low, 1)) / ((delay(high, 1) - delay(low, 1)) + 0.0001)), -1, 2), 20))"},
+        {"name": "OPEN_BELOW_PRIOR_LOW_FREQ40", "description": "Share of the last 40 days with an open below the prior day's low", "expression": "rank(ts_mean((open < delay(low, 1)), 40))"},
+        {"name": "GAP_POS_STD20", "description": "Variability of the open's position within the prior range over 20d (erratic auction pressure)", "expression": "rank(ts_std(clip(((open - delay(low, 1)) / ((delay(high, 1) - delay(low, 1)) + 0.0001)), -1, 2), 20))"},
+        {"name": "GAP_POS_MED10_X_IVOL15", "description": "Median open position in the prior range (10d) interacted with 15d idio vol: auction pressure in volatile stocks", "expression": "(rank(ts_median(((open - delay(low, 1)) / ((delay(high, 1) - delay(low, 1)) + 0.0001)), 10)) * rank(ts_std(demean(returns), 15)))"}
+      ]
+    }
+  ]
+}

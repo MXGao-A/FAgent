@@ -1,0 +1,43 @@
+{
+  "notes": [
+    {"node": "N55", "note": "Daily-bar spread estimators carry strong incr IC but convert only partly. AR_SPREAD20 (Abdi-Ranaldo with vwap proxy) had incr -0.0185/-0.0059/-0.0297 and was the only one with positive gains in every year (+0.00053/+0.00014/+0.00015, mean ~0.00027, below threshold). The Corwin-Schultz two-day range excess lost, heavily in Y3 (-0.0028). Roll covariance spread was weak (mean |incr| 0.0021). The full CS gamma/beta ratio was too deep (depth 9). Spread estimators are worth refining (midrange anchor, robust medians, longer windows)."},
+    {"node": "N56", "note": "Interacting IVOL with a current dollar-volume dry-up does not work. The dry-up products had positive incr IC (opposite of the expected sign) that was weak in Y3 (IVOL15_X_DVDRY5_60 +0.010/+0.012/+0.0015, gains +0.0002/-0.0002/-0.0001; MEDIDIO10_X_DVDRY5_60 gains ~0); IVOL25_X_DVDRY10_120 was weak (0.0028). The accepted IVOL x idio-illiquidity product already covers this."},
+    {"node": "N57", "note": "Robust opening-auction pressure measures are unstable: the 20d median and std of open position in the prior range and its IVOL interaction all flipped sign in Y2 (positive Y2, negative Y1/Y3). Only OPEN_BELOW_PRIOR_LOW_FREQ40 screened, and weakly (-0.0023/-0.0007/-0.0066). The open-position idea looks exhausted beyond the 10d mean in N52."}
+  ],
+  "expansions": [
+    {
+      "parent": "N55",
+      "hypothesis": "The Abdi-Ranaldo spread, anchored on the true daily midrange (high+low)/2 instead of the vwap proxy and measured robustly (median) or over a longer window, is a cleaner transaction-cost measure. Illiquid, wide-spread stocks show bid-ask bounce and lower next-day returns. The Corwin-Schultz ratio of 2-day to 1-day squared range is a shallower alternative to the full estimator.",
+      "reason": "AR_SPREAD20 was the only spread proxy with positive gains in all three years. The vwap proxy includes close, which mixes the spread with close location. The midrange anchor follows the original estimator, and medians and longer windows reduce noise. Alpha158 has no bid-ask estimator, and the accepted liquidity factors are price-impact based, not spread based.",
+      "factors": [
+        {"name": "AR_MID_SPREAD_MED20", "description": "20d median of the Abdi-Ranaldo product (c_{t-1}-mid_{t-1})(c_{t-1}-mid_t), using 2c-h-l = 2(c-mid), scaled by close squared", "expression": "rank(ts_median(((delay(((close - high) + (close - low)), 1) * ((delay(close, 1) - high) + (delay(close, 1) - low))) / (close * close)), 20))"},
+        {"name": "AR_MID_SPREAD_MEAN60", "description": "60d mean of the midrange Abdi-Ranaldo product scaled by close squared", "expression": "rank(ts_mean(((delay(((close - high) + (close - low)), 1) * ((delay(close, 1) - high) + (delay(close, 1) - low))) / (close * close)), 60))"},
+        {"name": "AR_VWAP_SPREAD_MED40", "description": "Robust 40d median version of the accepted-near AR spread with the vwap proxy, positive part not truncated", "expression": "rank(ts_median(((delay((close - vwap), 1) * (delay(close, 1) - vwap)) / (close * close)), 40))"},
+        {"name": "CS_RANGE_RATIO20", "description": "Corwin-Schultz style ratio: 20d mean squared 2-day log range over 20d mean squared 1-day log range (low ratio = high spread share)", "expression": "(ts_mean(signed_power(log((max(high, delay(high, 1)) / min(low, delay(low, 1)))), 2), 20) / (ts_mean(signed_power(log((high / low)), 2), 20) + 0.0001))"}
+      ]
+    },
+    {
+      "parent": "N53",
+      "hypothesis": "Large idiosyncratic jump days carry news that the market under-reacts to, while the continuous part of idiosyncratic drift does not. Using a shallow cross-sectional threshold (abs(zscore(returns)) > c), the signed sum of recent jump-day returns predicts drift, especially when the jump came with a volume surge.",
+      "reason": "N53 was never tested because the formulas were too deep. A cross-sectional z-score threshold keeps the depth at 7 or less. Alpha158 ROC/SUMP mix jump and continuous returns, and the accepted factors measure only the size of moves, not the signed jump content.",
+      "factors": [
+        {"name": "JUMP_Z_SUM20", "description": "20d sum of cross-sectional return z-scores on days with |z| > 2", "expression": "rank(ts_sum(where((abs(zscore(returns)) > 2), zscore(returns), 0), 20))"},
+        {"name": "JUMP_IDIO_SUM60", "description": "60d sum of demeaned returns on days with |z| > 2.5", "expression": "rank(ts_sum(where((abs(zscore(returns)) > 2.5), demean(returns), 0), 60))"},
+        {"name": "JUMP_NET_FREQ60", "description": "60d frequency of positive jumps (z > 2) minus negative jumps (z < -2)", "expression": "(ts_mean((zscore(returns) > 2), 60) - ts_mean((zscore(returns) < -2), 60))"},
+        {"name": "JUMP_VOL_CONFIRMED40", "description": "40d sum of demeaned returns on jump days that also had dollar volume above twice its 20d mean", "expression": "rank(ts_sum(where(((abs(zscore(returns)) > 2) * (dollar_volume > (ts_mean(dollar_volume, 20) * 2))), demean(returns), 0), 40))"},
+        {"name": "CONTINUOUS_IDIO_DRIFT60", "description": "60d sum of demeaned returns on non-jump days (|z| < 1.5), the continuous component of idio drift", "expression": "rank(ts_sum(where((abs(zscore(returns)) < 1.5), demean(returns), 0), 60))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Information discreteness (frog-in-the-pan): idiosyncratic drift built from many small same-direction moves is under-reacted to more than drift built from a few large moves. The sign of past idio return times the excess share of opposite-sign days, and the efficiency of the idio path, predict returns beyond momentum level.",
+      "reason": "Alpha158 has ROC and CNTP/CNTN/CNTD separately, but not their sign interaction, which is nonlinear and should not be rank-correlated > 0.8 with either. Idio (demeaned) returns remove the market component, which the earlier raw-return path-efficiency test (N23) did not.",
+      "factors": [
+        {"name": "INFO_DISCRETE_IDIO60", "description": "sign of 60d idio return times (share of negative minus share of positive idio days); low = continuous information", "expression": "(sign(ts_sum(demean(returns), 60)) * (ts_mean((demean(returns) < 0), 60) - ts_mean((demean(returns) > 0), 60)))"},
+        {"name": "INFO_DISCRETE_IDIO120", "description": "120d version of idio information discreteness", "expression": "(sign(ts_sum(demean(returns), 120)) * (ts_mean((demean(returns) < 0), 120) - ts_mean((demean(returns) > 0), 120)))"},
+        {"name": "IDIO_PATH_EFFICIENCY60", "description": "60d net idio return over the 60d sum of absolute idio returns", "expression": "rank((ts_sum(demean(returns), 60) / (ts_sum(abs(demean(returns)), 60) + 0.001)))"},
+        {"name": "INFO_DISCRETE_X_MOM60", "description": "rank of 60d idio momentum times rank of the share of days agreeing with its sign (continuous momentum strength)", "expression": "(rank(ts_sum(demean(returns), 60)) * rank((sign(ts_sum(demean(returns), 60)) * ts_mean(sign(demean(returns)), 60))))"}
+      ]
+    }
+  ]
+}

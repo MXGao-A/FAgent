@@ -173,7 +173,9 @@
   "SEASON_RET40_1Y_XS": "demean(delay(pct_change(close, 40), 212))",
   "SEASON_RET20_LAG222_RANK": "rank(delay(pct_change(close, 20), 222))",
   "COND_REV5_XS": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120) * pct_change(close, 5)))",
-  "COND_DVSHOCK40_XS": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40))), 5), pct_change(close, 5), 120) * log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40)))))"
+  "COND_DVSHOCK40_XS": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40))), 5), pct_change(close, 5), 120) * log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40)))))",
+  "COND_REV10_W200_XS": "demean((ts_corr(pct_change(close, 10), delay(pct_change(close, 10), 10), 200) * pct_change(close, 10)))",
+  "COND_REV3_XS": "demean((ts_corr(pct_change(close, 3), delay(pct_change(close, 3), 3), 120) * pct_change(close, 3)))"
  },
  "origin": {
   "KMID": "Alpha158",
@@ -346,7 +348,9 @@
   "SEASON_RET40_1Y_XS": "round 14",
   "SEASON_RET20_LAG222_RANK": "round 16",
   "COND_REV5_XS": "round 17",
-  "COND_DVSHOCK40_XS": "round 18"
+  "COND_DVSHOCK40_XS": "round 18",
+  "COND_REV10_W200_XS": "round 19",
+  "COND_REV3_XS": "round 19"
  },
  "model": "ridge",
  "lambda": 10000.0,
@@ -357,9 +361,9 @@
   "100000.0": 0.054114001152331975
  },
  "base_blocks": [
-  0.055604712107544634,
-  0.0967884630964498,
-  0.046485083905781176
+  0.05676323708018399,
+  0.09979784162327178,
+  0.04733857333830261
  ],
  "null_deltas": [
   [
@@ -1103,7 +1107,9 @@
    "hypothesis": "Stock-specific reversal strength also works at other horizons and on market-adjusted returns: a past return weighted by the stock's own estimated serial correlation at that horizon predicts the next week's return, and the serial correlation itself marks stocks prone to overreaction.",
    "reason": "Alpha158 reversal features (ROC, MA) assume the same reversal coefficient for every stock. COND_REV5_XS showed that a stock-specific coefficient adds a lot. Horizons of 10 and 20 days and idiosyncratic weekly returns are different interactions that the library does not contain.",
    "round": 18,
-   "notes": [],
+   "notes": [
+    "Conditional reversal did not carry over to other horizons or idiosyncratic returns. The 10d version with a 240d window was invalid (look-back 260). COND_REV20_XS flipped (+0.001/-0.002/-0.016), and the demeaned-return 5d version flipped (+0.000/-0.004/-0.006). The bare weekly autocorrelation was a s"
+   ],
    "n": 4,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1114,7 +1120,9 @@
    "hypothesis": "How a stock's price has responded after its own past turnover shocks differs by stock. The historical correlation between a lagged turnover shock and the following 5d return, multiplied by the current shock, gives a stock-specific prediction from the shock.",
    "reason": "DVSHOCK_XS5 applies one negative coefficient to every stock. The success of conditional reversal (N51) suggests that stock-specific coefficients learned from each stock's own history add information that a pooled linear model cannot form.",
    "round": 18,
-   "notes": [],
+   "notes": [
+    "Stock-specific response to past turnover shocks worked: COND_DVSHOCK40_XS was accepted (incr -0.019/-0.008/-0.010, gain +0.0009/+0.0003/+0.0005). Scaling COND_REV5 by the DV shock was a structural copy (sim 0.93). The conditioning idea (historical corr of lagged shock with return, times current shoc"
+   ],
    "n": 2,
    "n_screened": 1,
    "n_accepted": 1,
@@ -1126,12 +1134,90 @@
    "hypothesis": "Intraday mean reversion and microstructure bounce (two-day range small relative to one-day ranges, negative autocorrelation of intraday returns) mark stocks dominated by liquidity-providing noise trading, whose prices are closer to fair value and drift differently over the next week.",
    "reason": "Alpha158 has single-day candlestick shapes and close-to-close statistics, but nothing that compares ranges across days or measures how intraday moves follow each other. This is a high-low spread-estimator style signal that is new to the library.",
    "round": 18,
-   "notes": [],
+   "notes": [
+    "Intraday mean-reversion and bounce features failed. The 2-day/1-day range ratio at 20d flipped (+0.019/-0.015/-0.013), and the 60d version was sign-stable but small (-0.003/-0.014/-0.003) with negative gains every year (-0.0003/-0.0015/-0.0006). The intraday-return autocorrelation flipped in Y3 (-0."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 0,
    "best_score": 0.00669,
    "best_delta": -0.00079
+  },
+  "N55": {
+   "parent": "N51",
+   "hypothesis": "Stock-specific reversal strength (serial correlation of past multi-day returns times the current return) also holds at nearby horizons (3d, 10d with a valid window), on the vwap proxy, and with a recency-weighted current return.",
+   "reason": "COND_REV5_XS gave the largest gain so far. Nearby horizons and smoothed versions could capture the same stock-specific reversal while differing enough in structure and timing to add information.",
+   "round": 19,
+   "notes": [
+    "Conditional reversal holds at nearby horizons. COND_REV10_W200_XS (incr -0.001/-0.022/-0.004, gain +0.0006/+0.0021/+0.0006) and COND_REV3_XS (incr -0.019/-0.024/-0.011, gain +0.0006/+0.0007/+0.0003) were accepted. The vwap and decayed-return versions were copies of COND_REV5_XS (rho 0.90/0.83). The "
+   ],
+   "n": 5,
+   "n_screened": 3,
+   "n_accepted": 2,
+   "best_score": 0.01792,
+   "best_delta": 0.00109
+  },
+  "N56": {
+   "parent": "N53",
+   "hypothesis": "How each stock's price has responded to its own past shocks applies beyond the 5/40 turnover shock: to 10/60 and 5/20 turnover shocks and to shocks in the daily range. The historical shock-return correlation times the current shock predicts the next 5 days.",
+   "reason": "COND_DVSHOCK40_XS was accepted with a stable sign. Other shock horizons and range shocks condition on different stock-specific responses and avoid the over-used 5/60 sub-formula.",
+   "round": 19,
+   "notes": [
+    "Extending stock-specific shock response beyond the 5/40 DV shock did not add. The 10/60 DV shock was sign-stable (-0.012/-0.019/-0.012) with positive gains every year (+0.0004/+0.0006/+0.0004), but the mean was just under the threshold. The 5/20 DV shock (-0.005/+0.011/-0.010) and the range shock (-"
+   ],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 0,
+   "best_score": 0.01411,
+   "best_delta": 0.00049
+  },
+  "N57": {
+   "parent": "R",
+   "hypothesis": "Long-horizon trend quality (how linear the 120d log-price path is, signed by trend direction), the time since the 250d high, and the asymmetry between upside and downside volatility over 120d each carry slow-moving information that the 60d-max Alpha158 windows miss.",
+   "reason": "Alpha158 stops at 60d for RSQR/IMAX, and STD is symmetric. Longer trend smoothness and semi-volatility asymmetry describe how a stock's price path is shaped, not its level. This is exploratory after recent failures.",
+   "round": 19,
+   "notes": [
+    "Long-horizon trend shape repeats the Y3 regime flip from N6: trend quality 120d (+0.013/+0.047/-0.025), 250d high age (+0.030/+0.034/-0.029) and semivol ratio 120d (+0.009/+0.036/-0.021) were all positive in Y1/Y2 and negative in Y3. Do not expand further."
+   ],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01177
+  },
+  "N58": {
+   "parent": "N55",
+   "hypothesis": "Stock-specific reversal strength (long-window serial correlation of k-day returns times the current k-day return) also works at a 2-day and a 4-day horizon, with a near-full-year estimation window, and in rank form.",
+   "reason": "Accepted versions at 3, 5 and 10 days show this conditioning is a broad family that the Alpha158 unconditional ROC/MA reversal features do not capture. Longer windows cut estimation noise, and rank form helped in the seasonal family.",
+   "round": 20,
+   "notes": [],
+   "n": 4,
+   "n_screened": 3,
+   "n_accepted": 0,
+   "best_score": 0.01701,
+   "best_delta": -1e-05
+  },
+  "N59": {
+   "parent": "N53",
+   "hypothesis": "The stock-specific response to its own 5/40 turnover shock is estimated better over a longer window and also holds for a 3-day shock against the same 40d baseline.",
+   "reason": "COND_DVSHOCK40_XS was accepted, and the 10/60 variant had positive gains in every year just under the threshold, so the conditioning works. The longer windows that helped conditional reversal should cut noise here as well.",
+   "round": 20,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 0,
+   "best_score": 0.00749
+  },
+  "N60": {
+   "parent": "R",
+   "hypothesis": "Stock-specific predictive regressions work across horizons and signals: for each stock, the historical correlation between a lagged state variable (20d or 60d return, position in the 20d range, 5d intraday return) and the next 5d return, times the current state, predicts the coming 5d return.",
+   "reason": "Conditioning on each stock's own past predictability was the most productive idea (COND_REV, COND_DVSHOCK). Alpha158 contains the unconditional states (ROC20, ROC60, RSV20, KMID) but not their stock-specific predictive sign.",
+   "round": 20,
+   "notes": [],
+   "n": 4,
+   "n_screened": 1,
+   "n_accepted": 0,
+   "best_score": 0.01749,
+   "best_delta": 1e-05
   }
  },
  "rounds": [
@@ -1533,6 +1619,51 @@
     0.046485083905781176
    ],
    "seconds": 34.5
+  },
+  {
+   "round": 19,
+   "expanded": [
+    "N55",
+    "N56",
+    "N57"
+   ],
+   "n": 11,
+   "statuses": {
+    "accepted": 2,
+    "correlated": 2,
+    "checked_fail": 2,
+    "unstable": 5
+   },
+   "accepted": "COND_REV10_W200_XS, COND_REV3_XS",
+   "base_blocks": [
+    0.05676323708018399,
+    0.09979784162327178,
+    0.04733857333830261
+   ],
+   "seconds": 76.7
+  },
+  {
+   "round": 20,
+   "expanded": [
+    "N58",
+    "N59",
+    "N60"
+   ],
+   "n": 11,
+   "statuses": {
+    "unstable": 4,
+    "checked_fail": 4,
+    "screened": 1,
+    "unoriginal": 1,
+    "too_complex": 1
+   },
+   "accepted": null,
+   "base_blocks": [
+    0.05676323708018399,
+    0.09979784162327178,
+    0.04733857333830261
+   ],
+   "seconds": 46.0
   }
  ]
 }

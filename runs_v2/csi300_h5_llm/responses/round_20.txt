@@ -1,0 +1,35 @@
+{
+  "notes": [
+    {"node": "N55", "note": "Conditional reversal holds at nearby horizons. COND_REV10_W200_XS (incr -0.001/-0.022/-0.004, gain +0.0006/+0.0021/+0.0006) and COND_REV3_XS (incr -0.019/-0.024/-0.011, gain +0.0006/+0.0007/+0.0003) were accepted. The vwap and decayed-return versions were copies of COND_REV5_XS (rho 0.90/0.83). The 60d correlation window was too noisy: gain +0.0023 in Y1 only, negative in Y2/Y3. Long estimation windows (120-200d) matter."},
+    {"node": "N56", "note": "Extending stock-specific shock response beyond the 5/40 DV shock did not add. The 10/60 DV shock was sign-stable (-0.012/-0.019/-0.012) with positive gains every year (+0.0004/+0.0006/+0.0004), but the mean was just under the threshold. The 5/20 DV shock (-0.005/+0.011/-0.010) and the range shock (-0.027/+0.010/-0.017) flipped in Y2, so short-baseline and range shocks are too noisy."},
+    {"node": "N57", "note": "Long-horizon trend shape repeats the Y3 regime flip from N6: trend quality 120d (+0.013/+0.047/-0.025), 250d high age (+0.030/+0.034/-0.029) and semivol ratio 120d (+0.009/+0.036/-0.021) were all positive in Y1/Y2 and negative in Y3. Do not expand further."}
+  ],
+  "expansions": [
+    {"parent": "N55",
+     "hypothesis": "Stock-specific reversal strength (long-window serial correlation of k-day returns times the current k-day return) also works at a 2-day and a 4-day horizon, with a near-full-year estimation window, and in rank form.",
+     "reason": "Accepted versions at 3, 5 and 10 days show this conditioning is a broad family that the Alpha158 unconditional ROC/MA reversal features do not capture. Longer windows cut estimation noise, and rank form helped in the seasonal family.",
+     "factors": [
+       {"name": "COND_REV2_XS", "description": "120d serial correlation of 2d returns times the current 2d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 2), delay(pct_change(close, 2), 2), 120) * pct_change(close, 2)))"},
+       {"name": "COND_REV5_W240_XS", "description": "240d serial correlation of 5d returns times the current 5d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 240) * pct_change(close, 5)))"},
+       {"name": "COND_REV4_W160_XS", "description": "160d serial correlation of 4d returns times the current 4d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 4), delay(pct_change(close, 4), 4), 160) * pct_change(close, 4)))"},
+       {"name": "COND_REV3_W240_RANK", "description": "Cross-sectional rank of the 240d serial correlation of 3d returns times the current 3d return", "expression": "rank((ts_corr(pct_change(close, 3), delay(pct_change(close, 3), 3), 240) * pct_change(close, 3)))"}
+     ]},
+    {"parent": "N53",
+     "hypothesis": "The stock-specific response to its own 5/40 turnover shock is estimated better over a longer window and also holds for a 3-day shock against the same 40d baseline.",
+     "reason": "COND_DVSHOCK40_XS was accepted, and the 10/60 variant had positive gains in every year just under the threshold, so the conditioning works. The longer windows that helped conditional reversal should cut noise here as well.",
+     "factors": [
+       {"name": "COND_DVSHOCK40_W200_XS", "description": "200d correlation of the lagged 5/40 DV shock with the 5d return, times the current shock, demeaned", "expression": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40))), 5), pct_change(close, 5), 200) * log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40)))))"},
+       {"name": "COND_DVSHOCK3_40_XS", "description": "120d correlation of the lagged 3/40 DV shock with the 3d return, times the current shock, demeaned", "expression": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 3) / ts_mean(dollar_volume, 40))), 3), pct_change(close, 3), 120) * log((ts_mean(dollar_volume, 3) / ts_mean(dollar_volume, 40)))))"},
+       {"name": "COND_DVSHOCK40_RANK", "description": "Rank form of the conditional 5/40 DV shock response", "expression": "rank((ts_corr(delay(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40))), 5), pct_change(close, 5), 120) * log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 40)))))"}
+     ]},
+    {"parent": "R",
+     "hypothesis": "Stock-specific predictive regressions work across horizons and signals: for each stock, the historical correlation between a lagged state variable (20d or 60d return, position in the 20d range, 5d intraday return) and the next 5d return, times the current state, predicts the coming 5d return.",
+     "reason": "Conditioning on each stock's own past predictability was the most productive idea (COND_REV, COND_DVSHOCK). Alpha158 contains the unconditional states (ROC20, ROC60, RSV20, KMID) but not their stock-specific predictive sign.",
+     "factors": [
+       {"name": "COND_XH20_5_XS", "description": "200d correlation of the 5d return with the 20d return before it, times the current 20d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 20), 5), 200) * pct_change(close, 20)))"},
+       {"name": "COND_XH60_5_XS", "description": "180d correlation of the 5d return with the 60d return before it, times the current 60d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 60), 5), 180) * pct_change(close, 60)))"},
+       {"name": "COND_RSV20_XS", "description": "200d correlation of the 5d return with the lagged position in the 20d range, times the current position, demeaned", "expression": "demean((ts_corr(pct_change(close, 5), delay(((close - ts_min(low, 20)) / ((ts_max(high, 20) - ts_min(low, 20)) + 1e-06)), 5), 200) * ((close - ts_min(low, 20)) / ((ts_max(high, 20) - ts_min(low, 20)) + 1e-06))))"},
+       {"name": "COND_INTRA5_XS", "description": "120d correlation of the 5d return with the lagged 5d intraday return sum, times the current intraday sum, demeaned", "expression": "demean((ts_corr(pct_change(close, 5), delay(ts_sum(log((close / open)), 5), 5), 120) * ts_sum(log((close / open)), 5)))"}
+     ]}
+  ]
+}

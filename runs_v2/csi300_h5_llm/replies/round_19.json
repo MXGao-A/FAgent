@@ -1,0 +1,41 @@
+{
+  "notes": [
+    {"node": "N52", "note": "Conditional reversal did not carry over to other horizons or idiosyncratic returns. The 10d version with a 240d window was invalid (look-back 260). COND_REV20_XS flipped (+0.001/-0.002/-0.016), and the demeaned-return 5d version flipped (+0.000/-0.004/-0.006). The bare weekly autocorrelation was a structural copy of COND_REV5_XS (sim 0.91). The 5d close-return form looks specific; next try nearby horizons (3d, 10d with a valid window) and other price proxies."},
+    {"node": "N53", "note": "Stock-specific response to past turnover shocks worked: COND_DVSHOCK40_XS was accepted (incr -0.019/-0.008/-0.010, gain +0.0009/+0.0003/+0.0005). Scaling COND_REV5 by the DV shock was a structural copy (sim 0.93). The conditioning idea (historical corr of lagged shock with return, times current shock) could extend to other shock horizons and to range shocks."},
+    {"node": "N54", "note": "Intraday mean-reversion and bounce features failed. The 2-day/1-day range ratio at 20d flipped (+0.019/-0.015/-0.013), and the 60d version was sign-stable but small (-0.003/-0.014/-0.003) with negative gains every year (-0.0003/-0.0015/-0.0006). The intraday-return autocorrelation flipped in Y3 (-0.007/-0.013/+0.021). Microstructure bounce adds nothing beyond the KMID/KSFT features."}
+  ],
+  "expansions": [
+    {
+      "parent": "N51",
+      "hypothesis": "Stock-specific reversal strength (serial correlation of past multi-day returns times the current return) also holds at nearby horizons (3d, 10d with a valid window), on the vwap proxy, and with a recency-weighted current return.",
+      "reason": "COND_REV5_XS gave the largest gain so far. Nearby horizons and smoothed versions could capture the same stock-specific reversal while differing enough in structure and timing to add information.",
+      "factors": [
+        {"name": "COND_REV10_W200_XS", "description": "200d serial correlation of 10d returns times the current 10d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 10), delay(pct_change(close, 10), 10), 200) * pct_change(close, 10)))"},
+        {"name": "COND_REV3_XS", "description": "120d serial correlation of 3d returns times the current 3d return, demeaned", "expression": "demean((ts_corr(pct_change(close, 3), delay(pct_change(close, 3), 3), 120) * pct_change(close, 3)))"},
+        {"name": "COND_REV5_VWAP_XS", "description": "Conditional reversal on the vwap proxy: 120d serial correlation of 5d vwap returns times the current 5d vwap return", "expression": "demean((ts_corr(pct_change(vwap, 5), delay(pct_change(vwap, 5), 5), 120) * pct_change(vwap, 5)))"},
+        {"name": "COND_REV5_DECAY_XS", "description": "120d weekly serial correlation times the linearly decayed sum of daily returns over 5 days", "expression": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120) * decay_linear(returns, 5)))"},
+        {"name": "COND_REV5_W60_XS", "description": "Faster estimate of reversal strength: 60d serial correlation of 5d returns times the current 5d return", "expression": "demean((ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 60) * pct_change(close, 5)))"}
+      ]
+    },
+    {
+      "parent": "N53",
+      "hypothesis": "How each stock's price has responded to its own past shocks applies beyond the 5/40 turnover shock: to 10/60 and 5/20 turnover shocks and to shocks in the daily range. The historical shock-return correlation times the current shock predicts the next 5 days.",
+      "reason": "COND_DVSHOCK40_XS was accepted with a stable sign. Other shock horizons and range shocks condition on different stock-specific responses and avoid the over-used 5/60 sub-formula.",
+      "factors": [
+        {"name": "COND_DVSHOCK10_60_XS", "description": "120d corr of the lagged 10/60 DV shock with the 10d return, times the current 10/60 DV shock", "expression": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 60))), 10), pct_change(close, 10), 120) * log((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 60)))))"},
+        {"name": "COND_DVSHOCK20_XS", "description": "120d corr of the lagged 5/20 DV shock with the 5d return, times the current 5/20 DV shock", "expression": "demean((ts_corr(delay(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 20))), 5), pct_change(close, 5), 120) * log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 20)))))"},
+        {"name": "COND_RANGESHOCK40_XS", "description": "120d corr of the lagged 5/40 range shock with the 5d return, times the current range shock", "expression": "demean((ts_corr(delay((ts_mean((high / low), 5) / ts_mean((high / low), 40)), 5), pct_change(close, 5), 120) * (ts_mean((high / low), 5) / ts_mean((high / low), 40))))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Long-horizon trend quality (how linear the 120d log-price path is, signed by trend direction), the time since the 250d high, and the asymmetry between upside and downside volatility over 120d each carry slow-moving information that the 60d-max Alpha158 windows miss.",
+      "reason": "Alpha158 stops at 60d for RSQR/IMAX, and STD is symmetric. Longer trend smoothness and semi-volatility asymmetry describe how a stock's price path is shaped, not its level. This is exploratory after recent failures.",
+      "factors": [
+        {"name": "TREND_QUALITY120_XS", "description": "R-squared of 120d log-price trend signed by slope direction, demeaned", "expression": "demean((ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120))))"},
+        {"name": "HIGH_AGE250_XS", "description": "Days since the 250d closing high, demeaned across stocks", "expression": "demean(ts_argmax(close, 250))"},
+        {"name": "SEMIVOL_RATIO120_XS", "description": "Log ratio of upside to downside semi-deviation over 120d, demeaned", "expression": "demean(log(((ts_std(where((returns > 0), returns, 0), 120) + 1e-06) / (ts_std(where((returns < 0), returns, 0), 120) + 1e-06))))"}
+      ]
+    }
+  ]
+}
