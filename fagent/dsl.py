@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 MAX_WINDOW = 252
-VERSION = 2              # bump when operator semantics change (invalidates factor caches)
+VERSION = 3              # bump when operator semantics change (invalidates factor caches)
 FIELDS = ("open", "high", "low", "close", "volume", "vwap", "returns", "dollar_volume")
 
 
@@ -144,7 +144,7 @@ OPS: dict[str, tuple[str, Callable]] = {
     "ts_median": ("xd", lambda x, d: _roll(x, d).median()),
     "ts_rank": ("xd", lambda x, d: _roll(x, d).rank(pct=True).where(x.notna())),
     "ts_zscore": ("xd", lambda x, d: _div(x - _roll(x, d).mean(), _roll(x, d).std())),
-    "ts_skew": ("xd", lambda x, d: _roll(x, d).skew()),
+    "ts_skew": ("xd", lambda x, d: _roll(x.astype(float), d).skew()),
     "ts_quantile": ("xdc", lambda x, d, q: _roll(x, d).quantile(min(max(q, 0.0), 1.0))),
     "ts_slope": ("xd", lambda x, d: _ts_reg(x, d, "slope")),
     "ts_rsquare": ("xd", lambda x, d: _ts_reg(x, d, "rsquare")),

@@ -7,9 +7,11 @@ One round, for every arm:
   2. cheap screen (all candidates): syntax, complexity, structural originality, over-used sub-formulas,
      coverage, rank correlation with the library, and *incremental* Rank IC - the factor's correlation with
      the part of the label the current model does not already predict - in each validation year
-  3. expensive check (best 2 that pass the screen): retrain LightGBM on library + factor (3 seeds) and compare
-     validation Rank IC per year with the current library; accept if the mean gain exceeds twice its seed noise
-     and the gain is positive in at least 2 of the 3 years. At most one factor joins per round.
+  3. full check (best 4 that pass the screen): refit a ridge combiner on library + factor and compare validation
+     Rank IC per year with the current library; accept if the mean gain exceeds a threshold set from pure-noise
+     factors and the gain is positive in at least 2 of the 3 years. At most one factor joins per round.
+     (A LightGBM check was tried first: with the benchmark parameters it stops after 2-16 trees and adding one
+     factor to 158 changed validation IC by less than its seed noise, so it could not tell factors apart.)
 Every candidate and its numbers are appended to ledger.jsonl, whatever happens to it.
 """
 from __future__ import annotations
@@ -38,7 +40,7 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 CANDIDATES_PER_ROUND = 18
 EXPANSIONS = 3
 FACTORS_PER_EXPANSION = 6
-FULL_CHECKS = 2
+FULL_CHECKS = 4
 SEEDS = (0, 1, 2)
 TRAIN_DAY_STEP = 2
 MAX_SIZE, MAX_DEPTH = 40, 8
@@ -157,8 +159,45 @@ def banned_subtrees(ledger: list[dict]) -> set[str]:
 
 
 # =========================================================================== full check
-def block_scores(ws: Workspace, lib: dict[str, str], seeds=SEEDS) -> tuple[np.ndarray, np.ndarray]:
-    """Per-seed per-year validation Rank IC (seeds x blocks) and the seed-averaged validation prediction."""
+RIDGE_LAMBDAS = (1e1, 1e3, 1e4, 1e5)
+
+
+def _design(ws: Workspace, lib: dict[str, str], rows: np.ndarray) -> np.ndarray:
+    tr = ws.segment["train"]
+    x = np.empty((len(rows), len(lib)), dtype=np.float64)
+    for j, e in enumerate(lib.values()):
+        col = ws.column(e)
+        med = np.nanmedian(col[tr][::4])
+        mad = (np.nanmedian(np.abs(col[tr][::4] - med)) + 1e-12) * 1.4826
+        x[:, j] = np.nan_to_num(np.clip((np.asarray(col[rows], dtype=np.float64) - med) / mad, -3, 3), nan=0.0)
+    return x
+
+
+def ridge_scores(ws: Workspace, lib: dict[str, str], lam: float) -> tuple[np.ndarray, np.ndarray]:
+    """Pool-level check with a linear combiner: ridge regression of the day-standardised label on all library
+    factors, fitted on training days (every 2nd day), scored by Rank IC in each validation year. Deterministic,
+    so a single factor's contribution is not buried in seed noise."""
+    from .pipeline import _zscore_by_day
+    tr = ws.segment["train"] & (ws.day % TRAIN_DAY_STEP == 0)
+    va = ws.segment["valid"]
+    y = _zscore_by_day(ws.label, ws.day)
+    trr = np.flatnonzero(tr & np.isfinite(y))
+    xt = _design(ws, lib, trr)
+    xt_mean = xt.mean(axis=0)
+    xc = xt - xt_mean
+    w = np.linalg.solve(xc.T @ xc + lam * np.eye(xc.shape[1]), xc.T @ (y[trr] - y[trr].mean()))
+    vr = np.flatnonzero(va)
+    pred = np.full(len(ws.day), np.nan)
+    pred[vr] = (_design(ws, lib, vr) - xt_mean) @ w
+    return np.array([[ws.ic(pred, b)["RankIC"] for b in VALID_BLOCKS]]), pred
+
+
+def block_scores(ws: Workspace, lib: dict[str, str], seeds=SEEDS, lam: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Per-seed per-year validation Rank IC and the validation prediction of the full-check model.
+
+    With ``lam`` set (the v2 default) the model is the ridge combiner; otherwise LightGBM over ``seeds``."""
+    if lam is not None:
+        return ridge_scores(ws, lib, lam)
     out, preds = [], []
     for s in seeds:
         f = ws.fit(list(lib.values()), list(lib), seed=s, train_day_step=TRAIN_DAY_STEP, predict=VALID_BLOCKS)
@@ -205,34 +244,30 @@ def make_workspace(data_dir: str, pool: str, horizon: int, cache: str, threads: 
     return Workspace(panel, SPLITS_V2, cache_dir=cache, threads=threads, horizon=horizon, locked=LOCKED_V2)
 
 
-def null_deltas(ws: Workspace, lib: dict[str, str], base: np.ndarray, draws: int = 6) -> np.ndarray:
-    """Mean validation gain from adding a pure-noise column, with the same seeds as the real check.
-
-    This is the noise of the paired comparison the full check makes, so the acceptance threshold is set from it."""
+def null_deltas(ws: Workspace, lib: dict[str, str], base: np.ndarray, lam: float, draws: int = 6) -> np.ndarray:
+    """Validation gain from adding a pure-noise column; the acceptance threshold is set from these."""
     out = []
     for k in range(draws):
         key = f"__raw:noise{k}"
         ws._cols[key] = np.random.default_rng(1000 + k).standard_normal(len(ws.day)).astype(np.float32)
-        sc, _ = block_scores(ws, {**lib, f"NOISE{k}": key})
+        sc, _ = block_scores(ws, {**lib, f"NOISE{k}": key}, lam=lam)
         out.append(sc.mean(axis=0) - base)
         del ws._cols[key]
     return np.array(out)
 
 
-def init_arm(arm: Arm, method: str, ws: Workspace, pool: str, horizon: int, noise_seeds=(0, 1, 2, 3, 4),
-             null_draws: int = 6) -> None:
+def init_arm(arm: Arm, method: str, ws: Workspace, pool: str, horizon: int, null_draws: int = 6, **_) -> None:
     lib = alpha158_full()
-    scores, pred = block_scores(ws, lib, noise_seeds)
-    means = scores.mean(axis=1)
-    sd = float(means.std(ddof=1))
-    base3 = scores[: len(SEEDS)].mean(axis=0)
-    nulls = null_deltas(ws, lib, base3, null_draws) if null_draws else np.zeros((1, len(VALID_BLOCKS)))
+    fits = {lam: block_scores(ws, lib, lam=lam) for lam in RIDGE_LAMBDAS}
+    lam = max(fits, key=lambda l: fits[l][0].mean())                 # chosen once, on validation
+    scores, pred = fits[lam]
+    base = scores.mean(axis=0)
+    nulls = null_deltas(ws, lib, base, lam, null_draws) if null_draws else np.zeros((1, len(VALID_BLOCKS)))
     null_sd = float(nulls.mean(axis=1).std(ddof=1)) if len(nulls) > 1 else 0.0
     arm.state = {"method": method, "pool": pool, "horizon": horizon, "library": lib, "origin": {k: "Alpha158" for k in lib},
-                 "base_blocks": scores[: len(SEEDS)].mean(axis=0).tolist(), "base_blocks_5seed": scores.mean(axis=0).tolist(),
-                 "seed_sd": sd, "null_deltas": nulls.tolist(), "null_sd": null_sd,
-                 # paired-noise threshold: mean null gain + 2 null standard deviations (never below 0.001)
-                 "threshold": max(float(nulls.mean() + 2 * null_sd), 0.001),
+                 "model": "ridge", "lambda": lam, "lambda_scan": {str(l): float(f[0].mean()) for l, f in fits.items()},
+                 "base_blocks": base.tolist(), "null_deltas": nulls.tolist(), "null_sd": null_sd,
+                 "threshold": max(float(nulls.mean() + 2 * null_sd), 0.0005),
                  "tree": {"R": {"parent": None, "hypothesis": "Alpha158 baseline (root)", "round": 0, "notes": [],
                                 "n": 0, "n_screened": 0, "n_accepted": 0, "best_score": 0.0}},
                  "rounds": []}
@@ -245,7 +280,7 @@ def _base_pred(arm: Arm, ws: Workspace) -> np.ndarray:
     p = arm.path / "base_pred.npy"
     if p.exists() and len(np.load(p, mmap_mode="r")) == len(ws.day):
         return np.load(p)
-    _, pred = block_scores(ws, arm.state["library"])
+    _, pred = block_scores(ws, arm.state["library"], lam=arm.state.get("lambda"))
     np.save(p, pred)
     return pred
 
@@ -268,7 +303,7 @@ def run_round(arm: Arm, ws: Workspace, proposals: list[dict], meta: dict) -> dic
     base = np.array(st["base_blocks"])
     best = None
     for r in passed:
-        sc, _ = block_scores(ws, {**st["library"], "_cand": r["expression"]})
+        sc, _ = block_scores(ws, {**st["library"], "_cand": r["expression"]}, lam=st.get("lambda"))
         delta = sc.mean(axis=0) - base
         r["delta"] = [round(float(d), 5) for d in delta]
         r["delta_mean"] = round(float(delta.mean()), 5)
@@ -289,7 +324,7 @@ def run_round(arm: Arm, ws: Workspace, proposals: list[dict], meta: dict) -> dic
                 r["status"] = "accepted"
                 r["library_name"] = name
         accepted = name
-        _, pred = block_scores(ws, st["library"])
+        _, pred = block_scores(ws, st["library"], lam=st.get("lambda"))
         np.save(arm.path / "base_pred.npy", pred)
     for r in results:
         arm.log({"round": arm.round, "arm": st["method"], **r})
@@ -334,16 +369,18 @@ Setting (fixed):
 - Universe: {pool} index members on each day (point-in-time). Daily data.
 - Target: return from the close of day t+1 to the close of day t+{hp1} ({h}-day holding), from factors known at
   the close of day t.
-- Model: LightGBM on the whole library (Alpha158 + factors accepted so far), retrained for every check.
+- Model used for decisions: a ridge regression on the whole library (Alpha158 + factors accepted so far), refitted
+  for every check (fast and deterministic, so one factor's contribution is measurable). The final evaluation also
+  reports LightGBM.
 - Data shown to you: training 2008-2018 and three validation years (Y1, Y2, Y3, consecutive). Later periods exist
   and are never shown to you or used to make decisions.
 - Screen (every candidate): formula size <= {max_size} nodes and depth <= {max_depth}; structural similarity to every
   library factor < {sim}; no over-used sub-formula (listed below); rank correlation with every library factor
   < {corr}; and *incremental Rank IC* - correlation with the part of the target the current model does not already
   predict - must have the same sign in Y1, Y2 and Y3 with a mean magnitude >= {minc}.
-- Full check (best 2 screened candidates per round): retrain with the factor; accepted only if validation Rank IC
-  rises by more than {thr:.4f} on average (set from adding pure-noise factors with the same seeds) and rises in
-  at least 2 of the 3 years.
+- Full check (best {fc} screened candidates per round): refit with the factor; accepted only if validation Rank IC
+  rises by more than {thr:.4f} on average (set from adding pure-noise factors) and rises in at least 2 of the 3
+  years.
   At most one factor is accepted per round.
 """
 
@@ -376,7 +413,7 @@ def build_prompt_v2(arm: Arm) -> str:
     st = arm.state
     pool = {"csi300": "CSI 300", "csi500": "CSI 500", "csi1000": "CSI 1000"}[st["pool"]]
     parts = [SCENARIO_V2.format(pool=pool, h=st["horizon"], hp1=st["horizon"] + 1, max_size=MAX_SIZE, max_depth=MAX_DEPTH,
-                                sim=MAX_STRUCT_SIM, corr=MAX_RANK_CORR, minc=MIN_INCR, thr=st["threshold"]),
+                                sim=MAX_STRUCT_SIM, corr=MAX_RANK_CORR, minc=MIN_INCR, thr=st["threshold"], fc=FULL_CHECKS),
              "== Factor expression language ==\n" + dsl.reference(),
              "== Library ==\n" + alpha158_summary()]
     mined = [(n, e, o) for n, e in st["library"].items() if (o := st["origin"][n]) != "Alpha158"]
@@ -386,7 +423,7 @@ def build_prompt_v2(arm: Arm) -> str:
             f"  {n} = {e}  ({o}; gain per year {led.get(n, {}).get('delta')})" for n, e, o in mined)
     b = st["base_blocks"]
     parts.append(f"Current validation Rank IC per year (Y1, Y2, Y3): {b[0]:.4f}, {b[1]:.4f}, {b[2]:.4f}; mean {np.mean(b):.4f}. "
-                 f"Seed noise of the mean: {st['seed_sd']:.4f}.")
+                 f"Acceptance threshold: {st['threshold']:.4f}.")
     tree_lines = []
     for nid, n in st["tree"].items():
         line = (f"  {nid} (parent {n['parent']}, round {n['round']}): {n['hypothesis'][:140]} | tried {n['n']}, screened "

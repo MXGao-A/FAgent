@@ -24,7 +24,7 @@ def test_locked_periods(ws):
 
 
 def test_screener_finds_planted_reversal_and_rejects_noise(ws):
-    _, pred = v2.block_scores(ws, LIB, seeds=(0,))
+    _, pred = v2.block_scores(ws, LIB, lam=100.0)
     scr = v2.Screener(ws, LIB, pred)
     good = scr.check("-ts_sum(returns, 5)", set())
     assert good["status"] == "screened" and all(v > 0 for v in good["incr"].values())
@@ -37,7 +37,7 @@ def test_round_logs_every_candidate(ws, tmp_path, monkeypatch):
     monkeypatch.setattr(v2, "SEEDS", (0,))
     arm = v2.Arm.open(tmp_path / "arm")
     monkeypatch.setattr(v2, "alpha158_full", lambda: dict(LIB))
-    v2.init_arm(arm, "llm", ws, "csi300", 1, noise_seeds=(0, 1), null_draws=2)
+    v2.init_arm(arm, "llm", ws, "csi300", 1, null_draws=2)
     reply = {"notes": [], "expansions": [{"parent": "R", "hypothesis": "reversal", "reason": "x",
              "factors": [{"name": "REV5", "expression": "-ts_sum(returns, 5)"}, {"name": "BAD", "expression": "ts_mean(close, -1)"}]}]}
     prompt = v2.build_prompt_v2(arm)
