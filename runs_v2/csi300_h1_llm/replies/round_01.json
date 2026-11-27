@@ -1,0 +1,41 @@
+{
+  "notes": [],
+  "expansions": [
+    {
+      "parent": "R",
+      "hypothesis": "Overnight (close-to-open) and intraday (open-to-close) returns carry different information in A-shares: overnight gaps reflect retail/news-driven demand and tend to reverse, while their persistence and divergence from intraday moves predict next-day returns.",
+      "reason": "Alpha158 only uses OPEN0 for today's open relative to close and has no rolling decomposition of returns into overnight vs intraday parts, so gap persistence and gap-intraday divergence are not represented.",
+      "factors": [
+        {"name": "OVN_GAP_MEAN5", "description": "5-day mean overnight gap return", "expression": "ts_mean(open / delay(close, 1) - 1, 5)"},
+        {"name": "INTRA_MINUS_OVN20", "description": "20-day mean intraday return minus 20-day mean overnight return", "expression": "ts_mean(close / open - 1, 20) - ts_mean(open / delay(close, 1) - 1, 20)"},
+        {"name": "OVN_GAP_Z20", "description": "Today's overnight gap z-scored against its own 20-day history", "expression": "ts_zscore(open / delay(close, 1), 20)"},
+        {"name": "OVN_INTRA_CORR20", "description": "20-day correlation between overnight and intraday returns (reversal vs continuation of gaps)", "expression": "ts_corr(open / delay(close, 1), close / open, 20)"},
+        {"name": "OVN_GAP_RANK_SUM10", "description": "10-day sum of cross-sectional rank of overnight gaps, demeaned", "expression": "ts_sum(rank(open / delay(close, 1)) - 0.5, 10)"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Price impact of trading (Amihud illiquidity) and its recent change, plus a liquidity-size proxy, predict short-horizon returns via liquidity premium and liquidity-shock reversal.",
+      "reason": "Alpha158 features are all scale-free per stock (ratios to own close/volume) and never combine absolute return with dollar volume or compare stocks' trading size cross-sectionally, so illiquidity and size effects are absent.",
+      "factors": [
+        {"name": "AMIHUD20", "description": "Cross-sectional rank of 20-day mean |return| per dollar traded", "expression": "rank(ts_mean(abs(returns) / dollar_volume, 20))"},
+        {"name": "AMIHUD_CHG_5_60", "description": "Log ratio of short-term to long-term Amihud illiquidity", "expression": "log(ts_mean(abs(returns) / dollar_volume, 5) / ts_mean(abs(returns) / dollar_volume, 60))"},
+        {"name": "DVOL_SIZE20", "description": "Cross-sectional rank of log 20-day mean dollar volume (liquidity/size proxy)", "expression": "rank(log(ts_mean(dollar_volume, 20)))"},
+        {"name": "ABSRET_DVOL_CORR20", "description": "20-day correlation of absolute return with log dollar volume", "expression": "ts_corr(abs(returns), log(dollar_volume), 20)"},
+        {"name": "DVOL_SHOCK_RANK", "description": "Cross-sectional rank of today's dollar volume relative to its 60-day mean", "expression": "rank(dollar_volume / ts_mean(dollar_volume, 60))"}
+      ]
+    },
+    {
+      "parent": "R",
+      "hypothesis": "Higher-moment and market-relative risk features (return skewness, lottery-like max returns, market co-movement, range-volatility regime) predict next-day returns through retail lottery preference and idiosyncratic-risk mispricing in A-shares.",
+      "reason": "Alpha158 has standard deviations and price-level max/min but no return skewness, no measure of co-movement with the cross-sectional market return, and no short-vs-long range-volatility ratio.",
+      "factors": [
+        {"name": "RET_SKEW20", "description": "20-day skewness of daily returns", "expression": "ts_skew(returns, 20)"},
+        {"name": "LOTTERY20", "description": "Max daily return over 20 days minus the 20-day mean return", "expression": "ts_max(returns, 20) - ts_mean(returns, 20)"},
+        {"name": "MKT_CORR60", "description": "60-day correlation of stock return with the cross-sectional mean return", "expression": "ts_corr(returns, returns - demean(returns), 60)"},
+        {"name": "IDIO_VOL_SHARE20", "description": "Share of return variance that is idiosyncratic (market-demeaned) over 20 days", "expression": "ts_std(demean(returns), 20) / ts_std(returns, 20)"},
+        {"name": "RANGE_VOL_RATIO", "description": "Ratio of 5-day to 60-day mean log high-low range", "expression": "ts_mean(log(high / low), 5) / ts_mean(log(high / low), 60)"}
+      ]
+    }
+  ]
+}

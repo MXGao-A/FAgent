@@ -99,15 +99,17 @@ class Workspace:
 
     def column(self, expr: str) -> np.ndarray:
         """Values of one factor on the sample table (cached in memory and, optionally, on disk)."""
+        if expr.startswith("__raw:"):                                # injected column (used for null experiments)
+            return self._cols[expr]
         key = dsl.to_string(dsl.parse(expr))
         if key not in self._cols:
             path = self._cache_dir / (hashlib.sha1(f"v{dsl.VERSION}:{key}".encode()).hexdigest()[:16] + ".npy") if self._cache_dir else None
             if path is not None and path.exists():
-                col = np.load(path)
-            else:
-                col = self._take(self.evaluator(key))
-                if path is not None:
-                    np.save(path, col)
+                return np.load(path, mmap_mode="r")               # disk cache: keep memory flat
+            col = self._take(self.evaluator(key))
+            if path is not None:
+                np.save(path, col)
+                return np.load(path, mmap_mode="r")
             self._cols[key] = col
         return self._cols[key]
 
