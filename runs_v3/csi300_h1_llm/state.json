@@ -222,7 +222,10 @@
   "SIGMA2_XSGAIN3_RANKMAX10_MINUS_M": "(ts_max(rank(where((returns > (2 * ts_std(returns, 60))), demean(pct_change(close, 3)), 0)), 10) - ts_median(rank(pct_change(close, 3)), 150))",
   "RANKQ80_10_HEAVY120_SIGNSUM5_MIN": "(ts_quantile(rank(where((volume > ts_quantile(volume, 120, 0.9)), ts_sum(sign(returns), 5), 0)), 10, 0.8) - ts_median(rank(ts_sum(sign(returns), 5)), 180))",
   "SIGNVOL_IMB_SHIFT5_60": "((ts_sum((sign(returns) * volume), 5) / (ts_sum(volume, 5) + 1)) - (ts_sum((sign(returns) * volume), 60) / (ts_sum(volume, 60) + 1)))",
-  "HEAVY120_XSOFFLOW20_RANKMAX20_MI": "(ts_max(rank(where((volume > ts_quantile(volume, 120, 0.9)), demean((close / ts_min(low, 20))), 0)), 20) - ts_median(rank((close / ts_min(low, 20))), 120))"
+  "HEAVY120_XSOFFLOW20_RANKMAX20_MI": "(ts_max(rank(where((volume > ts_quantile(volume, 120, 0.9)), demean((close / ts_min(low, 20))), 0)), 20) - ts_median(rank((close / ts_min(low, 20))), 120))",
+  "ACTIVE5V120_XSCV5_RANKMAX20_MINU": "(ts_max(rank(where((ts_mean(volume, 5) > (1.5 * ts_mean(volume, 120))), demean((close / delay(vwap, 5))), 0)), 20) - ts_median(rank((close / delay(vwap, 5))), 150))",
+  "RANKQ80_10_RECVOL10_VWAPPRIORC_M": "(ts_quantile(rank(where((volume > ts_max(delay(volume, 1), 10)), (vwap / delay(close, 1)), 1)), 10, 0.8) - ts_median(rank((vwap / delay(close, 1))), 150))",
+  "RANKQ80_10_MODUP_CLOSEVWAP10_MIN": "(ts_quantile(rank(where(((returns > 0.01) * (returns < 0.03)), (close / delay(ts_mean(vwap, 10), 1)), 1)), 10, 0.8) - ts_median(rank((close / delay(ts_mean(vwap, 10), 1))), 180))"
  },
  "origin": {
   "RESI5": "Alpha20",
@@ -443,7 +446,10 @@
   "SIGMA2_XSGAIN3_RANKMAX10_MINUS_M": "round 43",
   "RANKQ80_10_HEAVY120_SIGNSUM5_MIN": "round 44",
   "SIGNVOL_IMB_SHIFT5_60": "round 44",
-  "HEAVY120_XSOFFLOW20_RANKMAX20_MI": "round 44"
+  "HEAVY120_XSOFFLOW20_RANKMAX20_MI": "round 44",
+  "ACTIVE5V120_XSCV5_RANKMAX20_MINU": "round 45",
+  "RANKQ80_10_RECVOL10_VWAPPRIORC_M": "round 45",
+  "RANKQ80_10_MODUP_CLOSEVWAP10_MIN": "round 45"
  },
  "tree": {
   "R": {
@@ -6915,7 +6921,9 @@
    "hypothesis": "Lottery concentration: when most of a stock's recent absolute movement came from a single day, the price is driven by a one-off jump that attracts lottery demand and subsequently reverts.",
    "reason": "Concentrated single-day moves draw retail attention in A-shares, which overprices the stock briefly, so the next-day return is lower; diffuse movement does not.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "Max-share of absolute returns flips sign in all three forms (|IC| <= 0.005). Concentration of movement on one day carries no 1-day signal. Drop."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6928,7 +6936,9 @@
    "hypothesis": "Signed volume imbalance: the share of volume traded on up days versus down days reveals net buying pressure that has already been absorbed into price and tends to reverse.",
    "reason": "Heavy up-day volume in A-shares reflects retail chasing; once that demand is exhausted the price reverts over the next day, while down-day volume dominance marks capitulation.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "The 5-vs-60 signed-volume imbalance shift was accepted (-0.014/-0.020/-0.015). The 20-day level is 0.97 with UPDOWN_VOL_SHARE20 and the 60-day dollar version is weak. Only the shift form of the imbalance adds anything."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -6941,7 +6951,9 @@
    "hypothesis": "Candle conviction: the fraction of the daily range covered by the open-to-close body shows whether sessions are decisive or indecisive; persistently decisive bodies mark directional crowding.",
    "reason": "Large-body sessions indicate one-sided order flow that overshoots, while small bodies with long wicks indicate two-sided liquidity; the former should revert more next day.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "Body fraction and signed body flip or are weak (<= 0.010). Candle conviction carries no stable signal. Drop."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6954,7 +6966,9 @@
    "hypothesis": "Price-channel width and position: the width of the recent high-low channel relative to its own history, and where close sits inside it, separate breakout regimes from range-bound regimes.",
    "reason": "Stocks with unusually wide channels have absorbed speculative flows and mean-revert, while position within a channel captures overextension relative to recent support and resistance.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "Channel width ts_rank is weak (0.012, fading in Y3), mid-channel deviation flips in Y2 and the width shift is null. Price-channel geometry is not predictive. Drop."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6967,7 +6981,9 @@
    "hypothesis": "The short q80 against a long median works under the 120-day heavy gate, but return fields collapse; replace the field with distance-from-extreme and sign-count fields, which worked under the rank-max form.",
    "reason": "Distance-from-extreme on heavy days captures where heavy flow bought relative to the recent top, a different object than the heavy-day return itself.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "The heavy-120 sign-sum q80 was accepted but has a weak Y3 (-0.006). The heavy-120 drawdown q80 just misses (0.0146) and off-low flips in Y3. Non-return fields under the long heavy gate are marginal."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -6980,7 +6996,9 @@
    "hypothesis": "Rank-space q90-minus-median works on compact stretch fields, but activity-shift and range-lift windows are saturated; the weakest step is the field, so use trend-stretch and turnover-concentration fields.",
    "reason": "Unusually high recent stretch relative to the stock's own history marks overshooting that reverts, and these fields are not yet in the library.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "MA60 deviation is a structural repeat, DV concentration flips in Y3 and vwap stretch is 0.82 with low-lift 5/20. Stretch-from-low fields are taken; new stretch fields must use a different reference."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6993,7 +7011,9 @@
    "hypothesis": "The short q80 against a long median works on prior-vwap reference fields under the big-up gate, which is saturated; the weakest step is the gate direction, so test the mirror big-down gate and the high reference.",
    "reason": "Where a stock closes or trades relative to the prior vwap on large down days measures whether selling overshot, an asymmetric event not yet in the library.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "Big-down close/prior-vwap (0.73) and vwap change (0.84) correlate with the big-up factor, and high/prior-vwap flips in Y3. Prior-vwap fields are saturated under any big-move gate."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -7006,7 +7026,9 @@
    "hypothesis": "The rank-space MAX of gated excess gains normalised against own history works with volume gates; use extreme volume gates (3x mean, 60-day record, sustained 3-day surge) at the monthly horizon.",
    "reason": "Extreme volume events mark retail attention peaks; the excess gains attached to them overshoot and revert next day, and stricter gates should separate from existing heavy factors.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "3x spike, 60-day record volume and 3-day surge gates all have strong IC (0.022-0.027) but are 0.72-0.76 with relative-volume factors. Extreme-volume gates collapse onto existing activity factors."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -7019,7 +7041,9 @@
    "hypothesis": "The rank-space MAX of 120-day heavy-volume excess moves works when the field is compact and new; use lift-off-low, max-return and volatility fields.",
    "reason": "Heavy flow concentrated in stocks that have rebounded far off lows, posted a big single day, or become volatile marks speculative crowding that reverts.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "Heavy-120 off-low-20 was accepted (weak Y3); max-return field is weak (0.014) and the std field flips. Location fields keep working under the heavy-120 gate, risk fields do not."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -7032,11 +7056,143 @@
    "hypothesis": "Rank-space own-history normalisation of heavy-activity gains works at the weekly horizon; switch the activity gate to dollar-volume quantiles and short-window volume quantiles.",
    "reason": "Dollar-volume and short-window activity gates pick different days than share-volume 40/120 gates, so the weekly excess gains attached to them may carry the same reversal without collinearity.",
    "round": 44,
-   "notes": [],
+   "notes": [
+    "Dollar-volume heavy gates (0.71, 0.80) and the 20-day q95 gate (0.89) correlate with volume-heavy factors. Switching volume to dollar volume does not create new information."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0226
+  },
+  "N441": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The coupling between absolute price moves and trading volume measures how much price discovery is volume-driven; stocks where moves happen without volume (low coupling) are driven by thin, reversible flow.",
+   "reason": "Weak price-volume coupling marks moves without information that tend to reverse next day, while strong coupling marks informed trading.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00993
+  },
+  "N442": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How opening gaps are treated during the session, faded or extended, reveals whether overnight demand is retail noise or informed; habitual gap fading signals overpriced opens.",
+   "reason": "Stocks whose up-gaps routinely fade attract overnight chasing that is reversed, a pattern that persists into the next day's return.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0041
+  },
+  "N443": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Path efficiency (net move divided by the total distance travelled) separates directional price discovery from back-and-forth noise.",
+   "reason": "Efficient paths reflect persistent order flow that keeps going or exhausts, while inefficient paths reflect liquidity noise; the difference shapes next-day reversal.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01297
+  },
+  "N444": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The ratio of intraday range to close-to-close volatility (a noise ratio) shows how much of the trading is intraday churning that is not reflected in closing prices.",
+   "reason": "High intraday churning relative to net moves indicates speculative two-way trading, linked to short-horizon overpricing and reversal.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0049
+  },
+  "N445": {
+   "parent": "N278",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "The short rank-space q80 against a long median works on event-gated fields, but return fields collapse; rewrite the field to intraday excursions from the prior close (high or vwap versus prior close) under new cross-sectional relative-volume gates.",
+   "reason": "Excursion fields capture intraday overreach on active days, which differs from close-to-close returns and reverses next day.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0233
+  },
+  "N446": {
+   "parent": "N437",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Prior-vwap fields are saturated under big-move gates; rewrite the reference to the day's low relative to longer cost references (prior-vwap low, 10-day vwap mean) and the gate to moderate up days.",
+   "reason": "Where the low sits relative to recent cost on up days measures whether buyers defended cost, a different dimension from where the close sits.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.017
+  },
+  "N447": {
+   "parent": "N275",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Rank-space q90-minus-median transfers to stretch fields, but stretch-from-low and MA deviations are taken; rewrite the field to volume-weighted cost basis, channel position and volatility-scaled momentum.",
+   "reason": "Unusually high recent readings of cost-basis gain or risk-adjusted momentum versus own history mark crowded positions that reverse.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02413
+  },
+  "N448": {
+   "parent": "N206",
+   "second_parent": "N368",
+   "op": "crossover",
+   "hypothesis": "The rank-space MAX of gated excess gains normalised against own history works with volume gates; use cross-sectional relative-volume gates and volume dry-up gates, which are not yet in the library.",
+   "reason": "Gains made on cross-sectionally exceptional activity or on drying volume are both attention-driven and should reverse once normalised by own history.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0107
+  },
+  "N449": {
+   "parent": "N206",
+   "second_parent": "N339",
+   "op": "crossover",
+   "hypothesis": "The rank-space MAX of heavy-volume excess gains at weekly-to-monthly horizons works with own-history normalisation; use a one-year heavy-volume gate and new compact fields (15-day gain, MA20 stretch, vwap 10-day gain).",
+   "reason": "Gains on volume that is heavy relative to a whole year mark rarer attention peaks than the 40/120-day gates, so they should carry a distinct reversal signal.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0
+  },
+  "N450": {
+   "parent": "N206",
+   "second_parent": "N318",
+   "op": "crossover",
+   "hypothesis": "Own-history normalisation of heavy-activity gains works at the weekly horizon; use a sustained-activity gate (5-day mean volume well above its 120-day mean) and new weekly fields (vwap-referenced gain, up-day count).",
+   "reason": "Sustained heavy activity weeks with strong relative gains attract momentum traders who exit quickly, producing next-day reversal.",
+   "round": 45,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0295
   }
  },
  "rounds": [
@@ -8432,6 +8588,38 @@
    "accepted": 3,
    "library_size": 219,
    "seconds": 65.9
+  },
+  {
+   "round": 45,
+   "expanded": [
+    "N441",
+    "N442",
+    "N443",
+    "N444",
+    "N445",
+    "N446",
+    "N447",
+    "N448",
+    "N449",
+    "N450"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 9,
+    "weak": 5,
+    "too_complex": 3,
+    "correlated": 6,
+    "accepted": 3,
+    "invalid": 4
+   },
+   "accepted": 3,
+   "library_size": 222,
+   "seconds": 47.0
   }
  ]
 }
