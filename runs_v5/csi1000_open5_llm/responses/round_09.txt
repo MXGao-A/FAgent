@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N71", "note": "All three overnight/intraday decompositions used (close-open)/open and were structural copies of ROC0; overnight vs intraday split cannot be expressed without that sub-formula. Abandon."},
+    {"node": "N72", "note": "Return autocorrelation flipped sign and variance-ratio / weekly autocorrelation were weak (|IC| <= 0.01); price-efficiency measures are not priced. Abandon."},
+    {"node": "N73", "note": "Capital-gains overhang has decent IC (0.04-0.06) but is short-only or correlated 0.77 with TREND_SHARPE60; VWAP-volume correlation flipped in 2021. Overhang is trend quality again."},
+    {"node": "N74", "note": "Volatility regime shifts (20/120 vol ratio, vol rank, scaled max) have stable IC 0.02-0.04 but negative long bp every year: they identify losers only. Abandon regime-shift levels for the long book."},
+    {"node": "N75", "note": "Participation in down-market days flipped sign in 2021 and the range share was a RANGE copy; market-state-conditioned activity is not stable."},
+    {"node": "N76", "note": "Gap-up peak age and VWAP-jump age were accepted (IC ~0.02 steady); gap-down trough age was unstable. Recency of upside auction events works, downside does not."},
+    {"node": "N77", "note": "Early-vs-late session correlation was accepted with small IC and positive long bp in 2020-2021; intraday autocorrelation copied ROC0 and lagged late-pressure carry was unstable."},
+    {"node": "N78", "note": "Scaled 5% idio left tail at 120d was accepted (long bp negative in 2020); downside-vol regime was short-only and loss-volume correlation unstable. Tail shape works only at the level, not as a regime."},
+    {"node": "N79", "note": "Weekly idio-vol persistence and idio-vol trend were both accepted (IC 0.016-0.041); range regime was a RANGE copy. Persistence and slope of risk add orthogonal signal."},
+    {"node": "N80", "note": "Peak attention-rank age and peak closing-premium age were accepted; signed-flow peak age hit 0.70 correlation with UPVOL_PEAK_AGE120. The event-recency family is close to saturation around dollar-volume peaks."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Day-to-day range containment: stocks that frequently print inside days (range within the prior day's range) are in calm consolidation, while stocks that often close below the prior day's low or print outside days are subject to disorderly repricing.",
+      "reason": "Bar-to-bar range breaches capture information-flow intensity and order imbalance with a discrete, outlier-robust construction not used by any library family; calm consolidators should be under-owned by lottery seekers and outperform.",
+      "factors": [
+        {"name": "INSIDE_DAY_FREQ60", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 60)", "mechanism": "Counts the share of inside days over 60 days; frequent consolidation signals low disagreement and absence of retail chasing, so top-ranked calm stocks should earn the low-risk premium."},
+        {"name": "BREAKDOWN_CLOSE_FREQ60", "expression": "-(ts_mean((close < delay(low, 1)), 60))", "mechanism": "Penalises stocks that often close below the prior day's low, a sign of persistent forced selling; stocks rarely breaking down should outperform."},
+        {"name": "OUTSIDE_DAY_FREQ60", "expression": "-(ts_mean(((high > delay(high, 1)) * (low < delay(low, 1))), 60))", "mechanism": "Outside days mark two-sided disorderly trading; stocks with few such days have orderly price discovery and should be favoured."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where volume trades inside the daily range: if the VWAP sits near the day's low, most volume was absorbed at low prices (support); its location relative to the candle body and its stability reveal who controls the session.",
+      "reason": "VWAP location in the high-low range is a volume-weighted measure of intraday demand distinct from close location and from close-VWAP premium, both of which are in the library.",
+      "factors": [
+        {"name": "VWAP_LOC60", "expression": "-(ts_mean(((vwap - low) / ((high - low) + 1e-06)), 60))", "mechanism": "Low average VWAP location means volume is repeatedly absorbed near the lows by patient buyers, so high-ranked stocks should drift up."},
+        {"name": "VWAP_LOC_STD60", "expression": "-(ts_std(((vwap - low) / ((high - low) + 1e-06)), 60))", "mechanism": "A stable intraday volume location indicates consistent institutional participation rather than erratic retail bursts; stable stocks should outperform."},
+        {"name": "VWAP_BODY_GAP60", "expression": "ts_mean(((vwap - ((open + close) / 2)) / vwap), 60)", "mechanism": "Measures whether volume trades above the candle-body midpoint, i.e. buyers paying up through the session; persistent above-midpoint trading signals accumulation."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional extremity frequency: stocks that are often among the day's top or bottom decile movers are lottery-like attention magnets, while stocks rarely at the extremes are ignored and underpriced.",
+      "reason": "Counting decile extremes in the cross-section is magnitude-free and market-neutral, so it measures repeated attention-grabbing rather than volatility level, giving a different ranking from IVOL60 and SKEW60.",
+      "factors": [
+        {"name": "TOP_DECILE_FREQ60", "expression": "-(ts_mean((rank(returns) > 0.9), 60))", "mechanism": "Stocks that rarely rank in the day's top decile attract less lottery demand and are not overpriced, so they should outperform."},
+        {"name": "EXTREME_BALANCE60", "expression": "(ts_mean((rank(returns) < 0.1), 60) - ts_mean((rank(returns) > 0.9), 60))", "mechanism": "Net excess of bottom-decile over top-decile days captures overreaction to bad news without lottery upside; high values mark oversold neglected stocks that rebound."},
+        {"name": "MIDDLE_PACK_FREQ120", "expression": "ts_mean(((rank(returns) > 0.3) * (rank(returns) < 0.7)), 120)", "mechanism": "Stocks that usually move with the middle of the pack are quiet and neglected by speculators, so they should earn the anti-lottery premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Resilience against the crowd: stocks that earn positive idiosyncratic returns on days when market breadth is very weak have genuine buyers, while those that only outperform in broad rallies ride retail beta.",
+      "reason": "Conditioning idiosyncratic returns on breadth extremes isolates demand that is independent of the herd, unlike downside beta or style exposure which were already shown unstable.",
+      "factors": [
+        {"name": "WEAK_BREADTH_IDIO60", "expression": "ts_mean(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 60)", "mechanism": "Average idiosyncratic return on very weak-breadth days; stocks holding up when most fall show supported demand and should keep outperforming."},
+        {"name": "BROAD_RALLY_IDIO60", "expression": "-(ts_mean(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 60))", "mechanism": "Stocks that outperform mostly in broad rallies are retail-beta names that later give back, so penalising them favours steadier winners."},
+        {"name": "BREADTH_RESILIENCE_SPREAD120", "expression": "(ts_mean(where((mkt_breadth < 0.4), (returns - mkt_ret), 0), 120) - ts_mean(where((mkt_breadth > 0.6), (returns - mkt_ret), 0), 120))", "mechanism": "The gap between weak-breadth and strong-breadth idio returns ranks stocks whose relative strength is counter-cyclical, a signature of informed holders."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Asymmetry in the opening auction relative to the prior session's cost basis and at the monthly horizon: stocks whose opens relative to yesterday's VWAP have a heavy down tail, or whose monthly returns are positively skewed, carry asymmetric risk different from daily close-to-close idio vol.",
+      "reason": "Moving from close-to-close idio returns to open-vs-prior-VWAP auction moves and to 20-day return skew changes both the field and the time scale, so the factors should not correlate with the parent's daily semivolatility.",
+      "factors": [
+        {"name": "AUCTION_VWAP_ASYM120", "expression": "(ts_std(min(((open / delay(vwap, 1)) - 1), 0), 120) / (ts_std(max(((open / delay(vwap, 1)) - 1), 0), 120) + 1e-06))", "mechanism": "High values mean auction risk is concentrated on the downside rather than upside lottery gaps; such stocks are not bid up by retail and should outperform."},
+        {"name": "AUCTION_VWAP_PREM60", "expression": "-(ts_mean((open / delay(vwap, 1)), 60))", "mechanism": "Persistent opens above the prior day's cost basis reveal overnight retail overpricing that fades; stocks with low auction premium should win."},
+        {"name": "MONTHLY_SKEW200", "expression": "-(ts_skew(pct_change(close, 20), 200))", "mechanism": "Positive skew of monthly returns marks lottery stocks at a slower horizon than daily skew; low monthly-skew stocks avoid the lottery overpricing and outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Attention synchronisation: instead of the timing of a stock's own volume spikes, whether its trading activity is driven by market-wide moves and breadth (herd attention) or is concentrated in a few idiosyncratic bursts.",
+      "reason": "Stocks whose traded value rises with market turmoil are held by herding retail traders and are overpriced in exuberant phases; using market fields and the shape of the dollar-volume distribution is orthogonal to spike recency.",
+      "factors": [
+        {"name": "DVOL_MKTMOVE_SYNC60", "expression": "-(ts_corr(dollar_volume, abs(mkt_ret), 60))", "mechanism": "Low sensitivity of traded value to market moves means the stock is not a herd vehicle, so it is not overpriced in hot markets and should outperform."},
+        {"name": "DVOL_BREADTH_SYNC60", "expression": "-(ts_corr(dollar_volume, mkt_breadth, 60))", "mechanism": "Stocks whose activity jumps on broad up days are momentum-chasing targets; low correlation favours stocks traded for their own reasons."},
+        {"name": "DVOL_CONCENTRATION120", "expression": "-((ts_quantile(dollar_volume, 120, 0.9) / (ts_median(dollar_volume, 120) + 1)))", "mechanism": "A high top-decile to median traded-value ratio means attention arrives in bursts that leave overpricing; evenly traded stocks should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N23", "second_parent": "",
+      "hypothesis": "High-volume return premium and liquidity-led volatility: unusual trading activity raises a stock's visibility and predicts subsequent idiosyncratic returns, and at the weekly horizon liquidity that leads volatility marks informed trading.",
+      "reason": "Tests volume leading returns (Gervais-Kaniel-Mingelgrin) and weekly liquidity-to-volatility lead rather than range-return feedback, using dollar volume and weekly aggregates instead of the daily range.",
+      "factors": [
+        {"name": "HVRP_CORR60", "expression": "ts_corr(delay((dollar_volume / ts_mean(dollar_volume, 20)), 1), (returns - mkt_ret), 60)", "mechanism": "Stocks whose abnormal volume is followed by idio gains have visibility-driven demand that persists, so high-ranked names keep outperforming."},
+        {"name": "WEEKLY_LIQ_VOL_LEAD120", "expression": "-(ts_corr(delay(ts_mean(dollar_volume, 5), 5), ts_std(returns, 5), 120))", "mechanism": "When heavy trading predicts next-week turbulence, trading is speculative; stocks without that link are calmer and should earn the low-risk premium."},
+        {"name": "WEEKLY_RANGE_RET_CORR120", "expression": "ts_corr(pct_change(close, 5), ts_mean(((high - low) / vwap), 5), 120)", "mechanism": "Stocks whose weekly range expands in up weeks rather than down weeks have upside-driven risk without panic selling, and should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N23", "second_parent": "N2",
+      "hypothesis": "Directional illiquidity: price impact measured by range per unit traded value that is much larger on down days than up days reveals fragile liquidity, while impact that feeds back from returns shows illiquidity-driven volatility.",
+      "reason": "Combines the feedback structure of N23 with the illiquidity premium of N2 using a range-based impact measure, which avoids the over-used Amihud sub-formula and captures asymmetric liquidity provision.",
+      "factors": [
+        {"name": "DOWN_UP_RANGE_IMPACT60", "expression": "-((ts_mean(where((returns < 0), (((high - low) / vwap) / (dollar_volume + 1)), 0), 60) / (ts_mean(where((returns > 0), (((high - low) / vwap) / (dollar_volume + 1)), 0), 60) + 1e-15)))", "mechanism": "Stocks whose liquidity does not evaporate on down days relative to up days have resilient demand and should outperform."},
+        {"name": "ILLIQ_GAP_TREND120", "expression": "-(ts_slope((rank(ts_mean(((high - low) / vwap), 20)) - rank(ts_mean(dollar_volume, 20))), 120))", "mechanism": "A falling range-to-liquidity rank gap means price risk is shrinking relative to liquidity, a quieting stock that should earn the low-risk premium."},
+        {"name": "IMPACT_RET_FEEDBACK60", "expression": "-(ts_corr(delay((returns - mkt_ret), 1), (rank(((high - low) / vwap)) - rank(dollar_volume)), 60))", "mechanism": "If idio losses raise next-day relative illiquidity, the stock is fragile; stocks without this feedback have stable liquidity and should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N4",
+      "hypothesis": "Low-risk through event counts and closing-pressure stability: stocks with few large idiosyncratic crashes or jumps and stable close-versus-VWAP behaviour are low-risk in a way that is asymmetric and robust to outliers.",
+      "reason": "Discrete event counts worked for near-limit tails; applying them to idiosyncratic moves and to intraday closing-pressure dispersion combines asymmetry with the low-risk anomaly without copying IVOL60.",
+      "factors": [
+        {"name": "IDIO_CRASH_FREQ60", "expression": "-(ts_mean(((returns - mkt_ret) < -0.04), 60))", "mechanism": "Penalises frequent idiosyncratic crashes; stocks with few downside events carry less jump risk and should outperform."},
+        {"name": "IDIO_JUMP_FREQ60", "expression": "-(ts_mean(((returns - mkt_ret) > 0.05), 60))", "mechanism": "Frequent idiosyncratic up-jumps attract lottery demand and overpricing; stocks without them should outperform."},
+        {"name": "CLOSE_PREM_STD60", "expression": "-(ts_std(((close - vwap) / vwap), 60))", "mechanism": "Stable closing pressure relative to VWAP means no erratic end-of-day manipulation or panic, a quiet low-risk profile that should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N2",
+      "hypothesis": "Attention decay in illiquid stocks: how far current traded value has fallen from its recent peak, the recency of the most illiquid relative day, and the number of attention spikes together identify neglected stocks that have digested past attention.",
+      "reason": "Combines attention-event timing (N14) with the illiquidity premium (N2): stocks whose attention has fully faded and that are not repeatedly spiking are neglected and earn an illiquidity-like premium.",
+      "factors": [
+        {"name": "ATTN_AFTERGLOW120", "expression": "-((ts_mean(dollar_volume, 5) / (ts_max(dollar_volume, 120) + 1)))", "mechanism": "Low current traded value relative to the 120d peak means past attention has faded and overpricing has unwound, so these neglected stocks should outperform."},
+        {"name": "ILLIQ_PEAK_AGE120", "expression": "ts_argmax((rank(((high - low) / vwap)) - rank(dollar_volume)), 120)", "mechanism": "Days since the stock's most illiquid relative day; a recent illiquidity shock carries unresolved risk, so long-past shocks rank higher."},
+        {"name": "ATTN_SPIKE_COUNT120", "expression": "-(ts_sum((dollar_volume > (3 * ts_median(dollar_volume, 60))), 120))", "mechanism": "Stocks with many extreme traded-value spikes are recurrent speculation targets; those with few spikes are calm and should outperform."}
+      ]
+    }
+  ]
+}

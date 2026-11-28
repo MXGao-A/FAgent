@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N71", "note": "Style-spread exposure (relative return vs index_ret - mkt_ret) and breadth-minus-market correlation are sign-unstable or near zero (|IC| <= 0.009); size-style tilt carries no signal inside CSI 1000, prune."},
+    {"node": "N72", "note": "MAX effect is very strong (IC 0.04-0.06) but the raw max idio return is a 0.87 copy of IVOL20, max+min asymmetry is crowded into ROC20 and the vol-scaled tail is short-only; lottery demand is already captured by volatility and momentum families."},
+    {"node": "N73", "note": "Morning drive (vwap vs open) has strong IC but is -0.73 correlated with ROC20 and has no long side; late-minus-early is short-only and vwap range position is weak, so intraday timing lives in the short leg."},
+    {"node": "N74", "note": "Best node of round 8: limit-down frequency, broken-board frequency and crash frequency all joined; broken-board has the strongest long bp (4-14 bp every year), so extreme-event counting is productive."},
+    {"node": "N75", "note": "Lower-shadow support joined with stable IC (-0.024 to -0.033) though long bp is negative in 2019-2020; semi-range asymmetry is strong but crowded into TREND_QUALITY60 and upper-shadow vs dv rank is weak."},
+    {"node": "N76", "note": "Shape of the dollar-volume distribution (skew, dry-up ratio) is sign-unstable and median/mean was a repeat; volume-distribution shape adds nothing, prune."},
+    {"node": "N77", "note": "Liquidity resilience: dv persistence is noise, dv rank drawdown restates DV_LEVEL60 and dv z-score mean is 0.71 with LOUD_IDIO_SHARE40; no independent resilience signal."},
+    {"node": "N78", "note": "Only lagged return vs 5-day dv-rank change joined (IC 0.013-0.024, long bp positive every year); illiquidity-rank and weekly range-rank correlations are weak."},
+    {"node": "N79", "note": "Depth-rank trajectory (shift, min, range-dv rank correlation) is sign-unstable in every form; cross-sectional depth rank dynamics are dead, prune."},
+    {"node": "N80", "note": "Relative returns on dv-expansion days are very strong and stable (IC 0.033-0.041, positive long bp every year) but crowded into the full TREND_QUALITY60 family; the loud-down frequency count is weak."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Variance ratio: stocks whose multi-day returns are less volatile than daily volatility implies (negative return autocorrelation, noisy mean-reverting prices) are dominated by liquidity-provision noise, while trending variance-ratio stocks are herding targets that later reverse.",
+      "reason": "A variance ratio above one signals positive autocorrelation from retail herding and feedback trading, which leads to overpricing and subsequent underperformance; low-variance-ratio stocks are efficiently priced and earn the fair premium.",
+      "factors": [
+        {"name": "VARIANCE_RATIO5_60", "expression": "-(ts_std(ts_sum(returns, 5), 60) / (ts_std(returns, 60) * 2.236 + 1e-06))", "mechanism": "Ratio of weekly return std to sqrt(5) times daily std over 60 days; low ratios (mean-reverting paths) rank top because they lack herding-driven overpricing."},
+        {"name": "VARIANCE_RATIO20_120", "expression": "-(ts_std(ts_sum(returns, 20), 120) / (ts_std(returns, 120) * 4.472 + 1e-06))", "mechanism": "Monthly-versus-daily variance ratio over 120 days captures slower feedback trading; stocks without monthly trend amplification rank top."},
+        {"name": "RELRET_AUTOCORR60", "expression": "-(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 60))", "mechanism": "First-order autocorrelation of market-relative returns; stocks whose idiosyncratic moves do not continue (no momentum chasing) rank top and avoid the reversal of herded moves."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Crisis resilience: stocks that hold up on market-stress days (low breadth, sharp index falls) have committed holders and fundamental support, while stocks that collapse in panics are held by leveraged speculators.",
+      "reason": "Resilient stocks carry less crash risk and tend to be quality names that keep outperforming; panic-sensitive stocks suffer further forced selling.",
+      "factors": [
+        {"name": "PANIC_DAY_RELRET120", "expression": "ts_mean(where((mkt_breadth < 0.25), (returns - mkt_ret), 0), 120)", "mechanism": "Average relative return on days when fewer than 25% of pool members rose; stocks that beat the pool in panics rank top as resilient quality names."},
+        {"name": "STRESS_WINRATE120", "expression": "ts_sum(((index_ret < -0.01) * (returns > mkt_ret)), 120) / (ts_sum((index_ret < -0.01), 120) + 1)", "mechanism": "Share of index-down-1% days on which the stock beat the equal-weight pool; high win rates in stress mark defensive demand that persists."},
+        {"name": "UPDOWN_BREADTH_GAP120", "expression": "ts_mean(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 120) - ts_mean(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 120)", "mechanism": "Relative return in weak-breadth days minus relative return in euphoric days; stocks that resist sell-offs but do not chase rallies rank top as low-speculation names."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility term structure: a stock whose recent volatility is far above its own long-run level is in a temporary speculative episode, while a stock calming relative to its history is exiting the episode.",
+      "reason": "Volatility spikes relative to a stock's own baseline coincide with attention-driven overpricing that unwinds; normalizing by the stock's long-run level removes the cross-sectional volatility level already in the library.",
+      "factors": [
+        {"name": "VOL_TERM10_120", "expression": "-(ts_std(returns, 10) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Ratio of 10-day to 120-day return std; stocks calm relative to their own history rank top because they are not in an overpriced attention episode."},
+        {"name": "RANGE_TERM20_240", "expression": "-(ts_mean(log(high / low), 20) / (ts_mean(log(high / low), 240) + 1e-06))", "mechanism": "Recent log high-low range relative to the yearly average; contracting ranges mark settled pricing and rank top."},
+        {"name": "VOL_TERM_SLOPE60", "expression": "-(ts_slope(ts_std(returns, 20) / (ts_std(returns, 120) + 1e-06), 60))", "mechanism": "Trend in the short-to-long volatility ratio over 60 days; stocks whose relative turbulence is falling rank top as speculative interest drains."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Gap fade versus gap follow-through: when overnight gaps are systematically reversed during the day, overnight demand comes from uninformed retail orders absorbed by informed intraday sellers; when gaps follow through, the overnight information is real.",
+      "reason": "Persistent gap fading identifies stocks whose overnight optimism is mispriced and later corrected; gap-filling frequency measures this tug of war at the event level rather than through mean returns.",
+      "factors": [
+        {"name": "GAP_INTRADAY_CORR60", "expression": "ts_corr((log(open) - log(delay(close, 1))), log(close / open), 60)", "mechanism": "Correlation between the overnight gap and the following intraday move; stocks where gaps follow through (positive correlation) rank top because their overnight demand is informed."},
+        {"name": "GAPUP_FILL_FREQ120", "expression": "-(ts_sum(((open > (delay(close, 1) * 1.01)) * (low < delay(close, 1))), 120) / (ts_sum((open > (delay(close, 1) * 1.01)), 120) + 1))", "mechanism": "Share of 1%+ gap-ups whose gap is fully filled intraday; rarely-filled gaps mark genuine demand and rank top."},
+        {"name": "GAPDOWN_RECOVERY120", "expression": "ts_sum(((open < (delay(close, 1) * 0.99)) * (close > open)), 120) / (ts_sum((open < (delay(close, 1) * 0.99)), 120) + 1)", "mechanism": "Share of 1%+ gap-downs that close above the open; stocks where buyers absorb overnight selling rank top as having strong underlying support."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of counting close-to-close extreme events, measure how a stock recovers from its drawdowns: the time and distance since its worst recent loss, which reveals whether buyers step in after shocks.",
+      "reason": "Stocks that quickly recover from their worst days have resilient demand and earn continuation, whereas stocks stuck near their post-shock lows suffer lingering selling pressure; this uses timing and recovery rather than event frequency.",
+      "factors": [
+        {"name": "WORST_DAY_AGE120", "expression": "ts_argmin(returns, 120)", "mechanism": "Days since the worst return in 120 days; stocks whose biggest shock is long past rank top as shock overhang has dissipated."},
+        {"name": "INTRADAY_REBOUND_FREQ60", "expression": "ts_mean(((low < (delay(close, 1) * 0.96)) * (close > ((high + low) / 2))), 60)", "mechanism": "Frequency of days with a 4%+ intraday dip that closes in the upper half of the range; frequent dip-buying marks strong support and ranks top."},
+        {"name": "DRAWDOWN_RECOVERY60", "expression": "(close - ts_min(low, 60)) / (ts_max(high, 60) - ts_min(low, 60) + (0.001 * close)) - ts_rank(returns, 60)", "mechanism": "Position in the 60-day range net of today's return rank, isolating slow recovery from the trough rather than a one-day bounce; recovered stocks rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how a stock's volatility co-moves with its own returns, measure flow beta: how strongly its trading activity rises when the whole market rallies, which marks stocks traded by momentum-chasing retail money.",
+      "reason": "Stocks whose liquidity share surges on market up days are bought by retail flows that overpay; stocks with stable or countercyclical activity are held by patient investors and outperform.",
+      "factors": [
+        {"name": "DVRANK_MKT_CORR60", "expression": "-(ts_corr(delta(rank(dollar_volume), 1), mkt_ret, 60))", "mechanism": "Correlation between daily changes in the stock's cross-sectional dollar-volume rank and the market return; low flow beta stocks rank top."},
+        {"name": "DVRANK_BREADTH_CORR120", "expression": "-(ts_corr(rank(dollar_volume), mkt_breadth, 120))", "mechanism": "Correlation of the stock's liquidity rank with daily breadth over 120 days; stocks that do not gain attention in broad rallies rank top."},
+        {"name": "UPMKT_DVRANK_GAP60", "expression": "-(ts_mean(where((mkt_ret > 0.01), rank(dollar_volume), 0), 60) / (ts_mean((mkt_ret > 0.01), 60) + 0.01) - ts_mean(rank(dollar_volume), 60))", "mechanism": "Average liquidity rank on strong market up days minus its overall average; stocks whose attention does not spike in rallies rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of counting the direction of volume changes, count streaks in price direction: stocks whose relative returns come in long same-sign runs are herding targets, while stocks whose relative returns alternate are noise-traded and fairly priced.",
+      "reason": "Sign persistence in relative returns reflects positive-feedback trading that overshoots and reverses; this uses only price signs at a run-length scale, not volume.",
+      "factors": [
+        {"name": "RELRET_SIGN_PERSIST60", "expression": "-(ts_mean((((returns - mkt_ret) * delay((returns - mkt_ret), 1)) > 0), 60))", "mechanism": "Share of days whose relative return has the same sign as the previous day's; low persistence ranks top because herding is absent."},
+        {"name": "INTRADAY_SIGN_PERSIST60", "expression": "-(ts_mean((((close - open) * delay((close - open), 1)) > 0), 60))", "mechanism": "Share of consecutive days with same-direction intraday bodies; stocks without intraday trend chasing rank top."},
+        {"name": "WEEKLY_SIGN_PERSIST120", "expression": "-(ts_mean(((ts_sum((returns - mkt_ret), 5) * delay(ts_sum((returns - mkt_ret), 5), 5)) > 0), 120))", "mechanism": "Share of days where this week's relative return has the same sign as last week's; stocks without weekly feedback trading rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N67", "second_parent": "N42",
+      "hypothesis": "Count the direction of liquidity-rank changes: stocks that climb the pool's liquidity ranking mainly on up days attract chasing attention and are overpriced, while stocks that gain rank on down days are being accumulated.",
+      "reason": "Combines the productive directional-count framing of N67 with cross-sectional liquidity ranks of N42, removing market-wide volume swings that contaminate raw volume changes.",
+      "factors": [
+        {"name": "UPDAY_RANKGAIN_GAP60", "expression": "-(ts_mean(((returns > mkt_ret) * (delta(rank(dollar_volume), 1) > 0)), 60) - ts_mean(((returns < mkt_ret) * (delta(rank(dollar_volume), 1) > 0)), 60))", "mechanism": "Frequency of rank gains on outperforming days minus on underperforming days; stocks whose attention rises on down days rank top."},
+        {"name": "RANKGAIN_RELRET_SIGN_CORR120", "expression": "-(ts_corr(sign((returns - mkt_ret)), sign(delta(rank(dollar_volume), 5)), 120))", "mechanism": "Sign correlation between relative return and weekly liquidity-rank change; low correlation means price gains are not attention-driven, ranking top."},
+        {"name": "QUIET_RANK_UPDAY_FREQ60", "expression": "ts_mean(((returns > mkt_ret) * (rank(dollar_volume) < ts_mean(rank(dollar_volume), 60))), 60)", "mechanism": "Frequency of outperforming days while the stock sits below its usual liquidity rank; quiet gains reflect informed buying and rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N21",
+      "hypothesis": "Extreme price events are interpreted differently depending on trading volume: big gains on loud days are attention spikes that reverse, while big drops on quiet days are illiquidity noise rather than information.",
+      "reason": "Conditioning the productive event counts of N74 on the loud-day logic of N21 separates speculative extremes from informed ones.",
+      "factors": [
+        {"name": "LOUD_SURGE_FREQ120", "expression": "-(ts_mean(((returns > 0.05) * (dollar_volume > (2 * ts_mean(dollar_volume, 20)))), 120))", "mechanism": "Frequency of 5%+ gains on double-normal traded value; stocks rarely subject to attention surges rank top."},
+        {"name": "LOUD_CRASH_FREQ120", "expression": "-(ts_mean(((returns < -0.05) * (dollar_volume > ts_mean(dollar_volume, 20))), 120))", "mechanism": "Frequency of 5%+ drops on above-average traded value, i.e. informed or forced selling; stocks without such events rank top."},
+        {"name": "QUIET_BIGMOVE_SHARE120", "expression": "ts_sum(((abs(returns) > 0.04) * (dollar_volume < ts_median(dollar_volume, 20))), 120) / (ts_sum((abs(returns) > 0.04), 120) + 1)", "mechanism": "Share of 4%+ moves that occur on below-median traded value; big moves without attention are less speculative, so high-share stocks rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N42",
+      "hypothesis": "Return-attention co-movement: in speculative stocks yesterday's gain raises today's share of the pool's trading and volatility rank, a feedback loop that overprices them; in normal stocks attention does not chase returns.",
+      "reason": "Combines the lagged-return framing that worked in N43 with cross-sectional ranks from N42, measuring the feedback on rank levels and range ranks rather than raw changes already in the library.",
+      "factors": [
+        {"name": "LAGRELRET_DVRANK_CORR60", "expression": "-(ts_corr(delay((returns - mkt_ret), 1), rank(dollar_volume), 60))", "mechanism": "Correlation between yesterday's relative return and today's liquidity rank level; stocks whose attention does not follow gains rank top."},
+        {"name": "LAGRET_RANGERANK_CHG_CORR60", "expression": "-(ts_corr(delay(returns, 1), delta(rank(log(high / low)), 1), 60))", "mechanism": "Correlation between yesterday's return and the change in today's cross-sectional range rank; stocks where gains do not ignite turbulence rank top."},
+        {"name": "RELRET_ABSRANK_LEAD_CORR120", "expression": "-(ts_corr(delay(ts_sum((returns - mkt_ret), 5), 5), ts_mean(rank(abs(returns)), 5), 120))", "mechanism": "Correlation of last week's relative return with this week's average absolute-return rank; low weekly attention feedback ranks top."}
+      ]
+    }
+  ]
+}
