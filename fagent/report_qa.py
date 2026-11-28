@@ -27,6 +27,12 @@ def all_libraries() -> dict[str, dict[str, str]]:
             libs[k] = st["library"]                                   # Alpha158(20) seeds + mined (QuantaAlpha's set-up)
             mined = {n: e for n, e in st["library"].items() if st["origin"][n] != "seed"}
             libs[f"Alpha158 + {k}"] = a158 | {n: e for n, e in mined.items() if n not in a158}
+    snap = Path("runs_v4/csi300_llm/state_round11.json")              # QuantaAlpha-equal budget: 11 rounds x 30
+    if snap.exists():
+        st = json.loads(snap.read_text())
+        libs["v4 LLM (round 11)"] = st["library"]
+        mined = {n: e for n, e in st["library"].items() if st["origin"][n] != "seed"}
+        libs["Alpha158 + v4 LLM (round 11)"] = a158 | {n: e for n, e in mined.items() if n not in a158}
     return libs
 
 
