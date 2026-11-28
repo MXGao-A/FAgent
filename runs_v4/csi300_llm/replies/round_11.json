@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N91", "note": "Close-vwap dispersion kept a positive sign in 2019 and 2021 but was near zero in 2020 (best 0.0126); closing-auction pressure is too faint and 2020-blind to clear the threshold."},
+    {"node": "N92", "note": "Vol-of-vol and range CV were strong in 2019-20 (up to 0.029) but flipped slightly in 2021; volatility-of-volatility is regime dependent, not a stable premium."},
+    {"node": "N93", "note": "Volume-weighted minus equal-weighted return had a consistent negative sign (-0.019/-0.013/-0.010) but mean 0.014 just below threshold; the efficiency ratio flipped."},
+    {"node": "N94", "note": "Close-to-close vs range noise ratios were weak (<= 0.0089) or flipped; the noise ratio carries no stable signal."},
+    {"node": "N95", "note": "Autocorrelation of range, dollar volume and relative volume was positive in 2019-20 but faded or flipped in 2021; persistence of activity shocks is not stably priced."},
+    {"node": "N96", "note": "Only the rank-based return-range correlation over 120 days was accepted (0.024/0.012/0.013); raw and lagged correlations were weak or flipped, so rank transforms are needed for leverage effects."},
+    {"node": "N97", "note": "Delayed 120d median of idiosyncratic returns was accepted (0.024/0.038/0.018) as a robust momentum; intermediate (lag 120) momentum flipped in 2021 and range scaling diluted it."},
+    {"node": "N98", "note": "Median idiosyncratic momentum minus attention had the best IC (0.034/0.035/0.024) but was crowded into the full MOM_250_20 family (0.57-0.60 with MOM_LOWATTN); needs a shorter horizon or different attention measure."},
+    {"node": "N99", "note": "Peak age plus volume idiosyncrasy was a structural copy of DAYS_SINCE_VOLPEAK60, and return-idiosyncrasy variants were just weak (0.0148); peak age dominates any additive combination."},
+    {"node": "N100", "note": "Liquidity stability plus momentum had strong IC (0.023/0.039/0.011) but was crowded into the full DVOL_STABILITY60 or MOM_250_20 families; both ingredients are closed unless transformed."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return seasonality: stocks tend to repeat their relative performance in the same calendar month of the previous year because of recurring earnings, dividend and flow calendars.",
+      "reason": "Annual seasonality (Heston-Sadka) is driven by recurring firm-specific events and is unrelated to standard momentum, volatility or liquidity factors.",
+      "factors": [
+        {"name": "ANNUAL_SEASON_RET", "expression": "delay(ts_sum(returns, 20), 231)", "mechanism": "Sums the stock's return over the 20 days that fall one year ago in the calendar, so top-ranked stocks are those that did well in this season last year and should repeat it."},
+        {"name": "ANNUAL_SEASON_IDIO", "expression": "delay(ts_sum(demean(returns), 20), 231)", "mechanism": "Uses market-adjusted returns from the same season last year, so top stocks are seasonal idiosyncratic winners whose recurring events should lift them again."},
+        {"name": "ANNUAL_SEASON_RANK", "expression": "delay(ts_mean(rank(returns), 20), 231)", "mechanism": "Averages daily cross-sectional return ranks in the same window a year ago, a robust seasonal relative-strength measure whose leaders should outperform again."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-volume co-movement: when rising prices come with rising volume the move is crowded speculation, while prices rising on falling volume reflect informed, patient accumulation.",
+      "reason": "Positive price-volume correlation marks retail chasing in A-shares, which is followed by reversal; negative correlation marks quiet accumulation.",
+      "factors": [
+        {"name": "NEG_PV_CORR60", "expression": "-(ts_corr(close, volume, 60))", "mechanism": "Ranks highest the stocks whose price level moved against their volume over 60 days, i.e. quiet accumulation rather than crowded chasing, which should outperform."},
+        {"name": "NEG_PV_TSRANK_CORR120", "expression": "-(ts_corr(ts_rank(close, 20), ts_rank(volume, 20), 120))", "mechanism": "Correlates short-term price position with short-term volume position over 120 days, so top stocks are those whose price highs do not coincide with volume highs and are not speculative."},
+        {"name": "NEG_AVG_SHORT_PV_CORR", "expression": "-(ts_mean(ts_corr(close, volume, 10), 120))", "mechanism": "Averages many short-window price-volume correlations, a stable trait measure; stocks that rarely rise on surging volume carry less speculative overpricing and should win."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend acceleration: stocks whose recent medium-term gains exceed their earlier gains are in an improving fundamental phase that the market underreacts to.",
+      "reason": "Changes in momentum (acceleration) capture news arrival rather than the level of past returns and are less correlated with standard momentum.",
+      "factors": [
+        {"name": "MOM_ACCEL60", "expression": "(ts_sum(returns, 60) - delay(ts_sum(returns, 60), 60))", "mechanism": "Compares the last 60 days' return with the prior 60 days, so top stocks have accelerating trends from improving news that is still being priced in."},
+        {"name": "IDIO_ACCEL_LAG20", "expression": "(delay(ts_sum(demean(returns), 60), 20) - delay(ts_sum(demean(returns), 60), 100))", "mechanism": "Measures acceleration of market-adjusted return skipping the last month, so top stocks show improving idiosyncratic performance without short-term reversal noise."},
+        {"name": "TREND_CURVATURE", "expression": "((ts_slope(close, 60) - delay(ts_slope(close, 60), 60)) / ts_mean(close, 120))", "mechanism": "Normalised change in the fitted price slope between two 60-day windows; positive curvature marks trends turning up, whose continuation should favour top-ranked stocks."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Drawdown resilience: stocks that avoid deep and long drawdowns are supported by patient institutional buyers who step in on weakness, and this support persists.",
+      "reason": "Path-dependent drawdown measures capture downside support rather than volatility or momentum levels, giving a distinct quality-of-holding signal.",
+      "factors": [
+        {"name": "MAXDD_RESILIENCE120", "expression": "ts_min((close / ts_max(close, 120)), 120)", "mechanism": "The worst close-to-running-peak ratio over 120 days; top stocks had only shallow drawdowns, showing buy-side support that should keep them outperforming."},
+        {"name": "AVG_DRAWDOWN120", "expression": "ts_mean((close / ts_max(close, 60)), 120)", "mechanism": "Average distance below the rolling 60-day peak over 120 days; stocks staying close to their highs most of the time are steadily bid and should continue to win."},
+        {"name": "NEG_UNDERWATER_DAYS120", "expression": "-(ts_sum((close < (0.9 * ts_max(close, 60))), 120))", "mechanism": "Counts days spent more than 10% below the recent peak; top stocks rarely fall into deep drawdowns, signalling resilient demand and future outperformance."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of the stability of liquidity, the price impact of trading (Amihud illiquidity) and its asymmetry between up and down days matters: stocks whose buying moves prices more than selling face latent excess demand.",
+      "reason": "Price impact per unit of dollar volume uses returns jointly with liquidity rather than volume dispersion, and its up/down asymmetry reveals order-flow imbalance.",
+      "factors": [
+        {"name": "AMIHUD60", "expression": "ts_mean((abs(returns) / (dollar_volume + 1)), 60)", "mechanism": "Average absolute return per unit of dollar volume; high-impact stocks within CSI 300 earn an illiquidity premium, so top-ranked stocks should outperform."},
+        {"name": "AMIHUD_UPDOWN_ASYM60", "expression": "(ts_mean((where((returns > 0), returns, 0) / (dollar_volume + 1)), 60) - ts_mean((where((returns < 0), -(returns), 0) / (dollar_volume + 1)), 60))", "mechanism": "Upside minus downside price impact; top stocks move up easily on little trading but resist selling, indicating excess latent demand that should push prices higher."},
+        {"name": "AMIHUD_RANKGAP120", "expression": "ts_mean((rank(abs(returns)) - rank(dollar_volume)), 120)", "mechanism": "Rank-based Amihud measure (move rank minus liquidity rank) robust to outliers; persistently high-impact stocks carry an illiquidity premium favouring the top ranks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Instead of volume commonality with the market, the intraday direction of heavy trading matters: when high relative volume coincides with intraday gains (open to close), buyers are informed and in control.",
+      "reason": "Intraday open-to-close returns on abnormal-volume days reveal who wins the session, using open/close structure rather than cross-sectional volume co-movement.",
+      "factors": [
+        {"name": "INTRADAY_RET_RELVOL_CORR60", "expression": "ts_corr(((close - open) / open), (volume / (ts_mean(volume, 20) + 1)), 60)", "mechanism": "Correlates intraday return with relative volume; top stocks rise during the session precisely when volume is heavy, showing informed buying that should continue."},
+        {"name": "INTRADAY_RELVOL_RANKCORR120", "expression": "ts_corr(rank(((close - open) / open)), rank((volume / (ts_mean(volume, 60) + 1))), 120)", "mechanism": "Rank version over 120 days, robust to outliers; persistent alignment of heavy relative volume with intraday gains marks accumulation by informed buyers."},
+        {"name": "HEAVYVOL_INTRADAY_RET120", "expression": "ts_mean(where((volume > (2 * ts_mean(volume, 60))), ((close - open) / open), 0), 120)", "mechanism": "Average intraday return on volume-spike days; stocks whose spikes close above the open had buyers winning the event, which should precede outperformance."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N97", "second_parent": "",
+      "hypothesis": "Instead of the timing of return sums, anchoring on the 52-week high matters: investors under-react to news for stocks near their yearly high because they treat the high as resistance.",
+      "reason": "Proximity to the 52-week high (George-Hwang) uses price levels and high/low fields rather than return accumulation, and is known to dominate return momentum.",
+      "factors": [
+        {"name": "NEAR_HIGH252", "expression": "(close / ts_max(high, 252))", "mechanism": "Ratio of close to the 252-day high; top stocks trade near their yearly high where anchoring delays the price reaction to good news, so they keep rising."},
+        {"name": "NEAR_HIGH_LAG20", "expression": "(delay(close, 20) / ts_max(high, 230))", "mechanism": "Same anchoring measured one month ago to avoid short-term reversal; stocks that were near their high still have under-reacted news to price in."},
+        {"name": "HIGH_ANCHOR_MINUS_LOW", "expression": "(rank((close / ts_max(high, 252))) - rank((close / ts_min(low, 252))))", "mechanism": "Near the yearly high but not far above the yearly low, i.e. close to the high with a narrow annual range; these steady near-high stocks should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N22", "second_parent": "N97",
+      "hypothesis": "Robust idiosyncratic momentum is most reliable when it is earned with stable, non-spiky liquidity: steady institutional demand produces steady firm-specific gains.",
+      "reason": "Combining robust (median or clipped) idiosyncratic momentum with a liquidity-stability filter in multiplicative or filtered form should keep the shared signal while lowering correlation with either full family.",
+      "factors": [
+        {"name": "CLIPPED_IDIO_MOM_CALMDV", "expression": "delay(ts_mean((clip(demean(returns), -0.03, 0.03) * (dollar_volume < (2 * ts_mean(dollar_volume, 60)))), 120), 20)", "mechanism": "Clipped market-adjusted returns averaged only over non-spike liquidity days, skipping a month; top stocks rose steadily without trading bursts, a durable trend."},
+        {"name": "MEDIAN_IDIO_MOM_X_VOLFLOOR", "expression": "(delay(ts_median(demean(returns), 120), 20) * (ts_min(volume, 60) / (ts_mean(volume, 60) + 1)))", "mechanism": "Scales robust idiosyncratic momentum by the liquidity floor, so the top stocks are steady winners with no liquidity droughts, held by institutions."},
+        {"name": "MEDIAN_IDIO_MOM_PER_DVSTD", "expression": "(delay(ts_median(demean(returns), 120), 20) / (ts_std(log((dollar_volume + 1)), 60) + 0.1))", "mechanism": "Robust idiosyncratic momentum per unit of liquidity instability; winners with stable trading are favoured and their trend should persist."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N27", "second_parent": "N18",
+      "hypothesis": "Long-horizon winners are most persistent when attention is falling and their trading volume is idiosyncratic (moves with its own cross-sectional rank rather than with market-wide volume swings).",
+      "reason": "Volume idiosyncrasy measured by the correlation of volume with its own cross-sectional rank avoids the over-used commonality sub-formulas while capturing low herding.",
+      "factors": [
+        {"name": "IDIO_MOM_PLUS_VOLIDIO", "expression": "(rank(delay(ts_sum(demean(returns), 120), 20)) + rank(ts_corr(volume, rank(volume), 60)))", "mechanism": "Adds idiosyncratic momentum rank to the rank of volume idiosyncrasy; top stocks are winners whose trading is not market-herded, so their trend should persist."},
+        {"name": "MOM_LOWATTN_DVIDIO", "expression": "((rank(delay(pct_change(close, 120), 20)) - rank((ts_mean(dollar_volume, 10) / (ts_mean(dollar_volume, 120) + 1)))) + rank(ts_corr(dollar_volume, rank(dollar_volume), 120)))", "mechanism": "Winners with falling recent dollar volume and idiosyncratic liquidity; low-attention, non-herded winners are under-priced and should continue upward."},
+        {"name": "MEDIAN_MOM_VOLIDIO_LOWATTN", "expression": "((rank(delay(ts_median(demean(returns), 120), 20)) + rank(ts_corr(volume, rank(volume), 60))) - rank((ts_mean(volume, 20) / (ts_mean(volume, 120) + 1))))", "mechanism": "Robust idiosyncratic winners with independent volume and declining attention rank highest, combining three under-reaction signals for the long side."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N97", "second_parent": "N18",
+      "hypothesis": "Robust idiosyncratic momentum at shorter, quarterly horizons combined with fading attention identifies under-reacted winners without overlapping the 12-month momentum family.",
+      "reason": "Shortening the horizon and using a robust lower-quantile or gated form should reduce correlation with MOM_LOWATTN while keeping the low-attention continuation effect.",
+      "factors": [
+        {"name": "MEDIAN_IDIO_MOM60_LOWATTN", "expression": "(rank(delay(ts_median(demean(returns), 60), 10)) - rank((ts_mean(volume, 5) / (ts_mean(volume, 60) + 1))))", "mechanism": "Quarterly robust idiosyncratic momentum minus recent attention; steady recent winners that the market is ignoring should keep outperforming."},
+        {"name": "GATED_MEDIAN_IDIO_MOM", "expression": "(delay(ts_median(demean(returns), 120), 20) * (ts_mean(dollar_volume, 20) < ts_mean(dollar_volume, 120)))", "mechanism": "Keeps robust idiosyncratic momentum only when recent dollar volume is below its longer average, so top stocks are winners with fading attention."},
+        {"name": "LOWQ_IDIO_MOM_MINUS_VOLRANK", "expression": "(rank(delay(ts_quantile(demean(returns), 120, 0.25), 20)) - rank(ts_rank(volume, 120)))", "mechanism": "High lower-quartile idiosyncratic returns (rarely bad days) with currently low volume versus history; resilient, neglected stocks should outperform."}
+      ]
+    }
+  ]
+}
