@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N181", "note": "Overnight-intraday correlation was unstable, overnight drift was weak (0.013) and the intraday-minus-overnight spread was -0.76 correlated with EXCURSION_ASYM60. The overnight/intraday split is already covered. Abandon."},
+    {"node": "N182", "note": "Only SELLOFF_LIQUIDITY120 was accepted (IC -0.033/-0.025/-0.028, long bp positive only in 2021). Flow-breadth and attention-rank market correlations flipped sign in 2021. Breadth conditioning works only through liquidity on selloff days."},
+    {"node": "N183", "note": "VWAP-vs-midpoint bias had stable but small IC and was short-only (2020 long bp about -10 to -12). Its return correlation was weak. Where volume trades in the range does not pick winners."},
+    {"node": "N184", "note": "Open-vs-VWAP premium had already been tested; its frequency and attention-coupled versions flipped sign. The auction-premium vein is exhausted."},
+    {"node": "N185", "note": "Breadth-event up/down shares and breadth-idio correlation were weak or unstable (|IC| <= 0.015). Market breadth events are not priced at the stock level. Abandon."},
+    {"node": "N186", "note": "VOL_CONFIRMED_REVERSAL5 was accepted, but its turnover is very high (0.33) and IC is 0.039/0.015/0.013. Pastor-Stambaugh-style correlations were weak or unstable. Volume-induced reversal works only as a short-horizon level."},
+    {"node": "N187", "note": "DIP_REBOUND_FREQ120 was accepted (IC -0.025/-0.032/-0.037). Spike-reverse and reversal-pair frequencies were strong (about 0.04-0.048) but crowded into the full IVOL60 family. Two-day reversals are mostly idio vol."},
+    {"node": "N188", "note": "Two factors were invalid because their look-back exceeded 252 days. Board-per-spike was -0.79 correlated with LIMIT_VAR_SHARE120. Limit x attention is saturated; keep windows <= 240 when delays are nested."},
+    {"node": "N189", "note": "BOARD_LATE_SEAL250 was accepted (IC 0.035/0.041/0.028, positive long bp every year). The board range ratio was 0.79 correlated with it and post-board downside exceeded the look-back limit. Board quality has been mined."},
+    {"node": "N190", "note": "The sigma-scaled max jump was crowded into the LIMIT_VAR_SHARE120 family, the sigma min was weak and the range surprise exceeded the depth limit. Vol-normalised jumps add nothing new. Abandon."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cost basis and the chip distribution: when the current price sits far above the volume-weighted average cost of recent holders, many holders are sitting on gains and the disposition effect creates supply.",
+      "reason": "A-share retail investors sell winners early (capital-gains overhang), so stocks with a large unrealised-profit share face selling pressure, while stocks trading near or below their holders' cost do not.",
+      "factors": [
+        {"name": "CGO60", "expression": "-(((close / (ts_sum(dollar_volume, 60) / (ts_sum(volume, 60) + 1))) - 1))", "mechanism": "Measures the gap between price and the 60-day volume-weighted cost basis; the top-ranked stocks trade near or below their holders' cost, so they carry little disposition-driven supply."},
+        {"name": "PROFIT_CHIP_RATIO120", "expression": "-((ts_sum(where((vwap < close), volume, 0), 120) / (ts_sum(volume, 120) + 1)))", "mechanism": "Measures the share of 120-day volume traded below today's close (shares held at a profit); the top-ranked stocks have few holders in profit and therefore little profit-taking supply."},
+        {"name": "COST_BASIS_DRIFT20_120", "expression": "-(((ts_sum(dollar_volume, 20) / (ts_sum(volume, 20) + 1)) / ((ts_sum(dollar_volume, 120) / (ts_sum(volume, 120) + 1)) + 1e-06)))", "mechanism": "Compares the 20-day cost basis with the 120-day one; a low ratio means new buyers are not paying up, so the top-ranked stocks are not being chased by fresh, high-cost buyers who later capitulate."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Coskewness: stocks whose idiosyncratic returns are high on extreme market days (squared market moves) act as hedges against market tail events, so investors accept lower expected returns for them.",
+      "reason": "Harvey-Siddique coskewness pricing means stocks with negative coskewness earn a premium; the library has no factor using squared market moves or extreme breadth.",
+      "factors": [
+        {"name": "COSKEW120", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 120))", "mechanism": "Correlates idio returns with squared market returns; the top-ranked stocks lose on volatile market days, carry tail risk and earn a premium for it."},
+        {"name": "EXTREME_BREADTH_IDIO120", "expression": "-(ts_corr((returns - mkt_ret), abs((mkt_breadth - 0.5)), 120))", "mechanism": "Correlates idio returns with how one-sided market breadth is; the top-ranked stocks underperform on herding days, so they are not crowded and are compensated for that exposure."},
+        {"name": "STYLE_DISPERSION_EXPOSURE120", "expression": "-(ts_corr((returns - mkt_ret), ((index_ret - mkt_ret) * (index_ret - mkt_ret)), 120))", "mechanism": "Correlates idio returns with the squared large-minus-equal-weight spread; the top-ranked stocks lose on style-rotation days and carry a premium for that exposure rather than a safe-haven discount."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price stickiness: stocks that often close flat, print doji candles or move exactly with the market are neglected by speculators, and neglected stocks earn higher subsequent returns than attention-heavy ones.",
+      "reason": "The Lesmond zero-return measure captures how actively a stock is traded; in a retail-driven market, low speculative interest goes with less overpricing.",
+      "factors": [
+        {"name": "ZERO_RET_FREQ60", "expression": "ts_mean((abs(returns) < 0.002), 60)", "mechanism": "Counts near-zero-return days over 60 days; the top-ranked stocks are quiet and unspeculated, so they are not overpriced by lottery demand."},
+        {"name": "DOJI_FREQ60", "expression": "ts_mean((abs((close - open)) < (0.1 * (high - low))), 60)", "mechanism": "Counts days whose candle body is under 10% of the range, i.e. balanced two-sided trading; the top-ranked stocks lack one-way retail pushes that later reverse."},
+        {"name": "FLAT_IDIO_FREQ120", "expression": "ts_mean((((returns - mkt_ret) * (returns - mkt_ret)) < 3e-05), 120)", "mechanism": "Counts days on which the stock tracked the market within about 0.55%; the top-ranked stocks have few idiosyncratic shocks and avoid the low-risk anomaly's losers."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetric and unstable price impact: when selling moves the price more per yuan traded than buying, or when illiquidity is erratic and rises in volatile markets, the stock carries liquidity risk and fragile demand.",
+      "reason": "Liquidity-risk pricing (Acharya-Pedersen) and order-flow asymmetry are not in the library, which holds only an illiquidity-level change factor.",
+      "factors": [
+        {"name": "IMPACT_ASYM60", "expression": "-((ts_sum(where((returns < 0), (-(returns) / (dollar_volume + 1)), 0), 60) / (ts_sum(where((returns > 0), (returns / (dollar_volume + 1)), 0), 60) + 1e-12)))", "mechanism": "Compares price impact per unit of traded value on down days with that on up days; the top-ranked stocks have deep bids relative to offers, so demand is solid."},
+        {"name": "ILLIQ_INSTAB60", "expression": "-((ts_std((abs(returns) / (dollar_volume + 1)), 60) / (ts_mean((abs(returns) / (dollar_volume + 1)), 60) + 1e-12)))", "mechanism": "Measures the coefficient of variation of daily Amihud impact; the top-ranked stocks have stable liquidity and no episodic liquidity gaps that precede crashes."},
+        {"name": "ILLIQ_MKT_BETA120", "expression": "ts_corr((abs(returns) / (dollar_volume + 1)), abs(mkt_ret), 120)", "mechanism": "Correlates the stock's illiquidity with market volatility; the top-ranked stocks dry up when the market is stressed and earn a liquidity-risk premium."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of limit boards, this node tests non-limit candle extremes: closes exactly at the day's high (chased into the close), closes at the low and opens at the low reveal end-of-day order-flow imbalance that reverses over the next week.",
+      "reason": "Closing-auction and late-session retail chasing push prices to intraday extremes, which then mean-revert; these frequencies use the open/high/low/close positions rather than limit flags.",
+      "factors": [
+        {"name": "CLOSE_AT_HIGH_FREQ60", "expression": "-(ts_mean(((close > (0.998 * high)) * (1 - limit_up)), 60))", "mechanism": "Counts non-limit days closing at the high; the top-ranked stocks are rarely chased into the close, so they suffer less reversal of late buying pressure."},
+        {"name": "CLOSE_AT_LOW_FREQ60", "expression": "ts_mean(((close < (1.002 * low)) * (1 - limit_down)), 60)", "mechanism": "Counts non-limit days closing at the low; the top-ranked stocks are hit by repeated forced selling into the close, which reverts as the liquidity provision is repaid."},
+        {"name": "OPEN_AT_LOW_FREQ60", "expression": "-(ts_mean((open < (1.002 * low)), 60))", "mechanism": "Counts days on which the open was the low and the stock rallied all session; the top-ranked stocks lack these retail-driven trend days that tend to be given back."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of the asymmetry of idio return volatility, this node tests the asymmetry of traded volume: where volume is concentrated on idio-down days, selling has been absorbed, while volume on up days marks retail chasing.",
+      "reason": "Signed-volume imbalance (OBV-style) captures who is trading, not how much prices move; in A-shares chased up-volume reverses and capitulation volume precedes rebounds.",
+      "factors": [
+        {"name": "DOWNDAY_VOL_SHARE40", "expression": "(ts_sum(where((returns < mkt_ret), volume, 0), 40) / (ts_sum(volume, 40) + 1))", "mechanism": "Measures the share of 40-day volume traded on underperforming days; the top-ranked stocks have had their selling flushed out, so supply is exhausted."},
+        {"name": "DOWNDAY_ATTN_RATIO120", "expression": "(ts_mean(where((returns < mkt_ret), rank(dollar_volume), 0), 120) / (ts_mean(where((returns > mkt_ret), rank(dollar_volume), 0), 120) + 1e-06))", "mechanism": "Compares cross-sectional attention rank on down days with that on up days; the top-ranked stocks draw attention when they fall, not when they rise, so they are not lottery-chased."},
+        {"name": "SIGNED_VOL_BALANCE20", "expression": "-((ts_sum((sign((returns - mkt_ret)) * volume), 20) / (ts_sum(volume, 20) + 1)))", "mechanism": "Measures net signed volume over 20 days; the top-ranked stocks have net selling volume, which reverses as short-term overselling corrects."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of single-day whipsaws against the previous close, this node tests two-bar range patterns: inside days and narrow-range days mark consolidation and quiet supply, while outside (engulfing) days mark contested, speculative trading.",
+      "reason": "Bar-pattern frequencies use high/low versus the previous high/low, which no library factor uses, and they capture volatility compression versus expansion regimes.",
+      "factors": [
+        {"name": "INSIDE_DAY_FREQ60", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 60)", "mechanism": "Counts days whose range sits inside the previous day's range; the top-ranked stocks consolidate calmly without speculative swings."},
+        {"name": "OUTSIDE_DAY_FREQ60", "expression": "-(ts_mean(((high > delay(high, 1)) * (low < delay(low, 1))), 60))", "mechanism": "Counts engulfing days that break both of yesterday's extremes; the top-ranked stocks avoid these two-sided battles typical of speculative names."},
+        {"name": "NR7_FREQ120", "expression": "ts_mean(((high - low) < (1.0001 * ts_min((high - low), 7))), 120)", "mechanism": "Counts days with the narrowest range of the last seven; the top-ranked stocks often compress volatility, which signals low speculative interest and orderly accumulation."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N23",
+      "hypothesis": "Asymmetric idio risk measured with ranges: low-risk winners have their wide ranges on idio-down days and no explosive range bursts on idio-up days, and their range does not expand after idio gains.",
+      "reason": "It combines N30's upside-versus-downside idio split with N23's range-based volatility feedback; upside range bursts are lottery features that are overpriced.",
+      "factors": [
+        {"name": "IDIO_SEMI_RANGE_RATIO60", "expression": "(ts_mean(where((returns < mkt_ret), ((high - low) / open), 0), 60) / (ts_mean(where((returns > mkt_ret), ((high - low) / open), 0), 60) + 1e-06))", "mechanism": "Compares the range on idio-down days with that on idio-up days; the top-ranked stocks have their volatility on the downside, not lottery-like upside."},
+        {"name": "UPDAY_RANGE_BURST120", "expression": "-((ts_max(where((returns > mkt_ret), ((high - low) / open), 0), 120) / (ts_mean(((high - low) / open), 120) + 1e-06)))", "mechanism": "Scales the largest range on an idio-up day by the typical range; the top-ranked stocks have had no explosive upside sessions that attract lottery demand."},
+        {"name": "RANGE_EXPANSION_DIRECTION60", "expression": "-(ts_corr((returns - mkt_ret), delta(((high - low) / open), 1), 60))", "mechanism": "Correlates idio returns with same-day range expansion; the top-ranked stocks widen their range when they fall rather than when they rise, so their volatility is not upside speculation."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N23",
+      "hypothesis": "Range around limit events: wide, contested ranges on the day after a limit-up show distribution, wide ranges before a board show a speculative run-up, and active two-sided ranges after a limit-down show absorption.",
+      "reason": "It combines N111's limit events with N23's range feedback, using the range on days next to the board rather than on the board day, which the library already covers.",
+      "factors": [
+        {"name": "POST_BOARD_RANGE240", "expression": "-((ts_sum(where((delay(limit_up, 1) > 0.5), ((high - low) / open), 0), 240) / (ts_sum(delay(limit_up, 1), 240) + 1)))", "mechanism": "Averages the range on the day after each limit-up; the top-ranked stocks have orderly follow-through days rather than violent distribution after boards."},
+        {"name": "PRE_BOARD_RANGE240", "expression": "-((ts_sum(where((limit_up > 0.5), delay(((high - low) / open), 1), 0), 240) / (ts_sum(limit_up, 240) + 1)))", "mechanism": "Averages the range on the day before each limit-up; the top-ranked stocks hit boards from quiet bases (news-driven) rather than after speculative swings that fade."},
+        {"name": "POST_LIMITDOWN_RANGE240", "expression": "(ts_sum(where((delay(limit_down, 1) > 0.5), ((high - low) / open), 0), 240) / (ts_sum(delay(limit_down, 1), 240) + 1))", "mechanism": "Averages the range on the day after each limit-down; the top-ranked stocks see active two-sided trading that absorbs forced selling, which precedes rebounds."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N23",
+      "hypothesis": "Attention spikes and range feedback: volume spikes that come with wide ranges, range shocks without volume, and spikes that are followed by persistently wide ranges each mark speculative volatility that is overpriced.",
+      "reason": "It combines N14's volume-spike timing with N23's range-based volatility feedback, asking whether attention begets volatility rather than measuring either alone.",
+      "factors": [
+        {"name": "SPIKE_DAY_RANGE120", "expression": "-((ts_sum(where((volume > (3 * ts_median(volume, 60))), ((high - low) / open), 0), 120) / (ts_sum((volume > (3 * ts_median(volume, 60))), 120) + 1)))", "mechanism": "Averages the range on volume-spike days; the top-ranked stocks have calm spike days (block or news trading) rather than frantic retail swings."},
+        {"name": "QUIET_RANGE_SPIKE_AGE120", "expression": "ts_argmax(where((volume < ts_median(volume, 60)), ((high - low) / open), 0), 120)", "mechanism": "Measures days since the widest range on a low-volume day (a liquidity gap); the top-ranked stocks had such a gap long ago, so a recent liquidity-vacuum shock is not still unwinding."},
+        {"name": "SPIKE_LEADS_RANGE120", "expression": "-(ts_corr(delay((volume / (ts_median(volume, 60) + 1)), 3), ((high - low) / open), 120))", "mechanism": "Correlates relative volume three days earlier with today's range; the top-ranked stocks do not see attention turn into lasting volatility, so they are not speculative feedback names."}
+      ]
+    }
+  ]
+}

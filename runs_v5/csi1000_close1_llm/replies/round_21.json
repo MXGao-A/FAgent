@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N191", "note": "Close location within the daily range is weak or unstable (|IC| <= 0.014, sign flips in the mean version); prune."},
+    {"node": "N192", "note": "Gaps beyond the prior day's range are weak (|IC| 0.007-0.013); gap-through netting does not help; prune."},
+    {"node": "N193", "note": "Inside/outside day frequencies are pure noise (IC ~0) and higher-low frequency is just below threshold (0.014); prune."},
+    {"node": "N194", "note": "Price level itself is unstable, but PRICE_RANK_STABILITY120 joined (IC 0.017-0.028) with a negative 2021 long side; do not expand further."},
+    {"node": "N195", "note": "Return streaks (win/lose runs, continuation gap) are noise (|IC| <= 0.007); prune."},
+    {"node": "N196", "note": "Volatility measured at different sampling points (close-close vs range, vwap, overnight share) is weak (|IC| <= 0.010); prune."},
+    {"node": "N197", "note": "Where in the range volume traded and volume-rank lead are weak (<0.011) and rally volume dry-up flips sign; prune."},
+    {"node": "N198", "note": "Loud-day returns followed by volatility changes are just below threshold (0.013-0.014) and quiet version flips sign; prune."},
+    {"node": "N199", "note": "Volume-conditioned limit and gap events work: QUIET_LIMITUP_FREQ120 and LOUD_GAPDOWN_FREQ120 joined; loud limit-down is just below threshold."},
+    {"node": "N200", "note": "RELRET_IMPACT_CORR60 joined (IC -0.017 to -0.036, weak 2020 long side); up-impact per volume is a -0.73 copy of LOWER_SHADOW_SUPPORT60; quiet-wide returns are noise."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring on the 52-week high and low: investors use the yearly extreme as a reference point, so a stock's distance from and time since its yearly high shapes under- or over-reaction to news.",
+      "reason": "Anchoring biases cause slow price adjustment near yearly highs and lottery-like overpricing of stocks far below their highs, a long-horizon price-position effect not covered by short ROC or drawdown-frequency factors.",
+      "factors": [
+        {"name": "HIGH250_PROXIMITY", "expression": "(close / ts_max(close, 250))", "mechanism": "Ranks stocks by closeness to their yearly high; under anchoring, stocks near the high have under-reacted to good news and the top-ranked should keep drifting up (sign learned)."},
+        {"name": "HIGH250_AGE", "expression": "-(ts_argmax(close, 250))", "mechanism": "Fewer days since the yearly high means the stock is in a fresh long-term advance, and long-only top ranks pick stocks with recent long-horizon breakouts."},
+        {"name": "LOW250_DISTANCE", "expression": "log((close / ts_min(close, 250)))", "mechanism": "Measures how far price has risen off its yearly low; stocks far from the low anchor are less likely to be lottery-like fallen names and should outperform if the anchor is sticky."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Range compression: when daily ranges shrink relative to their long-run norm and highs and lows converge, supply and demand are balancing and the stock is coiling quietly rather than being chased.",
+      "reason": "Quiet consolidation reflects absence of speculative attention, which in A-shares precedes better returns, while range expansion relative to a stock's own norm signals attention spikes that reverse.",
+      "factors": [
+        {"name": "RANGE_COMPRESSION10_120", "expression": "-((ts_mean(((high / low) - 1), 10) / (ts_mean(((high / low) - 1), 120) + 0.001)))", "mechanism": "Ratio of recent to long-run range; top-ranked stocks have compressed ranges versus their own history, i.e. calm consolidation that should outperform attention-driven expansions."},
+        {"name": "HIGHLOW_CONVERGE20", "expression": "((ts_slope(low, 20) - ts_slope(high, 20)) / close)", "mechanism": "Positive when lows rise faster than highs (a tightening triangle with rising support); top-ranked stocks show buyers absorbing supply at higher prices."},
+        {"name": "NARROWEST_RANGE_AGE60", "expression": "-(ts_argmin((high / low), 60))", "mechanism": "Ranks stocks whose narrowest day of the quarter is recent; a recent quietest day means current calm, which should precede positive drift."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the volume-weighted price sits inside the daily range reveals whether the bulk of the day's trading happened at the highs (chasing) or the lows (accumulation).",
+      "reason": "Persistently trading most volume near the day's lows indicates patient buyers accumulating cheaply, while vwap near the highs reveals retail chasing that later reverses.",
+      "factors": [
+        {"name": "VWAP_LOCATION60", "expression": "-(ts_mean((((vwap / low) - 1) / ((high / low) - 0.999)), 60))", "mechanism": "Average position of vwap within the range; top-ranked stocks trade their volume near the lows (accumulation) and should outperform chased stocks."},
+        {"name": "VWAP_MID_GAP20", "expression": "-(ts_mean(((vwap / ((high + low) / 2)) - 1), 20))", "mechanism": "Vwap below the range midpoint means volume concentrated at lower prices; the top-ranked stocks are bought by patient traders rather than chasers."},
+        {"name": "VWAP_LOCATION_STD60", "expression": "-(ts_std((((vwap / low) - 1) / ((high / low) - 0.999)), 60))", "mechanism": "Stable vwap location means consistent, orderly intraday flow; top-ranked stocks have no erratic intraday chasing episodes."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Alignment of the price peak and the volume peak: when the highest close of a window coincides with the heaviest trading day, it marks a blow-off top; when heavy volume came at the low, it marks capitulation.",
+      "reason": "Volume climaxes at price highs signal exhausted retail buying and reversal, while volume climaxes at lows signal sellers exhausted, so the timing gap predicts subsequent returns.",
+      "factors": [
+        {"name": "PEAK_VOLUME_ALIGN40", "expression": "abs((ts_argmax(close, 40) - ts_argmax(dollar_volume, 40)))", "mechanism": "Large gap between price-peak and volume-peak days means no blow-off top; top-ranked stocks avoided a climactic chase and should outperform."},
+        {"name": "TROUGH_VOLUME_ALIGN40", "expression": "-(abs((ts_argmin(close, 40) - ts_argmax(dollar_volume, 40))))", "mechanism": "Small gap means the heaviest volume came at the price low (capitulation); top-ranked stocks have flushed their sellers and should rebound."},
+        {"name": "VOLPEAK_AFTER_PRICEPEAK60", "expression": "(ts_argmax(close, 60) - ts_argmax(dollar_volume, 60))", "mechanism": "Positive when the volume peak is more recent than the price peak (heavy trading on the decline, distribution finished); the sign learned tests whether climactic timing predicts winners."}
+      ]},
+    {"op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of single-day extreme events, measure how a stock behaves after multi-day declines: declines that end with drying volume show seller exhaustion, and the drift after sharp drops shows whether bad news is absorbed or keeps leaking.",
+      "reason": "Seller exhaustion and post-drop drift capture the speed of information absorption at a multi-day scale, which differs from the frequency of crashes and limit events.",
+      "factors": [
+        {"name": "SELLING_EXHAUSTION_FREQ120", "expression": "ts_mean(((ts_sum(returns, 10) < -0.05) * (ts_mean(dollar_volume, 5) < ts_mean(dollar_volume, 60))), 120)", "mechanism": "Counts days in a 2-week decline on below-normal volume; stocks whose declines are quiet show no panic selling and the top-ranked should rebound."},
+        {"name": "POST_DROP_DRIFT120", "expression": "ts_mean((delay((returns < -0.03), 1) * (returns - mkt_ret)), 120)", "mechanism": "Average relative return the day after a 3% drop; stocks that bounce after drops have buyers absorbing bad news and should outperform."},
+        {"name": "ORDERLY_DECLINE_FREQ120", "expression": "-(ts_mean(((returns < mkt_ret) * ((high / low) > ts_median((high / low), 60))), 120))", "mechanism": "Penalizes underperformance on wide-range days (disorderly selling); top-ranked stocks lose only on calm days and should hold up better."}
+      ]},
+    {"op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure the dynamics of volatility itself: its trend, its own volatility and the asymmetry of upside versus downside semivariance.",
+      "reason": "Rising and unstable volatility attracts speculative demand and signals regime instability that is overpriced, while stable or falling volatility reflects resolved uncertainty.",
+      "factors": [
+        {"name": "VOL_TREND120", "expression": "-((ts_slope(ts_std(returns, 20), 120) / (ts_mean(ts_std(returns, 20), 120) + 0.001)))", "mechanism": "Normalized slope of monthly volatility over half a year; top-ranked stocks have calming volatility and should outperform those becoming more speculative."},
+        {"name": "VOL_OF_VOL120", "expression": "-((ts_std(ts_std(returns, 5), 120) / (ts_mean(ts_std(returns, 5), 120) + 0.001)))", "mechanism": "Volatility of weekly volatility; top-ranked stocks have a stable risk regime without bursts of speculation."},
+        {"name": "SEMIVAR_RATIO60", "expression": "(ts_std(where((returns < 0), returns, 0), 60) / (ts_std(where((returns > 0), returns, 0), 60) + 0.001))", "mechanism": "Downside versus upside semivolatility; the learned sign tests whether stocks with dominant upside volatility (lottery-like) underperform those with downside risk premia."}
+      ]},
+    {"op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of counting volume direction against the stock's own returns, measure how trading activity responds to market-wide events versus idiosyncratic news.",
+      "reason": "Stocks whose volume reacts to market swings are traded by macro-driven retail flow, while volume tied to idiosyncratic moves reflects information trading; the composition of attention predicts returns.",
+      "factors": [
+        {"name": "DV_MKTABS_CORR60", "expression": "-(ts_corr(log((dollar_volume + 1)), abs(mkt_ret), 60))", "mechanism": "Top-ranked stocks' trading does not surge on big market days, so they are less exposed to herding retail flow and its reversals."},
+        {"name": "DV_BREADTH_CORR60", "expression": "-(ts_corr(log((dollar_volume + 1)), mkt_breadth, 60))", "mechanism": "Top-ranked stocks are not traded mainly on broad rally days, avoiding names bought in risk-on herding waves."},
+        {"name": "DV_IDIO_VAR_CORR60", "expression": "ts_corr(log((dollar_volume + 1)), ((returns - mkt_ret) * (returns - mkt_ret)), 60)", "mechanism": "High correlation means volume rises with idiosyncratic news, i.e. informed trading; the learned sign tests whether informed-attention stocks outperform."}
+      ]},
+    {"op": "crossover", "parent": "N169", "second_parent": "N36",
+      "hypothesis": "Changes in market depth (traded value per unit of range) that accompany relative returns show whether moves are supported by liquidity; gains made as depth thins out are fragile.",
+      "reason": "Combining impact-conditioned returns with depth dynamics: returns made while depth rises reflect genuine demand and persist, those made as the book thins reverse.",
+      "factors": [
+        {"name": "DEPTH_CHG_RELRET_CORR60", "expression": "ts_corr((returns - mkt_ret), delta(log(((dollar_volume / ((high / low) - 0.999)) + 1)), 1), 60)", "mechanism": "Positive when relative gains come with rising depth; top-ranked stocks rise on liquid books and their gains should persist."},
+        {"name": "THIN_GAIN_REVERSAL_FREQ120", "expression": "-(ts_mean((delay(((returns > mkt_ret) * ((dollar_volume / ((high / low) - 0.999)) < ts_median((dollar_volume / ((high / low) - 0.999)), 20))), 1) * (returns < mkt_ret)), 120))", "mechanism": "Penalizes stocks whose thin-book gains are reversed the next day; top-ranked names do not show fragile, impact-driven rallies."},
+        {"name": "DEPTH_PRICE_RANKCORR60", "expression": "ts_corr(rank((dollar_volume / ((high / low) - 0.999))), rank(close), 60)", "mechanism": "Positive when cross-sectional depth rank rises with price rank; top-ranked stocks rise with improving liquidity, a sign of healthy rather than thin advances."}
+      ]},
+    {"op": "crossover", "parent": "N43", "second_parent": "N36",
+      "hypothesis": "The leverage effect expressed through depth on down versus up days: in normal stocks the book stays deep on declines (buyers absorb), in speculative stocks depth collapses on down days.",
+      "reason": "Depth asymmetry between down and up days measures whether liquidity providers support the stock on declines, a mix of leverage-effect asymmetry and market-depth ingredients.",
+      "factors": [
+        {"name": "DOWN_UP_DEPTH_GAP60", "expression": "(log((ts_sum(where((returns < 0), dollar_volume, 0), 60) / (ts_sum(where((returns < 0), ((high / low) - 1), 0), 60) + 0.001)) + 1) - log((ts_sum(where((returns > 0), dollar_volume, 0), 60) / (ts_sum(where((returns > 0), ((high / low) - 1), 0), 60) + 0.001)) + 1))", "mechanism": "Higher depth on down days than up days means declines are absorbed while rallies happen on thin books; the learned sign picks stocks with supportive liquidity."},
+        {"name": "WEEKLY_RET_DEPTHCHG_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), delta(ts_mean(log(((dollar_volume / ((high / low) - 0.999)) + 1)), 5), 5), 120))", "mechanism": "Tests whether weekly gains coincide with depth increases (speculative attention) or depth decreases; top-ranked stocks lack attention-driven depth surges on rallies."},
+        {"name": "VOL_DEPTH_TS_CORR120", "expression": "-(ts_corr(ts_std(returns, 10), ts_mean(log(((dollar_volume / ((high / low) - 0.999)) + 1)), 10), 120))", "mechanism": "Top-ranked stocks do not get deeper books when volatile (no volatility-chasing liquidity), indicating stable investor bases that outperform."}
+      ]},
+    {"op": "crossover", "parent": "N36", "second_parent": "N21",
+      "hypothesis": "Quiet days with abnormally wide ranges (thin book) and loud days made on deep books carry opposite information: thin wide days are liquidity damage, loud deep gains are informed demand.",
+      "reason": "Combining depth with the loud/quiet volume split separates attention-driven noise from liquidity-supported moves.",
+      "factors": [
+        {"name": "THIN_WIDE_DAY_FREQ120", "expression": "-(ts_mean(((dollar_volume < ts_mean(dollar_volume, 60)) * (((high / low) - 1) > (1.5 * ts_mean(((high / low) - 1), 60)))), 120))", "mechanism": "Penalizes frequent wide-range days on low volume (fragile book); top-ranked stocks have resilient liquidity and should outperform."},
+        {"name": "LOUD_DEEP_GAIN_FREQ120", "expression": "ts_mean((((returns > mkt_ret) * (volume > (1.5 * ts_mean(volume, 20)))) * ((dollar_volume / ((high / low) - 0.999)) > ts_mean((dollar_volume / ((high / low) - 0.999)), 60))), 120)", "mechanism": "Counts loud outperformance days made on an unusually deep book; such gains reflect informed demand rather than thin-book speculation, so top-ranked stocks should continue."},
+        {"name": "LOUD_DEPTH_SHARE60", "expression": "(ts_sum(where((volume > (1.5 * ts_mean(volume, 20))), (dollar_volume / ((high / low) - 0.999)), 0), 60) / (ts_sum((dollar_volume / ((high / low) - 0.999)), 60) + 1))", "mechanism": "Share of total depth supplied on loud days; the learned sign tests whether liquidity concentrated in attention bursts marks speculative stocks that underperform."}
+      ]}
+  ]
+}
