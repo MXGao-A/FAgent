@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N271", "note": "Listing age and suspension history were weak (|IC| 0.009-0.014), and dollar-volume seasoning had good IC but was short-only (2020 long bp -19). Seasoning is not a long signal. Abandon."},
+    {"node": "N272", "note": "Annual seasonality, skip-month reversal and long idio reversal all flipped sign (|IC| <= 0.025). Long-horizon return patterns are not stable in CSI 1000. Abandon."},
+    {"node": "N273", "note": "New-high and new-low frequency and the breakout balance flipped sign (2020 positive, 2021 negative). Breakout counts depend on the regime. Abandon."},
+    {"node": "N274", "note": "Close-versus-VWAP noise ratios and tracking were near zero (|IC| <= 0.012) and flipped. Closing-price noise carries no signal. Abandon."},
+    {"node": "N275", "note": "Monthly attention growth instability was strong (0.016-0.034, long bp positive) but correlated 0.76 with ATTN_SPIKE_COUNT120. The yearly attention percentile was short-only and dvol skew flipped. Attention regimes are already covered."},
+    {"node": "N276", "note": "VAR_RATIO20_240 was accepted, but its IC is thin (-0.004 in 2020). The 5-day variance ratio and weekly autocorrelation were weak. Multi-horizon efficiency is nearly empty."},
+    {"node": "N277", "note": "Inside-day, outside-day and bar-direction frequencies all flipped sign. Bar structure without a conditioning event is noise. Abandon."},
+    {"node": "N278", "note": "SKY_TO_FLOOR250 and POST_FLOOR_BOUNCE240 were accepted (IC 0.016-0.03, sparse long bp). Bottom-to-board had strong long bp but was 0.70 with BOARD_LATE_SEAL250. The intraday path on limit-down days still adds signal."},
+    {"node": "N279", "note": "POST_BOARD_IDIO_LOSS240 was accepted, with positive long bp every year (7-18). The post-board variance share was 0.77 with POST_LIMITUP_VOL_JUMP230, and spike upside variance was too deep. Downside after boards works."},
+    {"node": "N280", "note": "SPIKE_CLOSE_LOC120 was accepted but weak in 2020. Heavy-whipsaw age was -0.79 with WHIPSAW_COUNT120, and the whipsaw volume share was too deep. Whipsaw timing is a copy of the count."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional relative-strength consistency: a stock that ranks in the upper half of the pool on most days, rather than through a few lottery days, is being steadily accumulated. A stock that often lands in the extreme top tail attracts lottery demand that later reverses.",
+      "reason": "Daily cross-sectional ranks strip out market moves and outliers. The frequency and shape of ranks separate steady demand from lottery spikes in a way that raw return momentum does not.",
+      "factors": [
+        {"name": "RANK_CONSISTENCY120", "expression": "ts_mean(rank(returns), 120)", "mechanism": "Averages the stock's daily cross-sectional return rank over half a year, so top stocks are the ones that consistently beat the median day after day, not through a few jumps."},
+        {"name": "RANK_MEDIAN_GAP60", "expression": "(ts_median(rank(returns), 60) - ts_mean(rank(returns), 60))", "mechanism": "A typical-day rank above the average rank means the stock usually does well and only occasionally crashes, so top names have steady demand rather than lottery upside."},
+        {"name": "TOP_TAIL_FREQ120", "expression": "-(ts_mean((rank(returns) > 0.97), 120))", "mechanism": "Penalises stocks that often land in the top 3% of the pool's daily returns, so the long side avoids lottery-like names whose spikes attract retail demand that later reverses."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Herding attention on breadth: retail-dominated stocks trade most heavily and swing widest when most of the market is rising, because inflows chase broad rallies. Stocks whose trading does not depend on breadth have a more stable, informed holder base.",
+      "reason": "Retail herding inflates prices on broad rallies, and the effect reverses later. Earlier breadth tests used returns, whereas this uses the volume and range response, which measures who is trading.",
+      "factors": [
+        {"name": "DVOL_BREADTH_CORR120", "expression": "-(ts_corr(log((dollar_volume + 1)), mkt_breadth, 120))", "mechanism": "A low correlation of the stock's traded value with the fraction of rising stocks means its turnover does not chase broad rallies, so top names are less exposed to herding reversal."},
+        {"name": "RALLY_DVOL_SHARE120", "expression": "-((ts_sum(where((mkt_breadth > 0.7), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "Measures the share of half a year's traded value done on broad-rally days, so top-ranked stocks are not bought mainly in euphoric sessions."},
+        {"name": "RANGE_BREADTH_CORR120", "expression": "-(ts_corr(((high - low) / delay(close, 1)), mkt_breadth, 120))", "mechanism": "Stocks whose intraday range does not widen on broad up days are not speculative breadth vehicles, so their prices are less inflated by herding."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Mean-reversion speed around the moving average: stocks whose deviations from their 20-day average are corrected quickly are well arbitraged. Stocks whose deviations persist or keep crossing back and forth show different holder behaviour, and the speed of anchoring to the average predicts the next week.",
+      "reason": "How strongly a stock is pulled back toward its moving average reflects liquidity providers and anchoring. That is a property of the price dynamics, not of the level of past returns.",
+      "factors": [
+        {"name": "MA_PULL120", "expression": "ts_corr(returns, delay(log((close / ts_mean(close, 20))), 1), 120)", "mechanism": "Regresses each day's return on yesterday's deviation from the 20-day average. A strongly negative pull means a tightly anchored stock, and the sign is learned so the top quintile holds the better anchoring regime."},
+        {"name": "MA_DEV_PERSIST120", "expression": "ts_corr(log((close / ts_mean(close, 20))), delay(log((close / ts_mean(close, 20))), 5), 120)", "mechanism": "The autocorrelation of the MA deviation one week apart measures how slowly mispricings decay, which separates trend-following holders from arbitraged stocks."},
+        {"name": "MA_CROSS_FREQ120", "expression": "ts_mean(abs((sign((close - ts_mean(close, 20))) - delay(sign((close - ts_mean(close, 20))), 1))), 120)", "mechanism": "Counts how often the price crosses its 20-day average, so choppy, range-bound stocks score high. The learned sign picks whether orderly or choppy names win."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tail dependence with the market: stocks whose worst days coincide with the market's worst days carry crash risk that forced sellers dump together, while stocks whose best days coincide with market rallies are high-beta lottery names. The co-occurrence of extremes is distinct from linear beta.",
+      "reason": "Lower-tail dependence is a separate risk from beta and volatility. In a retail market, co-crash stocks suffer fire sales and co-rally stocks are overpriced.",
+      "factors": [
+        {"name": "COCRASH_FREQ120", "expression": "-(ts_mean(((returns < ts_quantile(returns, 120, 0.1)) * (mkt_ret < ts_quantile(mkt_ret, 120, 0.1))), 120))", "mechanism": "Penalises stocks whose own bottom-decile days fall on the market's bottom-decile days, so top names do not crash with the market."},
+        {"name": "CORALLY_FREQ120", "expression": "-(ts_mean(((returns > ts_quantile(returns, 120, 0.9)) * (mkt_ret > ts_quantile(mkt_ret, 120, 0.9))), 120))", "mechanism": "Penalises stocks whose best days come only in market-wide rallies, so the long side holds names with idiosyncratic rather than beta-driven upside."},
+        {"name": "TAIL_DEP_ASYM120", "expression": "(ts_mean(((returns > ts_quantile(returns, 120, 0.9)) * (mkt_ret > ts_quantile(mkt_ret, 120, 0.9))), 120) - ts_mean(((returns < ts_quantile(returns, 120, 0.1)) * (mkt_ret < ts_quantile(mkt_ret, 120, 0.1))), 120))", "mechanism": "Upper minus lower tail dependence. A stock that joins market rallies but not market crashes has a favourable asymmetric payoff, and the sign is learned."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of discrete limit boards, test monthly-scale price-volume coupling: stocks whose monthly returns rise and fall together with their monthly traded-value growth are driven by flows, while stocks that move without a change in attention are repriced on information.",
+      "reason": "Flow-driven price moves revert once attention fades, while information-driven moves persist. This uses continuous monthly price and volume growth, not limit events.",
+      "factors": [
+        {"name": "MONTHLY_PV_ELASTICITY240", "expression": "-(ts_corr(pct_change(close, 20), pct_change(ts_mean(dollar_volume, 20), 20), 240))", "mechanism": "A low correlation between monthly returns and monthly growth in traded value means prices move without flow surges, so top names carry less flow-driven, reversal-prone performance."},
+        {"name": "WEEKLY_VOL_LEADS_RET120", "expression": "ts_corr(delay(pct_change(ts_sum(volume, 5), 5), 5), pct_change(close, 5), 120)", "mechanism": "Tests whether last week's volume growth predicts this week's return for the stock. The learned sign picks stocks whose attention build-ups are followed by gains."},
+        {"name": "ATTN_RET_RANK_CORR120", "expression": "-(ts_corr(rank(dollar_volume), rank(pct_change(close, 20)), 120))", "mechanism": "Stocks whose attention rank rises with their monthly return rank are chased by flows. Low coupling marks winners that are not driven by attention."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of the distribution of idio returns, test bar-level support relative to market direction: stocks that hold higher lows or break above yesterday's high on index down days have real buyers absorbing supply, while stocks that make lower highs on up days have overhead sellers.",
+      "reason": "Unconditional bar patterns were noise. Conditioning on the index direction isolates stock-specific demand at the moments it matters, using high and low relations rather than return volatility.",
+      "factors": [
+        {"name": "WEAKMKT_HIGHER_LOW120", "expression": "ts_mean(((low > delay(low, 1)) * (index_ret < 0)), 120)", "mechanism": "Counts index down days on which the stock still prints a higher low, so top names have buyers defending support when the market is weak."},
+        {"name": "STRONGMKT_LOWER_HIGH120", "expression": "-(ts_mean(((high < delay(high, 1)) * (index_ret > 0)), 120))", "mechanism": "Penalises stocks that fail to exceed yesterday's high even when the index rises, a sign of overhead supply, so top names lack such sellers."},
+        {"name": "WEAKMKT_BREAKOUT120", "expression": "ts_mean(((close > delay(high, 1)) * (index_ret < 0)), 120)", "mechanism": "The frequency of closing above yesterday's high on index down days captures stock-specific demand strong enough to beat the market tide."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N266", "second_parent": "",
+      "hypothesis": "Instead of overnight gaps, test the volume behind price extremes: stocks that set 20-day closing highs on heavy volume and 20-day lows on light volume have confirmed demand, while breakouts on thin volume and heavy volume at new lows signal distribution or capitulation.",
+      "reason": "Volume confirms whether extremes are driven by informed demand. This uses the close relative to its rolling extremes and volume, with no opening price.",
+      "factors": [
+        {"name": "EXTREME_VOL_RATIO120", "expression": "log(((ts_sum(where((close >= ts_max(close, 20)), volume, 0), 120) + 1) / (ts_sum(where((close <= ts_min(close, 20)), volume, 0), 120) + 1)))", "mechanism": "Compares the volume traded on 20-day closing highs with the volume on 20-day closing lows. The learned sign ranks stocks by the balance of volume behind their extremes."},
+        {"name": "NEWLOW_ATTN120", "expression": "-(ts_mean(where((close <= ts_min(close, 20)), (volume / (ts_mean(volume, 20) + 1)), 0), 120))", "mechanism": "Penalises heavy relative volume on new 20-day lows (forced or informed selling), so top names fall to new lows only on light volume."},
+        {"name": "NEWHIGH_FOLLOW120", "expression": "(ts_sum(where((delay(close, 1) >= delay(ts_max(close, 20), 1)), (returns - mkt_ret), 0), 120) / (ts_sum((delay(close, 1) >= delay(ts_max(close, 20), 1)), 120) + 1))", "mechanism": "The average idio return on the day after a new 20-day high measures whether the stock's breakouts follow through or fade."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N145", "second_parent": "N130",
+      "hypothesis": "Contested boards: limit-ups that were broken intraday on heavy volume, or that come right after a deep intraday dip, are speculative reversals that sellers use to distribute, while clean boards are not.",
+      "reason": "This combines intraday whipsaw failure with limit-up attention. A board reached through a contested path on heavy volume reveals distribution and tends to mean-revert.",
+      "factors": [
+        {"name": "OPENED_BOARD_HEAVY240", "expression": "-((ts_sum(((limit_up * (low < (0.97 * high))) * (volume > (2 * ts_median(volume, 60)))), 240) / (ts_sum(limit_up, 240) + 1)))", "mechanism": "The share of limit-ups that traded at least 3% below the high on heavy volume marks boards that were fought over, so top names have clean boards or none."},
+        {"name": "NEAR_BOARD_HEAVY_FADE240", "expression": "-(ts_sum((((high > (1.07 * delay(close, 1))) * (returns < 0.02)) * (volume > (2 * ts_median(volume, 60)))), 240))", "mechanism": "Counts heavy-volume sessions that surged 7% toward the board and then gave back most of it, which is distribution into retail chasing, so low counts identify winners."},
+        {"name": "DIP_TO_BOARD240", "expression": "-(ts_sum((limit_up * delay((low < (0.95 * delay(close, 1))), 1)), 240))", "mechanism": "Penalises limit-ups that come the day after a 5% intraday plunge, a speculative V-reversal that tends to unwind."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N145", "second_parent": "N14",
+      "hypothesis": "Whipsaws around attention shocks: when a volume spike is itself a contested whipsaw session, or is followed within a week by whipsaws, the new attention is retail churn rather than informed accumulation.",
+      "reason": "This combines the intraday whipsaw ingredient with the timing and persistence of attention spikes. Contested spikes reveal disagreement and later underperform.",
+      "factors": [
+        {"name": "CONTESTED_SPIKE_SHARE120", "expression": "-((ts_sum((((high > (1.04 * delay(close, 1))) * (low < (0.96 * delay(close, 1)))) * (volume > (3 * ts_median(volume, 60)))), 120) / (ts_sum((volume > (3 * ts_median(volume, 60))), 120) + 1)))", "mechanism": "The fraction of extreme volume spikes that were two-sided 4% whipsaws. Top names have attention shocks that resolved in one direction."},
+        {"name": "POST_SPIKE_WHIPSAW120", "expression": "-(ts_sum((((high > (1.04 * delay(close, 1))) * (low < (0.96 * delay(close, 1)))) * delay(ts_max((volume > (3 * ts_median(volume, 60))), 5), 1)), 120))", "mechanism": "Counts whipsaw sessions in the week after an attention spike, the sign that new retail attention turned into churn, so low counts mark winners."},
+        {"name": "SPIKE_WIDE_RANGE_SHARE120", "expression": "-((ts_sum(((volume > (3 * ts_median(volume, 60))) * (high > (1.08 * low))), 120) / (ts_sum((volume > (3 * ts_median(volume, 60))), 120) + 1)))", "mechanism": "The share of volume spikes with an intraday range above 8% isolates violent, contested attention, so top names gain attention calmly."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N266", "second_parent": "N145",
+      "hypothesis": "Gap whipsaws: opening gaps that are fully reversed inside the session (gap-up then trading below the prior close, or gap-down then breaking yesterday's high) show that the overnight news was mispriced by retail auction orders and that the other side won the day.",
+      "reason": "This combines the gap-frequency ingredient that works with the failed intraday swing that marks losers. A gap reversed through the prior reference level is a strong disagreement signal.",
+      "factors": [
+        {"name": "GAPUP_FULL_FILL120", "expression": "-(ts_mean(((open > (1.02 * delay(close, 1))) * (low < delay(close, 1))), 120))", "mechanism": "Penalises gap-ups of 2% or more that trade back below the previous close, showing sellers overwhelm auction buyers, so top names keep their gaps."},
+        {"name": "GAPDOWN_HIGH_BREAK120", "expression": "ts_mean(((open < (0.98 * delay(close, 1))) * (high > delay(high, 1))), 120)", "mechanism": "Counts 2% gap-downs that rally above yesterday's high within the session, where buyers absorb panic auction selling, a sign of strong demand."},
+        {"name": "GAP_REVERSAL_CLOSE120", "expression": "-(ts_mean((((open > (1.03 * delay(close, 1))) * (close < delay(close, 1))) + ((open < (0.97 * delay(close, 1))) * (close > delay(close, 1)))), 120))", "mechanism": "The frequency of 3% gaps that close on the other side of the previous close in either direction measures contested overnight pricing, so low counts identify orderly winners."}
+      ]
+    }
+  ]
+}
