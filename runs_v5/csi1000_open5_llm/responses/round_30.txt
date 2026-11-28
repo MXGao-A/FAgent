@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N281", "note": "Rank-consistency of daily returns flipped sign (2021 negative) and the top-tail frequency was empty. Cross-sectional relative-strength consistency is not stable. Abandon."},
+    {"node": "N282", "note": "All three breadth-herding factors had the same sign in 2019-2020 and reversed in 2021 (|IC| 0.007-0.033). Breadth-linked attention depends on the regime. Abandon."},
+    {"node": "N283", "note": "MA pull-back speed was weak (0.013) and MA deviation persistence and cross frequency flipped near zero. Mean-reversion speed around the MA carries no signal. Abandon."},
+    {"node": "N284", "note": "Co-crash and co-rally frequencies and their asymmetry flipped sign with |IC| <= 0.02. Tail dependence with the market is not priced. Abandon."},
+    {"node": "N285", "note": "ATTN_RET_RANK_CORR120 was accepted with stable small IC (~0.02) and positive long bp every year; the 240-day elasticity broke the look-back limit and weekly volume-leads-return was empty. Rank-based attention-return coupling works modestly."},
+    {"node": "N286", "note": "WEAKMKT_BREAKOUT120 was accepted (IC -0.045/-0.010/-0.029, long bp negative in 2020); higher-low support flipped and lower-high was weak. Breakouts on index down days carry a fading signal."},
+    {"node": "N287", "note": "NEWHIGH_FOLLOW120 was accepted but its 2020 IC is thin (-0.007, long bp -15); volume at extremes ratio and new-low attention flipped. Volume behind price extremes is mostly noise."},
+    {"node": "N288", "note": "DIP_TO_BOARD240 was accepted (IC 0.025-0.043, sparse long bp); both heavy-volume variants broke the look-back limit (240 + 60 median). Contested boards work; keep compounded windows <= 252."},
+    {"node": "N289", "note": "SPIKE_WIDE_RANGE_SHARE120 was accepted, strong and stable (0.035-0.046, long bp positive every year); both whipsaw-qualified spike versions were too deep. Wide-range volume spikes mark losers to avoid."},
+    {"node": "N290", "note": "All three gap-whipsaw factors were accepted with stable IC 0.021-0.037 but sparse or thin long bp. Intraday reversal of opening gaps is a productive, still-open seam."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Overnight-versus-intraday tug of war: in A-shares retail buy orders at the open push up overnight returns, and institutions trade against them during the session. Stocks whose return is earned during the session, not overnight, are the ones institutions are buying.",
+     "reason": "Overnight returns that keep accumulating show retail chasing that later reverses, while steady intraday gains show informed buying that keeps going.",
+     "factors": [
+       {"name": "OVN_DRIFT20", "expression": "-(ts_sum((log(open) - delay(log(close), 1)), 20))", "mechanism": "Sums 20 days of log overnight returns and ranks stocks with the lowest overnight drift on top, because heavy overnight drift shows retail opening demand that tends to reverse."},
+       {"name": "INTRA_MINUS_OVN60", "expression": "ts_mean(((log(close) - log(open)) - (log(open) - delay(log(close), 1))), 60)", "mechanism": "Takes the average gap between intraday and overnight log returns over 60 days; stocks whose gains come during the session, which institutions dominate, rank highest."},
+       {"name": "OVN_INTRA_TUG60", "expression": "-(ts_corr((log(open) - delay(log(close), 1)), (log(close) - log(open)), 60))", "mechanism": "Measures how strongly the session reverses the overnight move; a strongly negative correlation means institutions are trading against retail opening flow, which is where informed demand sits."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Capital-gains overhang: the volume-weighted average cost of recent holders acts as a reference price (disposition effect). Stocks trading well below their holders' cost face supply from investors waiting to break even, and stocks above it face less of that supply.",
+     "reason": "The disposition effect creates predictable selling pressure that depends on where price sits relative to the turnover-weighted cost basis, which the price-only momentum factors already in the library do not capture.",
+     "factors": [
+       {"name": "CGO_VWAP120", "expression": "((close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) - 1)", "mechanism": "Gives the gap between the close and the 120-day volume-weighted cost basis; the sign is learned, and the extremes separate stocks facing break-even supply from those that are not."},
+       {"name": "COST_BASIS_SHIFT20_120", "expression": "(((ts_sum((vwap * volume), 20) / (ts_sum(volume, 20) + 1)) / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) - 1)", "mechanism": "Compares the cost basis of recent traders with that of the longer holder base; a recent cost well above the old one means the stock was re-priced on volume, and the old holders are in profit and not sellers."},
+       {"name": "CGO_SCALED240", "expression": "(((close / (ts_sum((vwap * volume), 240) / (ts_sum(volume, 240) + 1))) - 1) / (ts_std(returns, 240) + 1e-06))", "mechanism": "Scales the yearly capital-gains overhang by volatility, so it compares how far each stock is from its holders' cost in units of risk."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Weekly path roughness: stocks whose daily moves keep cancelling within each week are traded by noise traders and liquidity providers, while stocks whose weekly move is made efficiently are moved by information.",
+     "reason": "Choppy price paths come with high noise-trader participation and lottery-like trading that underperforms; smooth weekly paths do not.",
+     "factors": [
+       {"name": "WEEKLY_EFFICIENCY120", "expression": "-(ts_mean((abs(pct_change(close, 5)) / (ts_sum(abs(returns), 5) + 1e-06)), 120))", "mechanism": "Averages how much of each week's total daily movement survives as net movement; the sign is learned, and it separates choppy noise-driven stocks from efficiently moving ones."},
+       {"name": "SIGN_FLIP_FREQ60", "expression": "-(ts_mean(((returns * delay(returns, 1)) < 0), 60))", "mechanism": "Counts how often the daily return reverses direction; stocks that rarely flip, so are less dominated by noise trading, rank highest."},
+       {"name": "WEEK_DAY_RANGE_RATIO60", "expression": "(ts_mean(log((ts_max(high, 5) / ts_min(low, 5))), 60) / (ts_mean(((high / low) - 1), 60) + 1e-06))", "mechanism": "Divides the 5-day range by the daily range; a low ratio means daily swings overlap and go nowhere (churning), and a high ratio means ranges extend in one direction."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Intraday center of mass: where the volume-weighted price sits inside the daily high-low range shows whether volume traded near the highs (buyers willing to pay up) or near the lows (sellers forced out).",
+     "reason": "Persistent heavy trading near the top of the range signals aggressive demand that persists across days, a different measure from closing location or close-vs-vwap premium.",
+     "factors": [
+       {"name": "VWAP_CENTER60", "expression": "ts_mean(((((2 * vwap) - high) - low) / (high + low)), 60)", "mechanism": "Averages the position of VWAP relative to the bar midpoint, scaled by price; stocks whose volume consistently trades in the upper half of the range rank highest."},
+       {"name": "VWAP_CENTER_HEAVY60", "expression": "ts_mean(where((volume > ts_median(volume, 20)), ((((2 * vwap) - high) - low) / (high + low)), 0), 60)", "mechanism": "Uses only above-median-volume days, so it measures where the price sat when real money traded."},
+       {"name": "VWAP_CENTER_IDIO_CORR120", "expression": "ts_corr(((((2 * vwap) - high) - low) / (high + low)), (returns - mkt_ret), 120)", "mechanism": "Measures whether high-VWAP days coincide with idiosyncratic gains; the sign is learned, and it shows whether buying near the top translates into price progress or gets absorbed."}
+     ]},
+    {"op": "mutate", "parent": "N111", "second_parent": "",
+     "hypothesis": "Instead of discrete limit boards, test price stickiness: stocks that spend many days nearly motionless, with tiny returns and narrow bars, are neglected by speculators and are the opposite of board-chasing names; they earn a neglect premium.",
+     "reason": "Lottery-seeking retail money avoids quiet stocks, so they are underpriced compared with attention-heavy names; this uses the frequency of small moves rather than limit events.",
+     "factors": [
+       {"name": "FLAT_DAY_FREQ60", "expression": "ts_mean((abs(returns) < 0.005), 60)", "mechanism": "Counts days with a close-to-close move under 0.5%; stocks that are often motionless are neglected and rank highest."},
+       {"name": "NARROW_BAR_FREQ60", "expression": "ts_mean((high < (1.015 * low)), 60)", "mechanism": "Counts days whose whole intraday range is under 1.5%, a direct measure of the absence of speculative intraday trading."},
+       {"name": "QUIET_INDEX_DAY_MOVE120", "expression": "-(ts_mean(where((abs(index_ret) < 0.003), abs(returns), 0), 120))", "mechanism": "Measures how much a stock moves on days the index is flat; stocks that stay calm when there is no market news have little stock-specific speculation and rank highest."}
+     ]},
+    {"op": "mutate", "parent": "N30", "second_parent": "",
+     "hypothesis": "Instead of the return distribution, test the slow geometry of support and resistance: stocks whose lows rise faster than their highs (a rising floor) are being accumulated, and stocks whose highs keep falling are being distributed.",
+     "reason": "Buyers who step in at higher and higher lows over months reveal patient demand that keeps going, a multi-week structure that daily idio-risk factors miss.",
+     "factors": [
+       {"name": "LOW_HIGH_SLOPE_GAP60", "expression": "((ts_slope(log(low), 60) - ts_slope(log(high), 60)) / (ts_std(returns, 60) + 1e-06))", "mechanism": "Takes the trend of the lows minus the trend of the highs, scaled by volatility; a positive value means a rising floor compared with the ceiling, a sign of accumulation."},
+       {"name": "SUPPORT_RISE_FREQ120", "expression": "ts_mean((ts_min(low, 20) > delay(ts_min(low, 20), 20)), 120)", "mechanism": "Counts how often the monthly support level sits above its level a month earlier; persistent rising support ranks highest."},
+       {"name": "RESISTANCE_FALL_FREQ120", "expression": "-(ts_mean((ts_max(high, 20) < delay(ts_max(high, 20), 20)), 120))", "mechanism": "Counts how often the monthly ceiling has fallen; stocks rarely capped by lower highs, so with little distribution, rank highest."}
+     ]},
+    {"op": "mutate", "parent": "N266", "second_parent": "",
+     "hypothesis": "Instead of overnight gaps, test the direction of traded value: the share of volume that trades on up days versus down days approximates net order-flow imbalance over a quarter.",
+     "reason": "Buy-side volume dominance shows that demand absorbed supply, while heavy down-day volume shows distribution. This uses volume and direction rather than the opening price.",
+     "factors": [
+       {"name": "UPDAY_DVOL_SHARE60", "expression": "(ts_sum(where((returns > mkt_ret), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "Gives the fraction of 60-day traded value done on days the stock beat the market; the sign is learned, and it separates accumulation from distribution."},
+       {"name": "INTRADAY_UPBAR_VOL_SHARE60", "expression": "(ts_sum(where((close > open), volume, 0), 60) / (ts_sum(volume, 60) + 1))", "mechanism": "Gives the share of volume on bars that closed above their open, an intraday buy-pressure proxy that ignores the overnight move."},
+       {"name": "DOWN_UP_VOL_RATIO120", "expression": "-(log(((ts_mean(where((returns < 0), volume, 0), 120) + 1) / (ts_mean(where((returns > 0), volume, 0), 120) + 1))))", "mechanism": "Takes the log ratio of down-day to up-day volume over 120 days; stocks whose selling volume is light compared with buying volume rank highest."}
+     ]},
+    {"op": "crossover", "parent": "N111", "second_parent": "N30",
+     "hypothesis": "Upside idiosyncratic risk outside limit events: once limit days are removed, stocks whose remaining upside tail is fat or whose positive idio return is concentrated on board days are lottery names, while winners earn idio gains steadily on ordinary days.",
+     "reason": "The lottery preference that drives board chasing also overprices stocks with fat upside tails; separating board and non-board days isolates that preference from mechanical limit effects.",
+     "factors": [
+       {"name": "NONBOARD_UP_TAIL120", "expression": "-((ts_quantile(where((limit_up < 0.5), (returns - mkt_ret), 0), 120, 0.95) / (ts_std((returns - mkt_ret), 120) + 1e-06)))", "mechanism": "Takes the 95th percentile of idio returns on non-limit days, scaled by idio volatility; stocks without a lottery-like upside tail rank highest."},
+       {"name": "BOARD_IDIO_GAIN_SHARE120", "expression": "-((ts_sum((limit_up * max((returns - mkt_ret), 0)), 120) / (ts_sum(max((returns - mkt_ret), 0), 120) + 1e-06)))", "mechanism": "Gives the share of all positive idio return earned on limit-up days; stocks whose gains come from ordinary days rather than speculative boards rank highest."},
+       {"name": "NONLIMIT_IDIO_SKEW120", "expression": "-(ts_skew(where(((limit_up + limit_down) < 0.5), (returns - mkt_ret), 0), 120))", "mechanism": "Takes the negative skew of idio returns with limit days zeroed out, which isolates lottery-like skew that limit caps do not create; low-skew stocks rank highest."}
+     ]},
+    {"op": "crossover", "parent": "N266", "second_parent": "N14",
+     "hypothesis": "News-driven versus flow-driven attention: volume spikes that open with a large gap are news shocks that retail chases, and how recently a heavy-volume gap-down happened marks capitulation, after which the stock recovers.",
+     "reason": "Combining gap size with abnormal volume separates information arrival from pure attention, and gap-driven attention bursts reverse.",
+     "factors": [
+       {"name": "GAPPED_SPIKE_SHARE120", "expression": "-((ts_sum(((volume > (3 * ts_median(volume, 60))) * (open > (1.03 * delay(close, 1)))), 120) / (ts_sum((volume > (3 * ts_median(volume, 60))), 120) + 1)))", "mechanism": "Gives the fraction of 3x volume spikes that opened with a gap above 3%; stocks whose attention bursts are not gap-chasing events rank highest."},
+       {"name": "HEAVY_GAPDOWN_AGE120", "expression": "ts_argmax(where((open < (0.97 * delay(close, 1))), (volume / (ts_mean(volume, 20) + 1)), 0), 120)", "mechanism": "Gives the number of days since the heaviest gap-down session; the sign is learned, and it times the recovery after capitulation."},
+       {"name": "POST_GAP_ATTN120", "expression": "-(ts_mean(where((delay(open, 1) > (1.03 * delay(close, 2))), (volume / (delay(volume, 1) + 1)), 1), 120))", "mechanism": "Measures how much volume keeps growing on the day after a big gap-up; stocks whose gaps do not draw follow-on retail attention rank highest."}
+     ]},
+    {"op": "crossover", "parent": "N111", "second_parent": "N290",
+     "hypothesis": "Gap whipsaws around limit boards: a gap-up the morning after a board that then closes below the board price, or a near-limit gap-up open that never seals, shows board speculators being sold into at the open.",
+     "reason": "Opening auctions after boards are where retail chase orders meet informed sellers; a gap that fails marks the end of speculative demand and predicts weak returns.",
+     "factors": [
+       {"name": "POST_BOARD_GAP_FAIL240", "expression": "-((ts_sum(((delay(limit_up, 1) * (open > (1.02 * delay(close, 1)))) * (close < delay(close, 1))), 240) / (ts_sum(delay(limit_up, 1), 240) + 1)))", "mechanism": "Gives the share of boards followed by a gap-up open that closes below the board close; stocks whose post-board gaps hold rank highest."},
+       {"name": "POST_BOARD_GAPDOWN240", "expression": "-((ts_sum((delay(limit_up, 1) * (open < delay(close, 1))), 240) / (ts_sum(delay(limit_up, 1), 240) + 1)))", "mechanism": "Gives the share of boards followed by an opening below the board price, meaning overnight sellers were waiting; stocks with few such openings rank highest."},
+       {"name": "UNSEALED_GAP_SURGE240", "expression": "-(ts_sum((((open > (1.05 * delay(close, 1))) * (1 - limit_up)) * (close < open)), 240))", "mechanism": "Counts sessions that opened more than 5% up, failed to seal the board and closed below the open; stocks without these failed board attempts rank highest."}
+     ]}
+  ]
+}
