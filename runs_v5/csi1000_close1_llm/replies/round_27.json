@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N251", "note": "Coskewness with squared pool or index return is weak (|IC| 0.003-0.011) and the idiosyncratic version is noise; prune."},
+    {"node": "N252", "note": "52-week high/low anchoring (price to high, range position, near-high frequency) flips sign across years; prune."},
+    {"node": "N253", "note": "Vol term structure 20/120 is strong (IC ~0.024 all years) but short_only; vol-of-vol and vol trend are below threshold; the long side does not work, so prune."},
+    {"node": "N254", "note": "Signed semivariance is strong but a 0.79 copy of SKEW60, and the relative downside share is crowded into the full SKEW family; intraday RSJ was too large; theme covered."},
+    {"node": "N255", "note": "Consecutive relative up or down streaks and sign persistence are noise (|IC| <= 0.01, sign flips); prune."},
+    {"node": "N256", "note": "Daily return-rank std is strong (IC ~0.036) but a repeat; the mean and median-gap of return ranks flip sign; prune."},
+    {"node": "N257", "note": "Vwap versus range midpoint in level, shift and return-corr form is just below threshold (0.008-0.014); prune."},
+    {"node": "N258", "note": "Impact-return corr is a 0.85 copy of RET_RANGE_CORR60; lagged and up-down impact versions are weak; contemporaneous impact leverage is already covered."},
+    {"node": "N259", "note": "GAPDOWN_RANGE_BLOWOUT_FREQ120 joined (IC -0.022 to -0.032); narrow gap-up and calm gap-down were strong-ish but crowded into the full GAP_TRAP family."},
+    {"node": "N260", "note": "LOUD_BROKEN_BOARD_FREQ120 and LOUD_NEAR_LIMITDOWN_FREQ120 joined (IC 0.021-0.030, positive long bp); the thin broken-board version is weak; heavy-volume failure works, thin-volume does not."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return seasonality: stocks tend to repeat their relative returns on the same weekday and in the same calendar month a year earlier, because of recurring flows (fund rebalancing, periodic disclosure, investor habits).",
+      "reason": "Heston-Sadka style seasonality is a documented, largely independent anomaly that no library family uses, since all library factors use contiguous windows.",
+      "factors": [
+        {"name": "WEEKDAY_SEASON8", "expression": "(((delay(returns, 3) + delay(returns, 8)) + (delay(returns, 13) + delay(returns, 18))) + ((delay(returns, 23) + delay(returns, 28)) + (delay(returns, 33) + delay(returns, 38))))", "mechanism": "Sums the returns from the past 8 weeks on the same weekday as the target day (t+2), so the top-ranked stocks are those that have tended to rise on that weekday and should do so again."},
+        {"name": "ANNUAL_SEASON20", "expression": "delay(ts_sum(returns, 20), 223)", "mechanism": "Return over the 20-day window one year before the coming month; stocks that did well in the same calendar month last year get recurring seasonal demand and should outperform."},
+        {"name": "WEEKDAY_SEASON_EXCESS8", "expression": "((((delay(returns, 3) + delay(returns, 8)) + (delay(returns, 13) + delay(returns, 18))) + ((delay(returns, 23) + delay(returns, 28)) + (delay(returns, 33) + delay(returns, 38)))) - (8 * ts_mean(returns, 40)))", "mechanism": "Same-weekday returns minus eight average days, which removes plain momentum and keeps only the weekday pattern, so top stocks have a pure same-weekday premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "IPO lock-up expiries (about 1 year and 3 years after listing) release large blocks of locked shares; the expected and actual selling pressure around these ages depresses prices.",
+      "reason": "Lock-up supply shocks are a structural, calendar-driven event in A-shares that is unrelated to price or volume patterns in the library; only age is needed.",
+      "factors": [
+        {"name": "LOCKUP1Y_WINDOW", "expression": "-(((age > 225) * (age < 280)))", "mechanism": "Flags stocks in the window around the 1-year lock-up expiry and penalises them, so top-ranked stocks are free of imminent unlocked supply."},
+        {"name": "LOCKUP3Y_WINDOW", "expression": "-(((age > 710) * (age < 770)))", "mechanism": "Flags stocks near the 3-year controlling-shareholder lock-up expiry, whose large unlocks create selling pressure; stocks outside the window should do better."},
+        {"name": "LOCKUP_PROXIMITY", "expression": "-(((1 / (abs((age - 250)) + 15)) + (1 / (abs((age - 735)) + 15))))", "mechanism": "A continuous score that peaks as the age nears either lock-up expiry, so the highest-ranked stocks are the ones furthest from any unlock event."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Variance ratios show whether a stock's returns trend or mean-revert over multi-day horizons: stocks whose weekly or monthly variance is well above what daily variance implies are driven by feedback traders and later reverse.",
+      "reason": "Multi-horizon variance scaling and weekly rank persistence measure serial dependence at horizons that the daily autocorrelation factors in the library do not cover.",
+      "factors": [
+        {"name": "VARIANCE_RATIO_WEEK120", "expression": "-((ts_std(ts_sum(returns, 5), 120) / (ts_std(returns, 120) + 0.0001)))", "mechanism": "Weekly-return std divided by daily std (high means trending feedback trading); low-ratio stocks have no positive-feedback crowding and should outperform."},
+        {"name": "VARIANCE_RATIO_MONTH200", "expression": "-((ts_std(ts_sum(returns, 20), 200) / (ts_std(returns, 200) + 0.0001)))", "mechanism": "The same scaling at monthly horizon; stocks whose monthly swings are small relative to daily noise are not in speculative trend cycles and should earn more."},
+        {"name": "WEEKLY_RANK_PERSIST120", "expression": "-(ts_corr(rank(ts_sum(returns, 5)), delay(rank(ts_sum(returns, 5)), 5), 120))", "mechanism": "Autocorrelation of the stock's weekly cross-sectional rank; stocks whose weekly winners keep winning are momentum-crowded, while low-persistence stocks should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Frog-in-the-pan: information that arrives continuously in many small moves is under-reacted to, while information in a few discrete jumps draws attention and is fully priced or over-priced.",
+      "reason": "Information discreteness measures the path of a past return rather than its size, which is distinct from momentum, skew and jump-share factors.",
+      "factors": [
+        {"name": "INFO_CONTINUITY60", "expression": "(sign(ts_sum(returns, 60)) * (ts_mean((returns > 0), 60) - ts_mean((returns < 0), 60)))", "mechanism": "Positive when the 60-day move came from many same-direction days (continuous information); continuous winners are under-reacted to and should keep rising."},
+        {"name": "REL_INFO_CONTINUITY120", "expression": "(sign(ts_sum((returns - mkt_ret), 120)) * (ts_mean((returns > mkt_ret), 120) - 0.5))", "mechanism": "The same idea for returns relative to the market over 120 days, so top stocks gained relative strength gradually and quietly rather than through attention-grabbing jumps."},
+        {"name": "REL_PATH_EFFICIENCY60", "expression": "-((abs(ts_sum((returns - mkt_ret), 60)) / (ts_sum(abs((returns - mkt_ret)), 60) + 0.0001)))", "mechanism": "Net relative move divided by total relative movement; stocks whose path is choppy and directionless (low efficiency) are not in an attention-driven trend and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of how often extreme down events occur, measure short-horizon resilience: whether ordinary dips are bought back within two days, or ordinary gains are given back, shows whether a stock has patient demand or fragile speculative support.",
+      "reason": "It uses the 3-day sequence of moderate moves instead of tail events or limit flags, so it should be unrelated to crash and limit frequency counts.",
+      "factors": [
+        {"name": "DIP_RESILIENCE_FREQ120", "expression": "ts_mean(((delay(returns, 2) < -0.02) * (close > delay(close, 3))), 120)", "mechanism": "Counts days where a 2%+ drop two days earlier has been fully recovered; stocks whose dips are bought quickly have strong underlying demand and should outperform."},
+        {"name": "GAIN_ERASE_FREQ120", "expression": "-(ts_mean(((delay(returns, 2) > 0.03) * (close < delay(close, 3))), 120))", "mechanism": "Penalises stocks whose 3%+ gains are wiped out within two days (speculative pops with no follow-through), so top-ranked stocks hold their gains."},
+        {"name": "REL_DIP_REBOUND_FREQ120", "expression": "ts_mean((((delay(returns, 2) - delay(mkt_ret, 2)) < -0.02) * ((ts_sum(returns, 2) - ts_sum(mkt_ret, 2)) > 0.02)), 120)", "mechanism": "Counts idiosyncratic dips followed by an idiosyncratic rebound of similar size, which marks active value buyers; such stocks should earn higher returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N214", "second_parent": "",
+      "hypothesis": "Instead of overnight price gaps, look at the memory of trading activity: attention shocks that fade quickly are noise, while volume that stays persistently high over weeks reflects sustained retail crowding that predicts low returns.",
+      "reason": "It uses only volume autocorrelation at weekly and monthly lags, not prices or gaps, so it is orthogonal to the gap families.",
+      "factors": [
+        {"name": "DV_WEEKLAG_AUTOCORR120", "expression": "-(ts_corr(dollar_volume, delay(dollar_volume, 5), 120))", "mechanism": "Correlation of traded value with its level a week earlier; stocks without persistent attention regimes are less crowded and should outperform."},
+        {"name": "VOL_MEMORY_GAP120", "expression": "-((ts_corr(volume, delay(volume, 1), 120) - ts_corr(volume, delay(volume, 20), 120)))", "mechanism": "Short-lag minus long-lag volume autocorrelation; a large gap means bursty short-lived attention spikes, and stocks with low gaps (steady trading) should do better."},
+        {"name": "DV_SHOCK_PERSIST120", "expression": "-(ts_corr((dollar_volume / ts_mean(dollar_volume, 20)), delay((dollar_volume / ts_mean(dollar_volume, 20)), 3), 120))", "mechanism": "Persistence of abnormal traded value over 3 days; stocks whose volume shocks die out quickly are not subject to herding and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of return-volatility co-movement, measure where a stock sits in its yearly attention cycle: stocks trading far below their peak traded value of the past year are neglected and cheap, while those near peak attention are over-crowded.",
+      "reason": "It uses smoothed dollar volume over a 230-day horizon, a different field and time scale from the parent's daily return-volatility correlations.",
+      "factors": [
+        {"name": "ATTN_PEAK_DIST230", "expression": "-((ts_mean(dollar_volume, 20) / ts_max(ts_mean(dollar_volume, 20), 230)))", "mechanism": "Current monthly traded value as a share of its yearly peak; stocks far from peak attention are neglected and should outperform."},
+        {"name": "ATTN_TROUGH_DIST230", "expression": "-((ts_mean(dollar_volume, 20) / ts_min(ts_mean(dollar_volume, 20), 230)))", "mechanism": "Current monthly traded value relative to its yearly trough; stocks still near their quietest level have not drawn speculative flows and should earn more."},
+        {"name": "ATTN_PEAK_AGE230", "expression": "ts_argmax(ts_mean(dollar_volume, 20), 230)", "mechanism": "Position of the yearly peak in monthly traded value, which separates stocks whose attention peak is long past (over-reaction unwound) from those at a fresh peak; long-past-peak stocks should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N67", "second_parent": "N36",
+      "hypothesis": "Volume expansion reads differently by market depth: expanding volume absorbed by a deep book (traded value up more than range) is accumulation, while expanding volume that moves price on a thin book is speculative chasing.",
+      "reason": "It combines the direction of volume change (N67) with a depth measure (traded value relative to range, both against their own medians, from N36) into event counts not yet in the library.",
+      "factors": [
+        {"name": "DEEP_VOLRISE_FREQ120", "expression": "ts_mean(((volume > (1.2 * delay(volume, 1))) * ((dollar_volume / ts_median(dollar_volume, 20)) > ((high - low) / ts_median((high - low), 20)))), 120)", "mechanism": "Counts volume-expansion days where traded value rises more than the range (deep book), which marks quiet accumulation; such stocks should outperform."},
+        {"name": "THIN_VOLRISE_UP_FREQ120", "expression": "-(ts_mean((((volume > (1.2 * delay(volume, 1))) * (returns > 0)) * ((dollar_volume / ts_median(dollar_volume, 20)) < ((high - low) / ts_median((high - low), 20)))), 120))", "mechanism": "Penalises up days with expanding volume where the range grows more than traded value (thin-book chasing), so top stocks avoid fragile speculative rallies."},
+        {"name": "DEEP_VOLRISE_DOWN_FREQ120", "expression": "ts_mean((((volume > (1.2 * delay(volume, 1))) * (returns < 0)) * ((dollar_volume / ts_median(dollar_volume, 20)) > ((high - low) / ts_median((high - low), 20)))), 120)", "mechanism": "Counts heavy-volume down days absorbed by a deep book with little range, which shows buyers supporting the selling; such stocks should rebound and outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N169",
+      "hypothesis": "The leverage effect seen through price impact: relative returns made on days when range is high and traded value low (thin book) are fragile and reverse, while returns made on deep, low-impact days are informed and persist.",
+      "reason": "It combines the return-volatility link (N43) with the impact split of returns (N169), using an own-history rank-based impact gate that avoids the over-used range normalisers.",
+      "factors": [
+        {"name": "HIGHIMPACT_RELRET20", "expression": "-(ts_sum(where((ts_rank((high / low), 20) > ts_rank(dollar_volume, 20)), (returns - mkt_ret), 0), 20))", "mechanism": "Penalises relative gains made on high-impact days (range rank above traded-value rank); these thin-book gains reverse, so stocks without them should outperform."},
+        {"name": "LOWIMPACT_RELRET60", "expression": "ts_sum(where((ts_rank((high / low), 20) < ts_rank(dollar_volume, 20)), (returns - mkt_ret), 0), 60)", "mechanism": "Sums relative returns made on deep, low-impact days, which carry informed demand and persist, so top-ranked stocks should keep outperforming."},
+        {"name": "DOWN_IMPACT_CORR60", "expression": "-(ts_corr(where((returns < 0), returns, 0), (ts_rank((high / low), 20) - ts_rank(dollar_volume, 20)), 60))", "mechanism": "Tests whether down moves come with high impact (classic leverage on a thin book); stocks whose declines are deep-book, low-impact selling show stable demand and should do better."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N214", "second_parent": "N36",
+      "hypothesis": "Opening gaps read differently by market depth: gaps followed by deep trading (traded value up more than range) reflect absorbed, informed order flow, while gaps on thin books are fragile noise.",
+      "reason": "It combines gap events (N214) with the depth measure (N36) instead of raw volume, which earlier gap crossovers used, so it should be less correlated with the saturated gap families.",
+      "factors": [
+        {"name": "DEEP_GAPUP_FREQ120", "expression": "ts_mean(((open > (1.02 * delay(close, 1))) * ((dollar_volume / ts_median(dollar_volume, 20)) > ((high - low) / ts_median((high - low), 20)))), 120)", "mechanism": "Counts gap-ups followed by a session with high depth (heavy trading, contained range), which marks informed absorption; such stocks should outperform."},
+        {"name": "THIN_GAPDOWN_FREQ120", "expression": "-(ts_mean(((open < (0.98 * delay(close, 1))) * ((dollar_volume / ts_median(dollar_volume, 20)) < ((high - low) / ts_median((high - low), 20)))), 120))", "mechanism": "Penalises gap-downs that blow out the range relative to traded value (thin-book panic) and so mark fragile stocks; top stocks avoid them."},
+        {"name": "GAP_DEPTH_CORR120", "expression": "ts_corr(abs(((open / delay(close, 1)) - 1)), ((dollar_volume / ts_median(dollar_volume, 20)) - ((high - low) / ts_median((high - low), 20))), 120)", "mechanism": "Correlation between gap size and same-day depth; stocks whose big gaps are met with deep trading have information-driven overnight flow and should outperform."}
+      ]
+    }
+  ]
+}
