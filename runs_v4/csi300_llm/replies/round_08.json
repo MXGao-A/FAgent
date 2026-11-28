@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N61", "note": "Path efficiency and signed trend R2 were weak or flipped (best 0.0129 for lagged 100d efficiency, driven by 2020); trend quality is just a noisier version of slow momentum."},
+    {"node": "N62", "note": "Return autocorrelation and variance ratios were near zero and flipped in 2021 (|IC| <= 0.0145 in one year only); serial dependence carries no stable signal in CSI 300."},
+    {"node": "N63", "note": "Overnight-minus-intraday sums had a consistent negative sign but only 0.008, and up-day/gap-up frequencies flipped; the overnight/intraday tug of war is too weak at daily frequency."},
+    {"node": "N64", "note": "Capital-gains overhang flipped at 120d and the lagged 200d version (0.0139) and reference-price trend (0.010) were weak and 2020-driven; CGO behaves like slow momentum."},
+    {"node": "N65", "note": "Range-to-close vol flipped and body share was weak; close-vwap dispersion was stable positive (0.0157/0.0065/0.0206) but just below threshold, worth a scaled or longer variant."},
+    {"node": "N66", "note": "Liquidity and turbulence betas flipped sign in 2020 and used the over-used dollar-volume demean sub-formula; market liquidity sensitivity adds no stable signal."},
+    {"node": "N67", "note": "Session-split idiosyncratic momentum was weak (<= 0.0091) and the rank difference was too deep; splitting by session destroys rather than sharpens momentum."},
+    {"node": "N68", "note": "Adding dollar-volume commonality to low-attention momentum made it flip in 2019 and 2021; commonality of turnover changes is a harmful third ingredient."},
+    {"node": "N69", "note": "Peak age plus dollar-volume rank stability had stable IC (0.015-0.022) but was a 0.76 copy of DVOL_RANK_STABILITY60, and the three-term version was too deep; depth must be managed with a - (b + c) form."},
+    {"node": "N70", "note": "No-spike idiosyncratic momentum with low commonality was weak (0.0118) and 2020-only; the dollar-volume commonality ingredient again weakened rather than stabilised the signal."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetry between downside and upside risk (semi-volatility and tail shape) is priced separately from total volatility: stocks whose risk is concentrated on the downside are avoided by institutions and carry crash premia, while upside-skewed risk is overpriced.",
+      "reason": "Semi-variance ratios and tail asymmetry are scale-free, so they are largely orthogonal to the RANGE/volatility family while capturing crash-risk aversion and lottery demand.",
+      "factors": [
+        {"name": "NEG_DOWN_UP_SEMIVOL60", "expression": "-((ts_std(min(returns, 0), 60) / (ts_std(max(returns, 0), 60) + 0.0001)))", "mechanism": "Ranks stocks by how small their downside semi-volatility is relative to upside semi-volatility over 60 days; the predictive sign selects stocks whose risk asymmetry is mispriced."},
+        {"name": "DOWN_SQ_SHARE120", "expression": "(ts_sum((min(returns, 0) * min(returns, 0)), 120) / (ts_sum((returns * returns), 120) + 1e-06))", "mechanism": "Share of 120-day realised variance coming from down days isolates crash-type risk from total risk, so the top bucket holds stocks whose risk profile earns a premium."},
+        {"name": "TAIL_ASYM120", "expression": "(ts_quantile(returns, 120, 0.05) + ts_quantile(returns, 120, 0.95))", "mechanism": "Sum of the 5% and 95% return quantiles measures whether the right tail is longer than the left; lottery-like right-skewed stocks are overpriced, so the flipped top bucket should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery demand: retail investors chase stocks that recently produced extreme single-day gains relative to their normal volatility, temporarily overpricing them.",
+      "reason": "The MAX effect is well documented in A-shares where retail participation is high; normalising by volatility separates it from the volatility family.",
+      "factors": [
+        {"name": "NEG_MAX_TO_VOL20", "expression": "-((ts_max(returns, 20) / (ts_std(returns, 20) + 0.0001)))", "mechanism": "Penalises stocks whose largest daily gain in 20 days is extreme relative to their own volatility, so top-ranked stocks are those not bid up as lotteries."},
+        {"name": "NEG_LOTTERY_FREQ60", "expression": "-(ts_mean((rank(returns) > 0.95), 60))", "mechanism": "Counts how often the stock was a top-5% daily performer cross-sectionally in 60 days; frequent lottery days attract overpricing so infrequent ones rank highest."},
+        {"name": "NEG_IDIO_MAX_MINUS_MIN60", "expression": "-((ts_max(demean(returns), 60) + ts_min(demean(returns), 60)))", "mechanism": "Compares the largest idiosyncratic gain to the largest idiosyncratic loss; stocks whose extreme up-move dominates are lottery-priced and should lag."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of the trading-volume distribution, not its level or dispersion, reveals how often a stock is hit by bursts of attention: right-skewed, peak-dominated volume marks event-driven speculative trading.",
+      "reason": "Volume skewness and peak-to-median ratios capture rare attention bursts that standard deviation dilutes, so they should be less correlated with the DVOL stability family.",
+      "factors": [
+        {"name": "NEG_VOL_SKEW60", "expression": "-(ts_skew(volume, 60))", "mechanism": "Stocks with low volume skewness are traded steadily rather than in bursts, so they are less exposed to attention-driven overpricing and rank highest."},
+        {"name": "DVOL_MEDIAN_MEAN120", "expression": "(ts_median(dollar_volume, 120) / (ts_mean(dollar_volume, 120) + 1))", "mechanism": "A median close to the mean means the 120-day dollar volume is not inflated by a few event days; top stocks have institutional, non-event trading."},
+        {"name": "NEG_DVOL_PEAK_MEDIAN60", "expression": "-((ts_max(dollar_volume, 60) / (ts_median(dollar_volume, 60) + 1)))", "mechanism": "A small peak-to-median ratio means no extreme attention burst in 60 days, so the stock is not in a post-hype unwind and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume-confirmed direction (on-balance volume): when volume concentrates on up days rather than down days, informed buyers are accumulating, and the price keeps adjusting.",
+      "reason": "Signed volume flow normalised by total volume is a volume-price interaction that differs from pure return momentum because it ignores return magnitude.",
+      "factors": [
+        {"name": "OBV_NORM60", "expression": "(ts_sum((sign(returns) * volume), 60) / (ts_sum(volume, 60) + 1))", "mechanism": "Net share of 60-day volume traded on up days; high values mean buying pressure that has not been fully priced."},
+        {"name": "VOL_CONFIRM60", "expression": "ts_mean((sign(returns) * (dollar_volume > ts_median(dollar_volume, 60))), 60)", "mechanism": "Counts heavy-volume up days minus heavy-volume down days, so top stocks have their high-participation sessions on the buy side."},
+        {"name": "IDIO_OBV100_LAG20", "expression": "delay((ts_sum((sign(demean(returns)) * dollar_volume), 100) / (ts_sum(dollar_volume, 100) + 1)), 20)", "mechanism": "Skipping the last month, the share of 100-day dollar volume on days the stock beat the market measures slow accumulation, avoiding short-term reversal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of trading-activity stability, the stability of a stock's relative price behaviour (its daily cross-sectional performance rank and where it closes against the day's average price) reflects a steady holder base.",
+      "reason": "Rank-based dispersion removes the volatility level, and the close-vwap dispersion was stable but just below threshold, so scaled and longer variants may cross it.",
+      "factors": [
+        {"name": "NEG_RETRANK_STD60", "expression": "-(ts_std(rank(returns), 60))", "mechanism": "Stocks whose daily cross-sectional return rank fluctuates little move with steady demand rather than speculative swings and should outperform."},
+        {"name": "NEG_RANGERANK_STD60", "expression": "-(ts_std(rank(((high - low) / close)), 60))", "mechanism": "A stable cross-sectional rank of the intraday range means no episodic turbulence, so top stocks are calmly held names."},
+        {"name": "NEG_CLOSE_VWAP_DISP120_SCALED", "expression": "-(ts_std(((close - vwap) / ((high - low) + (0.001 * close))), 120))", "mechanism": "Low dispersion of where the close settles relative to the day's average price, scaled by the range, marks orderly closing trades by institutions."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Instead of co-movement with market volume, feedback trading matters: when a stock's volume reacts strongly to its own previous-day return, retail trend-chasers dominate and prices overshoot.",
+      "reason": "The lagged return-to-volume link measures investor type through the stock's own history, using a different lead-lag structure than contemporaneous commonality.",
+      "factors": [
+        {"name": "NEG_VOL_FEEDBACK60", "expression": "-(ts_corr(delay(returns, 1), (volume / (ts_mean(volume, 20) + 1)), 60))", "mechanism": "Low correlation between yesterday's return and today's abnormal volume means trading is not driven by trend-chasing, so the top stocks are not overshooting."},
+        {"name": "NEG_ABSVOL_FEEDBACK120", "expression": "-(ts_corr(delay(abs(returns), 1), (volume / (ts_mean(volume, 20) + 1)), 120))", "mechanism": "Stocks whose volume does not jump after large moves of either sign have less attention-driven trading and less mispricing to unwind."},
+        {"name": "NEG_IDIO_DV_FEEDBACK60", "expression": "-(ts_corr(delay(demean(returns), 1), rank((dollar_volume / (ts_mean(dollar_volume, 20) + 1))), 60))", "mechanism": "Uses idiosyncratic returns and cross-sectional abnormal-volume rank so the feedback is stock-specific; low feedback marks institutional holders."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of conditioning momentum on liquidity, information discreteness matters (frog in the pan): idiosyncratic gains that arrive as many small outperforming days are underreacted to, while gains from a few jumps are priced quickly.",
+      "reason": "The frequency of outperforming days uses the sign of returns rather than their size, so it differs from cumulative return momentum while capturing gradual diffusion.",
+      "factors": [
+        {"name": "FIP_IDIO_UPFREQ200_LAG20", "expression": "delay(ts_mean((demean(returns) > 0), 200), 20)", "mechanism": "Share of the 200 days before the last month on which the stock beat the market; many small wins mean continuous information that is still being priced."},
+        {"name": "FIP_MOM_PLUS_UPFREQ", "expression": "(rank(delay(ts_sum(demean(returns), 200), 20)) + rank(delay(ts_mean((demean(returns) > 0), 200), 20)))", "mechanism": "Top stocks are idiosyncratic winners whose gains also came on many days, the continuous-information winners that keep drifting."},
+        {"name": "IDIO_IR120_LAG20", "expression": "delay((ts_mean(demean(returns), 120) / (ts_std(demean(returns), 120) + 0.0001)), 20)", "mechanism": "Information ratio of idiosyncratic returns rewards steady, low-noise outperformance over jumpy gains, so top stocks carry underreacted news."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N22", "second_parent": "N40",
+      "hypothesis": "Stocks whose attention peak is long past, whose current activity has decayed well below that peak, and whose remaining liquidity is stable have finished unwinding hype and are held by patient investors.",
+      "reason": "Peak age and liquidity stability each work; the new third ingredient (decay depth from the peak or the short-versus-long volatility term structure) separates them from the DVOL rank-stability copy.",
+      "factors": [
+        {"name": "PEAK_DECAY_STABLE", "expression": "-((rank((ts_mean(dollar_volume, 10) / (ts_max(dollar_volume, 120) + 1))) + rank((ts_std(dollar_volume, 20) / (ts_mean(dollar_volume, 20) + 1)))))", "mechanism": "Ranks highest stocks whose recent dollar volume has decayed far below its 120-day peak and is stable now, i.e. calm post-attention names."},
+        {"name": "PEAKAGE_MINVOL_VOLTERM", "expression": "(rank((ts_min(volume, 60) / (ts_mean(volume, 60) + 1))) - (rank(ts_argmax(dollar_volume, 120)) + rank((ts_std(returns, 10) / (ts_std(returns, 120) + 0.0001)))))", "mechanism": "Combines a high liquidity floor, an old attention peak and no short-term volatility shock, so the top stocks are in a quiet, institutionally held regime."},
+        {"name": "PEAKAGE_DVSTAB_VOLTERM", "expression": "-(((rank(ts_argmax(dollar_volume, 120)) + rank(ts_std(log((dollar_volume + 1)), 60))) + rank((ts_std(returns, 10) / (ts_std(returns, 120) + 0.0001)))))", "mechanism": "Adds a volatility term-structure ingredient to peak age and dollar-volume stability, favouring stocks with no fresh risk or attention shock."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N40",
+      "hypothesis": "Idiosyncratic momentum accumulated on calm-liquidity days persists most when the last attention peak is old and activity has since faded or risk has not spiked.",
+      "reason": "N69 showed the ingredients have signal but was too deep; the a - (b + c) form with a median-based condition keeps depth at 8 while adding a new third term.",
+      "factors": [
+        {"name": "CALMDV_MOM_PEAKAGE_DECAY", "expression": "(rank(delay(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 200), 20)) - (rank(ts_argmax(dollar_volume, 120)) + rank((ts_mean(dollar_volume, 10) / (ts_max(dollar_volume, 120) + 1)))))", "mechanism": "Top stocks earned idiosyncratic gains on below-median volume days, have an old attention peak and decayed activity, the patient-accumulation winners."},
+        {"name": "CALMDV_MOM_PEAKAGE_VOLTERM", "expression": "(rank(delay(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 200), 20)) - (rank(ts_argmax(dollar_volume, 120)) + rank((ts_std(returns, 10) / (ts_std(returns, 120) + 0.0001)))))", "mechanism": "Calm-day idiosyncratic winners with an old volume peak and no recent volatility shock should keep drifting without a crash-type reversal."},
+        {"name": "UPFREQ_PEAKAGE_DECAY", "expression": "(rank(delay(ts_mean((demean(returns) > 0), 200), 20)) - (rank(ts_argmax(volume, 120)) + rank((ts_mean(volume, 10) / (ts_max(volume, 120) + 1)))))", "mechanism": "Frequent small idiosyncratic wins combined with an old, faded attention peak identify continuous-information winners that are not hype-driven."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N27", "second_parent": "N18",
+      "hypothesis": "Momentum built on days when the stock's abnormal volume was low relative to the cross-section (stock-specific quietness, net of market-wide volume swings) reflects slow information diffusion without herding.",
+      "reason": "A cross-sectional rank of abnormal volume removes market-wide volume commonality inside the condition, giving a new way to combine commonality and low-attention momentum without the harmful commonality correlation term.",
+      "factors": [
+        {"name": "XS_QUIET_IDIO_MOM100", "expression": "delay(ts_sum(where((rank((volume / (ts_mean(volume, 60) + 1))) < 0.5), demean(returns), 0), 100), 20)", "mechanism": "Sums idiosyncratic returns on days the stock's abnormal volume was below the cross-sectional median, so top stocks rose quietly relative to peers and should keep drifting."},
+        {"name": "MOM_MINUS_ABNDV_COMMON", "expression": "(rank(delay(ts_sum(demean(returns), 100), 20)) - rank(ts_corr((dollar_volume / (ts_mean(dollar_volume, 60) + 1)), ((dollar_volume / (ts_mean(dollar_volume, 60) + 1)) - demean((dollar_volume / (ts_mean(dollar_volume, 60) + 1)))), 60)))", "mechanism": "Idiosyncratic winners whose abnormal dollar volume does not co-move with market abnormal volume are held outside herding flows and should continue."},
+        {"name": "XS_QUIET_RANK_STRENGTH100", "expression": "delay(ts_mean(where((rank((dollar_volume / (ts_mean(dollar_volume, 60) + 1))) < 0.5), rank(returns), 0.5), 100), 20)", "mechanism": "Average cross-sectional return rank on relatively quiet days is an outlier-robust measure of underreacted strength; top stocks outperformed peers without drawing attention."}
+      ]
+    }
+  ]
+}
