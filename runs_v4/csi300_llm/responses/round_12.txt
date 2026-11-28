@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N101", "note": "Same-month-last-year seasonality was positive every year but weak (0.008-0.011, only 2020 above 0.015); annual return seasonality is too faint in CSI 300."},
+    {"node": "N102", "note": "Price-volume correlation measures were strong in 2019-20 (0.017-0.029) but all flipped in 2021; price-volume co-movement is regime dependent."},
+    {"node": "N103", "note": "Raw 60d-minus-previous-60d return acceleration was accepted with negative sign (reversal of acceleration) and positive long bp; idiosyncratic and slope-curvature versions were unstable or weak."},
+    {"node": "N104", "note": "Drawdown resilience had stable positive IC (0.010-0.027) but was short-only in 2019 for all three forms; shallow drawdowns flag losers to avoid rather than winners."},
+    {"node": "N105", "note": "Amihud illiquidity had a consistent negative sign (-0.021/-0.017/-0.005) but mean just below 0.015 and fading in 2021; up/down asymmetry flipped."},
+    {"node": "N106", "note": "All three heavy-volume intraday-return factors were structural copies of ROC0 because they embed (close - open) / open; intraday return must be written in a different form."},
+    {"node": "N107", "note": "52-week-high proximity was weak unlagged (0.0115); the lagged version had good IC but was crowded into MOM_250_20; anchoring is just another momentum proxy here."},
+    {"node": "N108", "note": "Clipped calm-day idio momentum was 0.75 correlated with IDIO_MEDIAN_MOM120 and multiplicative gates around the median were structural copies; needs different statistic and horizon with additive rank combination."},
+    {"node": "N109", "note": "Adding volume idiosyncrasy (corr of volume with its rank) to momentum was unstable or weak; that idiosyncrasy measure is a harmful ingredient."},
+    {"node": "N110", "note": "Quarterly median idio momentum minus 5/60 attention ratio was accepted (0.023/0.021/0.015) but long bp negative in 2021; quantile-0.25 version had strong IC (~0.03) but was short-only."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight and intraday returns are earned by different clienteles: overnight moves reflect institutional information and persist, while intraday moves are driven by retail day trading and revert (tug of war).",
+      "reason": "Decomposing returns into night and day parts separates persistent information from noise trading, which plain close-to-close momentum mixes together.",
+      "factors": [
+        {"name": "NIGHT_DAY_TUG60", "expression": "ts_mean((rank((log(open) - delay(log(close), 1))) - rank((log(close) - log(open)))), 60)", "mechanism": "Averages the daily cross-sectional rank of overnight return minus that of intraday return, so top stocks are those repeatedly bought overnight by informed holders while sold off intraday, which should continue to rise."},
+        {"name": "OVERNIGHT_IDIO_MOM60", "expression": "delay(ts_sum(demean((log(open) - delay(log(close), 1))), 60), 5)", "mechanism": "Sums market-adjusted overnight log returns over 60 days, skipping the last week, so top stocks have accumulated informed overnight demand that tends to persist."},
+        {"name": "NEG_INTRADAY_IDIO_SUM60", "expression": "-(ts_sum(demean((log(close) - log(open))), 60))", "mechanism": "Negates the 60-day sum of market-adjusted intraday log returns, so top stocks are those depressed by intraday retail selling, which tends to revert upward."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality matters beyond trend size: prices that rise along a smooth, well-fitted line reflect steady information diffusion and keep going, while noisy trends do not.",
+      "reason": "The R-squared of a log-price regression on time measures how orderly a trend is, a property distinct from return magnitude or volatility level.",
+      "factors": [
+        {"name": "SIGNED_TREND_R2_120", "expression": "delay((ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120))), 10)", "mechanism": "Multiplies the fit quality of the 120-day log-price trend by its direction, so top stocks are in smooth uptrends that should persist."},
+        {"name": "TREND_RESID_Z60", "expression": "(ts_resi(log(close), 60) / ts_std(returns, 60))", "mechanism": "Measures how far today's log price sits from its 60-day trend line in units of daily volatility; a negative residual marks a temporary pullback within the trend that should close, so after sign flip top stocks are those below their trend line."},
+        {"name": "TREND_FIT_PLUS_SLOPE", "expression": "(rank(ts_rsquare(log(close), 120)) + rank(delay(ts_slope(log(close), 120), 20)))", "mechanism": "Adds the cross-sectional rank of trend smoothness to that of the lagged trend slope, so top stocks have both a strong and an orderly long trend."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The timing of price extremes reveals trend state: stocks whose yearly high is recent and whose yearly low is long past are in confirmed recovery, while stocks with a recent low are still being sold.",
+      "reason": "Days-since-extreme measures (Aroon-like) depend on ordering rather than magnitude, so they capture trend phase differently from return sums.",
+      "factors": [
+        {"name": "LOW_AGE_MINUS_HIGH_AGE250", "expression": "(ts_argmin(close, 250) - ts_argmax(close, 250))", "mechanism": "Compares the position of the 250-day closing low and high in the window, so top stocks set their high recently and their low long ago, a recovery phase that tends to continue."},
+        {"name": "PRICE_PEAK_AGE120", "expression": "ts_argmax(high, 120)", "mechanism": "Measures where the 120-day high falls in the window; after flipping to its predictive sign, top stocks are those whose high is fresh, indicating ongoing buying pressure."},
+        {"name": "AROON_RANK60", "expression": "(rank(ts_argmin(low, 60)) - rank(ts_argmax(high, 60)))", "mechanism": "Cross-sectionally ranks the quarterly low and high timing, so top stocks have the most recent highs and oldest lows relative to peers, marking leaders in an uptrend."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: when the price is above holders' volume-weighted cost basis, the disposition effect creates selling pressure that delays price discovery, so stocks with unrealized gains under-react and drift up later.",
+      "reason": "The volume-weighted average purchase price approximates holders' reference point, which conditions trading behaviour differently from simple past returns.",
+      "factors": [
+        {"name": "CGO60", "expression": "((close / (ts_sum((vwap * volume), 60) / ts_sum(volume, 60))) - 1)", "mechanism": "Measures the gain of the current price over the 60-day volume-weighted cost basis, so top stocks have holders sitting on gains whose disposition selling suppressed the price, which should then drift up."},
+        {"name": "CGO120_LAG10", "expression": "((delay(close, 10) / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120))) - 1)", "mechanism": "Uses a half-year cost basis and skips the last two weeks to avoid short-term reversal, so top stocks have durable unrealized gains and under-reacted good news."},
+        {"name": "COST_BASIS_TERM_GAP", "expression": "(rank((close / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120)))) - rank((close / (ts_sum((vwap * volume), 20) / ts_sum(volume, 20)))))", "mechanism": "Ranks the long-horizon overhang minus the short-horizon overhang, so top stocks are well above long-term holders' cost but not stretched versus recent buyers, combining overhang drift with short-term reversal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of the stability of trading activity, the smoothness of overnight price discovery matters: stocks that frequently open with large gaps are hit by discrete news and speculative overnight flows, while stocks that open close to the prior close are held by patient institutions.",
+      "reason": "Gap magnitude uses open and previous close rather than volume, so it measures information discreteness rather than liquidity stability.",
+      "factors": [
+        {"name": "NEG_BIG_GAP_FREQ120", "expression": "-(ts_mean((abs((log(open) - delay(log(close), 1))) > 0.02), 120))", "mechanism": "Counts the share of days in half a year with an overnight gap above 2% and negates it, so top stocks rarely gap and are favoured by stable institutional holders."},
+        {"name": "NEG_GAP_VAR_SHARE120", "expression": "-((ts_std((log(open) - delay(log(close), 1)), 120) / ts_std(returns, 120)))", "mechanism": "Negates the ratio of overnight gap volatility to total return volatility, so top stocks have most of their price discovery during trading hours rather than in overnight jumps."},
+        {"name": "NEG_GAP_RANK_MEAN60", "expression": "-(ts_mean(rank(abs((log(open) - delay(log(close), 1)))), 60))", "mechanism": "Averages the cross-sectional rank of absolute overnight gap over 60 days and negates it, so top stocks persistently open calmly relative to peers."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Instead of volume commonality, the speed of price adjustment matters: stocks with positive daily return autocorrelation incorporate information slowly (price delay), while negative autocorrelation marks liquidity-provision overreaction.",
+      "reason": "Return autocorrelation uses only the stock's own return path and measures informational efficiency, unrelated to market-wide volume co-movement.",
+      "factors": [
+        {"name": "NEG_RET_AUTOCORR120", "expression": "-(ts_corr(returns, delay(returns, 1), 120))", "mechanism": "Negates the 120-day first-order return autocorrelation; after flipping to its predictive sign, top stocks are those whose price adjusts with the appropriate speed and carry the efficiency premium."},
+        {"name": "NEG_IDIO_AUTOCORR60", "expression": "-(ts_corr(demean(returns), delay(demean(returns), 1), 60))", "mechanism": "Uses market-adjusted returns so the autocorrelation reflects stock-specific price delay, and ranks stocks by how cleanly their idiosyncratic news is absorbed."},
+        {"name": "NEG_RANK_AUTOCORR120", "expression": "-(ts_corr(rank(returns), delay(rank(returns), 1), 120))", "mechanism": "Measures persistence of the stock's daily cross-sectional standing, robust to outliers, so the predictive-signed top group has the most favourable relative-strength persistence."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N110", "second_parent": "",
+      "hypothesis": "Instead of idiosyncratic momentum plus attention, the long-horizon level of idiosyncratic risk matters: among large caps, stocks with persistently low idiosyncratic volatility are mispriced by lottery-seeking investors and earn higher returns.",
+      "reason": "The idiosyncratic volatility anomaly uses the dispersion, not the direction, of market-adjusted returns and a yearly horizon unlike short-window volatility seeds.",
+      "factors": [
+        {"name": "NEG_IDIO_VOL250", "expression": "-(ts_std(demean(returns), 250))", "mechanism": "Negates the one-year standard deviation of market-adjusted returns, so top stocks have the lowest idiosyncratic risk, which lottery-seeking investors underprice."},
+        {"name": "NEG_IDIO_ABS_MEAN120_LAG20", "expression": "-(delay(ts_mean(abs(demean(returns)), 120), 20))", "mechanism": "Uses the lagged mean absolute idiosyncratic return as a robust risk measure, so top stocks are structurally calm names rather than ones that just had a quiet month."},
+        {"name": "NEG_IDIO_TAIL120", "expression": "-(ts_quantile(abs(demean(returns)), 120, 0.9))", "mechanism": "Negates the 90th percentile of absolute idiosyncratic moves, so top stocks rarely produce large firm-specific jumps and avoid the overpricing of lottery-like names."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N22", "second_parent": "N97",
+      "hypothesis": "Robust idiosyncratic momentum (median or clipped returns) persists most for stocks whose liquidity is currently smooth over short windows, because steady institutional accumulation produces both.",
+      "reason": "Using short-window liquidity smoothness and a non-median robust statistic combines both working ingredients while staying away from the full DVOL_STABILITY60 family and the IDIO_MEDIAN_MOM120 structure.",
+      "factors": [
+        {"name": "Q50_IDIO_MOM90_PLUS_DVRANGE20", "expression": "(rank(delay(ts_quantile(demean(returns), 90, 0.5), 10)) + rank((ts_min(dollar_volume, 20) / ts_max(dollar_volume, 20))))", "mechanism": "Adds the rank of the lagged 90-day median idiosyncratic return to the rank of the 20-day min/max dollar-volume ratio, so top stocks have steady firm-specific gains and smooth current trading."},
+        {"name": "CLIPPED_IDIO_MOM90_MINUS_DVCHG_STD", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.02, 0.02), 90), 10)) - rank(ts_std(pct_change(dollar_volume, 1), 60)))", "mechanism": "Combines jump-robust clipped idiosyncratic momentum with low volatility of daily dollar-volume changes, so top stocks trend steadily without erratic trading bursts."},
+        {"name": "Q60_IDIO_MOM120_MINUS_DVPEAK", "expression": "(rank(delay(ts_quantile(demean(returns), 120, 0.6), 20)) - rank((ts_max(dollar_volume, 20) / ts_median(dollar_volume, 120))))", "mechanism": "Ranks the upper-middle quantile of half-year idiosyncratic returns minus the size of the recent dollar-volume peak relative to its typical level, so top stocks are winners without a recent attention spike."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N97", "second_parent": "N59",
+      "hypothesis": "Idiosyncratic gains earned robustly (clipped or by frequency) and only on calm-liquidity days at a quarterly horizon reflect quiet informed accumulation that has not yet been priced.",
+      "reason": "Restricting robust idiosyncratic returns to calm days at a shorter horizon than earlier attempts keeps the persistence benefit while lowering correlation with the 120-day median momentum.",
+      "factors": [
+        {"name": "CALM_CLIPPED_IDIO_MOM60", "expression": "delay(ts_mean(where((dollar_volume < ts_median(dollar_volume, 60)), clip(demean(returns), -0.03, 0.03), 0), 60), 5)", "mechanism": "Averages clipped market-adjusted returns only on days with below-median dollar volume over the quarter, so top stocks rose quietly through informed buying that should continue."},
+        {"name": "Q50_IDIO_MOM60_MINUS_SPIKES", "expression": "(rank(delay(ts_quantile(demean(returns), 60, 0.5), 5)) - rank(ts_sum((volume > (2 * ts_mean(volume, 60))), 60)))", "mechanism": "Ranks the quarterly median idiosyncratic return minus the count of volume spikes, so top stocks gained steadily without speculative bursts of trading."},
+        {"name": "CALM_IDIO_UPDAY_BALANCE60", "expression": "delay(ts_sum(where((dollar_volume < ts_mean(dollar_volume, 60)), sign(demean(returns)), 0), 60), 5)", "mechanism": "Counts calm-day idiosyncratic up days minus down days, so top stocks show a consistent stream of small quiet gains that investors under-react to."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N27", "second_parent": "N97",
+      "hypothesis": "Idiosyncratic returns earned on days when a stock's trading activity moved against the market (stock-specific quiet) persist, while those earned on stock-specific attention days revert; robust momentum is strongest when volume is not driven by market-wide herding.",
+      "reason": "Conditioning robust idiosyncratic returns on the cross-sectionally demeaned change in liquidity joins the commonality ingredient with the momentum ingredient on the same day.",
+      "factors": [
+        {"name": "IDIO_QUIET_DAY_CLIPPED_MOM90", "expression": "delay(ts_mean(where((demean(pct_change(dollar_volume, 1)) < 0), clip(demean(returns), -0.03, 0.03), 0), 90), 5)", "mechanism": "Averages clipped idiosyncratic returns on days when the stock's dollar-volume growth lagged the market, so top stocks gained without attracting stock-specific attention, an under-reaction that persists."},
+        {"name": "Q50_IDIO_MOM60_PLUS_LOW_DVCOMMONALITY", "expression": "(rank(delay(ts_quantile(demean(returns), 60, 0.5), 5)) + rank(-(ts_corr(delta(log(dollar_volume), 1), (delta(log(dollar_volume), 1) - demean(delta(log(dollar_volume), 1))), 60))))", "mechanism": "Adds the rank of quarterly median idiosyncratic return to the rank of low commonality of dollar-volume changes with the market, so top stocks are steady winners not driven by herding flows."},
+        {"name": "NEG_ATTN_DAY_IDIO_RET60", "expression": "-(ts_sum(where((demean(delta(log(dollar_volume), 1)) > 0), demean(returns), 0), 60))", "mechanism": "Negates the idiosyncratic return accumulated on days of stock-specific rising attention, so top stocks are those whose attention-day moves were negative and tend to revert upward while attention-driven winners give back gains."}
+      ]
+    }
+  ]
+}
