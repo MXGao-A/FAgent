@@ -19,6 +19,14 @@ from .v3 import LOCKED_V3, SPLITS_V3
 def all_libraries() -> dict[str, dict[str, str]]:
     libs = {"QA Alpha158(20)": QA_ALPHA20}
     libs.update(libraries())
+    a158 = alpha158_full()
+    for k, a in (("v4 LLM", "llm"), ("v4 Random", "random"), ("v4 GP", "gp")):
+        p = Path(f"runs_v4/csi300_{a}/state.json")
+        if p.exists():
+            st = json.loads(p.read_text())
+            libs[k] = st["library"]                                   # Alpha158(20) seeds + mined (QuantaAlpha's set-up)
+            mined = {n: e for n, e in st["library"].items() if st["origin"][n] != "seed"}
+            libs[f"Alpha158 + {k}"] = a158 | {n: e for n, e in mined.items() if n not in a158}
     return libs
 
 
