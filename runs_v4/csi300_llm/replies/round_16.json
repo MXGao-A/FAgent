@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N141", "note": "Liquidity level (median DV, mean DV rank) flipped sign in 2021 and the liquidity-minus-volatility version was short-only every year; being a core liquid name is not a stable long-side premium."},
+    {"node": "N142", "note": "Close-to-close vs intraday-range volatility ratios flipped sign in all three forms (|IC| <= 0.015); the information-vs-noise volatility split is not priced."},
+    {"node": "N143", "note": "Frog-in-the-pan continuity and idio efficiency ratio were weak or flipped (best 0.0130, 2021 near zero); continuity of idio moves adds nothing beyond robust idio momentum."},
+    {"node": "N144", "note": "Vol-of-vol CV flipped in 2021; range CV was decent (0.020/0.026/0.001) but crowded into the DVOL_STABILITY60 family; idio abs CV was weak."},
+    {"node": "N145", "note": "DV level autocorrelation was 0.72 correlated with DVOL_CV120, DV change autocorrelation just weak (0.0143), DV rank persistence flipped; liquidity persistence is the existing stability ingredient."},
+    {"node": "N146", "note": "Rank-form illiquidity was weak (0.0133) or short-only, and the illiquidity term structure weak; price impact adds no long-side signal in CSI 300."},
+    {"node": "N147", "note": "Volatility clustering of idio returns and ranges was weak (0.011-0.014) with 2021 near zero or flipped; clustering is not a usable signal."},
+    {"node": "N148", "note": "One accepted: trimmed idio momentum minus DV idio share (0.033/0.027/0.024, positive long bp every year); IQR and Q50 variants with DV commonality were 0.75-0.93 correlated with it."},
+    {"node": "N149", "note": "All three (idio DV shock std, idio DV range, DV rank churn) had strong IC (up to 0.034) but were 0.71-0.73 correlated with existing robust-momentum-plus-liquidity factors or crowded into DVOL family."},
+    {"node": "N150", "note": "DV commonality minus attention was short-only; median idio momentum with relative attention was 0.70-0.83 correlated with MEDIAN_IDIO_MOM60_LOWATTN; the attention ingredient is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "52-week-high anchoring: investors anchor on the yearly high and under-react to news that pushes a stock toward it, so stocks trading close to their 52-week high keep drifting up.",
+      "reason": "George-Hwang style anchoring is a documented driver of momentum distinct from raw past return; proximity to the high is a level measure, not a return, so it should differ from ROC and MOM_250_20 families.",
+      "factors": [
+        {"name": "HIGH52_PROXIMITY", "expression": "close / ts_max(high, 250)", "mechanism": "Ratio of price to the 250-day high; top-ranked stocks are near their anchor where under-reaction to good news leaves upward drift."},
+        {"name": "LAG_HIGH52_PROXIMITY", "expression": "delay(close, 10) / ts_max(close, 240)", "mechanism": "Lagged proximity to the yearly closing high skips the short-term reversal window so the top names capture slow anchoring drift rather than one-week noise."},
+        {"name": "HIGH52_Q90_PROXIMITY", "expression": "close / ts_quantile(close, 250, 0.9)", "mechanism": "Price relative to the 90th percentile of yearly closes is a jump-robust anchor proximity; names above their typical yearly top have broken through resistance and keep trending."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return seasonality: stocks tend to repeat their relative performance in the same calendar month of the previous year because of recurring flows (earnings timing, dividends, index rebalances).",
+      "reason": "Heston-Sadka seasonality is uncorrelated with standard momentum and reversal; a one-year-lagged monthly return uses a time scale no library factor touches.",
+      "factors": [
+        {"name": "SEASONAL_RET_Y1", "expression": "delay(ts_mean(returns, 20), 230)", "mechanism": "Mean return over the month that starts one year before the target window; top names had strong same-season returns that recurring flows should repeat."},
+        {"name": "SEASONAL_IDIO_Y1", "expression": "delay(ts_mean(demean(returns), 21), 230)", "mechanism": "Same-season idiosyncratic return removes the market move of last year, so the top names are those with recurring stock-specific seasonal strength."},
+        {"name": "SEASONAL_MEDIAN_IDIO_Y1", "expression": "delay(ts_median(demean(returns), 21), 229)", "mechanism": "Median same-season idio return is robust to a single event day, so top names had broad-based seasonal outperformance likely to recur."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "MAX effect: retail lottery demand overprices stocks with recent extreme single-day gains, so stocks without recent extreme up-days outperform.",
+      "reason": "Bali-Cakici-Whitelaw MAX is strong in China; unlike skewness it targets the single extreme day that attracts retail attention, a different statistic from range or volatility levels.",
+      "factors": [
+        {"name": "NEG_MAX_IDIO20", "expression": "-(ts_max(demean(returns), 20))", "mechanism": "Negative of the largest idio daily return in a month; top-ranked stocks had no lottery-like spike and avoid the subsequent overpricing correction."},
+        {"name": "NEG_IDIO_Q95_60", "expression": "-(ts_quantile(demean(returns), 60, 0.95))", "mechanism": "Negative 95th percentile of quarterly idio returns measures the size of typical extreme up-days; low-lottery names rank top and are not overpriced."},
+        {"name": "NEG_MAX_PLUS_MIN20", "expression": "-((ts_max(returns, 20) + ts_min(returns, 20)))", "mechanism": "Net of the largest up and down day isolates lottery asymmetry from overall volatility; top names have sell-off extremes larger than spike extremes and are under-priced."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-volume co-movement: when price rises together with volume, trend-chasers have already crowded in, while price gains on fading volume reflect patient informed buying.",
+      "reason": "Price-volume correlation is an under-represented volume-price interaction theme; it measures co-movement of levels rather than returns on volume spikes.",
+      "factors": [
+        {"name": "NEG_PV_CORR20", "expression": "-(ts_corr(close, volume, 20))", "mechanism": "Negative monthly correlation of price and volume; top names rose without volume chasing, a sign of uncrowded accumulation that keeps paying."},
+        {"name": "NEG_TSRANK_PV_CORR20", "expression": "-(ts_corr(ts_rank(close, 10), ts_rank(volume, 10), 20))", "mechanism": "Correlation of rolling ranks makes the price-volume link robust to outliers; top names show price strength decoupled from volume crowding."},
+        {"name": "NEG_VWAP_DV_CORR40", "expression": "-(ts_corr(vwap, dollar_volume, 40))", "mechanism": "Two-month correlation of typical price and traded value; low co-movement marks stocks not driven by attention-chasing flows, which should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N138", "second_parent": "",
+      "hypothesis": "Instead of long-horizon robust idio momentum, short-horizon liquidity provision matters: price moves made on thin volume are temporary dislocations that reverse within days.",
+      "reason": "Moves without volume reflect liquidity demand rather than information (Campbell-Grossman-Wang), so their reversal is a weekly-scale signal unrelated to long lagged momentum.",
+      "factors": [
+        {"name": "LOWDV_REVERSAL10", "expression": "-(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), returns, 0), 10))", "mechanism": "Negative sum of returns earned on below-median-value days over two weeks; top names were pushed down on thin trading and should bounce."},
+        {"name": "LOWVOL_IDIO_REVERSAL20", "expression": "-(ts_sum(where((volume < ts_median(volume, 60)), demean(returns), 0), 20))", "mechanism": "Negative idio return accumulated on quiet days this month; non-informational idio declines rank top and revert as liquidity returns."},
+        {"name": "INV_ATTN_WEIGHTED_REVERSAL10", "expression": "-(ts_mean((demean(returns) * (ts_median(dollar_volume, 20) / dollar_volume)), 10))", "mechanism": "Idio returns weighted by inverse relative trading value emphasise thin-volume moves; top names had low-volume drops that are temporary and reverse."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N118", "second_parent": "",
+      "hypothesis": "Instead of liquidity smoothness, the decoupling of trading activity from volatility matters: volume that rises without price range expansion signals informed accumulation, while volume driven by volatility is noise trading.",
+      "reason": "Volume explained by volatility is mechanical; volume in excess of range reflects position building by patient investors who move prices later.",
+      "factors": [
+        {"name": "NEG_DV_RANGE_CORR60", "expression": "-(ts_corr(log(dollar_volume), ((high - low) / vwap), 60))", "mechanism": "Negative quarterly correlation of traded value with intraday range; top names trade heavily on calm days, a footprint of quiet institutional accumulation."},
+        {"name": "NEG_DVRANK_RANGERANK_CORR120", "expression": "-(ts_corr(rank(dollar_volume), rank(((high - low) / vwap)), 120))", "mechanism": "Cross-sectional rank version over half a year; top names gain relative liquidity without relative volatility, indicating informed rather than speculative turnover."},
+        {"name": "DV_TREND_MINUS_RANGE_TREND", "expression": "(rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 120))) - rank((ts_mean(((high - low) / vwap), 20) / ts_mean(((high - low) / vwap), 120))))", "mechanism": "Recent rise in trading value relative to the rise in range; top names attract volume without turbulence, signalling accumulation ahead of price gains."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N128", "second_parent": "",
+      "hypothesis": "Instead of jump-robust return levels, the volume response to idiosyncratic moves matters: stocks whose trading value expands on their own up-moves face genuine demand, while those whose volume expands on down-moves face distribution.",
+      "reason": "The sign of the volume-return relation separates buyer-initiated from seller-initiated activity, a volume-price interaction the library lacks.",
+      "factors": [
+        {"name": "IDIO_RET_DVCHG_CORR60", "expression": "ts_corr(demean(returns), delta(log(dollar_volume), 1), 60)", "mechanism": "Quarterly correlation of idio returns with changes in traded value; top names see volume surge on their own up-days, evidence of persistent demand."},
+        {"name": "RANK_RET_DVCHG_CORR120", "expression": "ts_corr(rank(returns), rank(pct_change(dollar_volume, 1)), 120)", "mechanism": "Cross-sectional rank form over half a year is robust to market-wide volume swings; top names consistently attract relative volume when they outperform."},
+        {"name": "UP_MINUS_DOWN_DVCHG60", "expression": "(ts_mean(where((demean(returns) > 0), delta(log(dollar_volume), 1), 0), 60) - ts_mean(where((demean(returns) < 0), delta(log(dollar_volume), 1), 0), 60))", "mechanism": "Average volume expansion on idio up-days minus on idio down-days; top names show buying-driven rather than selling-driven activity and keep rising."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N118", "second_parent": "N22",
+      "hypothesis": "Robust idiosyncratic winners persist most when their liquidity is stable over a long (half-year to yearly) horizon measured robustly, combining slow institutional drift with sticky institutional ownership.",
+      "reason": "Short-window DV stability is saturated in the library; long-window, quantile-based stability is a different time scale of the same working ingredient and should be less correlated.",
+      "factors": [
+        {"name": "Q50_IDIO_MOM150_PLUS_DVQRATIO120", "expression": "(rank(delay(ts_quantile(demean(returns), 150, 0.5), 20)) + rank((ts_quantile(dollar_volume, 120, 0.2) / ts_quantile(dollar_volume, 120, 0.8))))", "mechanism": "Lagged median idio momentum plus a tight inter-quantile band of half-year traded value; top names are steady winners with stable institutional liquidity."},
+        {"name": "CLIP_IDIO_MOM120_MINUS_DVMAD120", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.015, 0.015), 120), 20)) - rank(ts_mean(abs(delta(log(dollar_volume), 5)), 120)))", "mechanism": "Clipped idio momentum minus the average absolute weekly change in traded value; top names drift up without liquidity churn, so drift continues."},
+        {"name": "IQR_IDIO_MOM120_MINUS_DVSTD250", "expression": "(rank(delay((ts_quantile(demean(returns), 120, 0.25) + ts_quantile(demean(returns), 120, 0.75)), 20)) - rank(ts_std(log(dollar_volume), 250)))", "mechanism": "IQR-midpoint idio momentum minus yearly log traded-value dispersion; top names combine jump-robust gains with a stable yearly holder base."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N138", "second_parent": "N27",
+      "hypothesis": "Long lagged robust idio winners that have recently pulled back resume their drift when their liquidity is market-synchronised (low idiosyncratic liquidity shocks), because the pullback was then not driven by stock-specific selling.",
+      "reason": "The pullback structure of N138 had positive long bp in all years and DV commonality from N27 was accepted with trimmed momentum; adding the pullback term changes the ranking enough to diverge from TRIM_IDIO_MOM120_MINUS_DVIDIO_SH.",
+      "factors": [
+        {"name": "PULLBACK_TRIM_MOM_PLUS_DVCOMMON120", "expression": "((rank(delay(ts_mean(clip(demean(returns), -0.01, 0.01), 150), 30)) - rank(ts_mean(clip(demean(returns), -0.01, 0.01), 20))) + rank(ts_corr(delta(log(dollar_volume), 1), (delta(log(dollar_volume), 1) - demean(delta(log(dollar_volume), 1))), 120)))", "mechanism": "Long trimmed idio momentum, a recent pullback and half-year DV commonality; top names are dipping winners whose liquidity moves with the market, so the dip is noise."},
+        {"name": "PULLBACK_Q50_MOM_MINUS_DVIDIO_SHARE", "expression": "((rank(delay(ts_quantile(demean(returns), 200, 0.5), 40)) - rank(ts_quantile(demean(returns), 40, 0.5))) - rank((ts_std(demean(delta(log(dollar_volume), 1)), 60) / ts_std(delta(log(dollar_volume), 1), 60))))", "mechanism": "Q50 long-minus-short idio momentum minus the idio share of DV changes; top names pulled back without stock-specific liquidity shocks and should resume drifting."},
+        {"name": "PULLBACK_TRIM_MOM_MINUS_IDIO_DVCHG120", "expression": "((rank(delay(ts_mean(clip(demean(returns), -0.015, 0.015), 150), 30)) - rank(ts_mean(clip(demean(returns), -0.015, 0.015), 20))) - rank(ts_std(delta(demean(log(dollar_volume)), 1), 120)))", "mechanism": "Trimmed long-minus-short idio momentum minus half-year volatility of relative traded value changes; top names are calm-liquidity winners on a temporary dip."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N138", "second_parent": "N118",
+      "hypothesis": "Long lagged robust idio winners on a recent pullback are best bought when their current short-window liquidity is smooth, since smooth liquidity rules out forced selling as the cause of the dip.",
+      "reason": "Both ingredients have positive long bp; the pullback term adds a short-horizon reversal component that the existing robust-momentum-plus-liquidity factors lack, reducing correlation.",
+      "factors": [
+        {"name": "PULLBACK_Q50_MOM_PLUS_DVRANGE20", "expression": "((rank(delay(ts_quantile(demean(returns), 200, 0.5), 40)) - rank(ts_quantile(demean(returns), 40, 0.5))) + rank((ts_min(dollar_volume, 20) / ts_max(dollar_volume, 20))))", "mechanism": "Q50 long-minus-short idio momentum plus a tight monthly traded-value range; top names are dipping steady winners with smooth liquidity whose drift resumes."},
+        {"name": "PULLBACK_TRIM_MOM_MINUS_DVCHGSTD20", "expression": "((rank(delay(ts_mean(clip(demean(returns), -0.01, 0.01), 150), 30)) - rank(ts_mean(clip(demean(returns), -0.01, 0.01), 20))) - rank(ts_std(pct_change(dollar_volume, 1), 20)))", "mechanism": "Trimmed long-minus-short idio momentum minus monthly volatility of traded-value changes; top names pulled back quietly, not through liquidity stress, and rebound."},
+        {"name": "PULLBACK_IQR_MOM_PLUS_DVFLOOR", "expression": "((rank(delay((ts_quantile(demean(returns), 150, 0.25) + ts_quantile(demean(returns), 150, 0.75)), 30)) - rank(ts_mean(demean(returns), 10))) + rank((ts_min(dollar_volume, 10) / ts_median(dollar_volume, 60))))", "mechanism": "IQR-midpoint long idio momentum minus a two-week idio dip plus a high recent liquidity floor; top names are winners dipping without a liquidity drought."}
+      ]
+    }
+  ]
+}
