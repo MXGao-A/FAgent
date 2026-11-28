@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N171", "note": "Overnight-intraday interplay is weak or unstable (|IC| <= 0.017 in one year only, ~0.01 mean, sign flips in the correlation version); prune."},
+    {"node": "N172", "note": "Cross-sectional tail-rank frequencies are either empty, short-only (2020 long bp -3.4) or crowded into DV_LEVEL60 (mid-pack, IC 0.023-0.039); theme covered."},
+    {"node": "N173", "note": "Recency of the best day joined (IC -0.012 to -0.024, thin long side); worst-day recency flips sign and the difference is weak; do not expand further."},
+    {"node": "N174", "note": "Allocation of trading across market states is noise (|IC| <= 0.015, signs flip every version); prune."},
+    {"node": "N175", "note": "Weekly small-gain frequency joined (IC 0.017-0.030); calm up-close is a -0.74 copy of LOWER_SHADOW_SUPPORT60 and market-down small gains are weak; orderly-advance theme now well covered."},
+    {"node": "N176", "note": "Price-level leverage effect (price level or drawdown vs volatility) is weak (|IC| ~0.010-0.012) in all forms; prune."},
+    {"node": "N177", "note": "Narrow-day volume share joined (IC 0.021-0.033, positive long bp all years); loud narrow-day frequency is noise and the up/down split exceeded size limits."},
+    {"node": "N178", "note": "Loud wide-range relative returns are very strong (IC 0.031-0.053) but correlated with THIN_THICK_RET_GAP20 or ROC20; loud narrow-day returns are noise; theme saturated."},
+    {"node": "N179", "note": "Impact-based leverage effect is weak at lag 0 and crowded into LAGRET_RANGE_CORR60 at lag 1; up-impact share is a copy of DOWN_UP_DV_RATIO60; prune."},
+    {"node": "N180", "note": "Volume-expansion/impact-shrinkage day counts are weak or unstable; return per range on expansion days is a 0.70 copy of UPDAY_RANKGAIN_GAP60; prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The typical-day drift of a stock (its return with jumps trimmed away) carries persistent information flow, while the jump component is attention-driven and reverses.",
+      "reason": "Gradual drift reflects slow diffusion of fundamental information that continues, whereas large jumps attract retail overreaction that mean-reverts; separating them should isolate a winner-picking drift signal.",
+      "factors": [
+        {"name": "CLIPPED_RELRET_MEAN60", "expression": "ts_mean(clip((returns - mkt_ret), -0.02, 0.02), 60)", "mechanism": "Averages market-relative returns after capping each day at +/-2%, so top stocks are those that outperform steadily on ordinary days, a drift that should persist."},
+        {"name": "MEDIAN_RELRET120", "expression": "ts_median((returns - mkt_ret), 120)", "mechanism": "The median relative return ignores jumps entirely, ranking highest the stocks whose typical day beats the market, which signals durable demand."},
+        {"name": "JUMP_FREE_DRIFT_GAP60", "expression": "(ts_mean(clip(returns, -0.02, 0.02), 60) - ts_mean(returns, 60))", "mechanism": "Trimmed mean minus raw mean is high when the stock's gains came from ordinary days and any big moves were down, so it buys steady drift and avoids jump-inflated lottery winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of a stock's trading-volume distribution, not its level or dispersion, reveals whether interest is steady (institutional) or bursty (retail episodes).",
+      "reason": "Right-skewed volume with a low floor relative to peaks means trading happens in speculative bursts that precede reversals; steady, symmetric volume indicates a stable holder base and better forward returns.",
+      "factors": [
+        {"name": "DV_SKEW60", "expression": "-(ts_skew(dollar_volume, 60))", "mechanism": "Negative skewness of traded value ranks highest stocks without sporadic volume spikes, i.e. without retail frenzy episodes that tend to reverse."},
+        {"name": "VOL_MEDIAN_MEAN_RATIO60", "expression": "(ts_median(volume, 60) / (ts_mean(volume, 60) + 1))", "mechanism": "A median close to the mean means volume is not dominated by a few loud days, so top stocks have steady participation and less attention-driven mispricing."},
+        {"name": "VOL_FLOOR_PEAK_RATIO120", "expression": "(ts_quantile(volume, 120, 0.2) / (ts_quantile(volume, 120, 0.8) + 1))", "mechanism": "A high 20th-to-80th volume quantile ratio marks stocks whose quiet days are still well traded, a sign of stable demand that predicts outperformance."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Skewness of the separate return components (intraday, overnight, vwap-to-vwap) captures lottery preferences that close-to-close skewness mixes together.",
+      "reason": "Retail investors overpay for right-skewed payoffs; measuring skewness in the intraday session or in the smoother vwap path isolates where the lottery demand sits and should identify overpriced stocks to avoid.",
+      "factors": [
+        {"name": "INTRADAY_SKEW60", "expression": "-(ts_skew((close / open), 60))", "mechanism": "Ranks highest stocks whose open-to-close returns lack positive skew, avoiding names with intraday lottery spikes that retail overprices."},
+        {"name": "OVERNIGHT_SKEW60", "expression": "-(ts_skew(((open - delay(close, 1)) / delay(close, 1)), 60))", "mechanism": "Negative overnight-gap skewness ranks highest stocks without occasional big gap-ups, which signal news-chasing demand that reverses."},
+        {"name": "VWAP_RET_SKEW60", "expression": "-(ts_skew((vwap / delay(vwap, 1)), 60))", "mechanism": "Skewness of the volume-weighted price path removes closing noise; low skew identifies stocks whose average traded price lacks lottery-like jumps."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The asymmetry between intraday upside excursions and downside excursions, measured from the open or prior close over long windows, reveals speculative spiking versus supported trading.",
+      "reason": "Stocks that frequently spike up intraday attract chasing retail flow and are overpriced, while stocks whose dips are larger than their spikes are being bought on weakness by patient capital.",
+      "factors": [
+        {"name": "UP_DOWN_EXCURSION120", "expression": "-((ts_mean((high / open), 120) - ts_mean((open / low), 120)))", "mechanism": "Ranks highest stocks whose average intraday rise above the open is small relative to their dip below it, avoiding spike-prone speculative names."},
+        {"name": "TAIL_EXCURSION_ASYM60", "expression": "-((ts_quantile((high / vwap), 60, 0.9) - ts_quantile((vwap / low), 60, 0.9)))", "mechanism": "Compares the extreme upside and downside excursions around vwap; top stocks lack occasional upward blow-offs that mark retail chasing."},
+        {"name": "SPIKE_DIP_RANK_GAP60", "expression": "-(ts_mean((rank((high / delay(close, 1))) - rank((delay(close, 1) / low))), 60))", "mechanism": "Cross-sectional ranks of the upside spike and the downside dip from yesterday's close; persistent relative spiking flags attention-driven overpricing, so its negative picks winners."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of a stock's own crash and limit events, measure its behaviour on market-wide stress days: stocks that hold up when the index falls, and keep holding up the day after, have genuine demand.",
+      "reason": "On stress days forced and panic selling hits weakly held speculative names hardest; resilience then reveals committed holders and the stock tends to lead in the subsequent recovery.",
+      "factors": [
+        {"name": "STRESS_RELRET120", "expression": "(ts_sum(where((index_ret < -0.015), (returns - mkt_ret), 0), 120) / (ts_sum((index_ret < -0.015), 120) + 1))", "mechanism": "Average market-relative return on index drops of more than 1.5%; top stocks outperform when the market panics, showing sticky demand."},
+        {"name": "POST_STRESS_RELRET120", "expression": "ts_sum(where((delay(index_ret, 1) < -0.015), (returns - mkt_ret), 0), 120)", "mechanism": "Cumulative relative return on the day after market stress; stocks that lead the rebound are where buyers concentrate, which persists."},
+        {"name": "STRESS_INTRADAY_LOW120", "expression": "ts_sum(where((index_ret < -0.015), (((low / delay(close, 1)) - 1) - mkt_ret), 0), 120)", "mechanism": "Measures how deep the stock trades intraday on stress days relative to the market; shallow lows mean bids support the stock and it should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how a stock's volatility co-moves with its own returns, measure volatility commonality: how much a stock's volatility is driven by the market's volatility and market extremes.",
+      "reason": "Stocks whose risk is mostly systematic are held by diversified investors and priced efficiently, while those with idiosyncratic volatility that ignores the market are dominated by stock-specific speculation and are overpriced.",
+      "factors": [
+        {"name": "VOL_COMMONALITY120", "expression": "-(ts_corr(ts_std(returns, 5), ts_std(mkt_ret, 5), 120))", "mechanism": "Correlation of the stock's weekly volatility with market volatility; the factor sign is set by data, top stocks are those whose volatility regime aligns with the predictive direction of speculation."},
+        {"name": "IDIO_ABS_MKT_CORR60", "expression": "-(ts_corr(abs((returns - mkt_ret)), abs(index_ret), 60))", "mechanism": "Tests whether idiosyncratic moves get larger on big index days; stocks whose idiosyncratic swings are unrelated to market shocks have less amplified retail reaction."},
+        {"name": "ABSRET_BREADTH_EXTREME_CORR60", "expression": "-(ts_corr(abs(returns), abs((mkt_breadth - 0.5)), 60))", "mechanism": "Correlation of a stock's move size with how one-sided market breadth is; stocks that move hugely on herding days are sentiment-driven and underperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of counting volume expansion by return direction, count days where the volume-weighted price and the close disagree: trading done above yesterday's close but closing down signals distribution, trading below but closing up signals accumulation.",
+      "reason": "The vwap shows where most shares changed hands, while the close is set by late flow; persistent late buying after cheap trading indicates informed accumulation and predicts gains.",
+      "factors": [
+        {"name": "LATE_SELL_FREQ60", "expression": "-(ts_mean(((vwap > delay(close, 1)) * (close < delay(close, 1))), 60))", "mechanism": "Counts days where most volume traded above yesterday's close yet the stock closed down; frequent distribution days predict weakness, so low counts rank top."},
+        {"name": "LATE_BUY_FREQ60", "expression": "ts_mean(((vwap < delay(close, 1)) * (close > delay(close, 1))), 60)", "mechanism": "Counts days where most volume traded below yesterday's close but the stock closed up, a footprint of buyers absorbing supply that leads to outperformance."},
+        {"name": "VWAP_UP_WEAK_CLOSE_FREQ60", "expression": "-(ts_mean(((vwap > delay(vwap, 1)) * (close < vwap)), 60))", "mechanism": "Counts days where the average traded price rose but the close slipped below it, i.e. late selling into strength; stocks with few such days have steadier demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N169",
+      "hypothesis": "Crash events made on a thin book or with abnormally wide ranges are liquidity-driven price damage, and stocks prone to them remain fragile; drops made without these traits are less informative.",
+      "reason": "Combining the crash-frequency ingredient with impact conditioning targets the fragile, illiquid speculative stocks whose downside events repeat, so avoiding them improves the long side.",
+      "factors": [
+        {"name": "THIN_CRASH_FREQ120", "expression": "-(ts_mean(((returns < -0.04) * (dollar_volume < ts_median(dollar_volume, 60))), 120))", "mechanism": "Frequency of drops worse than 4% on below-median traded value; such thin-book crashes mark fragile stocks, so low frequency ranks top."},
+        {"name": "THIN_INTRADAY_PLUNGE_FREQ120", "expression": "-(ts_mean(((low < (0.94 * delay(close, 1))) * (dollar_volume < ts_median(dollar_volume, 60))), 120))", "mechanism": "Counts intraday plunges of 6% below yesterday's close on thin trading, a sign of absent bids; stocks without them have depth and outperform."},
+        {"name": "WIDE_DOWN_FREQ120", "expression": "-(ts_mean(((returns < -0.03) * ((high / low) > ((1.5 * ts_median((high / low), 60)) - 0.5))), 120))", "mechanism": "Counts down days whose range is 50% wider than usual, i.e. high-impact selling; stocks rarely hit this way are more robust winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N36",
+      "hypothesis": "The leverage effect seen through market depth at the weekly scale: in normal stocks depth (traded value per unit of range) thins after weekly declines, while in speculative stocks depth surges with rallies.",
+      "reason": "Depth that rises with weekly gains reflects attention-driven liquidity that disappears later, while depth that is stable through price moves indicates committed liquidity providers and better future returns.",
+      "factors": [
+        {"name": "WEEKLY_RET_DEPTHRANK_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), ts_rank((ts_mean(dollar_volume, 5) / (ts_mean((high / low), 5) - 0.999)), 20), 120))", "mechanism": "Correlates weekly returns with the stock's own depth ranking; stocks whose depth surges with gains are speculative, so a low correlation ranks top."},
+        {"name": "DEPTH_AFTER_RET_CORR120", "expression": "ts_corr(delay(ts_sum(returns, 5), 5), pct_change((ts_mean(dollar_volume, 5) / (ts_mean((high / low), 5) - 0.999)), 5), 120)", "mechanism": "Tests whether depth expands in the week after gains (attention) or after losses (liquidity provision); the predictive sign identifies stocks with stable, non-chasing liquidity."},
+        {"name": "WORSTDAY_DEPTH_CORR120", "expression": "-(ts_corr(ts_min(returns, 5), ts_rank((ts_mean(dollar_volume, 5) / (ts_mean((high / low), 5) - 0.999)), 60), 120))", "mechanism": "Relates the week's worst day to depth; stocks whose depth holds up through sharp drops have resilient liquidity and should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N21",
+      "hypothesis": "Loud-day returns combined with the volatility regime: high-volume gains made while volatility is rising are speculative frenzy that reverses, while quiet declines in calm regimes are benign.",
+      "reason": "Volume identifies attention and rising volatility identifies speculative participation; their combination isolates the frenzy days that precede underperformance.",
+      "factors": [
+        {"name": "LOUD_RET_VOLCHG_CORR120", "expression": "-(ts_corr(where((volume > ts_mean(volume, 20)), returns, 0), delta(ts_std(returns, 10), 5), 120))", "mechanism": "Correlation between loud-day returns and rising volatility; positive values mark stocks whose high-volume gains come with volatility surges (speculation), so low values rank top."},
+        {"name": "LOUD_UP_VOLRISE_FREQ120", "expression": "-(ts_mean((((returns > mkt_ret) * (volume > (1.5 * ts_mean(volume, 20)))) * (ts_std(returns, 5) > ts_std(returns, 20))), 120))", "mechanism": "Counts loud outperforming days in an expanding-volatility regime, a frenzy footprint; stocks with few of them avoid the subsequent reversal."},
+        {"name": "QUIET_DOWN_CALM_FREQ120", "expression": "ts_mean((((returns < mkt_ret) * (volume < ts_mean(volume, 20))) * (ts_std(returns, 5) < ts_std(returns, 20))), 120)", "mechanism": "Counts quiet, calm underperforming days, i.e. orderly pullbacks without panic; stocks whose weakness is this benign kind tend to recover and outperform."}
+      ]
+    }
+  ]
+}

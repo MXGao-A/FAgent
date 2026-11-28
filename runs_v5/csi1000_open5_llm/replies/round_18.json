@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N161", "note": "Idio kurtosis was 0.89 correlated with UP_DOWN_IVOL60 and weekly kurtosis 0.80 with WEEKLY_UP_TAIL120; jump concentration was unstable. Tail heaviness is skew/vol in disguise. Abandon."},
+    {"node": "N162", "note": "Open-inside-range was accepted (IC 0.025/0.034/0.008, long bp negative in 2021); open-below-low flipped sign and gap-up fill was -0.75 correlated with GAPUP_FADE60. Open location vein is thin."},
+    {"node": "N163", "note": "Weekly volume concentration was accepted with positive long bp every year; 20/120 dollar-volume regime and 240-day volume percentile had good IC but were short-only. Attention level finds losers, attention burstiness finds winners."},
+    {"node": "N164", "note": "Down-market resilience and beta asymmetry flipped sign; up-market capture was short-only. Conditional index-move performance is not priced. Abandon."},
+    {"node": "N165", "note": "Three-day idio up/down streak frequencies flipped sign and streak recency was weak (0.011). Streaks are dead. Abandon."},
+    {"node": "N166", "note": "Short/long idio vol, range and VWAP-move term structures all had stable IC (0.02-0.057) but were short-only every year. Vol term structure only identifies losers."},
+    {"node": "N167", "note": "Panic-day recovery was accepted (IC -0.030/-0.027/-0.043); euphoria giveback and panic-day depth had stable IC but were short-only. Market-stress conditioning works only for the recovery side."},
+    {"node": "N168", "note": "Spike-day worst idio return was accepted with steady IC (~0.035-0.038) and positive long bp every year; attention-peak lead was a structural copy of MAXRET_AGE120 and attention-day skew was weak. Extremes on spike days are productive."},
+    {"node": "N169", "note": "Post limit-down volume jump was accepted; limit-driven spike share was 0.82 correlated with LIMIT_VAR_SHARE120 and the post-board persistence factor exceeded the look-back limit."},
+    {"node": "N170", "note": "Board lock rate was crowded into the full LIMIT_BALANCE250 family, down lock rate was unstable and post-board variance share was 0.74 correlated with POST_LIMITUP_VOL_JUMP230. Limit vein is saturated; stop."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Serial dependence of daily returns: stocks with strongly negative return autocovariance (Roll-type bounce) or low variance ratios are noise-dominated and illiquid, while stocks whose weekly variance exceeds the sum of daily variances trend on information.",
+      "reason": "Microstructure noise and liquidity provision costs are priced; bounce-heavy stocks are retail-noise names that underperform, and the variance ratio separates information-driven drift from noise.",
+      "factors": [
+        {"name": "ROLL_SPREAD60", "expression": "-(sqrt(max(-(ts_cov(returns, delay(returns, 1), 60)), 0)))", "mechanism": "The Roll estimator turns negative first-order autocovariance into an implied spread; ranking low implied spread first favours liquid, low-noise stocks that should outperform illiquid bounce names."},
+        {"name": "IDIO_AUTOCORR120", "expression": "-(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120))", "mechanism": "Measures day-to-day persistence of idiosyncratic returns; the predictive sign separates slow-diffusing information stocks from reversal-prone noise stocks and the top bucket holds the side that earns the premium."},
+        {"name": "VARIANCE_RATIO120", "expression": "(ts_std(pct_change(close, 5), 120) / ((2.236 * ts_std(returns, 120)) + 1e-06))", "mechanism": "Lo-MacKinlay variance ratio of weekly to scaled daily volatility; values far from one flag trending or mean-reverting price paths, and ranking on it picks stocks whose dynamics are information- rather than noise-driven."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing seasoning: recently listed stocks carry a speculative premium, high volatility and retail attention that decays over their first years, so seasoned stocks outperform, especially against young volatile or run-up names.",
+      "reason": "The A-share IPO premium and post-IPO underperformance are well documented; age is a field no library factor uses.",
+      "factors": [
+        {"name": "LISTING_SEASONING", "expression": "log((age + 1))", "mechanism": "Ranks stocks by trading days since listing; seasoned stocks have shed the new-issue speculative premium and should beat young stocks that are still deflating."},
+        {"name": "YOUNG_VOL_PENALTY60", "expression": "-((ts_std(returns, 60) / sqrt((age + 1))))", "mechanism": "Scales recent volatility by the square root of age so young volatile stocks rank lowest; top-ranked are seasoned calm stocks that avoid the post-IPO lottery drag."},
+        {"name": "YOUNG_RUNUP_REVERSAL60", "expression": "-((pct_change(close, 60) * (age < 750)))", "mechanism": "Penalises 60-day run-ups only for stocks listed under about three years, where speculative overshooting reverses; seasoned stocks and young stocks that sold off rank higher."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Candle shadow balance: persistent long upper shadows (especially on heavy volume) mark overhead supply and distribution, while frequent long lower shadows mark buyers defending support.",
+      "reason": "Shadows record intraday rejection of prices; where supply repeatedly caps rallies the stock tends to lag, while defended lows indicate accumulation.",
+      "factors": [
+        {"name": "SHADOW_BALANCE60", "expression": "-((ts_sum((high - max(open, close)), 60) / (ts_sum((min(open, close) - low), 60) + 1e-06)))", "mechanism": "Ratio of cumulative upper to lower shadow length over 60 days; top-ranked stocks have small upper relative to lower shadows, i.e. demand absorbing dips rather than supply capping rallies."},
+        {"name": "HEAVY_UPPER_SHADOW60", "expression": "-(ts_mean(where((dollar_volume > ts_median(dollar_volume, 20)), ((high - max(open, close)) / delay(close, 1)), 0), 60))", "mechanism": "Average upper shadow on above-median value days, where rejected highs mean heavy distribution; stocks without heavy-volume rejection rank top and should outperform."},
+        {"name": "LOWER_SHADOW_FREQ120", "expression": "ts_mean((((min(open, close) - low) / delay(close, 1)) > 0.03), 120)", "mechanism": "Frequency of days with a lower shadow above 3% of the prior close; the predictive sign shows whether defended intraday lows mark accumulation that leads to gains."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Large-versus-small style exposure inside the pool: the benchmark index is cap-weighted while mkt_ret is equal-weighted, so co-movement of a stock's idio return with (index_ret - mkt_ret) measures whether it trades like the larger, institutionally held part of the universe.",
+      "reason": "Stocks that co-move with the cap-weighted core are held by institutions and less exposed to retail small-cap speculation, which should earn a steadier premium.",
+      "factors": [
+        {"name": "STYLE_CORR120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Correlation of the stock's idio return with the large-minus-equal-weight spread; high values mark institution-like stocks that should beat retail-driven small names."},
+        {"name": "STYLE_BETA250", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 250) / ((ts_std((index_ret - mkt_ret), 250) * ts_std((index_ret - mkt_ret), 250)) + 1e-08))", "mechanism": "Yearly regression beta on the size-style spread; top-ranked stocks load on the cap-weighted core and avoid the speculative small-cap tail."},
+        {"name": "STYLE_CORR_SHIFT20_120", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 20) - ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120))", "mechanism": "Recent change in style co-movement; stocks migrating toward the institutional core are being accumulated by large holders and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of discrete limit boards, this node tests the consistency of relative strength at weekly and monthly scales: steady outperformers against the index (many winning weeks, stable cross-sectional rank, shallow worst month) are quality winners, unlike lumpy board-chasing names.",
+      "reason": "Consistent relative strength reflects gradual information diffusion and institutional accumulation, which persists, while erratic ranks reflect speculation.",
+      "factors": [
+        {"name": "WEEKLY_WIN_RATE120", "expression": "ts_mean(((pct_change(close, 5) - ts_sum(index_ret, 5)) > 0), 120)", "mechanism": "Share of rolling weeks in which the stock beat the benchmark; frequent winners show steady demand and should keep outperforming."},
+        {"name": "RS_RANK_STAB120", "expression": "-(ts_std(rank(pct_change(close, 20)), 120))", "mechanism": "Volatility of the stock's monthly cross-sectional rank; stable-ranked stocks are not swung by speculative bursts and rank top."},
+        {"name": "MONTHLY_IDIO_TROUGH200", "expression": "ts_min((pct_change(close, 20) - ts_sum(mkt_ret, 20)), 200)", "mechanism": "Worst 20-day idio return over 200 days; stocks without a deep monthly crash have no hidden downside tail and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of daily asymmetric idio risk, this node tests annual return and attention seasonality: stocks repeat their relative performance and trading activity in the same calendar window a year later (Heston-Sadka), driven by recurring reporting and dividend cycles.",
+      "reason": "Recurring annual events (annual reports in April, interim results in August, dividend season) produce seasonal demand that repeats across years.",
+      "factors": [
+        {"name": "ANNUAL_SEASON20", "expression": "delay(pct_change(close, 20), 230)", "mechanism": "Return over the 20-day window that started one year before the coming holding period; stocks that rose in that window last year tend to rise again now."},
+        {"name": "ANNUAL_SEASON_IDIO5", "expression": "delay((pct_change(close, 5) - ts_sum(mkt_ret, 5)), 245)", "mechanism": "Idio return of the week roughly one year ahead of today's analog; top-ranked stocks had seasonal outperformance in the matching week last year."},
+        {"name": "SEASONAL_ATTN_RATIO", "expression": "(delay(ts_mean(dollar_volume, 20), 230) / (ts_mean(dollar_volume, 20) + 1))", "mechanism": "Last year's trading value in the coming window relative to the current level; the predictive sign shows whether an upcoming seasonal attention wave lifts prices."}
+      ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of single-day intraday whipsaws, this node tests the shape of multi-day price paths: whether weekly peaks tend to come early (fade) or late (build) and whether troughs precede peaks within 10-day windows.",
+      "reason": "Path ordering captures how buying pressure unfolds over days; steady late-peaking paths reflect accumulation, early-peak fades reflect pump-and-dump.",
+      "factors": [
+        {"name": "WEEKPEAK_AGE_MEAN60", "expression": "ts_mean(ts_argmax(close, 5), 60)", "mechanism": "Average position of the 5-day closing high over 60 days; the predictive sign separates stocks whose weekly highs come late (building demand) from those that peak early and fade."},
+        {"name": "WEEKTROUGH_AGE_MEAN60", "expression": "-(ts_mean(ts_argmin(close, 5), 60))", "mechanism": "Average position of the 5-day closing low; stocks whose weekly lows are typically early and then recover rank top as dips get bought."},
+        {"name": "PATH_ORDER10_60", "expression": "ts_mean((ts_argmax(close, 10) - ts_argmin(close, 10)), 60)", "mechanism": "Average gap between the positions of 10-day high and low; persistently trough-then-peak ordering marks orderly up-paths, and ranking on it picks accumulation patterns."}
+      ]},
+    {"op": "crossover", "parent": "N130", "second_parent": "N23",
+      "hypothesis": "Attention-driven volatility feedback: when heavy-volume up days carry much larger ranges than heavy-volume down days, or ranges blow up after big up days and near-board days draw abnormal volume, the stock is a speculative attention target that later reverts.",
+      "reason": "Combines heavy-volume attention events (N130) with up-day range feedback (N23) while avoiding the saturated limit-up flags.",
+      "factors": [
+        {"name": "HEAVY_RANGE_ASYM120", "expression": "(ts_sum(where(((returns > 0) * (dollar_volume > ts_median(dollar_volume, 60))), ((high / low) - 1), 0), 120) / (ts_sum(where(((returns < 0) * (dollar_volume > ts_median(dollar_volume, 60))), ((high / low) - 1), 0), 120) + 1e-06))", "mechanism": "Ratio of range accumulated on heavy up days to heavy down days; after the sign flip, top-ranked stocks lack attention-fuelled upside volatility and avoid speculative reversals."},
+        {"name": "POST_UPSHOCK_RANGE120", "expression": "((ts_sum(where((delay(returns, 1) > 0.05), ((high / low) - 1), 0), 120) / (ts_sum((delay(returns, 1) > 0.05), 120) + 1)) / (ts_mean(((high / low) - 1), 120) + 1e-06))", "mechanism": "Range on days after a 5% up move relative to the normal range; stocks whose ranges explode after rallies are chased by retail, so the calm-after-rally side should win."},
+        {"name": "NEARBOARD_ATTN120", "expression": "-(ts_mean(where(((returns > 0.07) * (1 - limit_up)), (volume / (ts_mean(volume, 20) + 1)), 0), 120))", "mechanism": "Abnormal volume on large non-board up days; heavy chasing of near-limit moves marks speculative attention that reverts, so stocks without it rank top."}
+      ]},
+    {"op": "crossover", "parent": "N30", "second_parent": "N14",
+      "hypothesis": "Asymmetric idio risk on attention versus quiet days: low-risk winners have no lottery-like upside on volume spikes, no hidden crashes on quiet days, and their worst spike-day loss is long past.",
+      "reason": "Extends the accepted SPIKE_DAY_WORST120 by separating upside lottery on attention days and downside on quiet days, which retail mispricing treats differently.",
+      "factors": [
+        {"name": "SPIKE_DAY_BEST120", "expression": "-(ts_max(where((dollar_volume > (2 * ts_median(dollar_volume, 60))), (returns - mkt_ret), 0), 120))", "mechanism": "Best idio return on volume-spike days; large attention-driven jumps are lottery payoffs that get overpriced, so stocks without them rank top."},
+        {"name": "QUIET_DAY_WORST120", "expression": "ts_min(where((dollar_volume < ts_median(dollar_volume, 60)), (returns - mkt_ret), 0), 120)", "mechanism": "Worst idio return on below-median value days; quiet-day drops reveal informed selling without attention, so stocks with shallow quiet-day lows should outperform."},
+        {"name": "SPIKE_WORST_AGE120", "expression": "ts_argmin(where((dollar_volume > (2 * ts_median(dollar_volume, 60))), (returns - mkt_ret), 0), 120)", "mechanism": "Days since the worst spike-day idio loss; a crash on heavy volume long ago has been absorbed, while a recent one keeps weighing on the price."}
+      ]},
+    {"op": "crossover", "parent": "N145", "second_parent": "N14",
+      "hypothesis": "Whipsaws on attention days: when volume spikes coincide with failed surges or weak closes, retail chasers are being sold to; when spike days see dips recovered, buyers absorb panic.",
+      "reason": "Combines the stable whipsaw outcomes (N145) with volume-spike conditioning (N14), normalising by spike count to stay distinct from raw whipsaw frequencies.",
+      "factors": [
+        {"name": "SPIKE_SURGE_FAIL_SHARE120", "expression": "(ts_sum(where((dollar_volume > (2 * ts_median(dollar_volume, 60))), (((high / delay(close, 1)) > 1.05) * (returns < 0)), 0), 120) / (ts_sum((dollar_volume > (2 * ts_median(dollar_volume, 60))), 120) + 1))", "mechanism": "Share of volume-spike days that surged 5% intraday but closed down; after the sign flip, top stocks have no distribution into attention, so they should outperform."},
+        {"name": "SPIKE_DIP_RECOVER_SHARE120", "expression": "(ts_sum(where((dollar_volume > (2 * ts_median(dollar_volume, 60))), (((low / delay(close, 1)) < 0.96) * (returns > 0)), 0), 120) / (ts_sum((dollar_volume > (2 * ts_median(dollar_volume, 60))), 120) + 1))", "mechanism": "Share of spike days that dipped 4% and closed up; the predictive sign distinguishes speculative churn from genuine absorption of panic selling."},
+        {"name": "SPIKE_WEAK_CLOSE_SHARE120", "expression": "(ts_sum(where((dollar_volume > (2 * ts_median(dollar_volume, 60))), (close < ((high + low) / 2)), 0), 120) / (ts_sum((dollar_volume > (2 * ts_median(dollar_volume, 60))), 120) + 1))", "mechanism": "Share of spike days closing in the lower half of the range; heavy-volume weak closes mean sellers dominate attention days, so stocks with few of them rank top after the sign flip."}
+      ]}
+  ]
+}
