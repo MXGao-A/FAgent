@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N211", "note": "Long-horizon return memory (seasonal month, skip-month momentum, weekly autocorr) is unstable or weak (|IC| <= 0.014, sign flips); prune."},
+    {"node": "N212", "note": "Upper-shadow frequency is strong (IC 0.031-0.036) but crowded into the full LIMITUP_FREQ120 family; failed and held breakouts flip sign; prune."},
+    {"node": "N213", "note": "COMOVE_SURGE20_120 joined (IC -0.013 to -0.038, positive long bp all years); beta covariance is weak and down-market relative return flips sign; theme covered."},
+    {"node": "N214", "note": "Very productive: GAPUP_FILL, GAPDOWN_FILL and BIG_GAP frequencies all joined (IC 0.016-0.034); gap theme now has a 3-member family, expand only with different conditioning."},
+    {"node": "N215", "note": "Volume dry-up frequencies flip sign; volume floor stability is a 0.70 copy of VOL_BLOWOUT_FREQ120; prune."},
+    {"node": "N216", "note": "Path structure (variance ratio, path efficiency, vwap roughness) is weak or unstable (|IC| <= 0.010); prune."},
+    {"node": "N217", "note": "Slow price-volume trend divergence and attention regimes are just below threshold (0.012-0.014) or flip sign; prune."},
+    {"node": "N218", "note": "LOUD_WEEKLY_CRASH_FREQ120 and QUIET_WEEKLY_DECLINE_FREQ120 joined; loud weekly surge is strong but crowded into the LIMITUP family; theme near saturation."},
+    {"node": "N219", "note": "The shallow thinness rank (range rank minus value rank) carries no signal in any form (|IC| <= 0.010); prune the thinness-rank proxy."},
+    {"node": "N220", "note": "Deep-vs-thin direction counts are noise or flip sign; thin surge frequency has IC 0.017-0.028 but is short-only; prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of the return distribution's tails, separate from its volatility and skew, matters: fat-tailed stocks whose risk comes from rare large moves are lottery-like and overpriced, while stocks whose returns are spread evenly (thin tails) are underpriced.",
+      "reason": "Retail investors overweight rare extreme outcomes, so stocks with high kurtosis attract speculative demand and subsequently underperform; scale-free tail ratios remove the volatility level that is already in the library.",
+      "factors": [
+        {"name": "TAIL_WIDTH_RATIO120", "expression": "((ts_quantile(returns, 120, 0.9) - ts_quantile(returns, 120, 0.1)) / (ts_std(returns, 120) + 0.0001))", "mechanism": "The inner 80% spread relative to the standard deviation is high for thin-tailed stocks and low when a few extreme days inflate the std, so top-ranked stocks are non-lottery names that should outperform."},
+        {"name": "MAD_STD_RATIO60", "expression": "(ts_mean(abs(returns), 60) / (ts_std(returns, 60) + 0.0001))", "mechanism": "Mean absolute return over std falls when variance is concentrated in a few jumps, so high values pick stocks with steady, diffuse price movement that are not bid up by lottery seekers."},
+        {"name": "IQR_TO_RANGE120", "expression": "((ts_quantile(returns, 120, 0.75) - ts_quantile(returns, 120, 0.25)) / ((ts_max(returns, 120) - ts_min(returns, 120)) + 0.0001))", "mechanism": "A small interquartile range relative to the full min-max range marks extreme outlier days, so top-ranked stocks with compact tails avoid the overpricing of extreme-move stocks."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the close settles relative to the day's vwap on heavy versus light trading days reveals who controls the order book: closes below vwap on loud days show distribution by informed sellers, closes above vwap on quiet days show patient accumulation.",
+      "reason": "Large sellers unloading into retail attention push the close below the average traded price on high-volume days; such stocks keep underperforming, while quiet closes above vwap reflect demand without hype.",
+      "factors": [
+        {"name": "LOUD_CLOSE_BELOW_VWAP_FREQ120", "expression": "-(ts_mean(((close < vwap) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))", "mechanism": "Counts high-volume days that ended below the average traded price (distribution); stocks with few such days rank top and should avoid continued selling pressure."},
+        {"name": "QUIET_CLOSE_ABOVE_VWAP_FREQ120", "expression": "ts_mean(((close > vwap) * (dollar_volume < ts_median(dollar_volume, 60))), 120)", "mechanism": "Counts light-volume days that closed above vwap, a sign of steady unhyped buying, so top-ranked stocks are being accumulated quietly and should outperform."},
+        {"name": "LOUD_CLOSE_VWAP_GAP120", "expression": "(ts_sum(where((dollar_volume > (1.5 * ts_mean(dollar_volume, 20))), ((close / vwap) - 1), 0), 120) / (ts_sum((dollar_volume > (1.5 * ts_mean(dollar_volume, 20))), 120) + 1))", "mechanism": "Average close-vs-vwap gap on loud days measures whether heavy trading ends in buyer or seller control; the predictive sign isolates stocks whose high-attention days are not distribution."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "New 20-day highs and lows mean different things by volume: new highs made on light volume reflect supply exhaustion and steady demand, while new lows made on heavy volume reflect informed or forced selling that persists.",
+      "reason": "Breakouts with crowds are chased and reverse, but quiet breakouts are under-noticed; heavy-volume breakdowns signal information that is slowly incorporated.",
+      "factors": [
+        {"name": "QUIET_NEWHIGH_FREQ120", "expression": "ts_mean(((close >= ts_max(close, 20)) * (dollar_volume < ts_mean(dollar_volume, 20))), 120)", "mechanism": "Frequency of 20-day closing highs set on below-average traded value; top stocks rise without attracting crowds, so the gain is not yet priced by retail chasing."},
+        {"name": "LOUD_NEWLOW_FREQ120", "expression": "-(ts_mean(((close <= ts_min(close, 20)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))", "mechanism": "Penalises stocks that often break to 20-day lows on heavy volume (informed or forced selling), so top-ranked stocks are free of persistent selling pressure."},
+        {"name": "QUIET_NEWLOW_FREQ120", "expression": "ts_mean(((close <= ts_min(close, 20)) * (dollar_volume < ts_mean(dollar_volume, 20))), 120)", "mechanism": "Frequency of 20-day lows on light volume separates neglect-driven drift from information-driven drops; the predictive sign picks stocks whose declines lack selling conviction."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "End-of-day price marking: stocks whose close deviates erratically from the day's vwap, and whose closing deviations are given back the next day, have closes set by thin late-day flows rather than consensus value.",
+      "reason": "Closing-price pressure by small traders or manipulators creates noisy, reverting closes; stocks with stable close-vwap relations have reliable price discovery and avoid the subsequent give-back.",
+      "factors": [
+        {"name": "CLOSE_VWAP_DISPERSION60", "expression": "-(ts_std(((close / vwap) - 1), 60))", "mechanism": "Low variability of the close relative to vwap means the close reflects the day's consensus price, so top-ranked stocks are not subject to marking-driven reversals."},
+        {"name": "CLOSE_MARK_GIVEBACK60", "expression": "-(ts_corr(delay(((close / vwap) - 1), 1), ((vwap / delay(close, 1)) - 1), 60))", "mechanism": "A negative correlation between yesterday's close premium over vwap and today's vwap move versus that close means marked closes are given back; ranking by the negative picks stocks without this reverting pattern."},
+        {"name": "CLOSE_VWAP_PERSIST60", "expression": "ts_corr(((close / vwap) - 1), delay(((close / vwap) - 1), 1), 60)", "mechanism": "Persistent close-vs-vwap gaps reflect a sustained one-sided late-day flow rather than random marking; the predictive sign selects stocks with genuine, persistent end-of-day demand."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of extreme price events, look at extreme volume events and what follows them: volume blowouts that collapse the next day are pump-like attention bursts, while heavy volume absorbed without price change shows deep two-sided interest.",
+      "reason": "Short-lived attention spikes lead to overpricing and reversal, while absorption days show large holders transacting at stable prices, which precedes better returns.",
+      "factors": [
+        {"name": "PUMP_COLLAPSE_FREQ120", "expression": "-(ts_mean(((delay(dollar_volume, 1) > (3 * ts_mean(dollar_volume, 60))) * (dollar_volume < (0.6 * delay(dollar_volume, 1)))), 120))", "mechanism": "Counts traded-value blowouts that vanish the next day (one-day attention pumps); top-ranked stocks rarely have such pumps and avoid their reversal."},
+        {"name": "ABSORPTION_DAY_FREQ120", "expression": "ts_mean(((volume > (2 * ts_mean(volume, 20))) * (abs(returns) < 0.01)), 120)", "mechanism": "Frequency of heavy-volume days with almost no price change, where large blocks are absorbed at stable prices; the predictive sign picks stocks with deep two-sided institutional interest."},
+        {"name": "POST_SPIKE_DRIFT120", "expression": "ts_sum(where((delay(volume, 1) > (2 * ts_mean(volume, 20))), (returns - mkt_ret), 0), 120)", "mechanism": "Sums relative returns on the day after volume spikes, measuring whether attention bursts are followed by continuation or give-back; the predictive sign selects stocks whose attention is not followed by systematic reversal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N214", "second_parent": "",
+      "hypothesis": "Instead of the size of the overnight gap, look at whether the opening price becomes the day's extreme: opening at the high and selling off all day shows sellers using the open to distribute, opening at the low and rallying shows buyers stepping in after the open.",
+      "reason": "The open in A-shares is set by retail call-auction orders; days where the open is the high reveal overenthusiastic auction demand that is faded by informed traders, and stocks prone to this underperform.",
+      "factors": [
+        {"name": "OPEN_AT_HIGH_FREQ120", "expression": "-(ts_mean((open >= (0.998 * high)), 120))", "mechanism": "Penalises stocks whose opening auction often prints the day's high (auction demand immediately faded), so top-ranked stocks lack overpriced opening demand."},
+        {"name": "OPEN_AT_LOW_FREQ120", "expression": "ts_mean((open <= (1.002 * low)), 120)", "mechanism": "Counts days where the open is the low and buyers lift the price all session; top-ranked stocks have persistent intraday demand that should continue."},
+        {"name": "OPEN_RANGE_LOCATION60", "expression": "-(ts_mean(((open - low) / ((high - low) + (0.01 * open))), 60))", "mechanism": "Average position of the open inside the daily range; a low position means the open was near the low and the stock traded up from it, so top-ranked stocks show post-auction buying rather than fading."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of contemporaneous return-volatility co-movement, measure what volatility predicts next: in speculative stocks past volatility attracts fresh traders and subsequent relative returns, a volatility-chasing pattern that ends in overpricing.",
+      "reason": "Lottery-seeking investors chase recently volatile stocks; stocks whose turnover and returns respond to their own lagged volatility are attention-driven and later underperform.",
+      "factors": [
+        {"name": "LAGVOL_DV_CORR120", "expression": "-(ts_corr(delay(ts_std(returns, 5), 5), (ts_mean(dollar_volume, 5) / (ts_mean(dollar_volume, 60) + 1)), 120))", "mechanism": "Correlation of last week's volatility with this week's abnormal traded value measures volatility-chasing by traders; top-ranked stocks do not draw crowds after volatile weeks."},
+        {"name": "VOL_FEEDBACK120", "expression": "-(ts_corr(delay(ts_std(returns, 5), 5), ts_sum(returns, 5), 120))", "mechanism": "A positive link between past volatility and next-week returns signals speculative demand bidding up volatile episodes; ranking by the negative picks stocks free of this feedback that later reverses."},
+        {"name": "LAGRANGE_RELRET_CORR60", "expression": "-(ts_corr(delay((high / low), 1), (returns - mkt_ret), 60))", "mechanism": "Correlation of yesterday's intraday range with today's relative return tests whether wide-range days are chased the next day; top-ranked stocks are not followed into after volatility."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N169",
+      "hypothesis": "Crash events reveal more when combined with liquidity: crashes on cross-sectionally illiquid books are liquidity damage that recurs, declines that continue on drying volume show no buyers, and crashes that close well off the low show depth absorbing the selling.",
+      "reason": "Stocks with repeated thin-book crashes carry a liquidity risk that is not compensated in a retail market, while crash days with intraday support mark stocks with real demand.",
+      "factors": [
+        {"name": "ILLIQ_CRASH_FREQ120", "expression": "-(ts_mean(((returns < -0.04) * (rank(dollar_volume) < 0.3)), 120))", "mechanism": "Counts drops of more than 4% while the stock is in the bottom 30% of traded value across the index; top-ranked stocks rarely suffer thin-book crashes and avoid liquidity-driven losses."},
+        {"name": "DRY_FOLLOWTHROUGH_FREQ120", "expression": "-(ts_mean(((delay((returns < -0.05), 1) * (returns < 0)) * (volume < delay(volume, 1))), 120))", "mechanism": "Counts crashes followed by further declines on shrinking volume (no buyers stepping in); stocks with few such episodes have support after shocks and should outperform."},
+        {"name": "CRASH_SUPPORT_FREQ120", "expression": "ts_mean(((returns < -0.05) * (close > (1.03 * low))), 120)", "mechanism": "Counts crash days that closed well above the intraday low, showing deep bids absorbing the selling; the predictive sign selects stocks where crashes meet real demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N214", "second_parent": "N169",
+      "hypothesis": "Opening gaps on thin books are fragile while gaps absorbed by heavy trading are informative: gap-ups on light traded value are retail overnight pushes that fade, and gap-downs bought back on heavy volume show deep demand.",
+      "reason": "A gap made without trading depth reflects order imbalance rather than information and reverses; volume-confirmed gap absorption signals informed buying.",
+      "factors": [
+        {"name": "THIN_GAPUP_FREQ120", "expression": "-(ts_mean(((open > (1.02 * delay(close, 1))) * (dollar_volume < ts_median(dollar_volume, 60))), 120))", "mechanism": "Counts gap-ups above 2% made on below-median traded value (thin overnight pushes); top-ranked stocks rarely have such fragile gaps and avoid their fade."},
+        {"name": "LOUD_GAPDOWN_BUYBACK_FREQ120", "expression": "ts_mean((((open < (0.98 * delay(close, 1))) * (close > open)) * (volume > (1.5 * ts_mean(volume, 20)))), 120)", "mechanism": "Counts gap-downs that rallied from the open on heavy volume, showing deep buyers absorbing overnight selling; the predictive sign picks stocks with strong demand under them."},
+        {"name": "WIDE_GAP_FREQ120", "expression": "-(ts_mean(((abs((open - delay(close, 1))) > (0.02 * delay(close, 1))) * (high > (1.06 * low))), 120))", "mechanism": "Counts gaps that are followed by a wide intraday range (thin book whipsaw after the gap); top-ranked stocks have orderly opens and avoid the impact-driven reversals."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N214", "second_parent": "N43",
+      "hypothesis": "Gaps and volatility interact: in speculative stocks up-gaps arrive with expanding intraday ranges and in rising-volatility regimes, and volatile days are followed by overnight gaps as retail orders chase; normal stocks show no such link.",
+      "reason": "Overnight gaps that co-move with volatility reflect attention-driven retail order flow, which overprices the stock; stocks without this link have information-driven opens and earn higher returns.",
+      "factors": [
+        {"name": "GAP_RANGE_CORR60", "expression": "-(ts_corr(((open - delay(close, 1)) / delay(close, 1)), (high / low), 60))", "mechanism": "A positive correlation between the signed gap and the day's range means up-gaps bring volatile, speculative sessions; ranking by the negative picks stocks whose up-gaps are calm and informed."},
+        {"name": "LAGVOL_GAP_CORR120", "expression": "-(ts_corr(delay(ts_std(returns, 5), 1), ((open - delay(close, 1)) / delay(close, 1)), 120))", "mechanism": "Correlation of recent volatility with the next opening gap tests whether volatility draws overnight buy orders; top-ranked stocks are not chased overnight after volatile stretches."},
+        {"name": "VOLRISE_GAPUP_FREQ120", "expression": "-(ts_mean(((open > (1.02 * delay(close, 1))) * (ts_std(returns, 5) > ts_std(returns, 20))), 120))", "mechanism": "Counts gap-ups that occur while short-term volatility exceeds its monthly level (speculative regime); stocks with few such gaps avoid the reversal of hype-driven opens."}
+      ]
+    }
+  ]
+}
