@@ -88,7 +88,9 @@
   "LOUD_CRASH_FREQ120": "-(ts_mean(((returns < -0.05) * (dollar_volume > ts_mean(dollar_volume, 20))), 120))",
   "UPDAY_RANKGAIN_GAP60": "-((ts_mean(((returns > mkt_ret) * (delta(rank(dollar_volume), 1) > 0)), 60) - ts_mean(((returns < mkt_ret) * (delta(rank(dollar_volume), 1) > 0)), 60)))",
   "QUIET_RANK_UPDAY_FREQ60": "ts_mean(((returns > mkt_ret) * (rank(dollar_volume) < ts_mean(rank(dollar_volume), 60))), 60)",
-  "RELRET_AUTOCORR60": "-(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 60))"
+  "RELRET_AUTOCORR60": "-(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 60))",
+  "VOL_BLOWOUT_FREQ120": "-(ts_mean((volume > (3 * ts_mean(volume, 60))), 120))",
+  "UP_RANGE_EXPAND_GAP60": "-((ts_mean(((returns > mkt_ret) * ((high / low) > delay((high / low), 1))), 60) - ts_mean(((returns < mkt_ret) * ((high / low) > delay((high / low), 1))), 60)))"
  },
  "origin": {
   "ROC0": "seed",
@@ -173,7 +175,9 @@
   "LOUD_CRASH_FREQ120": "round 9",
   "UPDAY_RANKGAIN_GAP60": "round 9",
   "QUIET_RANK_UPDAY_FREQ60": "round 9",
-  "RELRET_AUTOCORR60": "round 9"
+  "RELRET_AUTOCORR60": "round 9",
+  "VOL_BLOWOUT_FREQ120": "round 10",
+  "UP_RANGE_EXPAND_GAP60": "round 10"
  },
  "family": {
   "ROC0": "ROC0",
@@ -258,7 +262,9 @@
   "LOUD_CRASH_FREQ120": "CRASH_FREQ60",
   "UPDAY_RANKGAIN_GAP60": "UPVOL_DAY_FREQ_GAP60",
   "QUIET_RANK_UPDAY_FREQ60": "DV_RANK_SLOPE120",
-  "RELRET_AUTOCORR60": "RELRET_AUTOCORR60"
+  "RELRET_AUTOCORR60": "RELRET_AUTOCORR60",
+  "VOL_BLOWOUT_FREQ120": "DV_LOGSTD60",
+  "UP_RANGE_EXPAND_GAP60": "UPVOL_DAY_FREQ_GAP60"
  },
  "stats": {
   "IVOL20": {
@@ -1079,6 +1085,32 @@
     "v2021": 1.28
    },
    "turnover": 0.026
+  },
+  "VOL_BLOWOUT_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.025,
+    "v2020": 0.023,
+    "v2021": 0.015
+   },
+   "long_bp": {
+    "v2019": 5.67,
+    "v2020": 3.42,
+    "v2021": 1.02
+   },
+   "turnover": 0.004
+  },
+  "UP_RANGE_EXPAND_GAP60": {
+   "rank_ic": {
+    "v2019": 0.0218,
+    "v2020": 0.0146,
+    "v2021": 0.02
+   },
+   "long_bp": {
+    "v2019": 2.84,
+    "v2020": -0.27,
+    "v2021": 1.16
+   },
+   "turnover": 0.019
   }
  },
  "tree": {
@@ -2301,7 +2333,9 @@
    "hypothesis": "Variance ratio: stocks whose multi-day returns are less volatile than daily volatility implies (negative return autocorrelation, noisy mean-reverting prices) are dominated by liquidity-provision noise, while trending variance-ratio stocks are herding targets that later reverse.",
    "reason": "A variance ratio above one signals positive autocorrelation from retail herding and feedback trading, which leads to overpricing and subsequent underperformance; low-variance-ratio stocks are efficiently priced and earn the fair premium.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Variance ratios on raw returns are noise (|IC| < 0.005, sign-unstable); only the daily market-relative return autocorrelation joined, with thin long bp in 2020, so the reversal-tendency signal lives at lag 1 only."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2314,7 +2348,9 @@
    "hypothesis": "Crisis resilience: stocks that hold up on market-stress days (low breadth, sharp index falls) have committed holders and fundamental support, while stocks that collapse in panics are held by leveraged speculators.",
    "reason": "Resilient stocks carry less crash risk and tend to be quality names that keep outperforming; panic-sensitive stocks suffer further forced selling.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Crisis resilience on breadth or index-stress days is weak or sign-unstable (|IC| <= 0.009 in every form); stress-day relative performance carries no signal in CSI 1000, prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2327,7 +2363,9 @@
    "hypothesis": "Volatility term structure: a stock whose recent volatility is far above its own long-run level is in a temporary speculative episode, while a stock calming relative to its history is exiting the episode.",
    "reason": "Volatility spikes relative to a stock's own baseline coincide with attention-driven overpricing that unwinds; normalizing by the stock's long-run level removes the cross-sectional volatility level already in the library.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Volatility term structure has strong stable IC (0.025-0.036) but the top quintile does not beat the average in any year; volatility-regime spikes are a short-side effect only, prune for this long-only setup."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2340,7 +2378,9 @@
    "hypothesis": "Gap fade versus gap follow-through: when overnight gaps are systematically reversed during the day, overnight demand comes from uninformed retail orders absorbed by informed intraday sellers; when gaps follow through, the overnight information is real.",
    "reason": "Persistent gap fading identifies stocks whose overnight optimism is mispriced and later corrected; gap-filling frequency measures this tug of war at the event level rather than through mean returns.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Gap fade versus follow-through (gap-intraday correlation, gap fill and gap-down recovery rates) is weak or sign-unstable; overnight gap behaviour adds nothing, prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2353,7 +2393,9 @@
    "hypothesis": "Instead of counting close-to-close extreme events, measure how a stock recovers from its drawdowns: the time and distance since its worst recent loss, which reveals whether buyers step in after shocks.",
    "reason": "Stocks that quickly recover from their worst days have resilient demand and earn continuation, whereas stocks stuck near their post-shock lows suffer lingering selling pressure; this uses timing and recovery rather than event frequency.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Only the deep-intraday-rebound frequency joined (IC -0.024 to -0.029, long bp positive every year but thin); worst-day age is weak and drawdown position is sign-unstable."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2366,7 +2408,9 @@
    "hypothesis": "Instead of how a stock's volatility co-moves with its own returns, measure flow beta: how strongly its trading activity rises when the whole market rallies, which marks stocks traded by momentum-chasing retail money.",
    "reason": "Stocks whose liquidity share surges on market up days are bought by retail flows that overpay; stocks with stable or countercyclical activity are held by patient investors and outperform.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Flow beta (dv-rank response to market return or breadth) is sign-unstable or weak in all three forms; market-driven trading activity carries no signal, prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2379,7 +2423,9 @@
    "hypothesis": "Instead of counting the direction of volume changes, count streaks in price direction: stocks whose relative returns come in long same-sign runs are herding targets, while stocks whose relative returns alternate are noise-traded and fairly priced.",
    "reason": "Sign persistence in relative returns reflects positive-feedback trading that overshoots and reverses; this uses only price signs at a run-length scale, not volume.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Streak or sign-persistence counts of relative, intraday or weekly returns are pure noise (|IC| < 0.01); counting price-direction streaks is dead, prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2392,7 +2438,9 @@
    "hypothesis": "Count the direction of liquidity-rank changes: stocks that climb the pool's liquidity ranking mainly on up days attract chasing attention and are overpriced, while stocks that gain rank on down days are being accumulated.",
    "reason": "Combines the productive directional-count framing of N67 with cross-sectional liquidity ranks of N42, removing market-wide volume swings that contaminate raw volume changes.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Liquidity-rank direction counting is productive: up-day rank-gain gap and quiet-rank up-day frequency joined with stable IC 0.02-0.026 and positive long bp every year; the sign-correlation version is just under threshold."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -2405,7 +2453,9 @@
    "hypothesis": "Extreme price events are interpreted differently depending on trading volume: big gains on loud days are attention spikes that reverse, while big drops on quiet days are illiquidity noise rather than information.",
    "reason": "Conditioning the productive event counts of N74 on the loud-day logic of N21 separates speculative extremes from informed ones.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Volume-conditioned extreme events work: loud surge and loud crash frequencies joined (IC 0.023-0.039), the surge version with positive long bp every year; quiet big-move share is weak."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -2418,11 +2468,143 @@
    "hypothesis": "Return-attention co-movement: in speculative stocks yesterday's gain raises today's share of the pool's trading and volatility rank, a feedback loop that overprices them; in normal stocks attention does not chase returns.",
    "reason": "Combines the lagged-return framing that worked in N43 with cross-sectional ranks from N42, measuring the feedback on rank levels and range ranks rather than raw changes already in the library.",
    "round": 9,
-   "notes": [],
+   "notes": [
+    "Return-attention co-movement is either crowded into the full LAGRET_RANGE_CORR60 family or weak/unstable; this direction is saturated."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0157
+  },
+  "N91": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Systematic skewness (Harvey-Siddique coskewness): stocks whose returns rise when the market makes large moves of either sign offer lottery-like payoffs in turbulent markets and are overpriced, while stocks with negative coskewness earn a premium.",
+   "reason": "Investors with skewness preference pay for positive coskewness; the overpricing reverses, so low-coskewness stocks should outperform, and this is a nonlinear market exposure not captured by linear beta or volatility factors.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.002
+  },
+  "N92": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Return seasonality (Heston-Sadka): a stock's relative performance in the same calendar window one year earlier predicts its relative performance now, because recurring flows (reporting cycles, dividends, fund rebalancing, unlocks) repeat annually.",
+   "reason": "Annual recurrence of firm-specific flows creates predictable return patterns that are unrelated to recent momentum or volatility, so the signal should be orthogonal to the library.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01063
+  },
+  "N93": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Overnight versus intraday variance composition: overnight price changes reflect news and informed repricing, while intraday variance reflects retail churn; stocks whose volatility is dominated by intraday noise are speculative and overpriced.",
+   "reason": "In A-shares retail trading happens intraday, so a high intraday-to-overnight variance ratio marks noise-driven, overpriced stocks, while news-driven stocks are fairly priced; this compares variance sources rather than their level.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0142
+  },
+  "N94": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Information discreteness (frog-in-the-pan): investors under-react to information that arrives in many small continuous moves but over-react to discrete large jumps, so continuous drifts persist while jump-driven moves do not.",
+   "reason": "Limited attention means gradual news is under-priced; past performance built from many small same-sign days keeps drifting, which differs from plain momentum because it conditions on how the move was made.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01977
+  },
+  "N95": {
+   "parent": "N74",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of extreme price events, count extreme liquidity events: days when trading dries up or makes new lows mark neglect, and neglected stocks earn a premium, while volume blow-outs without regard to price mark attention overpricing.",
+   "reason": "Uses dollar volume dynamics instead of price limits or returns, so it tests the neglect-versus-attention mechanism through liquidity droughts, which are unlikely to correlate with limit-hit frequencies.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.021
+  },
+  "N96": {
+   "parent": "N43",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how volatility co-moves with returns, measure volume-volatility elasticity: whether trading activity responds to the size of price moves (information-driven volume) or is unrelated to them (noise and churn volume).",
+   "reason": "When volume tracks absolute idiosyncratic moves, trading is driven by news and prices are efficient; volume that is decoupled from price moves marks speculative churn and overpricing. This uses volume, not range, as the response variable.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0138
+  },
+  "N97": {
+   "parent": "N67",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of counting the direction of volume expansion, count the direction of price-range and price-level breaks: whether range expansions and channel breakouts happen on up or down days reveals whether volatility comes from buying or selling pressure.",
+   "reason": "Uses high and low instead of volume: breakouts and range expansion on up days mark speculative chasing that reverses, while absorption (volume rising as the range contracts) marks accumulation by patient capital.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0188
+  },
+  "N98": {
+   "parent": "N67",
+   "second_parent": "N36",
+   "op": "crossover",
+   "hypothesis": "Count whether gains come with deteriorating or improving market depth: rallies on which the stock's illiquidity rank rises (range up relative to traded value) are fragile, while gains made as depth improves are durable.",
+   "reason": "Combines direction counting (N67) with depth (N36): price moves on thin books are transient impact, moves on deep books reflect real demand, so gains with improving depth should persist.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00723
+  },
+  "N99": {
+   "parent": "N43",
+   "second_parent": "N21",
+   "op": "crossover",
+   "hypothesis": "The leverage-effect inversion is concentrated on loud days: when gains made on high-volume days are followed by rising volatility, the gains are attention-driven speculation that reverses; quiet-day gains that calm volatility are informed.",
+   "reason": "Combines return-volatility co-movement (N43) with loud-day reversal (N21), using absolute returns and range over open as the volatility measure to avoid the crowded range/vwap ratio.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01393
+  },
+  "N100": {
+   "parent": "N74",
+   "second_parent": "N36",
+   "op": "crossover",
+   "hypothesis": "Extreme price events mean different things depending on market depth: big moves on thin, illiquid days are transient impact that reverses, while big moves absorbed by deep liquidity reflect information.",
+   "reason": "Combines extreme-event counting (N74) with depth (N36): conditioning extreme days on the liquidity rank separates impact-driven from information-driven extremes, so it should be distinct from both the volume-conditioned extremes and plain depth levels.",
+   "round": 10,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01507
   }
  },
  "rounds": [
@@ -2721,6 +2903,40 @@
    "library_size": 83,
    "families": 41,
    "seconds": 80.4
+  },
+  {
+   "round": 10,
+   "expanded": [
+    "N91",
+    "N92",
+    "N93",
+    "N94",
+    "N95",
+    "N96",
+    "N97",
+    "N98",
+    "N99",
+    "N100"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 8,
+    "weak": 14,
+    "unoriginal": 2,
+    "crowded": 1,
+    "accepted": 2,
+    "empty": 2,
+    "correlated": 1
+   },
+   "accepted": 2,
+   "library_size": 85,
+   "families": 41,
+   "seconds": 59.5
   }
  ],
  "families_ready": true

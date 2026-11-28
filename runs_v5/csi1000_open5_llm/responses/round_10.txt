@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N81", "note": "Inside/outside-day and breakdown-close frequencies were weak (|IC| <= 0.01) or flipped sign; day-to-day range containment is not priced. Abandon."},
+    {"node": "N82", "note": "Mean VWAP location in the range flipped sign and the VWAP-body gap was short-only, but the 60d dispersion of VWAP location passed with positive long bp every year (6-11 bp); like close location, only instability matters."},
+    {"node": "N83", "note": "Cross-sectional extremity: top-decile frequency was empty, the extreme balance was short-only (2020 -16.7 bp) and mid-pack frequency crowded into IVOL60 (-0.66). Extremity frequency is low-vol again. Abandon."},
+    {"node": "N84", "note": "Breadth-conditioned idio returns flipped sign (weak-breadth, spread) or were short-only (broad rally, negative long bp every year). Resilience against the crowd is not stable. Abandon."},
+    {"node": "N85", "note": "Auction-vs-prior-VWAP downside/upside asymmetry (IC ~0.016-0.023) and 200d monthly-return skew (IC 0.019-0.028) were accepted; the mean auction premium flipped sign. Asymmetry and long-horizon skew work, levels do not."},
+    {"node": "N86", "note": "Only the 120d dollar-volume concentration (q90/median) passed (IC 0.039/0.044/0.008, long bp negative in 2021); volume sync with market moves or breadth was weak or unstable."},
+    {"node": "N87", "note": "Weekly return vs weekly range correlation over 120d was accepted (IC up to -0.047 in 2021); the high-volume return premium correlation and weekly liquidity-leads-vol were unstable."},
+    {"node": "N88", "note": "Directional range-per-value impact was too complex, its trend weak and its return feedback unstable; directional illiquidity is closed."},
+    {"node": "N89", "note": "Idio crash/jump frequencies and close-premium std had strong IC (0.04-0.066) but all correlated 0.74-0.84 with IVOL60; event counts are just low volatility and that family is full."},
+    {"node": "N90", "note": "120d attention spike count was accepted with positive long bp every year (10-18 bp); the afterglow ratio was short-only and illiquidity peak age unstable."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-level location of trading activity: stocks where traded value concentrates at high price levels (volume rises as price rises) are being distributed to late retail buyers, while stocks whose volume is heavier at lower prices are being accumulated.",
+      "reason": "Accumulation at low prices by informed holders and distribution at highs to retail creates subsequent drift; this uses the price level, not returns, so it differs from volume-return correlations already in the library.",
+      "factors": [
+        {"name": "CLOSE_DVOL_CORR60", "expression": "-(ts_corr(close, dollar_volume, 60))", "mechanism": "Negative correlation between price level and traded value over 60 days flags stocks whose activity occurs at lower prices (accumulation), which should outperform distributed stocks."},
+        {"name": "PRICE_POS_DVOL_CORR120", "expression": "-(ts_corr(ts_rank(close, 20), dollar_volume, 120))", "mechanism": "Correlation of the 20-day price position with traded value over 120 days measures whether volume shows up near local highs (chasing) or local lows (absorption); low-chasing stocks rank top."},
+        {"name": "DRAWDOWN_DVOL_CORR120", "expression": "ts_corr((close / ts_max(close, 20)), dollar_volume, 120)", "mechanism": "If traded value dries up in drawdowns and rises near the 20d high the corr is positive; tested with sign flip allowed, the hypothesis is that heavy volume during drawdowns (capitulation absorbed) precedes winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Drawdown dynamics: the depth and duration of a stock's time spent under its recent peak, scaled by its volatility, captures disposition-driven selling pressure that is released over time.",
+      "reason": "Holders underwater sell into recoveries (disposition effect), so stocks with long, deep underwater spells relative to their volatility face overhead supply, while those near peaks have little.",
+      "factors": [
+        {"name": "UNDERWATER_AREA120", "expression": "ts_mean(((close / ts_max(close, 60)) - 1), 120)", "mechanism": "Average distance below the rolling 60d high over 120 days measures cumulative underwater time; stocks rarely underwater have little overhead supply and should outperform."},
+        {"name": "DEEP_DD_DAYS120", "expression": "-(ts_sum((close < (0.85 * ts_max(close, 60))), 120))", "mechanism": "Counts days spent more than 15% below the 60d high; fewer such days means less trapped-holder selling pressure, so top-ranked stocks should do better."},
+        {"name": "SCALED_MAXDD120", "expression": "(ts_min((close / ts_max(close, 60)), 120) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Worst drawdown relative to volatility separates drawdowns that are large for the stock's risk from normal noise; mild vol-scaled drawdowns indicate resilient winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Opening location inside the daily range: where the open sits between the day's low and high shows whether the session was spent selling from an elevated auction price or buying up from a weak one.",
+      "reason": "Retail-driven auctions that open near the high and are sold down all day reflect overpricing that is corrected, while opens near the low followed by buying show institutional demand.",
+      "factors": [
+        {"name": "OPEN_LOC60", "expression": "-(ts_mean(((open - low) / ((high - low) + 1e-06)), 60))", "mechanism": "Low average open location means the stock typically opens near its low and is bought up intraday, signalling persistent demand that should continue."},
+        {"name": "OPEN_LOC_STD60", "expression": "-(ts_std(((open - low) / ((high - low) + 1e-06)), 60))", "mechanism": "Stable opening location indicates orderly price discovery without auction-driven retail swings; calm-auction stocks should outperform like other stability measures."},
+        {"name": "OPEN_HIGH_FREQ60", "expression": "-(ts_mean(((high - open) < (0.002 * open)), 60))", "mechanism": "Frequency of days whose open is essentially the high (sold all session) captures repeated auction overpricing; stocks that rarely do this should be the long-side winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume-weighted reversal: returns earned on heavy-traded days are driven by retail order flow and reverse, while equal-weighted drift is informative, so the gap between volume-weighted and equal-weighted returns predicts reversal.",
+      "reason": "Price pressure from attention-driven flow is temporary; weighting past returns by relative traded value isolates the flow-induced part that mean-reverts.",
+      "factors": [
+        {"name": "VOLW_IDIO_REV20", "expression": "-(ts_sum(((returns - mkt_ret) * (dollar_volume / (ts_mean(dollar_volume, 60) + 1))), 20))", "mechanism": "Sums idio returns weighted by relative traded value over 20 days; stocks that fell on heavy volume suffered temporary pressure and rank top for a rebound."},
+        {"name": "EW_MINUS_VW_RET60", "expression": "(ts_mean(returns, 60) - (ts_sum((returns * dollar_volume), 60) / (ts_sum(dollar_volume, 60) + 1)))", "mechanism": "Positive when gains came on quiet days and losses on loud days, meaning flow pressure was negative while underlying drift was positive; such stocks should outperform."},
+        {"name": "PEAK_DVOL_DAY_RET60", "expression": "-(ts_mean(where((dollar_volume >= ts_max(dollar_volume, 20)), (returns - mkt_ret), 0), 60))", "mechanism": "Average idio return on days that set a 20d traded-value high; stocks that rose on such attention days are overbought by retail and reverse, so low values rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Asymmetric risk at the weekly horizon and in its persistence: instead of daily idio semivolatility, low-risk winners have weekly idiosyncratic swings that are mostly downside and upside shocks that do not cluster.",
+      "reason": "Lottery demand targets stocks with large and recurring upside bursts; at weekly scale this filters daily noise and is measured on a different time scale from the parent.",
+      "factors": [
+        {"name": "WEEKLY_IDIO_SEMI_ASYM120", "expression": "(ts_std(min((pct_change(close, 5) - ts_sum(mkt_ret, 5)), 0), 120) / (ts_std(max((pct_change(close, 5) - ts_sum(mkt_ret, 5)), 0), 120) + 1e-06))", "mechanism": "Ratio of weekly downside to upside idio semivolatility; high ratio means no lottery-like weekly bursts, so these stocks are not overpriced and should outperform."},
+        {"name": "UPSHOCK_CLUSTER120", "expression": "-(ts_corr(max((returns - mkt_ret), 0), delay(max((returns - mkt_ret), 0), 1), 120))", "mechanism": "Autocorrelation of upside idio shocks measures streaky speculative runs; stocks without upside clustering attract less momentum-chasing and rank top."},
+        {"name": "WEEKLY_UP_TAIL120", "expression": "-((ts_max((pct_change(close, 5) - ts_sum(mkt_ret, 5)), 120) / (ts_std(returns, 120) + 1e-06)))", "mechanism": "Best idio week scaled by daily vol captures lottery-like weekly jumps beyond normal risk; stocks with modest best weeks are less overpriced and should win."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Attention chasing and attention smoothness: instead of the timing of single volume spikes, whether traded value follows past weekly gains (retail chasing) and whether attention evolves smoothly or erratically.",
+      "reason": "Retail investors buy after gains, so stocks whose volume grows after up weeks carry chasing demand that reverses; smooth attention trends reflect gradual institutional interest.",
+      "factors": [
+        {"name": "GAIN_CHASE_CORR120", "expression": "-(ts_corr(delay(pct_change(close, 5), 5), pct_change(ts_sum(dollar_volume, 5), 5), 120))", "mechanism": "Correlation between last week's return and this week's traded-value growth measures retail chasing; stocks not chased should outperform."},
+        {"name": "ATTN_ABOVE_MEAN_FREQ60", "expression": "ts_mean((dollar_volume > ts_mean(dollar_volume, 20)), 60)", "mechanism": "Fraction of days with above-average traded value; a high fraction means steady participation rather than rare bursts (skewed attention), which should favour winners."},
+        {"name": "ATTN_TREND_RSQ120", "expression": "ts_rsquare(log((dollar_volume + 1)), 120)", "mechanism": "R-squared of log traded value on time measures how smoothly attention trends; sign chosen by data, hypothesis is that smooth attention builds reflect informed accumulation."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N23", "second_parent": "",
+      "hypothesis": "Volatility of volatility and systematic volatility co-movement: instead of daily range-return feedback, how erratic a stock's weekly volatility is and whether it moves with market volatility.",
+      "reason": "Stocks with spiky volatility regimes carry crash and lottery features priced by retail; volatility that is idiosyncratic to market stress is harder to hedge and commands mispricing.",
+      "factors": [
+        {"name": "VOL_OF_VOL120", "expression": "-((ts_std(ts_std(returns, 5), 120) / (ts_mean(ts_std(returns, 5), 120) + 1e-06)))", "mechanism": "Coefficient of variation of weekly volatility; stable-volatility stocks lack lottery spikes and should outperform."},
+        {"name": "VOL_SPIKE_SKEW120", "expression": "-(ts_skew(ts_std(returns, 5), 120))", "mechanism": "Right skew of weekly volatility marks rare vol bursts that attract speculation; low-skew stocks rank top."},
+        {"name": "SYS_VOL_SYNC120", "expression": "ts_corr(ts_std(returns, 5), ts_std(mkt_ret, 5), 120)", "mechanism": "Correlation of a stock's weekly vol with market weekly vol; high sync means vol is systematic rather than stock-specific event risk, so such stocks are less overpriced and win."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N23", "second_parent": "N46",
+      "hypothesis": "Recency of volatility events: the time elapsed since a stock's most turbulent week or its biggest down-day range expansion; long-past turbulence means risk has normalised and the stock is no longer shunned or speculated on.",
+      "reason": "Combines volatility feedback (range expanding on down days, vol clustering) with the event-recency mechanism that worked for returns and volume peaks.",
+      "factors": [
+        {"name": "PEAK_WEEKVOL_AGE120", "expression": "ts_argmax(ts_std(returns, 5), 120)", "mechanism": "Days since the highest 5-day volatility; stocks far from their turbulence peak have calmed and should outperform those just after a volatile episode."},
+        {"name": "DOWN_RANGE_PEAK_AGE120", "expression": "ts_argmax(where((returns < mkt_ret), ((high - low) / vwap), 0), 120)", "mechanism": "Days since the widest range on an underperforming day (fear-driven volatility feedback); a long-ago peak means selling stress has faded, ranking such stocks top."},
+        {"name": "CALM_WEEK_AGE120", "expression": "-(ts_argmin(ts_std(returns, 5), 120))", "mechanism": "Recency of the calmest week; stocks that were recently very calm are in a quiet regime associated with low-risk outperformance."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N4",
+      "hypothesis": "Attention relative to risk: low-risk winners are stocks whose attention events come with small price moves and whose volume is not coupled to volatility in the cross-section.",
+      "reason": "Combines attention-spike timing with the low-risk anomaly: attention that moves price a lot signals speculative trading, while attention absorbed calmly reflects liquidity provision.",
+      "factors": [
+        {"name": "SPIKE_DAY_MOVE120", "expression": "-(ts_mean(where((dollar_volume > (2 * ts_median(dollar_volume, 60))), abs(returns), 0), 120))", "mechanism": "Average absolute return on attention-spike days; stocks whose spikes barely move price are less speculative and should outperform."},
+        {"name": "RISKADJ_ATTN_PEAK_AGE120", "expression": "ts_argmax((dollar_volume / (ts_std(returns, 20) + 0.0001)), 120)", "mechanism": "Days since the peak of traded value per unit of volatility; a recent peak of calm, liquid trading signals institutional interest, a long-ago one signals fading support."},
+        {"name": "XS_ATTN_VOL_COUPLING60", "expression": "-(ts_corr(rank(dollar_volume), rank(abs(returns)), 60))", "mechanism": "Time-series correlation of a stock's cross-sectional attention rank with its move-size rank; low coupling means attention is not chasing volatility, which favours winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N46",
+      "hypothesis": "Recency of asymmetric idiosyncratic events at weekly scale: the time since a stock's best and worst idio weeks and since its most upside-dominated volatility phase.",
+      "reason": "Combines asymmetric idio risk with return-event recency; lottery episodes and crash weeks that are long past leave less mispricing than recent ones.",
+      "factors": [
+        {"name": "BEST_IDIO_WEEK_AGE120", "expression": "ts_argmax((pct_change(close, 5) - ts_sum(mkt_ret, 5)), 120)", "mechanism": "Days since the best idio week; a long-ago lottery week means speculative overpricing has unwound, so such stocks rank top."},
+        {"name": "WORST_IDIO_WEEK_AGE120", "expression": "-(ts_argmin((pct_change(close, 5) - ts_sum(mkt_ret, 5)), 120))", "mechanism": "Recency of the worst idio week; a recent overreaction crash is followed by rebound, so recently crashed stocks rank top (sign chosen by data)."},
+        {"name": "UPSIDE_DOM_AGE120", "expression": "ts_argmax((ts_std(max((returns - mkt_ret), 0), 20) / (ts_std(min((returns - mkt_ret), 0), 20) + 1e-06)), 120)", "mechanism": "Days since the month where upside idio vol most dominated downside; a distant lottery phase means retail interest has faded and the stock is fairly priced."}
+      ]
+    }
+  ]
+}
