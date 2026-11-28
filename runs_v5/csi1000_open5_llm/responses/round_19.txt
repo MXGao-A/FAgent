@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N171", "note": "Roll spread was unstable, idio autocorrelation was 0.74 correlated with UPSHOCK_CLUSTER120 and the variance ratio was weak. Serial dependence is already covered or not priced. Abandon."},
+    {"node": "N172", "note": "Listing age and the young-stock run-up were weak (|IC| < 0.015); the age-scaled vol penalty was 0.80 correlated with IVOL60. Seasoning is low vol in disguise. Abandon."},
+    {"node": "N173", "note": "Lower-shadow frequency was accepted (IC -0.036/-0.037/-0.043). Shadow balance and heavy-day upper shadows had stable IC but were short-only. Upper shadows find losers; only lower-shadow frequency helps."},
+    {"node": "N174", "note": "Style-correlation shift (20 vs 120 days) was accepted, but IC fades to -0.004 in 2021; style correlation and style beta levels flipped sign. Style exposure is fragile."},
+    {"node": "N175", "note": "Monthly idio trough was accepted (IC 0.020/0.031/0.022, long bp mixed); weekly win rate flipped and rank stability crowded into the IVOL60 family. Relative-strength consistency is thin."},
+    {"node": "N176", "note": "Annual return seasonality flipped sign and seasonal attention was short-only. Seasonality is dead in CSI 1000. Abandon."},
+    {"node": "N177", "note": "Weekly peak/trough timing and path order were weak, unstable or short-only. Multi-day path shape is not priced. Abandon."},
+    {"node": "N178", "note": "Heavy-day range asymmetry and near-board attention were accepted with modest IC; post-upshock range crowded into the full LIMIT_VAR_SHARE120 family."},
+    {"node": "N179", "note": "Spike-day best idio return was accepted with strong steady IC (0.050/0.044/0.043) and positive long bp every year; spike-worst age was also accepted. The quiet-day worst crowded into WHIPSAW_COUNT120. Extremes on attention days are a productive vein."},
+    {"node": "N180", "note": "Spike-day dip-recover share was accepted (IC ~-0.036 to -0.041); the surge-fail share was -0.84 correlated with SURGE_FAIL_FREQ120 and the weak-close share flipped. Whipsaw on attention days mostly repeats plain whipsaw counts."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight versus intraday tug of war: in A-shares retail traders buy at the open (overnight gains) while institutions trade during the session. Stocks whose returns come overnight and reverse intraday are retail-driven and overpriced; stocks that gain intraday are institution-backed.",
+      "reason": "Lou, Polk and Skouras show overnight and intraday returns come from different clienteles and predict returns in opposite directions; Chinese studies find persistent negative overnight premia tied to retail opening auction demand.",
+      "factors": [
+        {"name": "OVN_INTRA_CORR60", "expression": "ts_corr((log(open) - delay(log(close), 1)), (log(close) - log(open)), 60)", "mechanism": "Measures whether intraday trading confirms or undoes overnight moves; stocks where the session does not fight the open have less clientele conflict, and the model picks whichever sign predicts winners."},
+        {"name": "OVN_DRIFT60", "expression": "-(ts_sum((log(open) - delay(log(close), 1)), 60))", "mechanism": "Cumulative 60-day overnight log return; stocks with low overnight drift are not bid up by retail at the open and should outperform as overnight premia reverse."},
+        {"name": "INTRA_OVN_SPREAD60", "expression": "(ts_sum((log(close) - log(open)), 60) - ts_sum((log(open) - delay(log(close), 1)), 60))", "mechanism": "Intraday minus overnight cumulative return; top stocks gain in the session (institutional demand) rather than at the open (retail demand) and should continue to outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Flow sensitivity to market breadth: stocks whose trading activity surges when the market broadly rises are traded by momentum-chasing retail flow, while stocks whose activity is independent of breadth are held by steadier investors.",
+      "reason": "Liquidity commonality and flow-driven pricing pressure mean breadth-sensitive stocks get overbought in broad rallies and underperform afterwards; the library has volume versus absolute market moves but not versus directional breadth.",
+      "factors": [
+        {"name": "FLOW_BREADTH_CORR120", "expression": "-(ts_corr((dollar_volume / ts_mean(dollar_volume, 20)), mkt_breadth, 120))", "mechanism": "Correlation of relative traded value with market breadth; top-ranked stocks do not attract extra flow in broad rallies, so they are less exposed to retail chasing and its reversal."},
+        {"name": "ATTN_RANK_MKT_CORR120", "expression": "-(ts_corr(rank(dollar_volume), mkt_ret, 120))", "mechanism": "Whether a stock's cross-sectional attention rank rises on up-market days; stocks whose attention is not pro-cyclical are less speculative and should earn higher subsequent returns."},
+        {"name": "SELLOFF_LIQUIDITY120", "expression": "(ts_sum(where((mkt_breadth < 0.3), (dollar_volume / ts_mean(dollar_volume, 20)), 0), 120) / (ts_sum((mkt_breadth < 0.3), 120) + 1))", "mechanism": "Average relative traded value on broad sell-off days; it separates stocks that are dumped in panics from those whose holders sit tight, and the predictive sign picks the resilient holder base."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where in the daily range volume trades: when VWAP sits below the range midpoint, most volume trades near the lows (accumulation at cheap prices); when it sits above, volume trades near the highs (chasing).",
+      "reason": "The VWAP location inside the high-low range shows the price level at which buyers actually transact; persistent trading near the highs means late chasers who later regret, and trading near the lows means patient buyers.",
+      "factors": [
+        {"name": "VWAP_MID_BIAS60", "expression": "-(ts_mean(((vwap - ((high + low) / 2)) / close), 60))", "mechanism": "Average distance of VWAP from the range midpoint; top stocks trade most of their volume in the lower half of the range, a sign of accumulation that precedes gains."},
+        {"name": "HEAVY_VWAP_MID_BIAS60", "expression": "-(ts_mean(where((dollar_volume > ts_median(dollar_volume, 20)), ((vwap - ((high + low) / 2)) / close), 0), 60))", "mechanism": "The same VWAP-location bias but only on heavy-volume days, where it shows whether attention days are bought at the lows or chased at the highs; top stocks absorb heavy flow cheaply."},
+        {"name": "VWAP_MID_RET_CORR60", "expression": "-(ts_corr(((vwap - ((high + low) / 2)) / close), (returns - mkt_ret), 60))", "mechanism": "Whether volume shifts toward the highs on idio up days (chasing); top stocks rise without volume crowding at the top of the range, so their gains are less likely to reverse."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Opening auction mispricing against the session VWAP: stocks whose open price is regularly above the day's VWAP are overpriced in the call auction by retail orders and drift down during the session.",
+      "reason": "The A-share call auction is dominated by retail market orders; a persistent open premium over the volume-weighted session price is a measure of retail optimism that reverses over the next week.",
+      "factors": [
+        {"name": "OPEN_VWAP_PREM60", "expression": "-(ts_mean(((open - vwap) / vwap), 60))", "mechanism": "Average premium of the open over the same day's VWAP; top stocks open at or below fair session value, so they are not overpriced by auction exuberance."},
+        {"name": "OPEN_VWAP_PREM_FREQ60", "expression": "-(ts_mean((((open - vwap) / vwap) > 0.01), 60))", "mechanism": "Frequency of opens more than 1% above VWAP; stocks that rarely see auction overshoots are less retail-speculative and should outperform."},
+        {"name": "OPEN_PREM_ATTN_CORR60", "expression": "-(ts_corr(((open - vwap) / vwap), (dollar_volume / ts_mean(dollar_volume, 20)), 60))", "mechanism": "Whether auction overpricing coincides with attention surges; top stocks do not get overbid at the open when attention spikes, so their price is not inflated by retail chasing."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of stock-level limit events, this node tests market-wide breadth events: stocks that rise when the market is broadly falling, or do not fall when the market is broadly rising, have independent demand from informed holders.",
+      "reason": "Strength against a narrow, falling tape signals idiosyncratic buying pressure (news or institutional accumulation) that is slow to be priced, whereas falling in broad rallies shows supply overhang.",
+      "factors": [
+        {"name": "LOWBREADTH_UP_SHARE120", "expression": "(ts_sum(((returns > 0) * (mkt_breadth < 0.3)), 120) / (ts_sum((mkt_breadth < 0.3), 120) + 1))", "mechanism": "Share of broad down days (under 30% of stocks rising) on which the stock still rose; top stocks show contrarian demand that tends to persist."},
+        {"name": "HIGHBREADTH_DOWN_SHARE120", "expression": "-((ts_sum(((returns < 0) * (mkt_breadth > 0.7)), 120) / (ts_sum((mkt_breadth > 0.7), 120) + 1)))", "mechanism": "Share of broad rally days on which the stock fell, negated; top stocks join broad rallies and lack an overhang of sellers."},
+        {"name": "BREADTH_IDIO_CORR120", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 120))", "mechanism": "Correlation of idio return with market breadth; top stocks outperform on narrow days instead of riding broad retail waves, so their gains rest on stock-specific demand."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of the up/down shape of idio risk, this node tests liquidity through volume-induced reversals (Pastor-Stambaugh): in illiquid stocks, moves on heavy signed volume reverse the next day, and investors demand a premium for holding them.",
+      "reason": "Return reversal following signed order flow measures price impact; the liquidity premium and the reversal of flow-driven moves both predict returns at a weekly horizon.",
+      "factors": [
+        {"name": "PS_FLOW_REVERSAL120", "expression": "-(ts_corr((returns - mkt_ret), delay((sign((returns - mkt_ret)) * (dollar_volume / ts_mean(dollar_volume, 20))), 1), 120))", "mechanism": "Correlation of today's idio return with yesterday's signed relative volume; strongly negative values mean flow-driven moves reverse (illiquid), and the predictive sign picks the stocks paid for that illiquidity."},
+        {"name": "VOL_CONFIRMED_REVERSAL5", "expression": "-((pct_change(close, 5) * ((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)) - 1)))", "mechanism": "Weekly return times abnormal weekly volume, negated; top stocks are losers on heavy volume (liquidity-driven selling that bounces) or winners on light volume, rather than volume-chased winners."},
+        {"name": "ATTN_WEIGHTED_REVERSAL60", "expression": "-(ts_corr((returns - mkt_ret), delay(((returns - mkt_ret) * rank(dollar_volume)), 1), 60))", "mechanism": "Whether idio moves made while the stock is heavily traded in the cross-section are reversed the next day; the sign that predicts returns separates impact-driven from information-driven trading."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of swings within one session, this node tests two-day reversals: a big idio up day followed by a big idio down day (or the reverse) shows speculative overshooting that is corrected over consecutive sessions.",
+      "reason": "Frequent two-day spike-and-reverse patterns mark stocks traded by noise traders whose orders push prices beyond value; fewer pump-and-dump reversals or more dip-buying rebounds mean steadier holders.",
+      "factors": [
+        {"name": "SPIKE_REVERSE_FREQ120", "expression": "-(ts_mean((((delay(returns, 1) - delay(mkt_ret, 1)) > 0.03) * ((returns - mkt_ret) < -0.03)), 120))", "mechanism": "Frequency of a >3% idio up day followed by a >3% idio down day, negated; top stocks rarely see speculative pumps unwound, so they are less overpriced."},
+        {"name": "DIP_REBOUND_FREQ120", "expression": "ts_mean((((delay(returns, 1) - delay(mkt_ret, 1)) < -0.03) * ((returns - mkt_ret) > 0.03)), 120)", "mechanism": "Frequency of a >3% idio drop followed by a >3% idio rebound; the predictive sign shows whether dip-buying support marks winners or noise."},
+        {"name": "REVERSAL_PAIR_FREQ120", "expression": "-(ts_mean((((returns - mkt_ret) * (delay(returns, 1) - delay(mkt_ret, 1))) < -0.0009), 120))", "mechanism": "Frequency of consecutive days with opposite large idio moves (product below -0.0009, about two 3% moves), negated; top stocks have little day-to-day overshoot noise."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N14",
+      "hypothesis": "Attention build-up before limit events: limit-ups preceded by rising traded value are pumped speculation that fades, limit-ups from a quiet base are news, and recent heavy-volume limit-downs mark capitulation whose timing matters.",
+      "reason": "Combines limit-board speculation with attention timing: the attention path before a board, and how long ago a heavy-volume limit-down occurred, separate informed from speculative extreme moves.",
+      "factors": [
+        {"name": "PREBOARD_ATTN250", "expression": "-((ts_sum(where((limit_up > 0.5), (delay(dollar_volume, 1) / ts_mean(dollar_volume, 60)), 0), 250) / (ts_sum(limit_up, 250) + 1)))", "mechanism": "Average relative traded value on the day before each limit-up, negated; top stocks' boards come from a quiet base (news-driven), and these stocks follow through rather than fade."},
+        {"name": "HEAVY_LIMITDOWN_AGE240", "expression": "ts_argmax((limit_down * (dollar_volume / ts_mean(dollar_volume, 20))), 240)", "mechanism": "Days since the heaviest-volume limit-down in the last 240 days; the predictive sign separates stocks recovering from long-past capitulation from those still in recent distress."},
+        {"name": "BOARD_PER_SPIKE120", "expression": "(ts_sum(limit_up, 120) / (ts_sum((dollar_volume > (2 * ts_median(dollar_volume, 60))), 120) + 1))", "mechanism": "Limit-ups per attention spike; it shows whether attention bursts turn into boards (speculative chasing) or are absorbed, and the predictive sign picks the stocks whose attention is not board-chasing."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N130",
+      "hypothesis": "The quality of limit-up boards: one-price boards with a narrow intraday range and early sealing are news-driven, while boards with wide ranges or late sealing far above VWAP are tail-pumped speculation that adds lottery-like upside risk.",
+      "reason": "Combines asymmetric idio risk with attention around limit-ups: how a board was reached shows whether its upside is informed or speculative, and speculative boards are followed by giveback.",
+      "factors": [
+        {"name": "BOARD_RANGE_RATIO250", "expression": "-(((ts_sum(where((limit_up > 0.5), ((high / low) - 1), 0), 250) / (ts_sum(limit_up, 250) + 1)) / (ts_mean(((high / low) - 1), 250) + 1e-06)))", "mechanism": "Intraday range on limit-up days relative to normal range, negated; top stocks' boards are tight (sealed early, news-driven) rather than volatile, contested boards that later reverse."},
+        {"name": "BOARD_LATE_SEAL250", "expression": "-((ts_sum(where((limit_up > 0.5), ((close - vwap) / vwap), 0), 250) / (ts_sum(limit_up, 250) + 1)))", "mechanism": "Average close premium over VWAP on limit-up days, negated; a large premium means the board was sealed late by a tail pump, so top stocks have boards backed by all-day demand."},
+        {"name": "POST_BOARD_DOWNSIDE250", "expression": "(ts_sum(where((delay(ts_sum(limit_up, 5), 1) > 0.5), (min(returns, mkt_ret) - mkt_ret), 0), 250) / (ts_sum((delay(ts_sum(limit_up, 5), 1) > 0.5), 250) + 1))", "mechanism": "Average idio downside per day in the week after limit-ups; top stocks (least negative) are not dumped after boards, so their upside is held by conviction buyers."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N23",
+      "hypothesis": "Jumps measured in units of the prevailing volatility: lottery-like stocks print idio up days that are many sigmas above their recent volatility, and range surprises that come on up days signal speculative upside feedback.",
+      "reason": "Combines asymmetric idio risk with volatility feedback: scaling extreme moves by the volatility just before them isolates true surprises from high-vol noise, and up-side surprise jumps attract lottery demand that reverses.",
+      "factors": [
+        {"name": "SIGMA_JUMP_MAX120", "expression": "-(ts_max(((returns - mkt_ret) / (delay(ts_std(returns, 20), 1) + 0.0001)), 120))", "mechanism": "Largest idio up move in units of the prior 20-day vol, negated; top stocks have no outsized upside surprise jumps, so they are free of lottery overpricing."},
+        {"name": "SIGMA_JUMP_MIN120", "expression": "ts_min(((returns - mkt_ret) / (delay(ts_std(returns, 20), 1) + 0.0001)), 120)", "mechanism": "Worst idio move in units of prior vol; the predictive sign separates stocks with no crash risk from those with past shock declines that are later repaired."},
+        {"name": "RANGE_SURPRISE_DIRECTION120", "expression": "-(ts_corr((returns - mkt_ret), (((high - low) / close) / (delay(ts_mean(((high - low) / close), 20), 1) + 0.0001)), 120))", "mechanism": "Correlation of idio return with the range surprise relative to the prior 20-day range; top stocks do not expand range on up days, so they lack speculative upside volatility feedback."}
+      ]
+    }
+  ]
+}
