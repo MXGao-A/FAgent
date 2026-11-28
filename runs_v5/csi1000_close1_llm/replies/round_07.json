@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N51", "note": "Limit-up frequency over 120 days joined with the strongest stats of the round (IC 0.023-0.040, long bp positive every year); the combined up+down touch count is a 0.87 copy and the recency ratio is crowded into the volatility family, so the limit theme is now covered by one factor."},
+    {"node": "N52", "note": "52-week-high anchoring (proximity, range position, high age) is sign-unstable with |IC| < 0.016; the anchoring effect does not exist in CSI 1000, so prune this branch."},
+    {"node": "N53", "note": "Low-beta works only through correlation: weekly market correlation at 120 days joined (long bp positive every year), daily 60-day correlation is strong but crowded into the volatility family, and covariance-based index beta is noise."},
+    {"node": "N54", "note": "12-1 momentum and mean return rank are weak; the deviation from the 240-day log trend is strong (IC ~0.03) but crowded into TREND_QUALITY60, so long-horizon price history only restates trend quality."},
+    {"node": "N55", "note": "Volatility persistence is productive at the daily horizon: |return| and range autocorrelation both joined, though IC fades in 2021; the weekly-std version is weak."},
+    {"node": "N56", "note": "Price-path execution cost proxies are sign-unstable except the median |close/vwap - 1|, which has strong IC but no long side; transient cost lives in the short leg."},
+    {"node": "N57", "note": "Cross-sectional attention conditioning failed: the rank-gated version was empty, the dv-scaled relative return is a 0.95 copy of ROC20, and post-spike drift is unstable."},
+    {"node": "N58", "note": "Return vs dv-change correlation has a decent stable IC but is crowded into TREND_QUALITY60; change-on-change and ts_rank versions are weak, so working in changes adds little."},
+    {"node": "N59", "note": "Only the lagged return vs short-window dv-instability correlation joined, with thin long bp; weekly and rank-change variants are weak or crowded into SKEW60."},
+    {"node": "N60", "note": "Loud-day range share and loud-day efficiency are strong but are 0.76-0.93 copies of existing loud-day factors, and thin-day returns are weak; loud-day reversal is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price delay (Hou-Moskowitz): neglected stocks take time to absorb market-wide news, so their returns load on yesterday's market return; such friction-laden stocks carry a premium for slow information diffusion.",
+      "reason": "Delayed price response marks investor neglect and limited attention, a priced friction distinct from contemporaneous beta, and the library has no lead-lag factor.",
+      "factors": [
+        {"name": "LAGMKT_CORR60", "expression": "ts_corr(returns, delay(mkt_ret, 1), 60)", "mechanism": "Correlation of today's stock return with yesterday's pool return measures how slowly the stock incorporates market news; high-delay stocks are neglected and should earn a neglect premium."},
+        {"name": "PRICE_DELAY_GAP120", "expression": "ts_corr(returns, delay(index_ret, 1), 120) - ts_corr(returns, index_ret, 120)", "mechanism": "Lagged minus contemporaneous index correlation isolates the share of market response that arrives late, ranking neglected, slow-adjusting stocks at the top."},
+        {"name": "WEEKLY_LAGMKT_CORR120", "expression": "ts_corr(ts_sum(returns, 5), delay(ts_sum(mkt_ret, 5), 5), 120)", "mechanism": "Correlation of a stock's weekly return with the previous week's market return captures slow diffusion over a longer horizon, separating real neglect from daily noise."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight-intraday tug of war (Lou-Polk-Skouras): retail and sentiment-driven demand shows in persistent overnight gains, institutional trading in intraday gains; stocks whose long-run return comes intraday are held by better-informed traders.",
+      "reason": "The split of cumulative return between overnight and intraday over months reflects investor clienteles, not short-term reversal, so it should be stable and distinct from ROC0 and gap families.",
+      "factors": [
+        {"name": "INTRADAY_MINUS_OVERNIGHT120", "expression": "ts_mean(log(close / open), 120) - ts_mean(log(open) - log(delay(close, 1)), 120)", "mechanism": "Mean intraday log return minus mean overnight log return over 120 days ranks stocks bought by institutions during the session over those inflated by overnight retail demand."},
+        {"name": "OVERNIGHT_SHARE_ABS60", "expression": "-(ts_sum(abs(log(open) - log(delay(close, 1))), 60) / (ts_sum(abs(log(close) - log(delay(close, 1))), 60) + 1e-06))", "mechanism": "A low share of total price movement occurring overnight marks stocks whose price discovery happens in continuous trading rather than in sentiment-driven auctions, which should outperform."},
+        {"name": "OVERNIGHT_INTRADAY_CORR120", "expression": "-(ts_corr(log(open) - log(delay(close, 1)), delay(log(close / open), 1), 120))", "mechanism": "A positive link between yesterday's session return and today's overnight move signals retail chasing at the open; stocks with negative chasing are less sentiment-driven and should win."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing seasoning: recently listed A-shares stay overpriced by retail speculation for years after IPO, and the overpricing fades as the stock ages and its volatility settles.",
+      "reason": "IPO underperformance is well documented in China, and no factor in the library uses the age field.",
+      "factors": [
+        {"name": "LOG_AGE", "expression": "log(age + 1)", "mechanism": "Older stocks have outgrown IPO speculation and should beat recent listings that are still overpriced by retail demand."},
+        {"name": "AGE_PER_LIMITUP240", "expression": "log(age + 1) - log(ts_sum(limit_up, 240) + 1) * 2", "mechanism": "Combines seasoning with the absence of recent limit-up frenzy, ranking mature, unspeculated stocks at the top."},
+        {"name": "AGE_DV_RANK", "expression": "rank(age) - rank(ts_mean(dollar_volume, 60))", "mechanism": "Old stocks that trade little relative to the pool are seasoned and neglected, the opposite of hot new listings, and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Stock-specific reversal tendency: some stocks systematically reverse their past month's idiosyncratic move (overreaction-prone, retail-dominated), others continue it; the strength of this own-history response is a persistent trait.",
+      "reason": "Reversal-prone stocks are those where noise traders set prices; the trait is measured by a rolling correlation rather than by the recent return itself, so it should not restate ROC families.",
+      "factors": [
+        {"name": "IDIO_REVERSAL_BETA120", "expression": "ts_corr(returns - mkt_ret, delay(ts_sum(returns - mkt_ret, 20), 1), 120)", "mechanism": "Positive correlation of today's idio return with the prior 20-day idio return marks stocks whose information diffuses gradually (continuation) rather than overreacting, which should win."},
+        {"name": "WEEKLY_IDIO_AUTOCORR120", "expression": "ts_corr(ts_sum(returns - mkt_ret, 5), delay(ts_sum(returns - mkt_ret, 5), 5), 120)", "mechanism": "Week-to-week idiosyncratic return autocorrelation separates continuation stocks from overreaction stocks at a horizon below the daily noise."},
+        {"name": "IDIO_REVERSAL_STRENGTH60", "expression": "-(ts_cov(returns - mkt_ret, delay(ts_mean(returns - mkt_ret, 10), 1), 60) / (ts_std(returns - mkt_ret, 60) * ts_std(returns - mkt_ret, 60) + 1e-08))", "mechanism": "A regression-style reversal coefficient on the prior 10-day idio drift; stocks with weak reversal are less noise-trader driven and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how a stock's volatility co-moves with its own returns, measure fear sensitivity: how much its trading range expands when the whole market is stressed (large index moves, weak breadth).",
+      "reason": "Stocks whose risk spikes in market stress carry crash-correlated risk that lottery investors ignore; stocks whose range is insensitive to market stress are safer and, in a retail market, systematically underpriced.",
+      "factors": [
+        {"name": "RANGE_MKTABS_CORR60", "expression": "-(ts_corr((high - low) / close, abs(index_ret), 60))", "mechanism": "Low correlation of the stock's range with absolute index moves means its uncertainty is not driven by market turbulence; these defensive stocks should be the winners."},
+        {"name": "RANGE_BREADTH_CORR60", "expression": "ts_corr((high - low) / close, mkt_breadth, 60)", "mechanism": "Stocks whose range widens on broad up days and calms on broad down days are not fear-sensitive, so ranking high on this correlation picks stocks that hold up in stress."},
+        {"name": "DOWNMKT_RANGE_RATIO60", "expression": "-(ts_sum(where(mkt_ret < 0, (high - low) / close, 0), 60) / (ts_sum((high - low) / close, 60) + 1e-06))", "mechanism": "A low share of the stock's range occurring on falling-market days marks stocks that do not panic with the market and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N36", "second_parent": "",
+      "hypothesis": "Instead of how far the range expands per unit of traded value, measure where in the range the traded value settles: volume-weighted close location (accumulation-distribution) reveals persistent buying or selling pressure.",
+      "reason": "Closes near the high on heavy volume indicate absorption by patient buyers, while heavy-volume closes near the low show distribution; weighting by dollar volume concentrates on informative days, unlike the unweighted close-location tests of N34.",
+      "factors": [
+        {"name": "MONEY_FLOW_CLV40", "expression": "ts_sum(((close - low) - (high - close)) / (high - low + 0.001 * close) * dollar_volume, 40) / (ts_sum(dollar_volume, 40) + 1)", "mechanism": "Dollar-volume-weighted close location value ranks stocks under steady accumulation at the top, which should continue to outperform."},
+        {"name": "CLV_DV_CORR60", "expression": "ts_corr((close - low) / (high - low + 0.001 * close), rank(dollar_volume), 60)", "mechanism": "Positive correlation between close location and liquidity rank means heavy-volume days close strong, a sign of absorption by informed buyers."},
+        {"name": "LOW_SUPPORT_VOL60", "expression": "ts_mean(where(close < delay(close, 1), (close - low) / (high - low + 0.001 * close), 0.5), 60)", "mechanism": "On down days, closing well off the low shows buyers stepping in; stocks with strong down-day support should beat those that close at their lows."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N21", "second_parent": "",
+      "hypothesis": "Instead of the size of returns on loud days, count the direction of volume expansion: how often volume increases on up days versus down days, a sign-based measure of who is in control.",
+      "reason": "Count-based statistics ignore return magnitude and are robust to outliers, so they capture persistent buying or selling interest at a longer horizon than loud-day returns.",
+      "factors": [
+        {"name": "UPVOL_DAY_FREQ_GAP60", "expression": "ts_mean((returns > 0) * (dollar_volume > delay(dollar_volume, 1)), 60) - ts_mean((returns < 0) * (dollar_volume > delay(dollar_volume, 1)), 60)", "mechanism": "The frequency of volume rising on up days minus on down days measures order-flow dominance; the sign is picked by the evaluator and the extreme side holds the winners."},
+        {"name": "SIGN_DVCHG_CORR120", "expression": "-(ts_corr(sign(returns - mkt_ret), sign(delta(dollar_volume, 1)), 120))", "mechanism": "A sign-only correlation between relative return and volume change over 120 days; low values mean price gains do not need volume bursts, so the gains are not attention-driven and persist."},
+        {"name": "QUIET_UPDAY_FREQ60", "expression": "ts_mean((returns > mkt_ret) * (dollar_volume < ts_median(dollar_volume, 20)), 60)", "mechanism": "The frequency of beating the market on below-median volume captures quiet, informed accumulation that should precede further outperformance."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N36", "second_parent": "N42",
+      "hypothesis": "Combine market depth with liquidity-rank dynamics: stocks whose cross-sectional illiquidity rank (range per unit traded value) is drifting or swinging are in liquidity transition and get mispriced.",
+      "reason": "Depth worked as range per dollar-volume rank and liquidity rank dynamics worked as slope and std; applying the dynamics to an illiquidity rank rather than a volume rank should give a new, related but distinct signal.",
+      "factors": [
+        {"name": "ILLIQ_RANK_SLOPE120", "expression": "ts_slope(rank(((high - low) / close) / log(dollar_volume + 2)), 120)", "mechanism": "A rising illiquidity rank means the stock is falling out of favour and becoming cheaper to hold relative to its risk, which should earn an illiquidity premium."},
+        {"name": "ILLIQ_RANK_STD60", "expression": "-(ts_std(rank(abs(returns) / (dollar_volume + 1)), 60))", "mechanism": "Stable Amihud rank means consistent market depth; stocks with erratic depth swings are speculative and should underperform, so the stable ones rank top."},
+        {"name": "RANGE_RANK_DVRANK_GAP20", "expression": "-(ts_mean(rank((high - low) / close) - rank(dollar_volume), 20))", "mechanism": "Stocks whose range rank sits below their liquidity rank trade deep markets with little price impact, a sign of institutional presence that should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N21", "second_parent": "N1",
+      "hypothesis": "Combine loud-day reversal with price-volume co-movement: when a stock's price level tracks its abnormal volume, the price is being set by attention flows that later reverse.",
+      "reason": "Loud-day relative returns and price-volume correlation both worked; correlating price with abnormal (rather than raw) volume, and gating on loud days, should capture attention-driven pricing without copying either parent.",
+      "factors": [
+        {"name": "PRICE_ABDV_CORR40", "expression": "-(ts_corr(close, dollar_volume / (ts_mean(dollar_volume, 120) + 1), 40))", "mechanism": "Low correlation between price level and abnormal dollar volume means the price is not inflated by attention surges, so these stocks avoid the later reversal and outperform."},
+        {"name": "LOUD_DAY_PRICE_POS60", "expression": "-(ts_mean(where(dollar_volume > ts_quantile(dollar_volume, 60, 0.8), close / ts_mean(close, 60) - 1, 0), 60))", "mechanism": "Stocks whose heavy-volume days happened at prices above their 60-day average were bought by attention chasers at highs and should underperform; the opposite rank top."},
+        {"name": "ABDV_RELRET_RANKCORR60", "expression": "-(ts_corr(rank(returns - mkt_ret), rank(dollar_volume / (ts_mean(dollar_volume, 20) + 1)), 60))", "mechanism": "Cross-sectional rank correlation of relative return with abnormal volume measures how much of a stock's outperformance comes with attention; low values mean gains are information-driven and persist."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N36", "second_parent": "N49",
+      "hypothesis": "Combine market depth with price-level co-movement at a weekly horizon: stocks whose price rises together with weekly range per unit liquidity are being pushed up in thin markets and will reverse.",
+      "reason": "N49 found plain range beats range-per-liquidity at the daily horizon; smoothing to weekly blocks and longer windows removes the noise that killed the depth ratio while keeping both working ingredients.",
+      "factors": [
+        {"name": "WEEKLY_PRICE_RANGE_CORR120", "expression": "-(ts_corr(ts_mean(close, 5), ts_mean((high - low) / close, 5), 120))", "mechanism": "Low correlation between weekly price level and weekly range means price gains do not come with rising uncertainty, so they are sustainable and the stock should win."},
+        {"name": "PRICE_DEPTH_RANKCORR60", "expression": "-(ts_corr(rank(close), rank(dollar_volume) - rank((high - low) / close), 60))", "mechanism": "Correlation between the price rank and a depth score; stocks whose price rises as depth thins are being pushed in illiquid conditions, so the negative-correlated ones rank top after sign flip."},
+        {"name": "RET_RANGE_PER_DV_CORR60", "expression": "-(ts_corr(ts_sum(returns, 5), ts_sum((high - low) / close, 5) / (ts_sum(rank(dollar_volume), 5) + 0.1), 60))", "mechanism": "Weekly returns that coincide with high range per liquidity are price-impact driven and reverse; stocks with low such correlation are pushed less by impact and should outperform."}
+      ]
+    }
+  ]
+}

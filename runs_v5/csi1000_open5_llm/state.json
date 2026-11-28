@@ -71,7 +71,12 @@
   "LIMIT_BALANCE250": "(ts_sum(limit_down, 250) - ts_sum(limit_up, 250))",
   "WEEKLY_LEVERAGE120": "-(ts_corr(delay(pct_change(close, 5), 5), ts_std(returns, 5), 120))",
   "VOLW_IDIO_RATIO60": "-((ts_sum((abs((returns - mkt_ret)) * dollar_volume), 60) / ((ts_sum(dollar_volume, 60) * ts_mean(abs((returns - mkt_ret)), 60)) + 1e-06)))",
-  "CLV_STD60": "-(ts_std(((close - low) / ((high - low) + (0.001 * close))), 60))"
+  "CLV_STD60": "-(ts_std(((close - low) / ((high - low) + (0.001 * close))), 60))",
+  "UPVOL_PEAK_AGE120": "ts_argmax(where((returns > mkt_ret), dollar_volume, 0), 120)",
+  "ILLIQ_REBUILD20_120": "(ts_mean((abs(returns) / (dollar_volume + 1)), 20) / (ts_mean((abs(returns) / (dollar_volume + 1)), 120) + 1e-12))",
+  "DOWNVOL_PEAK_AGE120": "-(ts_argmax(where((returns < mkt_ret), dollar_volume, 0), 120))",
+  "RANGE_MKT_SENS120": "-(ts_corr(((high - low) / close), abs(index_ret), 120))",
+  "QUIET_DAY_DRIFT60": "ts_mean(where((dollar_volume < ts_median(dollar_volume, 20)), (returns - mkt_ret), 0), 60)"
  },
  "origin": {
   "ROC0": "seed",
@@ -139,7 +144,12 @@
   "LIMIT_BALANCE250": "round 6",
   "WEEKLY_LEVERAGE120": "round 6",
   "VOLW_IDIO_RATIO60": "round 6",
-  "CLV_STD60": "round 6"
+  "CLV_STD60": "round 6",
+  "UPVOL_PEAK_AGE120": "round 7",
+  "ILLIQ_REBUILD20_120": "round 7",
+  "DOWNVOL_PEAK_AGE120": "round 7",
+  "RANGE_MKT_SENS120": "round 7",
+  "QUIET_DAY_DRIFT60": "round 7"
  },
  "family": {
   "ROC0": "ROC0",
@@ -207,7 +217,12 @@
   "LIMIT_BALANCE250": "LIMIT_BALANCE250",
   "WEEKLY_LEVERAGE120": "WEEKLY_LEVERAGE120",
   "VOLW_IDIO_RATIO60": "VOL_AUTOCORR60",
-  "CLV_STD60": "RANGE_ABSRET60"
+  "CLV_STD60": "RANGE_ABSRET60",
+  "UPVOL_PEAK_AGE120": "UPVOL_PEAK_AGE120",
+  "ILLIQ_REBUILD20_120": "ILLIQ_REBUILD20_120",
+  "DOWNVOL_PEAK_AGE120": "UPVOL_PEAK_AGE120",
+  "RANGE_MKT_SENS120": "RANGE_MKT_SENS120",
+  "QUIET_DAY_DRIFT60": "QUIET_DAY_DRIFT60"
  },
  "stats": {
   "IVOL60": {
@@ -807,6 +822,71 @@
     "v2021": -5.75
    },
    "turnover": 0.014
+  },
+  "UPVOL_PEAK_AGE120": {
+   "rank_ic": {
+    "v2019": -0.0405,
+    "v2020": -0.0241,
+    "v2021": -0.0417
+   },
+   "long_bp": {
+    "v2019": 17.52,
+    "v2020": 3.21,
+    "v2021": 16.41
+   },
+   "turnover": 0.037
+  },
+  "ILLIQ_REBUILD20_120": {
+   "rank_ic": {
+    "v2019": 0.0204,
+    "v2020": 0.0367,
+    "v2021": 0.0439
+   },
+   "long_bp": {
+    "v2019": -1.32,
+    "v2020": -0.67,
+    "v2021": 4.21
+   },
+   "turnover": 0.014
+  },
+  "DOWNVOL_PEAK_AGE120": {
+   "rank_ic": {
+    "v2019": 0.0325,
+    "v2020": 0.0243,
+    "v2021": 0.0415
+   },
+   "long_bp": {
+    "v2019": 13.17,
+    "v2020": 10.94,
+    "v2021": 15.09
+   },
+   "turnover": 0.037
+  },
+  "RANGE_MKT_SENS120": {
+   "rank_ic": {
+    "v2019": -0.0435,
+    "v2020": -0.0159,
+    "v2021": -0.0164
+   },
+   "long_bp": {
+    "v2019": 17.4,
+    "v2020": -8.74,
+    "v2021": 12.61
+   },
+   "turnover": 0.008
+  },
+  "QUIET_DAY_DRIFT60": {
+   "rank_ic": {
+    "v2019": 0.0116,
+    "v2020": 0.0306,
+    "v2021": 0.0056
+   },
+   "long_bp": {
+    "v2019": -6.7,
+    "v2020": 20.56,
+    "v2021": -7.48
+   },
+   "turnover": 0.018
   }
  },
  "tree": {
@@ -1579,7 +1659,9 @@
    "hypothesis": "Long-horizon anchoring and reversal: A-share retail investors overreact over 6-12 month horizons, so stocks that fell over the past year (skipping the latest month) and sit near their 52-week lows are under-priced relative to past winners.",
    "reason": "Long-term reversal and 52-week-range positioning use a 250-day scale that no library family covers (the library tops out at 120d), and A-share retail overreaction makes long-run losers rebound.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Long-horizon reversal is not stable: skip-month 12m return flipped sign and 52-week range position was unstable; distance to the 52w low had IC 0.04/0.007/0.05 but was short-only (2020 long bp -22). Abandon long-horizon anchoring."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1592,7 +1674,9 @@
    "hypothesis": "Limit-up lottery chasing: stocks that often hit the daily limit-up attract retail lottery demand and become overpriced, and the returns after limit-up days show whether that demand fades or continues.",
    "reason": "The library uses limit_down and broken limit-ups but never the limit-up count itself or the drift after a limit-up; limit-up chasing by A-share retail traders is well documented and reverses.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Limit-up frequency is strongly priced (LIMITUP_CNT120 IC 0.03-0.056, long bp positive every year) but crowded into IVOL60; the down-minus-up limit balance over 250d passed with positive long bp in all years, and post-limit-up drift was short-only."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -1605,7 +1689,9 @@
    "hypothesis": "Intraday close location: where the close sits inside the day's high-low range shows end-of-day buying or selling pressure, and stocks that persistently close near the daily high are pushed by short-lived retail momentum that later reverses.",
    "reason": "The close-location value uses high, low and close together within one day, which no existing factor does (RSV uses multi-day windows and the VWAP premium uses vwap); the intraday-structure theme is under-represented.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Close location mean flipped sign; only its 60d dispersion (CLV_STD60) passed, with negative long bp in 2021; close-location vs lagged return was weak, so close location matters only through its instability."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -1618,7 +1704,9 @@
    "hypothesis": "Liquidity trend: stocks whose traded value is drifting down over months are losing investor attention and become cheap, while stocks with rising traded value are being bid up by incoming retail flows that later reverse.",
    "reason": "Existing liquidity factors measure level or instability (LOG_DVOL60, DVOL_INSTAB20) or short ratios (VRATIO5/10), not the slow 60-120 day trend of liquidity, which reflects attention build-up.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Dollar-volume trends have decent IC (0.02-0.05) but are short-only (negative long bp in 2019-2020) or unstable when using acceleration; liquidity drift identifies losers, not winners."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1631,7 +1719,9 @@
    "hypothesis": "Volume-side asymmetry of risk: instead of the shape of the return distribution, the share of traded value that happens on losing days shows persistent selling pressure or capitulation, while winners trade most of their value on up days.",
    "reason": "This uses dollar_volume conditioned on the sign of the excess return, a different field set from the parent's return semivolatility and quantiles, so the factors should correlate little with N30.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Down-day traded-value share and up/down turnover ratio had IC ~0.045 but crowded into TREND_SHARPE60 (0.62); loss-volume correlation was unstable. Volume-side asymmetry is just trend quality again."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1644,7 +1734,9 @@
    "hypothesis": "Yearly attention cycle: instead of daily volume-spike timing at 60 days, the position of a stock's smoothed traded value within its own one-year history and relative to its peer ranks shows where it sits in a slow attention cycle; stocks far below their attention peak are neglected and cheap.",
    "reason": "This uses smoothed dollar_volume at a 250-day scale and cross-sectional rank shifts rather than raw daily volume maxima, so it should be orthogonal to VMAX_AGE60 and the volume autocorrelation.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Two of three factors were invalid because nested 20d means inside 250d windows exceed the 252 look-back; the attention rank shift flipped sign in 2020. Keep nested windows within budget."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1657,7 +1749,9 @@
    "hypothesis": "Volatility feedback at weekly and monthly horizons and around VWAP: instead of daily range-return correlation, the response of next-period volatility to past weekly or monthly returns, and the skew of intraday excursions around VWAP, show whether a stock is in a fear regime (losses breed volatility) or a calm one.",
    "reason": "It uses multi-day aggregation (5d and 20d returns, rolling std) and vwap, a different time scale and different fields from the parent's daily range correlations.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Weekly leverage effect (lagged weekly return vs next-week vol, 120d) was accepted with positive long bp every year; the monthly version exceeded look-back and the VWAP excursion correlation was weak."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -1670,7 +1764,9 @@
    "hypothesis": "Quiet attention and low idiosyncratic risk combined: stocks long past their last attention spike whose idiosyncratic moves happen on ordinary rather than heavy volume are neglected low-risk names that earn the low-risk premium.",
    "reason": "It joins the attention-timing ingredient (argmax of volume, volume regime) with the idiosyncratic-volatility ingredient, through rank composites and volume-weighting rather than either alone.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Volume-weighted idio-move ratio passed with positive long bp in all years (small); the quiet-age/idio-vol rank combo crowded into IVOL60 and the quiet-day share was short-only."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -1683,7 +1779,9 @@
    "hypothesis": "Downside systematic and idiosyncratic risk: low-risk winners have low exposure to market declines (downside beta and down-market correlation) and mild worst-case idiosyncratic weeks relative to their own volatility.",
    "reason": "It combines the asymmetry ingredient of N30 (downside versus upside) with the market-exposure ingredient of N4 (beta and correlation), giving conditional betas that MKT_CORR60 and IVOL60 do not capture.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Downside beta, up/down correlation asymmetry and worst-week scaled loss were all unstable or weak (|IC| <= 0.021); systematic downside risk is not priced in CSI 1000 at these horizons. Abandon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1696,11 +1794,143 @@
    "hypothesis": "Illiquidity feedback: price impact per unit traded value (Amihud) that rises on down days, clusters over time, or forecasts range expansion marks fragile stocks; stocks whose illiquidity is symmetric and transient are safe and earn the illiquidity premium without the crash risk.",
    "reason": "It merges the feedback and clustering correlations that worked in N23 with the Amihud illiquidity ingredient of N2, applying the correlation template to price impact instead of range or returns.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Amihud-based feedback (return vs impact, impact clustering, impact leading range) were weak, unstable or short-only; illiquidity dynamics add little beyond levels already in the library."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.01643
+  },
+  "N61": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Style exposure to the small-minus-large spread: stocks whose returns co-move with the gap between the equal-weighted pool and the benchmark index are pure small-cap style bets that get crowded and overpriced, while stocks less tied to the style factor earn better forward returns.",
+   "reason": "CSI 1000 returns are dominated by style rotation; exposure to the size/style spread is a risk that retail chasing overprices, and no library factor uses index_ret or style betas.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01907
+  },
+  "N62": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Persistent candle-wick structure: stocks that repeatedly print long lower shadows show steady dip buying (support), while stocks with long upper shadows face persistent supply at highs.",
+   "reason": "Lower shadows reflect intraday buyers absorbing selling, a sign of informed accumulation; upper shadows reflect distribution, and averaging over 60 days removes single-day noise that the seed SHADOW_RATIO captures.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0414
+  },
+  "N63": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Return seasonality: stocks that did well over the same calendar window one year ago and one quarter ago tend to repeat, because of recurring earnings, dividend and index-review cycles (Heston-Sadka).",
+   "reason": "A-share small caps have strong recurring calendar events (annual reports in April, interim reports in August, index rebalances in June/December) that create repeatable return patterns for the same stock.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0094
+  },
+  "N64": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Trading interruptions and listing seasoning: stocks with recent suspensions carry unresolved event risk and stocks recently listed carry IPO overpricing, while seasoned, continuously traded stocks earn better returns.",
+   "reason": "Suspensions in A-shares often precede restructurings or bad news and resolve with large price shocks, and new listings in CSI 1000 still unwind IPO-lottery premia; neither is covered by any library family.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.05393
+  },
+  "N65": {
+   "parent": "N30",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Intraday asymmetry around VWAP: instead of close-to-close idiosyncratic semivolatility, stocks whose intraday extremes lie further below VWAP than above it are being supported by large buyers, while those with spikes far above VWAP are lottery-chased.",
+   "reason": "VWAP is the institutional reference price; highs far above VWAP occur on thin, retail-driven spikes, while lows far below VWAP are absorbed by value buyers, giving an intraday analogue of downside-vs-upside risk using different fields.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.04443
+  },
+  "N66": {
+   "parent": "N14",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Where returns happen in volume time: instead of the timing of volume spikes, the excess returns earned on quiet low-volume days reflect patient informed accumulation, while returns on heavy days are noise from attention traders.",
+   "reason": "Informed traders split orders and trade on quiet days to minimise impact, so drift on quiet days persists, whereas gains on high-attention days are reversed.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01593
+  },
+  "N67": {
+   "parent": "N23",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Co-skewness and market-volatility feedback: instead of a stock's own range-return feedback, how its return responds to the size of market moves (market squared return) captures systematic skewness that investors pay for.",
+   "reason": "Harvey-Siddique: stocks that do well when the market makes big moves offer lottery-like systematic skew and are overpriced; stocks with negative co-skewness earn a premium. This uses market fields at a 120-day scale.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02527
+  },
+  "N68": {
+   "parent": "N14",
+   "second_parent": "N46",
+   "op": "crossover",
+   "hypothesis": "Signed attention-event recency: the time since a stock's biggest volume day matters differently depending on whether that day was a selloff or a rally; stocks long past their last high-volume rally and recently through a high-volume capitulation are winners.",
+   "reason": "Combines volume-spike timing (N14) with return-event recency (N46): capitulation volume clears sellers, while rally volume marks lottery demand that unwinds over months.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 2,
+   "n_accepted": 2,
+   "best_score": 0.03543
+  },
+  "N69": {
+   "parent": "N23",
+   "second_parent": "N4",
+   "op": "crossover",
+   "hypothesis": "Low downside range feedback: low-risk winners are stocks whose intraday range does not expand when they or the market fall, combining volatility feedback (N23) with the 60-day low-risk anomaly (N4).",
+   "reason": "Range expansion on down days signals forced selling and crash risk that investors underprice in the short run; stocks with calm ranges on down days have stable holders and earn the low-risk premium.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.03437
+  },
+  "N70": {
+   "parent": "N14",
+   "second_parent": "N2",
+   "op": "crossover",
+   "hypothesis": "Timing of liquidity events: the recency of a stock's worst price impact and its most illiquid day, combining attention-spike timing (N14) with the illiquidity premium (N2), reveals whether neglect is fresh (premium ahead) or stale.",
+   "reason": "Illiquidity premium is earned while a stock is newly neglected; recency of liquidity droughts captures that state with a time-since-event construction that proved orthogonal in N46.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.03367
   }
  },
  "rounds": [
@@ -1900,6 +2130,40 @@
    "library_size": 66,
    "families": 38,
    "seconds": 66.5
+  },
+  {
+   "round": 7,
+   "expanded": [
+    "N61",
+    "N62",
+    "N63",
+    "N64",
+    "N65",
+    "N66",
+    "N67",
+    "N68",
+    "N69",
+    "N70"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 10,
+    "weak": 5,
+    "short_only": 5,
+    "correlated": 1,
+    "crowded": 2,
+    "accepted": 5,
+    "unoriginal": 2
+   },
+   "accepted": 5,
+   "library_size": 71,
+   "families": 42,
+   "seconds": 94.0
   }
  ],
  "families_ready": true

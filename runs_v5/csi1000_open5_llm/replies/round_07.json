@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N51", "note": "Long-horizon reversal is not stable: skip-month 12m return flipped sign and 52-week range position was unstable; distance to the 52w low had IC 0.04/0.007/0.05 but was short-only (2020 long bp -22). Abandon long-horizon anchoring."},
+    {"node": "N52", "note": "Limit-up frequency is strongly priced (LIMITUP_CNT120 IC 0.03-0.056, long bp positive every year) but crowded into IVOL60; the down-minus-up limit balance over 250d passed with positive long bp in all years, and post-limit-up drift was short-only."},
+    {"node": "N53", "note": "Close location mean flipped sign; only its 60d dispersion (CLV_STD60) passed, with negative long bp in 2021; close-location vs lagged return was weak, so close location matters only through its instability."},
+    {"node": "N54", "note": "Dollar-volume trends have decent IC (0.02-0.05) but are short-only (negative long bp in 2019-2020) or unstable when using acceleration; liquidity drift identifies losers, not winners."},
+    {"node": "N55", "note": "Down-day traded-value share and up/down turnover ratio had IC ~0.045 but crowded into TREND_SHARPE60 (0.62); loss-volume correlation was unstable. Volume-side asymmetry is just trend quality again."},
+    {"node": "N56", "note": "Two of three factors were invalid because nested 20d means inside 250d windows exceed the 252 look-back; the attention rank shift flipped sign in 2020. Keep nested windows within budget."},
+    {"node": "N57", "note": "Weekly leverage effect (lagged weekly return vs next-week vol, 120d) was accepted with positive long bp every year; the monthly version exceeded look-back and the VWAP excursion correlation was weak."},
+    {"node": "N58", "note": "Volume-weighted idio-move ratio passed with positive long bp in all years (small); the quiet-age/idio-vol rank combo crowded into IVOL60 and the quiet-day share was short-only."},
+    {"node": "N59", "note": "Downside beta, up/down correlation asymmetry and worst-week scaled loss were all unstable or weak (|IC| <= 0.021); systematic downside risk is not priced in CSI 1000 at these horizons. Abandon."},
+    {"node": "N60", "note": "Amihud-based feedback (return vs impact, impact clustering, impact leading range) were weak, unstable or short-only; illiquidity dynamics add little beyond levels already in the library."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Style exposure to the small-minus-large spread: stocks whose returns co-move with the gap between the equal-weighted pool and the benchmark index are pure small-cap style bets that get crowded and overpriced, while stocks less tied to the style factor earn better forward returns.",
+      "reason": "CSI 1000 returns are dominated by style rotation; exposure to the size/style spread is a risk that retail chasing overprices, and no library factor uses index_ret or style betas.",
+      "factors": [
+        {"name": "STYLE_SPREAD_CORR120", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret - index_ret), 120))", "mechanism": "Correlates idiosyncratic return with the small-minus-index spread over 120 days; top-ranked stocks are least loaded on the crowded small-cap style and should be less overpriced."},
+        {"name": "BREADTH_SENS120", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 120))", "mechanism": "Measures how much a stock's excess return depends on broad market participation; top-ranked stocks outperform when the crowd is absent, signalling independent demand rather than herd-driven flow."},
+        {"name": "INDEX_BETA_GAP120", "expression": "((ts_cov(returns, index_ret, 120) / (ts_std(index_ret, 120) * ts_std(index_ret, 120) + 1e-08)) - (ts_cov(returns, mkt_ret, 120) / (ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120) + 1e-08)))", "mechanism": "Index beta minus equal-weight beta: high values mean the stock behaves like larger benchmark names rather than micro-cap pool members, and such stocks avoid the lottery premium of small-cap style trades."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistent candle-wick structure: stocks that repeatedly print long lower shadows show steady dip buying (support), while stocks with long upper shadows face persistent supply at highs.",
+      "reason": "Lower shadows reflect intraday buyers absorbing selling, a sign of informed accumulation; upper shadows reflect distribution, and averaging over 60 days removes single-day noise that the seed SHADOW_RATIO captures.",
+      "factors": [
+        {"name": "LOWER_WICK_MEAN60", "expression": "ts_mean(((min(open, close) - low) / close), 60)", "mechanism": "Average 60-day lower shadow relative to price; top-ranked stocks are repeatedly bought on intraday dips and should continue to have buyer support."},
+        {"name": "UPPER_WICK_MEAN60", "expression": "-(ts_mean(((high - max(open, close)) / close), 60))", "mechanism": "Negative average upper shadow; top-ranked stocks rarely face selling into intraday highs, so supply overhang is light and prices can rise."},
+        {"name": "WICK_BALANCE60", "expression": "(ts_sum((min(open, close) - low), 60) - ts_sum((high - max(open, close)), 60)) / (ts_sum((high - low), 60) + (0.001 * close))", "mechanism": "Share of total range made up by lower minus upper wicks; top-ranked stocks show net dip-buying over the quarter, a footprint of accumulation."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return seasonality: stocks that did well over the same calendar window one year ago and one quarter ago tend to repeat, because of recurring earnings, dividend and index-review cycles (Heston-Sadka).",
+      "reason": "A-share small caps have strong recurring calendar events (annual reports in April, interim reports in August, index rebalances in June/December) that create repeatable return patterns for the same stock.",
+      "factors": [
+        {"name": "ANNUAL_SEASONAL20", "expression": "ts_mean(delay((returns - mkt_ret), 230), 20)", "mechanism": "Average excess return in the 20-day window starting about one year ago, aligned to the coming weeks; top-ranked stocks had good returns in this calendar slot last year and should repeat."},
+        {"name": "ANNUAL_SEASONAL5", "expression": "ts_sum(delay((returns - mkt_ret), 240), 5)", "mechanism": "Excess return in the exact 5-day window one year before the holding period; top-ranked stocks benefited from the same recurring calendar event last year."},
+        {"name": "QUARTER_SEASONAL10", "expression": "ts_mean(delay((returns - mkt_ret), 55), 10)", "mechanism": "Excess return in the matching window one quarter ago; top-ranked stocks show a quarterly reporting-cycle pattern that tends to recur."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trading interruptions and listing seasoning: stocks with recent suspensions carry unresolved event risk and stocks recently listed carry IPO overpricing, while seasoned, continuously traded stocks earn better returns.",
+      "reason": "Suspensions in A-shares often precede restructurings or bad news and resolve with large price shocks, and new listings in CSI 1000 still unwind IPO-lottery premia; neither is covered by any library family.",
+      "factors": [
+        {"name": "SUSPEND_CNT250", "expression": "-(ts_sum(suspended, 250))", "mechanism": "Negative count of suspended days over a year; top-ranked stocks traded continuously and carry no pending event risk."},
+        {"name": "LOG_AGE", "expression": "log((age + 1))", "mechanism": "Log trading age; top-ranked stocks are seasoned issues whose IPO-lottery premium has already unwound."},
+        {"name": "YOUNG_VOL_PENALTY", "expression": "-(ts_std(returns, 60) / log((age + 2)))", "mechanism": "Volatility scaled down by age, so young and volatile stocks rank lowest; top-ranked stocks are seasoned and calm, avoiding sub-new speculation."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Intraday asymmetry around VWAP: instead of close-to-close idiosyncratic semivolatility, stocks whose intraday extremes lie further below VWAP than above it are being supported by large buyers, while those with spikes far above VWAP are lottery-chased.",
+      "reason": "VWAP is the institutional reference price; highs far above VWAP occur on thin, retail-driven spikes, while lows far below VWAP are absorbed by value buyers, giving an intraday analogue of downside-vs-upside risk using different fields.",
+      "factors": [
+        {"name": "VWAP_WICK_ASYM60", "expression": "-(ts_sum(((high - vwap) / vwap), 60) / (ts_sum(((vwap - low) / vwap), 60) + 1e-06))", "mechanism": "Negative ratio of upside to downside intraday excursion from VWAP; top-ranked stocks rarely spike above the volume-weighted price, so they lack lottery demand and are not overpriced."},
+        {"name": "HIGH_GIVEBACK_MAX20", "expression": "-(ts_max(((high - close) / high), 20))", "mechanism": "Negative worst 20-day intraday giveback from the high; top-ranked stocks did not suffer failed intraday spikes that mark speculative distribution."},
+        {"name": "WEEKLY_TAIL_SUM120", "expression": "(ts_quantile(pct_change(close, 5), 120, 0.1) + ts_quantile(pct_change(close, 5), 120, 0.9))", "mechanism": "Sum of lower and upper weekly-return quantiles measures weekly tail asymmetry at a longer horizon; the sign learned from IC selects stocks whose weekly distribution avoids lottery-like right tails."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Where returns happen in volume time: instead of the timing of volume spikes, the excess returns earned on quiet low-volume days reflect patient informed accumulation, while returns on heavy days are noise from attention traders.",
+      "reason": "Informed traders split orders and trade on quiet days to minimise impact, so drift on quiet days persists, whereas gains on high-attention days are reversed.",
+      "factors": [
+        {"name": "QUIET_DAY_DRIFT60", "expression": "ts_mean(where((dollar_volume < ts_median(dollar_volume, 20)), (returns - mkt_ret), 0), 60)", "mechanism": "Average excess return on below-median-volume days; top-ranked stocks rise without attention, a sign of stealth accumulation that continues."},
+        {"name": "DVOL_WEIGHTED_BODY20", "expression": "(ts_sum((dollar_volume * ((close - open) / open)), 20) / (ts_sum(dollar_volume, 20) + 1))", "mechanism": "Traded-value-weighted intraday return; top-ranked stocks have money flow concentrated in up sessions, indicating net buying pressure during trading hours."},
+        {"name": "RANK_PV_CORR60", "expression": "-(ts_corr(rank(returns), rank(dollar_volume), 60))", "mechanism": "Time-series correlation of cross-sectional return rank with traded-value rank; top-ranked stocks do not need attention surges to outperform peers, so their gains are less likely to reverse."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N23", "second_parent": "",
+      "hypothesis": "Co-skewness and market-volatility feedback: instead of a stock's own range-return feedback, how its return responds to the size of market moves (market squared return) captures systematic skewness that investors pay for.",
+      "reason": "Harvey-Siddique: stocks that do well when the market makes big moves offer lottery-like systematic skew and are overpriced; stocks with negative co-skewness earn a premium. This uses market fields at a 120-day scale.",
+      "factors": [
+        {"name": "COSKEW120", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 120))", "mechanism": "Negative correlation of excess return with squared market return; top-ranked stocks have low systematic skewness and earn the coskewness premium."},
+        {"name": "MKT_VOL_FEEDBACK120", "expression": "-(ts_corr(returns, delay(abs(mkt_ret), 1), 120))", "mechanism": "Negative response of returns to yesterday's market move size; top-ranked stocks are not speculative bounce plays on turbulent days."},
+        {"name": "RANGE_MKT_SENS120", "expression": "-(ts_corr(((high - low) / close), abs(index_ret), 120))", "mechanism": "Negative correlation of intraday range with benchmark move size; top-ranked stocks' volatility is idiosyncratically calm rather than amplified by index turbulence, so they carry less systematic crash risk."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N46",
+      "hypothesis": "Signed attention-event recency: the time since a stock's biggest volume day matters differently depending on whether that day was a selloff or a rally; stocks long past their last high-volume rally and recently through a high-volume capitulation are winners.",
+      "reason": "Combines volume-spike timing (N14) with return-event recency (N46): capitulation volume clears sellers, while rally volume marks lottery demand that unwinds over months.",
+      "factors": [
+        {"name": "UPVOL_PEAK_AGE120", "expression": "ts_argmax(where((returns > mkt_ret), dollar_volume, 0), 120)", "mechanism": "Days since the largest traded value on an outperforming day; the sign learned from IC rewards stocks whose attention-driven rally has had time to unwind."},
+        {"name": "DOWNVOL_PEAK_AGE120", "expression": "-(ts_argmax(where((returns < mkt_ret), dollar_volume, 0), 120))", "mechanism": "Negative days since the largest traded value on an underperforming day; top-ranked stocks had a recent capitulation that cleared sellers, so they rebound."},
+        {"name": "VOL_RET_PEAK_GAP120", "expression": "(ts_argmax(dollar_volume, 120) - ts_argmax((returns - mkt_ret), 120))", "mechanism": "Gap between the age of the volume peak and the age of the return peak; positive values mean the biggest gain came after attention faded, a sign of informed rather than attention-driven buying."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N23", "second_parent": "N4",
+      "hypothesis": "Low downside range feedback: low-risk winners are stocks whose intraday range does not expand when they or the market fall, combining volatility feedback (N23) with the 60-day low-risk anomaly (N4).",
+      "reason": "Range expansion on down days signals forced selling and crash risk that investors underprice in the short run; stocks with calm ranges on down days have stable holders and earn the low-risk premium.",
+      "factors": [
+        {"name": "RANGE_MKT_CORR60", "expression": "ts_corr(((high - low) / delay(close, 1)), mkt_ret, 60)", "mechanism": "Correlation of range with market return; high values mean range expands on market up days not down days, so top-ranked stocks lack crash-driven volatility."},
+        {"name": "DOWN_RANGE_SHARE60", "expression": "-(ts_sum((((high - low) / close) * (returns < mkt_ret)), 60) / (ts_sum(((high - low) / close), 60) + 1e-06))", "mechanism": "Negative share of 60-day range accumulated on underperforming days; top-ranked stocks' volatility comes from good days, a low-downside-risk profile."},
+        {"name": "VOL_IN_MEAN60", "expression": "-(ts_corr((returns - mkt_ret), delay(ts_std(returns, 5), 1), 60))", "mechanism": "Negative correlation of excess return with prior-week volatility; top-ranked stocks are not rewarded for speculative volatility bursts, so their returns rest on calmer fundamentals."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N2",
+      "hypothesis": "Timing of liquidity events: the recency of a stock's worst price impact and its most illiquid day, combining attention-spike timing (N14) with the illiquidity premium (N2), reveals whether neglect is fresh (premium ahead) or stale.",
+      "reason": "Illiquidity premium is earned while a stock is newly neglected; recency of liquidity droughts captures that state with a time-since-event construction that proved orthogonal in N46.",
+      "factors": [
+        {"name": "IMPACT_PEAK_AGE120", "expression": "ts_argmax((abs(returns) / (dollar_volume + 1)), 120)", "mechanism": "Days since the largest Amihud price impact; the sign learned from IC picks stocks whose illiquidity shock timing predicts the liquidity premium."},
+        {"name": "DVOL_TROUGH_AGE60", "expression": "-(ts_argmin(dollar_volume, 60))", "mechanism": "Negative days since the lowest traded value; top-ranked stocks hit a fresh attention trough and earn the neglect premium as attention returns."},
+        {"name": "ILLIQ_REBUILD20_120", "expression": "(ts_mean((abs(returns) / (dollar_volume + 1)), 20) / (ts_mean((abs(returns) / (dollar_volume + 1)), 120) + 1e-12))", "mechanism": "Recent versus half-year Amihud illiquidity; top-ranked stocks have become relatively illiquid after an attention spike faded, so they offer a renewed illiquidity premium."}
+      ]
+    }
+  ]
+}
