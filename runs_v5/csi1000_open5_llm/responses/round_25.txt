@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N231", "note": "TAIL_FATNESS60 and TAIL_QSPREAD120 were accepted but both decay to ~0.005-0.007 IC in 2021 with negative 2021 long bp; max-abs share flipped. Tail shape beyond volatility is thin and fading."},
+    {"node": "N232", "note": "Volume leading idio returns was unstable or weak; the volume-change correlation was an exact copy (-1.00) of IDIO_DVOL_CHANGE_CORR60. Abandon volume-leads-return."},
+    {"node": "N233", "note": "Early-session drift had strong IC (-0.044/-0.030/-0.054) but was -0.93 to -0.95 correlated with EXCURSION_ASYM60 (full family); the follow-through correlation flipped. Open-to-vwap is already covered."},
+    {"node": "N234", "note": "Llorente-style volume-conditioned persistence was unstable or weak (|IC| <= 0.013) in every form. Abandon."},
+    {"node": "N235", "note": "Only RALLY_NEXTDAY_IDIO120 was accepted, with fading IC and negative long bp in 2020/2021; rally-day volume and breadth-volume correlation flipped. Herding on broad rallies is a weak vein."},
+    {"node": "N236", "note": "ATTN_RANK_PEAK_GAP120 was accepted (stable IC ~0.03 but thin long bp); attention-rank shift and abnormal-volume rank had good IC but were short-only. Rising relative attention marks losers, not winners."},
+    {"node": "N237", "note": "QUIET_JUMP_FREQ120 and SCALED_JUMP_FREQ120 were accepted with stable IC 0.025-0.042; jump sign balance hit a full family. Jump frequency works; jump direction is crowded."},
+    {"node": "N238", "note": "PRE_BOARD_ATTN240 was accepted with weak IC (~0.018) but positive long bp every year; breadth-timed boards and limit-down attention were weak. Board context is near exhausted."},
+    {"node": "N239", "note": "Attention-day idio skew and tail ratio flipped sign; the spike absolute-move age was 0.75 correlated with MAXRET_AGE120. Shape of returns on spike days is not priced."},
+    {"node": "N240", "note": "WHIPSAW_RESOLVE120 was accepted (weak IC, negative 2019 long bp); surge giveback was strong and stable (0.043-0.048) but crowded into the IVOL60 family; dip/surge capture ratio was weak."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: the volume-weighted cost basis of recent holders relative to the current price drives disposition-effect selling; stocks trading below the cost basis of most traded volume face supply from trapped holders.",
+      "reason": "Disposition-prone retail investors in small caps sell winners and hold losers, so the gap between price and turnover-weighted cost basis predicts selling pressure and subsequent drift.",
+      "factors": [
+        {"name": "CGO120", "expression": "((close - (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) / close)", "mechanism": "Measures how far the price sits above the 120-day volume-weighted cost basis; after sign flipping, the top group is the side where holders' unrealised gains/losses imply less overhang selling."},
+        {"name": "COST_BASIS_SHIFT20_120", "expression": "(((ts_sum((vwap * volume), 20) / (ts_sum(volume, 20) + 1)) / ((ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1)) + 1e-06)) - 1)", "mechanism": "Compares the recent month's cost basis with the half-year cost basis, capturing whether new holders bought at higher or lower prices than older holders, which changes the supply of disposition selling."},
+        {"name": "TRAPPED_VOLUME_SHARE120", "expression": "(ts_sum(where((vwap > close), volume, 0), 120) / (ts_sum(volume, 120) + 1))", "mechanism": "Share of the last 120 days' volume traded above today's close, i.e. holders currently under water; a low trapped share means little break-even supply overhead so winners can rise."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight-intraday tug of war: stocks whose overnight moves are reversed during the session (or vice versa) show a conflict between retail overnight demand and institutional day trading.",
+      "reason": "Persistent overnight premia reflect retail attention and are later reversed, while intraday drift reflects informed trading, so the decomposition of returns into overnight and intraday parts predicts future returns.",
+      "factors": [
+        {"name": "OVN_INTRA_CORR60", "expression": "ts_corr(((open - delay(close, 1)) / delay(close, 1)), ((close - open) / open), 60)", "mechanism": "A strongly negative overnight/intraday correlation flags a tug of war where sessions undo the overnight move; the predictive side has coherent, less contested price formation."},
+        {"name": "OVN_MINUS_INTRA20", "expression": "(ts_sum(((open - delay(close, 1)) / delay(close, 1)), 20) - ts_sum(((close - open) / open), 20))", "mechanism": "The monthly overnight return minus intraday return; a large overnight share with weak sessions indicates retail-driven premia that tend to reverse, so the opposite side should outperform."},
+        {"name": "OVN_NET_SHARE60", "expression": "(ts_sum((open - delay(close, 1)), 60) / (ts_sum(abs((close - delay(close, 1))), 60) + 1e-06))", "mechanism": "Net overnight price change as a share of total close-to-close path length, showing whether gains are earned overnight (attention) or in the session (information)."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Directional money flow: the share of traded value that occurs on relative down days versus relative up days reveals whether active capital is distributing or accumulating the stock.",
+      "reason": "Heavy trading concentrated on down days signals distribution by informed sellers, while volume concentrated on up days without extreme spikes signals accumulation, which precedes outperformance.",
+      "factors": [
+        {"name": "DOWN_DVOL_SHARE20", "expression": "(ts_sum(where((returns < mkt_ret), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1))", "mechanism": "Fraction of the month's traded value on days the stock lagged the pool; after sign flipping the top group has the money-flow pattern associated with accumulation."},
+        {"name": "DOWN_UP_VOL_RATIO60", "expression": "(ts_mean(where((returns < 0), volume, 0), 60) / (ts_mean(where((returns > 0), volume, 0), 60) + 1))", "mechanism": "Average volume on absolute down days relative to up days over a quarter; low ratios indicate sellers are thin, a supply-exhaustion signal for winners."},
+        {"name": "SIGN_ATTN_CORR60", "expression": "ts_corr(sign((returns - mkt_ret)), rank(dollar_volume), 60)", "mechanism": "Correlation between the direction of idio moves and cross-sectional attention rank, testing whether the stock attracts relative capital on up or down days."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where volume trades within the day's range: a vwap that sits below the range midpoint means most volume changed hands near the lows (absorption), above means buyers paid up near the highs.",
+      "reason": "Volume executed near the lows indicates patient buyers absorbing supply, while volume at the highs indicates chasing; the location of vwap within the range is intraday structure distinct from close location.",
+      "factors": [
+        {"name": "VWAP_MID_LOC60", "expression": "ts_mean(((vwap - (0.5 * (high + low))) / close), 60)", "mechanism": "Average distance of vwap from the range midpoint; after sign flipping the top group has the execution profile of absorption rather than chasing."},
+        {"name": "HEAVY_VWAP_MID_LOC60", "expression": "ts_mean(where((dollar_volume > ts_median(dollar_volume, 60)), ((vwap - (0.5 * (high + low))) / close), 0), 60)", "mechanism": "Same vwap location measured only on heavy days where institutional flow dominates, isolating where large participants trade within the range."},
+        {"name": "VWAP_LOC_FOLLOW60", "expression": "ts_corr(((vwap - (0.5 * (high + low))) / close), delay(returns, 1), 60)", "mechanism": "Whether volume shifts to the highs after up days (chasing) or stays low (disciplined buying); stocks without chasing behaviour should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of discrete limit boards, test continuous intraday drift efficiency over a month: how much of the daily ranges is converted into net open-to-close gains, and whether session gains come with volume.",
+      "reason": "Persistent, efficient intraday drift reflects steady institutional accumulation during trading hours, unlike speculative board chasing, and should persist over the next week.",
+      "factors": [
+        {"name": "INTRA_DRIFT_EFF20", "expression": "(ts_sum((close - open), 20) / (ts_sum((high - low), 20) + 1e-06))", "mechanism": "Net open-to-close move as a share of total intraday range over 20 days; high efficiency means sessions consistently close in the direction of accumulation."},
+        {"name": "INTRA_RET_VOL_CORR60", "expression": "ts_corr(((close - open) / open), volume, 60)", "mechanism": "Whether intraday gains coincide with high volume (informed buying) or low volume; flipped to its predictive sign it ranks stocks by quality of session demand."},
+        {"name": "INTRA_DRIFT_PCTL120", "expression": "ts_rank(ts_sum(((close - open) / open), 5), 120)", "mechanism": "Percentile of the latest week's cumulative intraday return within its own half-year history, capturing abnormal session buying relative to the stock's norm."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of the asymmetry of idio volatility, test exposure to market breadth: stocks that move with the fraction of rising names (broad risk-on) differ from those driven by the average return, which is dominated by a few big movers.",
+      "reason": "Breadth captures participation-driven retail sentiment; stocks with high breadth sensitivity are sentiment-driven and overpriced in hot markets, while low breadth sensitivity marks stock-specific winners.",
+      "factors": [
+        {"name": "BREADTH_BETA60", "expression": "(ts_cov(returns, mkt_breadth, 60) / (ts_cov(mkt_breadth, mkt_breadth, 60) + 1e-08))", "mechanism": "Regression slope of the stock's return on daily breadth; flipped to its predictive sign the top group has the sentiment exposure that is not overpriced."},
+        {"name": "BREADTH_IDIO_CORR120", "expression": "ts_corr((returns - mkt_ret), mkt_breadth, 120)", "mechanism": "Whether the stock's idio return rises on broad-participation days beyond what the average return explains, isolating pure breadth sentiment exposure."},
+        {"name": "BREADTH_LAG_IDIO_CORR60", "expression": "ts_corr((returns - mkt_ret), delay(mkt_breadth, 1), 60)", "mechanism": "Whether the stock catches up the day after broad rallies (slow follower) or reverses, measuring delayed sentiment diffusion."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of large intraday whipsaws, test price stickiness: the frequency of near-zero returns, tiny ranges and indecisive candles measures illiquidity and neglect in the opposite tail of the volatility spectrum.",
+      "reason": "Zero-return frequency (Lesmond) captures trading frictions and neglect; neglected, sticky stocks earn an illiquidity and attention premium in retail-dominated small caps.",
+      "factors": [
+        {"name": "ZERO_RET_FREQ60", "expression": "ts_mean((abs(returns) < 0.003), 60)", "mechanism": "Share of days with essentially unchanged closes; neglected stocks with sticky prices should earn a premium over attention-heavy names."},
+        {"name": "TINY_RANGE_FREQ60", "expression": "ts_mean(((high - low) < (0.02 * close)), 60)", "mechanism": "Share of days with a range under 2%, a direct measure of calm, low-attention trading that predicts fewer lottery-driven losers."},
+        {"name": "DOJI_FREQ60", "expression": "ts_mean((abs((close - open)) < (0.1 * (high - low))), 60)", "mechanism": "Frequency of indecision candles where open and close nearly coincide; balance between buyers and sellers indicates quiet supply-demand equilibrium rather than speculative flow."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N30",
+      "hypothesis": "Board origin and idio risk: limit-ups that arrive without a prior run-up are news-driven, and stocks whose upside comes mostly from boards rather than from big idio drops carry lottery-like asymmetric risk.",
+      "reason": "Combining board dynamics with idio asymmetry separates information-driven boards from speculative ones and identifies stocks whose payoff profile is not lottery-like.",
+      "factors": [
+        {"name": "BOARD_EVE_IDIO250", "expression": "(ts_sum(where((limit_up > 0.5), delay((returns - mkt_ret), 1), 0), 250) / (ts_sum(limit_up, 250) + 1))", "mechanism": "Average idio return on the day before each limit-up; boards preceded by run-ups are momentum-chasing while boards from flat starts are news, so the predictive side picks informed winners."},
+        {"name": "BOARD_UPSIDE_SHARE120", "expression": "(ts_sum((limit_up * (returns - mkt_ret)), 120) / (ts_sum(where((returns > mkt_ret), (returns - mkt_ret), 0), 120) + 1e-06))", "mechanism": "Share of total idio upside earned on limit-up days; a high share marks lottery-like upside concentrated in boards, which tends to reverse."},
+        {"name": "BOARD_CRASH_BALANCE250", "expression": "(ts_sum(limit_up, 250) / (ts_sum(((returns - mkt_ret) < -0.05), 250) + 1))", "mechanism": "Ratio of limit-ups to large idio crashes over a year, measuring whether extreme moves are upside-skewed boards or downside crashes; after sign flipping it picks the side with priced asymmetry."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N145",
+      "hypothesis": "Touched-but-failed limits and post-board whipsaws: sessions that touch the limit price intraday but close far away, and whipsaw activity in the weeks after a board, reveal contested speculative boards.",
+      "reason": "Failed limit touches and post-board whipsaws show speculators losing control of the price, which marks overpricing; stocks without them are cleaner winners.",
+      "factors": [
+        {"name": "LIMIT_TOUCH_COLLAPSE250", "expression": "-(ts_sum(((high > (1.095 * delay(close, 1))) * (returns < 0.03)), 250))", "mechanism": "Counts days that touched the up limit but closed below +3%, a severe board failure; fewer such failures mark stocks not exposed to speculative collapse."},
+        {"name": "LIMITDOWN_TOUCH_RECOVER250", "expression": "ts_sum(((low < (0.905 * delay(close, 1))) * (returns > -0.03)), 250)", "mechanism": "Counts days that touched the down limit but recovered to above -3%, showing strong dip buyers versus panic; flipped to its predictive sign it ranks resilience."},
+        {"name": "POST_BOARD_WHIPSAW230", "expression": "-(ts_sum(where((ts_sum(limit_up, 20) > 0.5), ((high > (1.04 * delay(close, 1))) * (low < (0.96 * delay(close, 1)))), 0), 230))", "mechanism": "Counts large two-sided sessions occurring within 20 days after a limit-up, measuring how contested the post-board distribution is; fewer contested sessions mark winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N14",
+      "hypothesis": "Timing of idio risk-shape shocks: how recently a stock's monthly idio skew peaked, its left tail was worst, or its idio volatility jumped relative to its norm reveals whether a lottery or stress episode is fresh or has faded.",
+      "reason": "Like attention spikes, risk-shape shocks are followed by a reversal period; recency of the shock combines the asymmetry ingredient of N30 with the timing ingredient of N14.",
+      "factors": [
+        {"name": "SKEW_PEAK_AGE120", "expression": "ts_argmax(ts_skew((returns - mkt_ret), 20), 120)", "mechanism": "Days since the most positively skewed idio month; a fresh lottery episode is overpriced while a faded one is not, so the predictive side picks stocks past their lottery phase."},
+        {"name": "LEFT_TAIL_TROUGH_AGE120", "expression": "ts_argmin(ts_quantile((returns - mkt_ret), 20, 0.1), 120)", "mechanism": "Days since the month with the worst idio left tail; recency of a stress episode separates recovering stocks from those still under pressure."},
+        {"name": "IVOL_JUMP_AGE120", "expression": "ts_argmax((ts_std((returns - mkt_ret), 20) / (delay(ts_std((returns - mkt_ret), 60), 20) + 1e-06)), 120)", "mechanism": "Days since idio volatility last jumped most versus its prior norm; the timing of risk shocks predicts whether the post-shock reversal is still underway."}
+      ]
+    }
+  ]
+}
