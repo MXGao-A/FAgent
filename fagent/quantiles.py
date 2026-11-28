@@ -79,6 +79,7 @@ def main(argv=None) -> None:
     ap.add_argument("--topk", nargs="*", type=int, default=list(TOPK))
     ap.add_argument("--match", nargs="*", default=None, help="only keys containing one of these substrings")
     ap.add_argument("--deal", default="open")
+    ap.add_argument("--all-seeds", action="store_true", help="also the extra LightGBM seeds (default: seed 42 only)")
     args = ap.parse_args(argv)
     out = Path(args.out)
     setting = "" if (args.pool, args.label, args.horizon, args.every, args.ndrop) == ("csi300", "close", 1, 1, 5) else \
@@ -90,6 +91,8 @@ def main(argv=None) -> None:
             continue
         key = str(np.load(p)["key"])
         base = re.sub(r"(\|seed\d+)?(\|ridge|\|lasso)?$", "", key)
+        if not args.all_seeds and re.search(r"\|seed\d+", key):
+            continue
         has_setting = base.endswith(setting) if setting else base.count("|") == 2
         if has_setting and (not args.match or any(m in key for m in args.match)):
             preds.append(p)
