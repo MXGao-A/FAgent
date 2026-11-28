@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N221", "note": "IDIO_AUTOCORR60 was accepted with modest IC (0.029/0.009/0.014) and negative 2020 long bp; the weekly variance ratio and weekly autocorrelation were weak (|IC| < 0.011). Daily idio autocorrelation is the only usable serial-dependence signal."},
+    {"node": "N222", "note": "Listing age (0.014) and suspension frequency (0.009) were just below the IC bar, and resumption drift was empty. Seasoning and trading interruptions are not priced in CSI 1000. Abandon."},
+    {"node": "N223", "note": "The closing-deviation magnitude had strong IC (0.039/0.056/0.052) but was short-only (2019 long bp -9.9); VWAP-vs-close noise ratios flipped sign. Closing noise finds losers, not winners."},
+    {"node": "N224", "note": "Long-horizon reversal and the MA gap flipped sign across years, and the price percentile went over the look-back limit. Year-scale reversal is unstable in small caps. Abandon."},
+    {"node": "N225", "note": "Weekly price-volume elasticities were weak (|IC| <= 0.012) or flipped. Weekly volume-return coupling adds nothing."},
+    {"node": "N226", "note": "New 20-day high and low frequencies and their balance all flipped sign (2020 vs 2021). Fresh-extreme frequency is unstable. Abandon."},
+    {"node": "N227", "note": "HEAVY_DAY_CLOSE_LOC60 was accepted (IC -0.044/-0.017/-0.042, 2020 long bp slightly negative); unweighted money flow was short-only and the close-location/volume correlation flipped. Close location only works when restricted to heavy days."},
+    {"node": "N228", "note": "BOARD_ATTN_RANK250 was accepted with weak IC (~0.02) and negative 2019 long bp; the quiet-board share went over the look-back limit (nested 60-day median) and the post-board week drift was weak. Keep nested windows within 252."},
+    {"node": "N229", "note": "HEAVY_UPSIDE_ASYM120 was accepted (2020 IC only 0.004, long bp -13); non-limit idio skew flipped and the non-limit up tail was a repeat. Attention-conditioned upside asymmetry is nearly mined."},
+    {"node": "N230", "note": "Excursion volatility asymmetry was -0.90 correlated with RET_RANGE_CORR60; high giveback and the excursion tail ratio had stable IC but were short-only. Intraday excursion asymmetry finds losers."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tail fatness, separate from volatility level and skew: stocks whose idiosyncratic returns are dominated by a few extreme days (high kurtosis) are lottery-like and overpriced, while stocks with thin-tailed, diffusive returns are steadily repriced and outperform.",
+      "reason": "Retail investors overweight rare extreme outcomes; scale-free ratios of tail size to typical move capture this preference without repeating the volatility level.",
+      "factors": [
+        {"name": "TAIL_FATNESS60", "expression": "-((ts_std((returns - mkt_ret), 60) / (ts_mean(abs((returns - mkt_ret)), 60) + 1e-06)))", "mechanism": "The ratio of idio standard deviation to mean absolute idio return grows with kurtosis, so the top-ranked (thin-tailed) stocks have fewer lottery days and should not suffer the overpricing reversal."},
+        {"name": "TAIL_QSPREAD120", "expression": "-(((ts_quantile((returns - mkt_ret), 120, 0.95) - ts_quantile((returns - mkt_ret), 120, 0.05)) / ((ts_quantile((returns - mkt_ret), 120, 0.75) - ts_quantile((returns - mkt_ret), 120, 0.25)) + 1e-06)))", "mechanism": "The outer-to-inner quantile spread ratio is a robust kurtosis measure, and top-ranked stocks have compact tails relative to their body, so they carry no lottery premium to unwind."},
+        {"name": "MAXABS_SHARE60", "expression": "-((ts_max(abs((returns - mkt_ret)), 60) / (ts_sum(abs((returns - mkt_ret)), 60) + 1e-06)))", "mechanism": "This is the share of 60-day absolute idio movement taken by the single largest day, and top-ranked stocks move through many small steps rather than one shock, which marks gradual information flow that keeps going."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume leading idiosyncratic returns: when yesterday's trading activity predicts today's idiosyncratic return, informed accumulation is under way. When volume changes go with idio gains, buying pressure is real.",
+      "reason": "Informed traders trade before prices fully adjust, so a stock whose volume reliably comes before idio gains is being accumulated and should keep drifting up.",
+      "factors": [
+        {"name": "VOL_LEADS_IDIO60", "expression": "ts_corr(delay(log((volume + 1)), 1), (returns - mkt_ret), 60)", "mechanism": "A positive correlation between lagged log volume and today's idio return means activity comes before gains, and top-ranked stocks show this accumulation pattern, which keeps going."},
+        {"name": "DVOL_RANK_LEADS_IDIO120", "expression": "ts_corr(delay(rank(dollar_volume), 1), (returns - mkt_ret), 120)", "mechanism": "Using the cross-sectional attention rank removes market-wide volume swings, so top-ranked stocks are those whose relative attention reliably comes before idio outperformance."},
+        {"name": "VOLCHG_IDIO_CORR60", "expression": "ts_corr(delta(log((volume + 1)), 1), (returns - mkt_ret), 60)", "mechanism": "When volume increases happen on idio-up days, demand is driving the price, and top-ranked stocks have buyer-driven volume shocks rather than seller-driven ones."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Early-session drift: the move from the open to the day's VWAP shows how institutions trade through the session after the retail-heavy opening auction. Persistent positive open-to-VWAP drift reveals steady accumulation.",
+      "reason": "Retail order flow is concentrated at the open, while institutional algorithms spread over the session around VWAP, so the sign of the open-to-VWAP move shows informed demand.",
+      "factors": [
+        {"name": "EARLY_DRIFT60", "expression": "ts_mean(((vwap - open) / open), 60)", "mechanism": "Top-ranked stocks trade on average above their opening price through the session, which shows steady institutional buying after the open, and that demand should carry into future returns."},
+        {"name": "EARLY_DRIFT_SHARPE60", "expression": "(ts_mean(((vwap - open) / open), 60) / (ts_std(((vwap - open) / open), 60) + 1e-06))", "mechanism": "Scaling the average open-to-VWAP drift by its variability favours consistent intraday accumulation over a few noisy days, so top-ranked stocks have reliable buying pressure."},
+        {"name": "EARLY_FOLLOW_CORR60", "expression": "ts_corr(((vwap - open) / open), delay((returns - mkt_ret), 1), 60)", "mechanism": "A positive link between yesterday's idio return and today's open-to-VWAP drift means session traders confirm the prior move, and top-ranked stocks have news absorbed by informed flow rather than faded."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume-conditioned return persistence (Llorente et al.): idio moves on heavy volume tend to continue when they come from informed trading, while moves on light volume reverse as liquidity noise.",
+      "reason": "Stocks whose high-volume moves persist have informed traders active, and their prices are still adjusting toward new information, which supports drift for the long side.",
+      "factors": [
+        {"name": "LLORENTE60", "expression": "ts_corr(delay(((returns - mkt_ret) * rank(volume)), 1), (returns - mkt_ret), 60)", "mechanism": "This correlates yesterday's volume-weighted idio return with today's idio return, so top-ranked stocks are those where heavily traded moves continue, the signature of informed trading and slow adjustment."},
+        {"name": "LOWVOL_REVERSAL60", "expression": "-(ts_corr(delay(where((volume < ts_median(volume, 20)), (returns - mkt_ret), 0), 1), (returns - mkt_ret), 60))", "mechanism": "Light-volume idio moves that reverse the next day are liquidity noise, and top-ranked stocks have quickly corrected noise, so their prices stay efficient and close to fundamental value."},
+        {"name": "HIGHVOL_CONT60", "expression": "ts_corr(delay(where((volume > ts_median(volume, 20)), (returns - mkt_ret), 0), 1), (returns - mkt_ret), 60)", "mechanism": "Isolating heavy-volume days, top-ranked stocks show next-day continuation of informed moves, which points to ongoing information diffusion and drift."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of discrete limit boards, this node tests market-wide herding: stocks that draw abnormal volume on broad rally days (high breadth) are retail beta-chasing targets that give back their gains, while stocks ignored by herd rallies hold value.",
+      "reason": "Broad rallies in A-shares are retail-driven, and the stocks that absorb herd volume on those days are temporarily overpriced, while their idio behaviour after rallies shows whether gains stick.",
+      "factors": [
+        {"name": "RALLY_CHASE_VOL120", "expression": "-((ts_sum(where((mkt_breadth > 0.7), (volume / ts_mean(volume, 20)), 0), 120) / (ts_sum((mkt_breadth > 0.7), 120) + 1)))", "mechanism": "This is the average abnormal volume on days when over 70% of the pool rose, and top-ranked stocks are not crowded by herd rallies, so they avoid the retail overpricing reversal."},
+        {"name": "RALLY_NEXTDAY_IDIO120", "expression": "(ts_sum(where((delay(mkt_breadth, 1) > 0.7), (returns - mkt_ret), 0), 120) / (ts_sum((delay(mkt_breadth, 1) > 0.7), 120) + 1))", "mechanism": "This is the idio return on the day after a broad rally, and top-ranked stocks keep gaining when herd buying fades, which shows real demand rather than beta chasing."},
+        {"name": "BREADTH_VOL_CORR120", "expression": "-(ts_corr(log((volume + 1)), mkt_breadth, 120))", "mechanism": "Stocks whose volume rises with market breadth are herd-traded, and top-ranked stocks have activity unrelated to market mood, so their trading reflects stock-specific information."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of the shape of idio return risk, this node tests shifts in cross-sectional attention: stocks whose relative trading-value rank has risen sharply versus their own norm are being chased and will mean-revert, while stocks drifting out of the spotlight are under-owned.",
+      "reason": "Attention shocks bring in retail buying that temporarily inflates prices, and a cross-sectional rank shift measures relative attention without repeating volatility or size levels.",
+      "factors": [
+        {"name": "ATTN_RANK_SHIFT20_120", "expression": "-((ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 120)))", "mechanism": "Top-ranked stocks have lost relative attention over the last month compared with their half-year norm, so they are not carrying an attention premium and should outperform recently crowded names."},
+        {"name": "ABVOL_RANK_MEAN20", "expression": "-(ts_mean(rank((volume / ts_mean(volume, 60))), 20))", "mechanism": "The average cross-sectional rank of abnormal volume over a month measures persistent relative attention, and the least-chased stocks avoid the post-attention reversal."},
+        {"name": "ATTN_RANK_PEAK_GAP120", "expression": "-((ts_max(rank(dollar_volume), 20) - ts_median(rank(dollar_volume), 120)))", "mechanism": "This is the gap between the recent peak attention rank and the typical rank, and top-ranked stocks had no recent attention burst, so retail-driven overpricing is not present."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of intraday whipsaws, this node tests close-to-close jump risk: frequent large idio jumps, especially on thin volume or relative to the stock's own volatility, mark noisy, manipulation-prone stocks that underperform.",
+      "reason": "Jumps without volume support are noise or pump attempts that reverse, and frequent scaled jumps are lottery features that retail overprices; the long side holds diffusive, well-supported prices.",
+      "factors": [
+        {"name": "QUIET_JUMP_FREQ120", "expression": "-(ts_mean(((abs((returns - mkt_ret)) > 0.05) * (volume < ts_median(volume, 20))), 120))", "mechanism": "This counts large idio moves on below-median volume, and top-ranked stocks rarely jump on thin trading, so their prices are not distorted by illiquid pushes that later reverse."},
+        {"name": "SCALED_JUMP_FREQ120", "expression": "-(ts_mean((abs((returns - mkt_ret)) > (3 * delay(ts_std((returns - mkt_ret), 60), 1))), 120))", "mechanism": "This is the frequency of 3-sigma idio days relative to each stock's own prior volatility, and top-ranked stocks have smooth, diffusive returns without lottery-like surprises."},
+        {"name": "JUMP_SIGN_BAL120", "expression": "ts_mean((((returns - mkt_ret) > 0.05) - ((returns - mkt_ret) < -0.05)), 120)", "mechanism": "This is the balance between up-jumps and down-jumps, and the factor is used with its predictive sign, so the long side is stocks whose large moves lean in the direction that persists rather than reverses."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N130",
+      "hypothesis": "Board context and attention: limit-ups on broad rally days are beta-driven rather than stock-specific, limit-downs on heavy relative attention are capitulation that clears sellers, and boards reached from low pre-board attention are news-driven and genuine.",
+      "reason": "Separating news-driven from herd-driven limit events, using market breadth and cross-sectional attention rank, shows which board histories point to future winners.",
+      "factors": [
+        {"name": "BOARD_BREADTH_SHARE250", "expression": "-((ts_sum((limit_up * (mkt_breadth > 0.7)), 250) / (ts_sum(limit_up, 250) + 1)))", "mechanism": "This is the share of a stock's limit-ups that came on broad rally days, and top-ranked stocks hit boards on idiosyncratic news rather than herd rallies, so their boards reflect real repricing."},
+        {"name": "LIMITDOWN_ATTN_RANK250", "expression": "(ts_sum(where((limit_down > 0.5), rank(dollar_volume), 0), 250) / (ts_sum(limit_down, 250) + 1))", "mechanism": "Limit-downs traded on high relative attention mean sellers were cleared, and top-ranked stocks had capitulation rather than a locked, unresolved overhang, so they rebound."},
+        {"name": "PRE_BOARD_ATTN240", "expression": "-((ts_sum(where((limit_up > 0.5), delay(ts_mean(rank(dollar_volume), 5), 1), 0), 240) / (ts_sum(limit_up, 240) + 1)))", "mechanism": "This is the average attention rank in the week before each limit-up, and top-ranked stocks hit boards from quiet bases, which points to news-driven boards that follow through rather than pumped retail boards."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N14",
+      "hypothesis": "The shape of idio returns on attention days: winners have attention days that are neither lottery-skewed nor dominated by explosive upside relative to crashes, and their largest attention-day shock lies far in the past.",
+      "reason": "Retail attention days carry the lottery and overreaction behaviour that later reverses, so the distribution and timing of idio moves on those days show overpricing.",
+      "factors": [
+        {"name": "SPIKE_IDIO_SKEW120", "expression": "-(ts_skew(where((volume > (1.5 * ts_median(volume, 60))), (returns - mkt_ret), 0), 120))", "mechanism": "This is the skewness of idio returns on heavy-volume days, and top-ranked stocks have no positively skewed attention days, so they are not lottery targets with inflated prices."},
+        {"name": "SPIKE_TAIL_RATIO120", "expression": "((0.01 - ts_min(where((volume > (1.5 * ts_median(volume, 60))), (returns - mkt_ret), 0), 120)) / (ts_max(where((volume > (1.5 * ts_median(volume, 60))), (returns - mkt_ret), 0), 120) + 0.01))", "mechanism": "This compares the worst to the best idio move on heavy days, and top-ranked stocks had crashes rather than explosive upside on attention days, which leaves room to rebound instead of a lottery premium to unwind."},
+        {"name": "SPIKE_ABSMOVE_AGE120", "expression": "ts_argmax(where((volume > (1.5 * ts_median(volume, 60))), abs((returns - mkt_ret)), 0), 120)", "mechanism": "This is the days since the largest absolute idio move on a heavy-volume day, and top-ranked stocks had their attention shock long ago, so the overreaction has already reversed."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N145",
+      "hypothesis": "Asymmetric resolution of intraday excursions: winners recover more of their intraday dips than they give back of their intraday surges, and their whipsaw days resolve in their idiosyncratic favour.",
+      "reason": "How a stock closes after large intraday excursions shows whether dip buyers or surge sellers dominate, which is a sign of the direction of underlying demand.",
+      "factors": [
+        {"name": "SURGE_GIVEBACK120", "expression": "-(ts_mean(where(((high - delay(close, 1)) > (0.05 * delay(close, 1))), ((high - close) / delay(close, 1)), 0), 120))", "mechanism": "This is the average giveback from the high on days that surged more than 5% intraday, and top-ranked stocks hold their surges, which shows sustained demand rather than pump-and-dump selling."},
+        {"name": "DIP_SURGE_CAPTURE120", "expression": "(ts_mean(where((low < (0.96 * delay(close, 1))), ((close - low) / delay(close, 1)), 0), 120) / (ts_mean(where((high > (1.04 * delay(close, 1))), ((high - close) / delay(close, 1)), 0), 120) + 0.0001))", "mechanism": "This compares dip recovery with surge giveback, and top-ranked stocks are bought on dips and not sold into strength, which is an asymmetric demand profile that predicts winners."},
+        {"name": "WHIPSAW_RESOLVE120", "expression": "ts_mean(where((((high > (1.04 * delay(close, 1))) * (low < (0.96 * delay(close, 1)))) > 0.5), sign((returns - mkt_ret)), 0), 120)", "mechanism": "On days that swing both 4% above and below the prior close, this records whether the stock closes ahead of the market, and top-ranked stocks resolve their contested sessions upward, showing that buyers win the battle."}
+      ]
+    }
+  ]
+}

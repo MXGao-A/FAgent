@@ -144,7 +144,9 @@
   "VOLRISE_GAPUP_FREQ120": "-(ts_mean(((open > (1.02 * delay(close, 1))) * (ts_std(returns, 5) > ts_std(returns, 20))), 120))",
   "CRASH_SUPPORT_FREQ120": "ts_mean(((returns < -0.05) * (close > (1.03 * low))), 120)",
   "QUIET_CLOSE_ABOVE_VWAP_FREQ120": "ts_mean(((close > vwap) * (dollar_volume < ts_median(dollar_volume, 60))), 120)",
-  "LOUD_CLOSE_BELOW_VWAP_FREQ120": "-(ts_mean(((close < vwap) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))"
+  "LOUD_CLOSE_BELOW_VWAP_FREQ120": "-(ts_mean(((close < vwap) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))",
+  "COST_BASIS_DISPERSION120": "-((ts_std(vwap, 120) / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))))",
+  "SELLOFF_VOLUME_RESP120": "-((ts_sum(where((mkt_breadth < 0.3), (dollar_volume / (ts_mean(dollar_volume, 20) + 1)), 0), 120) / (ts_sum((mkt_breadth < 0.3), 120) + 1)))"
  },
  "origin": {
   "ROC0": "seed",
@@ -285,7 +287,9 @@
   "VOLRISE_GAPUP_FREQ120": "round 23",
   "CRASH_SUPPORT_FREQ120": "round 23",
   "QUIET_CLOSE_ABOVE_VWAP_FREQ120": "round 23",
-  "LOUD_CLOSE_BELOW_VWAP_FREQ120": "round 23"
+  "LOUD_CLOSE_BELOW_VWAP_FREQ120": "round 23",
+  "COST_BASIS_DISPERSION120": "round 24",
+  "SELLOFF_VOLUME_RESP120": "round 24"
  },
  "family": {
   "ROC0": "ROC0",
@@ -426,7 +430,9 @@
   "VOLRISE_GAPUP_FREQ120": "GAP_TRAP_FREQ120",
   "CRASH_SUPPORT_FREQ120": "CRASH_SUPPORT_FREQ120",
   "QUIET_CLOSE_ABOVE_VWAP_FREQ120": "QUIET_CLOSE_ABOVE_VWAP_FREQ120",
-  "LOUD_CLOSE_BELOW_VWAP_FREQ120": "LOUD_CLOSE_BELOW_VWAP_FREQ120"
+  "LOUD_CLOSE_BELOW_VWAP_FREQ120": "LOUD_CLOSE_BELOW_VWAP_FREQ120",
+  "COST_BASIS_DISPERSION120": "COST_BASIS_DISPERSION120",
+  "SELLOFF_VOLUME_RESP120": "SELLOFF_VOLUME_RESP120"
  },
  "stats": {
   "IVOL20": {
@@ -1975,6 +1981,32 @@
     "v2021": 1.04
    },
    "turnover": 0.008
+  },
+  "COST_BASIS_DISPERSION120": {
+   "rank_ic": {
+    "v2019": 0.0241,
+    "v2020": 0.0215,
+    "v2021": 0.0276
+   },
+   "long_bp": {
+    "v2019": 0.53,
+    "v2020": 1.25,
+    "v2021": 1.54
+   },
+   "turnover": 0.001
+  },
+  "SELLOFF_VOLUME_RESP120": {
+   "rank_ic": {
+    "v2019": 0.0244,
+    "v2020": 0.0225,
+    "v2021": 0.0147
+   },
+   "long_bp": {
+    "v2019": 0.66,
+    "v2020": 0.11,
+    "v2021": 3.59
+   },
+   "turnover": 0.009
   }
  },
  "tree": {
@@ -5297,7 +5329,9 @@
    "hypothesis": "The shape of the return distribution's tails, separate from its volatility and skew, matters: fat-tailed stocks whose risk comes from rare large moves are lottery-like and overpriced, while stocks whose returns are spread evenly (thin tails) are underpriced.",
    "reason": "Retail investors overweight rare extreme outcomes, so stocks with high kurtosis attract speculative demand and subsequently underperform; scale-free tail ratios remove the volatility level that is already in the library.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Tail-shape ratios (quantile width, MAD/std, IQR/range) are noise (|IC| <= 0.008, sign flips); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5310,7 +5344,9 @@
    "hypothesis": "Where the close settles relative to the day's vwap on heavy versus light trading days reveals who controls the order book: closes below vwap on loud days show distribution by informed sellers, closes above vwap on quiet days show patient accumulation.",
    "reason": "Large sellers unloading into retail attention push the close below the average traded price on high-volume days; such stocks keep underperforming, while quiet closes above vwap reflect demand without hype.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Productive: LOUD_CLOSE_BELOW_VWAP_FREQ120 and QUIET_CLOSE_ABOVE_VWAP_FREQ120 joined (IC 0.009-0.026); the loud close-vwap gap average is just below threshold (0.0145); theme now covered."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -5323,7 +5359,9 @@
    "hypothesis": "New 20-day highs and lows mean different things by volume: new highs made on light volume reflect supply exhaustion and steady demand, while new lows made on heavy volume reflect informed or forced selling that persists.",
    "reason": "Breakouts with crowds are chased and reverse, but quiet breakouts are under-noticed; heavy-volume breakdowns signal information that is slowly incorporated.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Volume-conditioned 20-day new highs and lows all flip sign (|IC| <= 0.012); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5336,7 +5374,9 @@
    "hypothesis": "End-of-day price marking: stocks whose close deviates erratically from the day's vwap, and whose closing deviations are given back the next day, have closes set by thin late-day flows rather than consensus value.",
    "reason": "Closing-price pressure by small traders or manipulators creates noisy, reverting closes; stocks with stable close-vwap relations have reliable price discovery and avoid the subsequent give-back.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Close-vwap dispersion is strong (IC ~0.036) but a repeat; closing-mark giveback is weak (0.009) and persistence is noise; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5349,7 +5389,9 @@
    "hypothesis": "Instead of extreme price events, look at extreme volume events and what follows them: volume blowouts that collapse the next day are pump-like attention bursts, while heavy volume absorbed without price change shows deep two-sided interest.",
    "reason": "Short-lived attention spikes lead to overpricing and reversal, while absorption days show large holders transacting at stable prices, which precedes better returns.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Aftermath of volume blowouts (pump-collapse, absorption, post-spike drift) is weak or unstable (|IC| <= 0.012); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5362,7 +5404,9 @@
    "hypothesis": "Instead of the size of the overnight gap, look at whether the opening price becomes the day's extreme: opening at the high and selling off all day shows sellers using the open to distribute, opening at the low and rallying shows buyers stepping in after the open.",
    "reason": "The open in A-shares is set by retail call-auction orders; days where the open is the high reveal overenthusiastic auction demand that is faded by informed traders, and stocks prone to this underperform.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Opening at the day's high or low and open location in the range are noise (|IC| <= 0.011, sign flips); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5375,7 +5419,9 @@
    "hypothesis": "Instead of contemporaneous return-volatility co-movement, measure what volatility predicts next: in speculative stocks past volatility attracts fresh traders and subsequent relative returns, a volatility-chasing pattern that ends in overpricing.",
    "reason": "Lottery-seeking investors chase recently volatile stocks; stocks whose turnover and returns respond to their own lagged volatility are attention-driven and later underperform.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "Lagged volatility vs activity is just below threshold (0.014); volatility feedback flips sign and lagged range vs relative return is weak; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5388,7 +5434,9 @@
    "hypothesis": "Crash events reveal more when combined with liquidity: crashes on cross-sectionally illiquid books are liquidity damage that recurs, declines that continue on drying volume show no buyers, and crashes that close well off the low show depth absorbing the selling.",
    "reason": "Stocks with repeated thin-book crashes carry a liquidity risk that is not compensated in a retail market, while crash days with intraday support mark stocks with real demand.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "CRASH_SUPPORT_FREQ120 joined (IC ~-0.018); dry follow-through is strong but crowded into the full CRASH family; illiquid-rank crash is weak (0.012)."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -5401,7 +5449,9 @@
    "hypothesis": "Opening gaps on thin books are fragile while gaps absorbed by heavy trading are informative: gap-ups on light traded value are retail overnight pushes that fade, and gap-downs bought back on heavy volume show deep demand.",
    "reason": "A gap made without trading depth reflects order imbalance rather than information and reverses; volume-confirmed gap absorption signals informed buying.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "LOUD_GAPDOWN_BUYBACK_FREQ120 joined (IC -0.020 to -0.031); wide gap with wide range is a 0.76 copy of BIG_GAP_FREQ120; thin gap-up is weak."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -5414,11 +5464,143 @@
    "hypothesis": "Gaps and volatility interact: in speculative stocks up-gaps arrive with expanding intraday ranges and in rising-volatility regimes, and volatile days are followed by overnight gaps as retail orders chase; normal stocks show no such link.",
    "reason": "Overnight gaps that co-move with volatility reflect attention-driven retail order flow, which overprices the stock; stocks without this link have information-driven opens and earn higher returns.",
    "round": 23,
-   "notes": [],
+   "notes": [
+    "VOLRISE_GAPUP_FREQ120 joined (IC 0.020-0.025, positive long bp all years); gap-range and lagged-vol-gap correlations are noise; regime-conditioned gap counts work, correlations do not."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.02197
+  },
+  "N231": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Within the small-cap pool, the gap between the cap-weighted benchmark and the equal-weighted pool return is a size/style factor; stocks whose relative returns load on (or lead/lag) this style spread and on market breadth carry a style risk premium or mispricing.",
+   "reason": "Style exposures inside CSI 1000 (larger vs smaller members, broad vs narrow rallies) are priced differently by retail flows and rotate slowly, so exposure measured over months should predict next-period relative returns.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0068
+  },
+  "N232": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Risk-adjusted and consistent relative strength over long horizons differs from raw momentum: steady outperformance with low tracking noise reflects gradual information diffusion, while relative strength far below its recent best marks fading names.",
+   "reason": "Raw momentum reverses in A-shares because it is driven by lottery spikes, but smooth, consistent relative strength is under-reacted to and tends to persist.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0099
+  },
+  "N233": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Capital gains overhang: the volume-weighted cost basis of recent holders anchors selling decisions (disposition effect), so stocks trading above their holders' average cost face less overhead supply.",
+   "reason": "Holders sitting on losses sell into rallies to break even, capping price; stocks whose cost basis is below the price have no trapped supply and drift up.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0244
+  },
+  "N234": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How a stock behaves on broad market rallies and broad sell-offs (extreme breadth days) reveals its investor base: stocks that hold up in broad sell-offs without panic volume have committed holders, while stocks that lag broad rallies are neglected.",
+   "reason": "Extreme-breadth days are dominated by index-level and sentiment flows, so a stock's relative response then is a clean measure of how sticky its ownership is.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02053
+  },
+  "N235": {
+   "parent": "N74",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how often extreme down events occur, measure their timing: how long ago the worst day, the lowest close and the quietest trading day happened tells whether a stock is in a fresh decline, a recovery, or post-neglect revival.",
+   "reason": "Recency of extremes captures the phase of a stock's cycle (fresh shock vs digested shock), which event frequencies cannot, and recent shocks keep reverberating through retail flows.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01253
+  },
+  "N236": {
+   "parent": "N214",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how a gap is filled within the day, look at session sequencing: whether yesterday's intraday strength or late-day push above vwap carries into the next open shows chasing by overnight retail orders.",
+   "reason": "When strong intraday sessions are routinely followed by gap-ups, overnight buyers are chasing and pay a premium that reverses; stocks without this chasing are fairly priced.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0273
+  },
+  "N237": {
+   "parent": "N43",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how volatility responds to returns, measure how trading activity responds to past returns (disposition effect): heavy trading after gains means holders rush to realise profits, while heavy trading after losses means capitulation.",
+   "reason": "The disposition effect creates selling pressure on winners and holding of losers; the strength of this activity response identifies stocks whose price lags fundamentals.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01923
+  },
+  "N238": {
+   "parent": "N74",
+   "second_parent": "N169",
+   "op": "crossover",
+   "hypothesis": "Crash events mean different things by price impact: crashes on deep, liquid books are informed exits, crashes with large drops on little relative volume are thin-book liquidity accidents, and plunges absorbed by deep books that recover show support.",
+   "reason": "Liquidity accidents revert while informed exits persist, so separating crashes by depth sharpens the crash signal without duplicating plain crash counts.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0
+  },
+  "N239": {
+   "parent": "N214",
+   "second_parent": "N67",
+   "op": "crossover",
+   "hypothesis": "Opening gaps combined with the direction of volume change: gap-ups whose next day volume fades lack follow-through, gap-downs on shrinking volume are orderly, and the net count of volume-expanding up versus down gaps shows who drives overnight flow.",
+   "reason": "Gaps reflect overnight order flow; whether volume expands or contracts around them tells if the gap is backed by real participation or by thin retail orders that reverse.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.03123
+  },
+  "N240": {
+   "parent": "N214",
+   "second_parent": "N43",
+   "op": "crossover",
+   "hypothesis": "Gaps read differently by volatility regime: gap-ups in calm regimes are informed news, gap-downs right after a large drop are leverage-driven cascades, and gaps that precede rising volatility are speculative.",
+   "reason": "VOLRISE_GAPUP_FREQ120 showed regime-conditioned gap counts work; extending to calm regimes and cascade gap-downs captures different stocks.",
+   "round": 24,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0248
   }
  },
  "rounds": [
@@ -6183,6 +6365,42 @@
    "library_size": 139,
    "families": 73,
    "seconds": 78.4
+  },
+  {
+   "round": 24,
+   "expanded": [
+    "N231",
+    "N232",
+    "N233",
+    "N234",
+    "N235",
+    "N236",
+    "N237",
+    "N238",
+    "N239",
+    "N240"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 8,
+    "weak": 8,
+    "correlated": 2,
+    "accepted": 2,
+    "unoriginal": 1,
+    "crowded": 4,
+    "overused": 2,
+    "empty": 2,
+    "invalid": 1
+   },
+   "accepted": 2,
+   "library_size": 141,
+   "families": 75,
+   "seconds": 70.3
   }
  ],
  "families_ready": true
