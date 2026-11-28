@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N31", "note": "Vol-of-vol was positive in 2019-20 but flipped in 2021 (VOLVOL60 -0.0014) and the range version was a structural copy of RANGE; volatility uncertainty adds no stable signal beyond the RANGE family."},
+    {"node": "N32", "note": "Down-market resilience measures were weak or flipped (best |IC| 0.0119 in 2019 only) and relied on the over-used market-return sub-formula; conditional relative strength on down days carries no stable information."},
+    {"node": "N33", "note": "Amihud trend had a stable negative sign (-0.009 to -0.0125) but stayed below 0.015, while Amihud stability flipped in 2021; price-impact changes are a weak short-side signal, close to the turnover trend."},
+    {"node": "N34", "note": "Upward-minus-downward reach had a consistent negative sign but mean 0.0135, just below threshold; removing the return component killed it (0.0015), so reach asymmetry is mostly a disguised short-term reversal."},
+    {"node": "N35", "note": "Roll spread, small-move frequency and bounce ratio all flipped sign with |IC| < 0.01 in most years; friction measures from daily bars are too noisy in liquid CSI 300 names."},
+    {"node": "N36", "note": "Lagged market correlation was weak (0.0067) and the delay-ratio was too complex; price-adjustment speed to market news is not detectable at daily frequency in large caps."},
+    {"node": "N37", "note": "Same-month-last-year return, intraday and volume seasonality were all weak (<0.01) and only 2020 showed anything; calendar seasonality is absent in CSI 300."},
+    {"node": "N38", "note": "Idiosyncratic and smooth momentum combined with low attention reached IC 0.025-0.034 but were 0.82/0.73 copies of MOM_LOWATTN and DVOL_STABILITY60, and 2021 long bp stayed negative; the momentum-attention space is saturated."},
+    {"node": "N39", "note": "Non-spike idiosyncratic momentum was strong in 2019-20 (0.02, 0.034) but flipped in 2021, and rank combinations with existing factors were unstable or structural copies; 2021 momentum crash dominates all long-horizon momentum variants."},
+    {"node": "N40", "note": "The three-term VOLPEAK_AGE_SMOOTH_MOM was accepted with stable IC (0.018-0.032), the best 2021 IC among momentum hybrids; two-term rank combinations count as copies, so new crossovers must add a genuinely new third ingredient."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Stocks that repeatedly set new short-term highs are in a persistent, broad-based buying regime, while frequent new lows mark persistent selling; the frequency of breakouts, not the size of the move, carries the information.",
+      "reason": "Breakout frequency captures trend persistence in a counting form that is less sensitive to single large moves than returns, so it should be less correlated with ROC families while keeping the slow-diffusion signal.",
+      "factors": [
+        {"name": "NEWHIGH_FREQ60", "expression": "ts_mean((close >= ts_max(close, 20)), 60)", "mechanism": "Counts the share of the last 60 days on which the close was a 20-day high; stocks with many breakouts are under steady accumulation and should keep outperforming."},
+        {"name": "NEWHIGH_MINUS_NEWLOW60", "expression": "(ts_mean((close >= ts_max(close, 20)), 60) - ts_mean((close <= ts_min(close, 20)), 60))", "mechanism": "Net breakout frequency (highs minus lows) measures the balance of persistent buying and selling, so the top-ranked stocks are those with the most one-sided buying pressure."},
+        {"name": "NEWHIGH_FREQ120_LAG20", "expression": "delay(ts_mean((high >= ts_max(high, 60)), 120), 20)", "mechanism": "Frequency of 60-day high breakouts over six months, skipping the last month to avoid reversal, tests whether long-run trend persistence predicts continued drift for the top names."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The depth and recency of a stock's recent drawdown measure crash risk and forced-seller overhang: stocks deep in a drawdown, or that only recently made their low, keep underperforming, while those that bottomed long ago have absorbed their sellers.",
+      "reason": "Drawdown measures are path-dependent and nonlinear in price, so they capture crash and capitulation dynamics that point-to-point momentum misses.",
+      "factors": [
+        {"name": "MAX_DRAWDOWN120", "expression": "ts_min((close / ts_max(close, 60)), 120)", "mechanism": "The worst 60-day peak-to-current ratio over the last 120 days measures crash severity; stocks with the shallowest drawdowns (top rank) carry less overhang and crash risk and should outperform."},
+        {"name": "DAYS_SINCE_LOW120", "expression": "ts_argmin(close, 120)", "mechanism": "The position of the 120-day closing low tells how long ago capitulation happened; stocks whose low is long past have exhausted sellers and should drift up, while fresh lows signal ongoing selling."},
+        {"name": "DRAWDOWN_DURATION_RATIO", "expression": "(ts_argmin(close, 120) - ts_argmax(close, 120))", "mechanism": "The gap between the timing of the 120-day low and high distinguishes recovering stocks (low before high) from falling ones (high before low), ranking recovered names on top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistence of trading activity (how autocorrelated a stock's volume is, and how stable its cross-sectional liquidity rank is) reveals a stable institutional clientele versus bursty retail attention.",
+      "reason": "Autocorrelation and rank stability measure the dynamics of volume rather than its dispersion, so they should be informative about clientele without duplicating the DVOL_STABILITY family.",
+      "factors": [
+        {"name": "VOL_AUTOCORR60", "expression": "ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 60)", "mechanism": "High day-to-day autocorrelation of log volume means steady, predictable trading typical of institutional holders, so top-ranked stocks have a quality clientele and should outperform."},
+        {"name": "DVOL_RANK_STABILITY60", "expression": "-(ts_std(rank(dollar_volume), 60))", "mechanism": "Low volatility of a stock's cross-sectional dollar-volume rank removes market-wide swings and isolates stocks whose relative liquidity is steady, which should be less exposed to speculative attention bursts."},
+        {"name": "VOL_TREND_LINEARITY120", "expression": "-(ts_rsquare(log((volume + 1)), 120))", "mechanism": "A low R-squared of log volume on time means no strong attention trend in either direction, so the top names are not caught in a crowding build-up or an abandonment phase."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The term structure of volatility (short-window versus long-window risk) captures transitory risk shocks: stocks whose recent volatility is high relative to their own norm are in a temporary distress or hype episode and underperform as the shock fades.",
+      "reason": "A volatility ratio is scale-free and does not measure the level of volatility, so it is roughly orthogonal to the full RANGE family while still carrying the low-risk premium in its time dimension.",
+      "factors": [
+        {"name": "VOL_TERM20_120", "expression": "-((ts_std(returns, 20) / (ts_std(returns, 120) + 1e-12)))", "mechanism": "Low recent-to-long volatility ratio ranks stocks that are calmer than their own history on top; these have no active risk shock and should beat names in a volatility spike."},
+        {"name": "LOGRANGE_TERM10_120", "expression": "-((ts_mean(log((high / low)), 10) / (ts_mean(log((high / low)), 120) + 1e-12)))", "mechanism": "Uses the log high-low range instead of close-to-close returns to measure an intraday risk shock relative to the stock's norm; stocks with compressed recent ranges should outperform."},
+        {"name": "DOWNVOL_TERM20_120", "expression": "-((ts_std(min(returns, 0), 20) / (ts_std(min(returns, 0), 120) + 1e-12)))", "mechanism": "Recent downside volatility relative to its long-run level isolates fresh selling pressure; top-ranked stocks have no new downside shock and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of the dispersion of liquidity, the resilience of liquidity matters: in stocks with deep institutional liquidity, volume shocks revert quickly and do not feed into next-day volatility, while in fragile stocks shocks persist and raise risk.",
+      "reason": "Shock reversion and volume-to-volatility transmission are dynamic properties measured at the daily time scale, distinct from the 60-120 day level of volume dispersion in DVOL_STABILITY60.",
+      "factors": [
+        {"name": "VOLSHOCK_REVERSION60", "expression": "-(ts_corr(delta(log((volume + 1)), 1), delay(delta(log((volume + 1)), 1), 1), 60))", "mechanism": "Strongly negative autocorrelation of volume changes means shocks revert immediately (resilient liquidity); the factor ranks those stocks on top because their prices are less exposed to liquidity spirals."},
+        {"name": "VOL_AFTERSHOCK_RATIO", "expression": "-((ts_mean(volume, 10) / (ts_max(volume, 60) + 1)))", "mechanism": "Recent volume relative to the 60-day peak measures how far a stock has normalised after its last attention shock; top-ranked stocks have calmed down and should drift up as the shock unwinds."},
+        {"name": "VOL_TO_VOLATILITY_TRANSMISSION60", "expression": "-(ts_corr(delay(log((volume + 1)), 1), abs(returns), 60))", "mechanism": "Correlation of yesterday's volume with today's absolute return measures how much trading pressure moves the price; stocks with low transmission have deep liquidity and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Rather than co-movement with the market level, exposure to cross-sectional dispersion matters: stocks that outperform or attract trading on high-dispersion (stock-picking) days are favoured by informed investors, while stocks tied to the market average are herding vehicles.",
+      "reason": "Cross-sectional dispersion is a different systematic state variable than market return or market volume, so exposures to it should be uncorrelated with the MKT_CORR60 and commonality factors.",
+      "factors": [
+        {"name": "DISPERSION_RET_CORR60", "expression": "ts_corr(demean(returns), (abs(demean(returns)) - demean(abs(demean(returns)))), 60)", "mechanism": "The second argument recovers the day's mean absolute deviation; stocks whose relative returns are positive on high-dispersion days are those informed traders pick, so top names should keep outperforming."},
+        {"name": "DISPERSION_VOL_CORR60", "expression": "-(ts_corr(log((volume + 1)), (abs(demean(returns)) - demean(abs(demean(returns)))), 60))", "mechanism": "Stocks whose volume rises with market dispersion are traded on stock-picking days by informed flows; the sign is set so stocks with little sentiment-driven trading rank on top."},
+        {"name": "REL_DVOL_SLOPE60", "expression": "-(ts_slope(rank(dollar_volume), 60))", "mechanism": "A falling cross-sectional dollar-volume rank means the stock is losing attention relative to peers rather than with the market, so it is not crowded and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N18", "second_parent": "",
+      "hypothesis": "At the weekly time scale, idiosyncratic moves on low-volume days are liquidity-driven price pressure that reverts, while moves on heavy-volume days are information; short-horizon liquidity-provision reversal is a separate mechanism from long-horizon momentum.",
+      "reason": "Conditioning short-term reversal on low volume and using idiosyncratic or intraday returns separates the liquidity-provision premium from plain ROC5 reversal and from slow momentum.",
+      "factors": [
+        {"name": "LOWVOL_IDIO_REVERSAL5", "expression": "-(ts_sum(where((volume < ts_mean(volume, 20)), demean(returns), 0), 5))", "mechanism": "Sums idiosyncratic returns of the last week on below-average volume and flips the sign, so stocks that fell on thin trading (price pressure without news) rank on top and should rebound."},
+        {"name": "LOWVOL_INTRADAY_REVERSAL10", "expression": "-(ts_sum(where((volume < ts_mean(volume, 20)), log((close / open)), 0), 10))", "mechanism": "Intraday losses on quiet days over two weeks are non-informational selling pressure, so the most depressed names on thin volume should revert upward."},
+        {"name": "QUIET_MINUS_LOUD_REV10", "expression": "(rank(ts_sum(where((volume > (1.5 * ts_mean(volume, 20))), demean(returns), 0), 10)) - rank(ts_sum(where((volume < ts_mean(volume, 20)), demean(returns), 0), 10)))", "mechanism": "Ranks stocks whose recent heavy-volume idiosyncratic moves were up while quiet-day moves were down, combining information continuation with liquidity reversal for the long side."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N40", "second_parent": "N28",
+      "hypothesis": "Attention events matter through their timing and through the idiosyncratic price move they produced: a large firm-specific move on a heavy-volume day starts a mispricing that unwinds over the following weeks, so the age and direction of the last information event predict returns.",
+      "reason": "Combining the volume-peak timing that worked in N25/N40 with the idiosyncratic high-volume-day return of N28 measures the event itself rather than overall volume, which should add a new third ingredient instead of re-pairing existing factors.",
+      "factors": [
+        {"name": "INFO_EVENT_AGE120", "expression": "ts_argmax(where((volume > (2 * ts_mean(volume, 60))), abs(demean(returns)), 0), 120)", "mechanism": "Finds the timing of the largest idiosyncratic move on a heavy-volume day over 120 days; the event's age tells how far the attention-driven mispricing has unwound."},
+        {"name": "VOLRECORD_IDIO_RET120", "expression": "-(ts_sum(where((volume >= ts_max(volume, 60)), demean(returns), 0), 120))", "mechanism": "Sums idiosyncratic returns on days that set a 60-day volume record and flips the sign, because record-attention moves overshoot; top-ranked stocks fell on attention spikes and should recover."},
+        {"name": "EVENT_AGE_X_EVENT_RET", "expression": "(rank(ts_argmax(where((volume > (2 * ts_mean(volume, 60))), abs(demean(returns)), 0), 120)) - rank(ts_mean(where((volume > (2 * ts_mean(volume, 60))), demean(returns), 0), 120)))", "mechanism": "Ranks stocks whose last information event is old and whose heavy-volume idiosyncratic returns were negative, so their overreaction has had time to unwind and they should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N22", "second_parent": "N18",
+      "hypothesis": "Long-horizon winners are most likely to keep winning when their liquidity is stable, because the trend was built by patient institutional buying rather than by speculative bursts; momentum should be scaled or conditioned by liquidity stability rather than added to it.",
+      "reason": "Interactions (products, ratios, conditioning) of momentum with liquidity stability give a different ranking from the sum that was a 0.73 copy of DVOL_STABILITY60.",
+      "factors": [
+        {"name": "MOM_PER_DVOL_INSTABILITY", "expression": "(((delay(close, 20) / delay(close, 250)) - 1) / (ts_std(log((dollar_volume + 1)), 120) + 0.1))", "mechanism": "Divides 12-1 momentum by the volatility of log dollar volume, so winners whose gains came with steady liquidity rank on top and losers with erratic liquidity rank at the bottom."},
+        {"name": "STABLE_LIQ_DAY_MOM", "expression": "delay(ts_sum(where((abs(log(((volume + 1) / (ts_mean(volume, 20) + 1)))) < 0.3), demean(returns), 0), 200), 20)", "mechanism": "Accumulates idiosyncratic returns only on days with normal volume (within about 30% of the monthly mean), isolating trend built by steady trading rather than by quiet or spike days."},
+        {"name": "MOM_RANK_X_STABILITY_RANK", "expression": "(rank(delay(ts_sum(returns, 200), 20)) * rank(-(ts_std(log((dollar_volume + 1)), 120))))", "mechanism": "The product of ranks only rewards stocks that are both long-horizon winners and liquidity-stable, sharpening the top quintile instead of averaging the two signals."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N18", "second_parent": "N28",
+      "hypothesis": "Long-horizon momentum persists when the stock's idiosyncratic returns are not driven by heavy-volume sentiment days: winners whose relative performance is decoupled from volume, or rarely punctuated by volume spikes, are diffusing information slowly.",
+      "reason": "Measuring the volume-idiosyncratic-return link and the frequency of spike days gives new ingredients beyond turnover trend and market correlation, which were already used in MOM_LOWATTN and MOM_LOW_MKTCORR.",
+      "factors": [
+        {"name": "MOM_MINUS_SPIKE_FREQ", "expression": "(rank(delay(ts_sum(demean(returns), 200), 20)) - rank(ts_mean((volume > (1.5 * ts_mean(volume, 20))), 120)))", "mechanism": "Ranks idiosyncratic 12-1 winners that rarely have volume spikes on top, because their trend is not crowded and should keep drifting."},
+        {"name": "MOM_MINUS_IDIO_VOL_CORR", "expression": "(rank((delay(close, 20) / delay(close, 250))) - rank(ts_corr(demean(returns), log((volume + 1)), 60)))", "mechanism": "Favours long-horizon winners whose relative returns are not tied to their trading volume, meaning gains are not sentiment-driven and should persist."},
+        {"name": "SPIKE_MINUS_QUIET_IDIO120", "expression": "(ts_mean(where((volume > (1.5 * ts_mean(volume, 20))), demean(returns), 0), 120) - ts_mean(where((volume < ts_mean(volume, 20)), demean(returns), 0), 120))", "mechanism": "Contrasts idiosyncratic returns on spike days against quiet days over six months; after flipping to its predictive sign, stocks drifting up quietly while not chasing spikes should rank on top."}
+      ]
+    }
+  ]
+}
