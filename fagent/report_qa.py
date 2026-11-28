@@ -123,6 +123,7 @@ def main(argv=None) -> None:
                 pred, it = qa_predict(ws, lib, params=dict(seed=seed))
             else:
                 pred, it = linear_predict(ws, lib, args.model)
+            ws.unlocked.add("test")                      # this is the final report: the test period is read here
             save_pred(out, key, ws, pred)
             if done:                                     # backfill of the predictions only; the metrics are unchanged
                 print(key, "prediction saved", flush=True)
