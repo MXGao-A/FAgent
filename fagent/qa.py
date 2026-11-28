@@ -123,3 +123,73 @@ def qa_evaluate(ws, pred: np.ndarray, segment: str = "test", deal: str = "open",
     d = ws.daily_ic(pred, segment, rank=True)
     m["RankIC_by_year"] = {int(k): round(float(v), 4) for k, v in d.groupby(d.index.year).mean().items()}
     return m
+
+
+# --------------------------------------------------------------------------- linear combiners on the same features
+RIDGE_GRID = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0, 1000.0)     # penalty on the (per-row) Gram matrix
+LASSO_GRID = (1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2)
+
+
+def _block(ws, exprs: list[str], mask: np.ndarray, learn: bool) -> tuple[np.ndarray, np.ndarray]:
+    """Same feature processing as qa_predict (infer processors; learn blocks also drop unlabeled rows and re-rank)."""
+    day, ok = ws.day, np.isfinite(ws.label)
+    rows = np.flatnonzero(mask)
+    keep = ok[rows] if learn else np.ones(len(rows), bool)
+    x = np.empty((int(keep.sum()), len(exprs)), dtype=np.float32)
+    for j, e in enumerate(exprs):
+        f = qa_feature(np.asarray(ws.column(e))[rows], day[rows])
+        x[:, j] = cs_rank_norm(f[keep], day[rows][keep]) if learn else f
+    return x, rows[keep]
+
+
+def _lasso_cd(G: np.ndarray, b: np.ndarray, alpha: float, w0: np.ndarray | None = None, iters: int = 2000,
+              tol: float = 1e-9) -> np.ndarray:
+    """Coordinate descent for min 1/2 w'Gw - b'w + alpha |w|_1 (G, b from centred data, divided by n)."""
+    w = np.zeros(len(b)) if w0 is None else w0.copy()
+    d = np.diag(G).copy()
+    d[d <= 0] = 1e-12
+    r = b - G @ w                          # gradient residual: b - Gw
+    for _ in range(iters):
+        delta = 0.0
+        for j in range(len(b)):
+            rho = r[j] + d[j] * w[j]
+            new = np.sign(rho) * max(abs(rho) - alpha, 0.0) / d[j]
+            if new != w[j]:
+                r -= G[:, j] * (new - w[j])
+                delta = max(delta, abs(new - w[j]))
+                w[j] = new
+        if delta < tol:
+            break
+    return w
+
+
+def linear_predict(ws, lib: dict[str, str], model: str, segments=("valid", "test")) -> tuple[np.ndarray, dict]:
+    """Ridge or Lasso on QuantaAlpha's features and rank-normalised label, fitted on 2016-2020; the penalty is
+    chosen by Rank IC on the 2021 validation year only."""
+    exprs = list(lib.values())
+    x, r = _block(ws, exprs, ws.segment["train"], True)
+    y = cs_rank_norm(ws.label[r].astype(float), ws.day[r]).astype(np.float64)
+    n = len(y)
+    mu = x.mean(axis=0, dtype=np.float64)
+    G = (x.T @ x).astype(np.float64) / n - np.outer(mu, mu)
+    b = (x.T @ y) / n - mu * y.mean()
+    del x
+    blocks = {s: _block(ws, exprs, ws.segment[s], False) for s in segments}
+    grid = RIDGE_GRID if model == "ridge" else LASSO_GRID
+    scan, best, w_prev = {}, None, None
+    for a in grid:
+        if model == "ridge":
+            w = np.linalg.solve(G + a * np.eye(len(b)), b)
+        else:
+            w = w_prev = _lasso_cd(G, b, a, w_prev)
+        pred = np.full(len(ws.day), np.nan)
+        xv, rv = blocks["valid"]
+        pred[rv] = (xv - mu.astype(np.float32)) @ w.astype(np.float32)
+        scan[str(a)] = float(ws.ic(pred, "valid")["RankIC"])
+        if best is None or scan[str(a)] > scan[str(best[0])]:
+            best = (a, w)
+    a, w = best
+    pred = np.full(len(ws.day), np.nan)
+    for s, (xs, rs) in blocks.items():
+        pred[rs] = (xs - mu.astype(np.float32)) @ w.astype(np.float32)
+    return pred, {"penalty": a, "scan": scan, "nonzero": int((np.abs(w) > 0).sum())}

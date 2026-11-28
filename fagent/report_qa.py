@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from . import data
 from .alpha158 import alpha158_full
 from .pipeline import Workspace
-from .qa import QA_ALPHA20, qa_evaluate, qa_predict
+from .qa import QA_ALPHA20, linear_predict, qa_evaluate, qa_predict
 from .report_v3 import libraries
 from .v3 import LOCKED_V3, SPLITS_V3
 
@@ -69,6 +70,7 @@ def main(argv=None) -> None:
     ap.add_argument("--horizon", type=int, default=1)
     ap.add_argument("--every", type=int, default=1, help="rebalance every k days")
     ap.add_argument("--ndrop", type=int, default=5)
+    ap.add_argument("--model", default="lgb", choices=["lgb", "ridge", "lasso"])
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -84,14 +86,23 @@ def main(argv=None) -> None:
     for name, lib in all_libraries().items():
         if args.libs and name not in args.libs:
             continue
-        for seed in args.seeds:
-            key = f"{args.tag}|{name}|{args.deal}" + setting + ("" if seed == 42 else f"|seed{seed}")
+        for seed in (args.seeds if args.model == "lgb" else [42]):     # linear models are deterministic
+            key = f"{args.tag}|{name}|{args.deal}" + setting + ("" if seed == 42 else f"|seed{seed}") + \
+                ("" if args.model == "lgb" else f"|{args.model}")
             if key in res and "IC_ranklabel" in res[key]["test"]:
                 continue
-            pred, it = qa_predict(ws, lib, params=dict(seed=seed))
+            if args.model == "lgb":
+                pred, it = qa_predict(ws, lib, params=dict(seed=seed))
+            else:
+                pred, it = linear_predict(ws, lib, args.model)
             m = qa_evaluate(ws, pred, "test", args.deal, every=args.every, n_drop=args.ndrop)
             res[key] = {"n_factors": len(lib), "best_iteration": it, "valid": ws.ic(pred, "valid"), "test": m}
-            (out / "results.json").write_text(json.dumps(res, indent=1, default=float))
+            # merge with the file as it is now (several evaluations may run at once), then write atomically
+            cur = json.loads((out / "results.json").read_text()) if (out / "results.json").exists() else {}
+            cur[key] = res[key]
+            tmp = out / f"results.json.{os.getpid()}"
+            tmp.write_text(json.dumps(cur, indent=1, default=float))
+            os.replace(tmp, out / "results.json")
             print(key, len(lib), "iter", it, "test IC %.4f RankIC %.4f ARR %.4f IR %.3f MDD %.3f" %
                   (m["IC"], m["RankIC"], m["ARR"], m["IR"], m["MDD"]), flush=True)
 
