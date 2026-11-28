@@ -43,7 +43,9 @@
   "STABLEDV_DAY_IDIO_MOM": "delay(ts_sum(where((dollar_volume < (1.3 * ts_mean(dollar_volume, 20))), demean(returns), 0), 200), 20)",
   "GAP_COMMONALITY60": "-(ts_corr((open / delay(close, 1)), ((open / delay(close, 1)) - demean((open / delay(close, 1)))), 60))",
   "NEG_RANGERANK_STD60": "-(ts_std(rank(((high - low) / close)), 60))",
-  "PEAKAGE_DVSTAB_VOLTERM": "-(((rank(ts_argmax(dollar_volume, 120)) + rank(ts_std(log((dollar_volume + 1)), 60))) + rank((ts_std(returns, 10) / (ts_std(returns, 120) + 0.0001)))))"
+  "PEAKAGE_DVSTAB_VOLTERM": "-(((rank(ts_argmax(dollar_volume, 120)) + rank(ts_std(log((dollar_volume + 1)), 60))) + rank((ts_std(returns, 10) / (ts_std(returns, 120) + 0.0001)))))",
+  "CALM_MOM120_MINUS_SPIKEFREQ": "(rank(delay(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 120), 20)) - rank(ts_mean((dollar_volume > (2 * ts_mean(dollar_volume, 60))), 120)))",
+  "PEAKAGE_MINUS_TROUGHAGE60": "(rank(ts_argmax(dollar_volume, 60)) - rank(ts_argmin(dollar_volume, 60)))"
  },
  "origin": {
   "ROC0": "seed",
@@ -85,7 +87,9 @@
   "STABLEDV_DAY_IDIO_MOM": "round 6",
   "GAP_COMMONALITY60": "round 6",
   "NEG_RANGERANK_STD60": "round 8",
-  "PEAKAGE_DVSTAB_VOLTERM": "round 8"
+  "PEAKAGE_DVSTAB_VOLTERM": "round 8",
+  "CALM_MOM120_MINUS_SPIKEFREQ": "round 9",
+  "PEAKAGE_MINUS_TROUGHAGE60": "round 9"
  },
  "family": {
   "ROC0": "ROC0",
@@ -127,7 +131,9 @@
   "STABLEDV_DAY_IDIO_MOM": "QUIET_MOM120_20",
   "GAP_COMMONALITY60": "GAP_COMMONALITY60",
   "NEG_RANGERANK_STD60": "NEG_RANGERANK_STD60",
-  "PEAKAGE_DVSTAB_VOLTERM": "DVOL_STABILITY60"
+  "PEAKAGE_DVSTAB_VOLTERM": "DVOL_STABILITY60",
+  "CALM_MOM120_MINUS_SPIKEFREQ": "QUIET_MOM120_20",
+  "PEAKAGE_MINUS_TROUGHAGE60": "DAYS_SINCE_VOLPEAK60"
  },
  "stats": {
   "MOM_250_20": {
@@ -389,6 +395,32 @@
     "v2021": -0.67
    },
    "turnover": 0.039
+  },
+  "CALM_MOM120_MINUS_SPIKEFREQ": {
+   "rank_ic": {
+    "v2019": 0.0276,
+    "v2020": 0.0262,
+    "v2021": 0.0088
+   },
+   "long_bp": {
+    "v2019": 0.74,
+    "v2020": 5.17,
+    "v2021": -1.43
+   },
+   "turnover": 0.005
+  },
+  "PEAKAGE_MINUS_TROUGHAGE60": {
+   "rank_ic": {
+    "v2019": -0.0173,
+    "v2020": -0.0101,
+    "v2021": -0.0223
+   },
+   "long_bp": {
+    "v2019": 1.6,
+    "v2020": 1.13,
+    "v2021": 0.56
+   },
+   "turnover": 0.054
   }
  },
  "tree": {
@@ -1461,7 +1493,9 @@
    "hypothesis": "Asymmetry between downside and upside risk (semi-volatility and tail shape) is priced separately from total volatility: stocks whose risk is concentrated on the downside are avoided by institutions and carry crash premia, while upside-skewed risk is overpriced.",
    "reason": "Semi-variance ratios and tail asymmetry are scale-free, so they are largely orthogonal to the RANGE/volatility family while capturing crash-risk aversion and lottery demand.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "Semi-volatility ratios and tail asymmetry were weak (|IC| <= 0.0081) or flipped sign; downside-vs-upside risk asymmetry carries no stable signal in CSI 300."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1474,7 +1508,9 @@
    "hypothesis": "Lottery demand: retail investors chase stocks that recently produced extreme single-day gains relative to their normal volatility, temporarily overpricing them.",
    "reason": "The MAX effect is well documented in A-shares where retail participation is high; normalising by volatility separates it from the volatility family.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "Lottery measures (max-to-vol, idiosyncratic max+min) were weak (<= 0.0089) and the rank-extreme frequency was empty; the lottery premium is absent among large caps."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1487,7 +1523,9 @@
    "hypothesis": "The shape of the trading-volume distribution, not its level or dispersion, reveals how often a stock is hit by bursts of attention: right-skewed, peak-dominated volume marks event-driven speculative trading.",
    "reason": "Volume skewness and peak-to-median ratios capture rare attention bursts that standard deviation dilutes, so they should be less correlated with the DVOL stability family.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "Volume-distribution shape had real IC (median/mean 0.0139-0.032, peak/median 0.021-0.035) but was a 0.72-0.88 copy of the full DVOL_STABILITY60 family; skewness flipped in 2021."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1500,7 +1538,9 @@
    "hypothesis": "Volume-confirmed direction (on-balance volume): when volume concentrates on up days rather than down days, informed buyers are accumulating, and the price keeps adjusting.",
    "reason": "Signed volume flow normalised by total volume is a volume-price interaction that differs from pure return momentum because it ignores return magnitude.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "On-balance-volume variants had a consistent negative sign but stayed weak (0.010-0.011) or flipped; volume-confirmed direction is a faint reversal proxy."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1513,7 +1553,9 @@
    "hypothesis": "Instead of trading-activity stability, the stability of a stock's relative price behaviour (its daily cross-sectional performance rank and where it closes against the day's average price) reflects a steady holder base.",
    "reason": "Rank-based dispersion removes the volatility level, and the close-vwap dispersion was stable but just below threshold, so scaled and longer variants may cross it.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "Range-rank stability (NEG_RANGERANK_STD60) was accepted with positive long bp every year; return-rank stability and scaled close-vwap dispersion flipped sign."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -1526,7 +1568,9 @@
    "hypothesis": "Instead of co-movement with market volume, feedback trading matters: when a stock's volume reacts strongly to its own previous-day return, retail trend-chasers dominate and prices overshoot.",
    "reason": "The lagged return-to-volume link measures investor type through the stock's own history, using a different lead-lag structure than contemporaneous commonality.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "Volume feedback to past returns was strong in 2019-20 but vanished in 2021; absolute and idiosyncratic feedback versions were stable but weak (0.009-0.012)."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1539,7 +1583,9 @@
    "hypothesis": "Instead of conditioning momentum on liquidity, information discreteness matters (frog in the pan): idiosyncratic gains that arrive as many small outperforming days are underreacted to, while gains from a few jumps are priced quickly.",
    "reason": "The frequency of outperforming days uses the sign of returns rather than their size, so it differs from cumulative return momentum while capturing gradual diffusion.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "Idiosyncratic up-day frequency had good IC (0.027/0.032/0.004) but was crowded into the full MOM_250_20 family (0.63); idiosyncratic information ratio was just weak (0.0143)."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1552,7 +1598,9 @@
    "hypothesis": "Stocks whose attention peak is long past, whose current activity has decayed well below that peak, and whose remaining liquidity is stable have finished unwinding hype and are held by patient investors.",
    "reason": "Peak age and liquidity stability each work; the new third ingredient (decay depth from the peak or the short-versus-long volatility term structure) separates them from the DVOL rank-stability copy.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "PEAKAGE_DVSTAB_VOLTERM was accepted with weak long side; peak-decay plus stability was short-only and the min-volume variant was a 0.94 copy."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -1565,7 +1613,9 @@
    "hypothesis": "Idiosyncratic momentum accumulated on calm-liquidity days persists most when the last attention peak is old and activity has since faded or risk has not spiked.",
    "reason": "N69 showed the ingredients have signal but was too deep; the a - (b + c) form with a median-based condition keeps depth at 8 while adding a new third term.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "Calm-day momentum minus peak age/decay had stable IC (0.014-0.024) but was short-only every year; adding peak ingredients to momentum moves the signal to the short side."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1578,11 +1628,143 @@
    "hypothesis": "Momentum built on days when the stock's abnormal volume was low relative to the cross-section (stock-specific quietness, net of market-wide volume swings) reflects slow information diffusion without herding.",
    "reason": "A cross-sectional rank of abnormal volume removes market-wide volume commonality inside the condition, giving a new way to combine commonality and low-attention momentum without the harmful commonality correlation term.",
    "round": 8,
-   "notes": [],
+   "notes": [
+    "All three cross-sectional quietness momentum factors exceeded depth 8 (rank inside where inside ts_sum inside delay); the idea is untested and needs a shallower form."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0
+  },
+  "N81": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Persistent upper shadows (prices pushed up intraday but sold back by the close) reveal supply overhang from trapped holders, while persistent lower shadows reveal dip-buying support.",
+   "reason": "Accumulated over months, the shadow structure reflects who absorbs intraday imbalances; stocks with buyers defending lows and no sellers capping highs should keep outperforming.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00537
+  },
+  "N82": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Market depth shows in how much the price range expands when trading activity rises: in deep markets abnormal volume is absorbed without wide ranges, while in shallow markets volume and range move together.",
+   "reason": "Stocks whose ranges are insensitive to volume have low price impact and institutional liquidity provision, earning a premium relative to fragile, impact-prone names.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00727
+  },
+  "N83": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "A stock's current volatility relative to its own history (its volatility regime) predicts returns: stocks in a calm regime versus their past are past the risk shock, while those in a high-vol regime face continued de-risking.",
+   "reason": "Time-series vol percentiles are independent of the cross-sectional volatility level already in the library and capture regime transitions that drive risk-budget selling.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01513
+  },
+  "N84": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Where the open sits inside the daily range measures opening-auction pricing quality: opens near the day's low mean the auction underprices and buyers lift the stock all day, opens near the high mean retail auction overbidding.",
+   "reason": "Persistent auction mispricing reflects the investor mix; stocks opened by informed rather than retail flow are less overpriced and earn higher future returns.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0089
+  },
+  "N85": {
+   "parent": "N22",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the stability of liquidity, its drift in cross-sectional share matters: stocks gaining share of market trading attract attention-driven overpricing, while stocks losing share become neglected and underpriced.",
+   "reason": "Attention shifts at the 1-6 month scale move prices away from value and later revert, a different mechanism from day-to-day liquidity dispersion.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01793
+  },
+  "N86": {
+   "parent": "N27",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of volume commonality, price synchronicity matters: stocks whose returns are mostly idiosyncratic carry more firm-specific information in prices, while highly synchronous stocks are traded as index baskets.",
+   "reason": "Low-synchronicity stocks are priced by informed, firm-level analysis and are less exposed to basket-driven flows and their reversals.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00997
+  },
+  "N87": {
+   "parent": "N59",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of liquidity-filtered long-horizon momentum, the consistency of medium-horizon cross-sectional relative strength matters: stocks that beat peers week after week reflect gradual information diffusion.",
+   "reason": "Rank-based, weekly-scale relative strength is robust to single jumps and uses a shorter horizon than the full long-momentum family, so it should add a distinct persistent drift.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01453
+  },
+  "N88": {
+   "parent": "N59",
+   "second_parent": "N50",
+   "op": "crossover",
+   "hypothesis": "Momentum quality is the part of idiosyncratic return earned on calm-liquidity days relative to heavy-volume days: trends built quietly persist, while trends built on spikes revert.",
+   "reason": "Separating the composition of momentum from its level reduces correlation with the saturated momentum family while keeping the calm-accumulation and no-spike ingredients.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02087
+  },
+  "N89": {
+   "parent": "N22",
+   "second_parent": "N40",
+   "op": "crossover",
+   "hypothesis": "A liquidity drought followed by no new attention peak marks neglected stocks: the gap between the age of the last activity peak and the age of the last activity trough, together with stable liquidity, identifies quietly held names.",
+   "reason": "Combining peak age with trough age (a new ingredient) instead of stability levels avoids copying the full stability family while keeping the post-attention unwinding idea.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01657
+  },
+  "N90": {
+   "parent": "N27",
+   "second_parent": "N50",
+   "op": "crossover",
+   "hypothesis": "Idiosyncratic momentum is most persistent in low-synchronicity stocks, where prices are driven by firm-specific information rather than basket flows that later reverse.",
+   "reason": "Replacing volume commonality (which failed in N58/N70) with return synchronicity gives the commonality branch a cleaner conditioning variable for momentum.",
+   "round": 9,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00783
   }
  },
  "rounds": [
@@ -1848,6 +2030,38 @@
    "library_size": 40,
    "families": 19,
    "seconds": 39.3
+  },
+  {
+   "round": 9,
+   "expanded": [
+    "N81",
+    "N82",
+    "N83",
+    "N84",
+    "N85",
+    "N86",
+    "N87",
+    "N88",
+    "N89",
+    "N90"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 13,
+    "unstable": 10,
+    "short_only": 3,
+    "empty": 2,
+    "accepted": 2
+   },
+   "accepted": 2,
+   "library_size": 42,
+   "families": 19,
+   "seconds": 21.7
   }
  ],
  "families_ready": true

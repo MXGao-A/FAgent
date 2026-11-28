@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N71", "note": "Semi-volatility ratios and tail asymmetry were weak (|IC| <= 0.0081) or flipped sign; downside-vs-upside risk asymmetry carries no stable signal in CSI 300."},
+    {"node": "N72", "note": "Lottery measures (max-to-vol, idiosyncratic max+min) were weak (<= 0.0089) and the rank-extreme frequency was empty; the lottery premium is absent among large caps."},
+    {"node": "N73", "note": "Volume-distribution shape had real IC (median/mean 0.0139-0.032, peak/median 0.021-0.035) but was a 0.72-0.88 copy of the full DVOL_STABILITY60 family; skewness flipped in 2021."},
+    {"node": "N74", "note": "On-balance-volume variants had a consistent negative sign but stayed weak (0.010-0.011) or flipped; volume-confirmed direction is a faint reversal proxy."},
+    {"node": "N75", "note": "Range-rank stability (NEG_RANGERANK_STD60) was accepted with positive long bp every year; return-rank stability and scaled close-vwap dispersion flipped sign."},
+    {"node": "N76", "note": "Volume feedback to past returns was strong in 2019-20 but vanished in 2021; absolute and idiosyncratic feedback versions were stable but weak (0.009-0.012)."},
+    {"node": "N77", "note": "Idiosyncratic up-day frequency had good IC (0.027/0.032/0.004) but was crowded into the full MOM_250_20 family (0.63); idiosyncratic information ratio was just weak (0.0143)."},
+    {"node": "N78", "note": "PEAKAGE_DVSTAB_VOLTERM was accepted with weak long side; peak-decay plus stability was short-only and the min-volume variant was a 0.94 copy."},
+    {"node": "N79", "note": "Calm-day momentum minus peak age/decay had stable IC (0.014-0.024) but was short-only every year; adding peak ingredients to momentum moves the signal to the short side."},
+    {"node": "N80", "note": "All three cross-sectional quietness momentum factors exceeded depth 8 (rank inside where inside ts_sum inside delay); the idea is untested and needs a shallower form."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistent upper shadows (prices pushed up intraday but sold back by the close) reveal supply overhang from trapped holders, while persistent lower shadows reveal dip-buying support.",
+      "reason": "Accumulated over months, the shadow structure reflects who absorbs intraday imbalances; stocks with buyers defending lows and no sellers capping highs should keep outperforming.",
+      "factors": [
+        {"name": "NEG_UPPER_SHADOW60", "expression": "-(ts_mean(((high - max(open, close)) / ((high - low) + (0.001 * close))), 60))", "mechanism": "Averages the upper-shadow share of the daily range over 60 days; top-ranked stocks rarely see intraday rallies sold off, indicating little overhead supply."},
+        {"name": "SHADOW_BALANCE120", "expression": "ts_mean((((min(open, close) - low) - (high - max(open, close))) / ((high - low) + (0.001 * close))), 120)", "mechanism": "Lower minus upper shadow share over 120 days; top-ranked stocks are repeatedly bought on intraday dips and not sold on spikes, a sign of patient demand."},
+        {"name": "NEG_UPPER_SHADOW_RANK60", "expression": "-(ts_mean(rank(((high - max(open, close)) / close)), 60))", "mechanism": "Cross-sectional rank of the upper shadow averaged over 60 days removes market-wide range regimes; stocks with persistently small relative upper shadows face the least selling pressure."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Market depth shows in how much the price range expands when trading activity rises: in deep markets abnormal volume is absorbed without wide ranges, while in shallow markets volume and range move together.",
+      "reason": "Stocks whose ranges are insensitive to volume have low price impact and institutional liquidity provision, earning a premium relative to fragile, impact-prone names.",
+      "factors": [
+        {"name": "NEG_RANGE_DV_CORR60", "expression": "-(ts_corr(((high - low) / close), (dollar_volume / (ts_mean(dollar_volume, 20) + 1)), 60))", "mechanism": "Time-series correlation of daily range with relative dollar volume; top-ranked stocks absorb volume surges without range expansion, i.e. deep liquidity."},
+        {"name": "NEG_RANGE_MINUS_RELVOL_RANK60", "expression": "-(ts_mean((rank(((high - low) / close)) - rank((dollar_volume / (ts_mean(dollar_volume, 60) + 1)))), 60))", "mechanism": "Average gap between a stock's range rank and its relative-volume rank; top-ranked stocks trade relatively heavily but move relatively little, showing low price impact."},
+        {"name": "NEG_ABSRET_RELVOL_RANKCORR120", "expression": "-(ts_corr(rank(abs(returns)), rank((volume / (ts_mean(volume, 60) + 1))), 120))", "mechanism": "Correlation of cross-sectional ranks of absolute return and abnormal volume over 120 days; stocks whose big moves are not volume-driven are less exposed to liquidity shocks."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's current volatility relative to its own history (its volatility regime) predicts returns: stocks in a calm regime versus their past are past the risk shock, while those in a high-vol regime face continued de-risking.",
+      "reason": "Time-series vol percentiles are independent of the cross-sectional volatility level already in the library and capture regime transitions that drive risk-budget selling.",
+      "factors": [
+        {"name": "NEG_VOL_TSRANK120", "expression": "-(ts_rank(ts_std(returns, 20), 120))", "mechanism": "Percentile of 20-day volatility within its last 120 days; top-ranked stocks are in their calmest regime, after forced de-risking has ended."},
+        {"name": "NEG_RANGE_TSRANK120", "expression": "-(ts_rank(ts_mean(((high - low) / close), 10), 120))", "mechanism": "Percentile of the 10-day average range within 120 days; stocks whose intraday risk is low versus their own history are favoured."},
+        {"name": "NEG_RANGE_TSZ200", "expression": "-(ts_zscore(ts_mean(((high - low) / close), 20), 200))", "mechanism": "Z-score of the 20-day range against its 200-day history; top-ranked stocks have compressed risk relative to their norm, a quiet regime that precedes steady gains."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the open sits inside the daily range measures opening-auction pricing quality: opens near the day's low mean the auction underprices and buyers lift the stock all day, opens near the high mean retail auction overbidding.",
+      "reason": "Persistent auction mispricing reflects the investor mix; stocks opened by informed rather than retail flow are less overpriced and earn higher future returns.",
+      "factors": [
+        {"name": "NEG_OPEN_POS60", "expression": "-(ts_mean(((open - low) / ((high - low) + (0.001 * close))), 60))", "mechanism": "Average location of the open within the daily range; top-ranked stocks open near their lows and are bought up during the session, signalling continuous institutional demand."},
+        {"name": "NEG_OPEN_POS_RANK120", "expression": "-(ts_mean(rank(((open - low) / ((high - low) + (0.001 * close)))), 120))", "mechanism": "Cross-sectional rank of open location averaged over 120 days removes market days; stocks with relatively low opens have the least retail auction overbidding."},
+        {"name": "HIGH_FROM_OPEN_MINUS_LOW60", "expression": "ts_mean((((high - open) - (open - low)) / close), 60)", "mechanism": "Average upside excursion minus downside excursion from the open; top-ranked stocks extend upward after the open more than downward, revealing intraday buying pressure."}
+      ]},
+    {"op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of the stability of liquidity, its drift in cross-sectional share matters: stocks gaining share of market trading attract attention-driven overpricing, while stocks losing share become neglected and underpriced.",
+      "reason": "Attention shifts at the 1-6 month scale move prices away from value and later revert, a different mechanism from day-to-day liquidity dispersion.",
+      "factors": [
+        {"name": "NEG_DV_SHARE_DRIFT60", "expression": "-(delta(rank(ts_mean(dollar_volume, 20)), 60))", "mechanism": "Change over 60 days in the cross-sectional rank of 20-day dollar volume; top-ranked stocks have lost trading share and are neglected."},
+        {"name": "NEG_DV_RANK_SLOPE120", "expression": "-(ts_slope(rank(dollar_volume), 120))", "mechanism": "Trend in a stock's daily liquidity rank over 120 days; stocks with a declining attention trend are favoured over crowded rising-attention names."},
+        {"name": "NEG_DV_TSRANK120", "expression": "-(ts_rank(ts_mean(dollar_volume, 5), 120))", "mechanism": "Percentile of the past week's dollar volume within 120 days; top-ranked stocks trade at a low point of their own activity, past any attention surge."}
+      ]},
+    {"op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Instead of volume commonality, price synchronicity matters: stocks whose returns are mostly idiosyncratic carry more firm-specific information in prices, while highly synchronous stocks are traded as index baskets.",
+      "reason": "Low-synchronicity stocks are priced by informed, firm-level analysis and are less exposed to basket-driven flows and their reversals.",
+      "factors": [
+        {"name": "IDIO_SHARE60", "expression": "(ts_std(demean(returns), 60) / (ts_std(returns, 60) + 0.0001))", "mechanism": "Share of return volatility that is idiosyncratic over 60 days; ranks stocks by how much firm-specific information drives their price."},
+        {"name": "IDIO_ABS_SHARE120", "expression": "(ts_mean(abs(demean(returns)), 120) / (ts_mean(abs(returns), 120) + 0.0001))", "mechanism": "Robust absolute-deviation version over 120 days; stocks with mostly firm-specific moves are less tied to basket flows."},
+        {"name": "INTRADAY_IDIO_SHARE60", "expression": "(ts_std(demean(((close / open) - 1)), 60) / (ts_std(((close / open) - 1), 60) + 0.0001))", "mechanism": "Idiosyncratic share of intraday-session returns, where institutional trading dominates; tests synchronicity on a different price component."}
+      ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of liquidity-filtered long-horizon momentum, the consistency of medium-horizon cross-sectional relative strength matters: stocks that beat peers week after week reflect gradual information diffusion.",
+      "reason": "Rank-based, weekly-scale relative strength is robust to single jumps and uses a shorter horizon than the full long-momentum family, so it should add a distinct persistent drift.",
+      "factors": [
+        {"name": "RS_RANK_MEAN60_LAG5", "expression": "delay(ts_mean(rank(returns), 60), 5)", "mechanism": "Average daily cross-sectional return rank over 60 days skipping the last week; top-ranked stocks outperformed peers steadily, not via one jump."},
+        {"name": "WEEKLY_WIN_FREQ120", "expression": "ts_mean((rank(pct_change(close, 5)) > 0.5), 120)", "mechanism": "Frequency over 120 days that the stock's weekly return beat the median; frequent weekly winners show continuous diffusion of good news."},
+        {"name": "RS_RANK_SLOPE60", "expression": "ts_slope(ts_mean(rank(returns), 20), 60)", "mechanism": "Trend in the 20-day average return rank over 60 days; stocks whose relative strength is improving are early in the diffusion of positive information."}
+      ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N50",
+      "hypothesis": "Momentum quality is the part of idiosyncratic return earned on calm-liquidity days relative to heavy-volume days: trends built quietly persist, while trends built on spikes revert.",
+      "reason": "Separating the composition of momentum from its level reduces correlation with the saturated momentum family while keeping the calm-accumulation and no-spike ingredients.",
+      "factors": [
+        {"name": "CALM_MINUS_LOUD_IDIO60", "expression": "ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), -(demean(returns))), 60)", "mechanism": "Idiosyncratic return on calm-liquidity days minus that on active days over 60 days; top stocks gain quietly and do not rely on attention days."},
+        {"name": "CALM_IDIO_EFFICIENCY120", "expression": "(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 120) / (ts_sum(abs(demean(returns)), 120) + 0.001))", "mechanism": "Calm-day idiosyncratic gain as a share of total idiosyncratic movement; scale-free, so it measures the quality rather than size of the trend."},
+        {"name": "CALM_MOM120_MINUS_SPIKEFREQ", "expression": "(rank(delay(ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), demean(returns), 0), 120), 20)) - rank(ts_mean((dollar_volume > (2 * ts_mean(dollar_volume, 60))), 120)))", "mechanism": "Ranks 120-day calm-day idiosyncratic momentum against the frequency of extreme dollar-volume spikes; top stocks accumulate gains without sentiment events."}
+      ]},
+    {"op": "crossover", "parent": "N22", "second_parent": "N40",
+      "hypothesis": "A liquidity drought followed by no new attention peak marks neglected stocks: the gap between the age of the last activity peak and the age of the last activity trough, together with stable liquidity, identifies quietly held names.",
+      "reason": "Combining peak age with trough age (a new ingredient) instead of stability levels avoids copying the full stability family while keeping the post-attention unwinding idea.",
+      "factors": [
+        {"name": "PEAKAGE_MINUS_TROUGHAGE60", "expression": "(rank(ts_argmax(dollar_volume, 60)) - rank(ts_argmin(dollar_volume, 60)))", "mechanism": "Days since the 60-day activity peak minus days since the trough (both ranked); top stocks had their peak long ago and a recent quiet spell, i.e. attention has fully faded."},
+        {"name": "OLD_PEAK_STABLE_GATE", "expression": "where((ts_argmax(dollar_volume, 60) > 30), -((ts_std(dollar_volume, 20) / (ts_mean(dollar_volume, 20) + 1))), -(1))", "mechanism": "Rewards short-term liquidity stability only for stocks whose attention peak is over 30 days old; stable liquidity after an old peak marks institutional holding."},
+        {"name": "PEAKAGE_X_MINSHARE", "expression": "(rank(ts_argmax(volume, 120)) * rank((ts_min(dollar_volume, 20) / (ts_median(dollar_volume, 120) + 1))))", "mechanism": "Product of attention-peak age and a liquidity-floor ratio; top stocks have old peaks and a resilient floor of trading, so neglect is not illiquidity."}
+      ]},
+    {"op": "crossover", "parent": "N27", "second_parent": "N50",
+      "hypothesis": "Idiosyncratic momentum is most persistent in low-synchronicity stocks, where prices are driven by firm-specific information rather than basket flows that later reverse.",
+      "reason": "Replacing volume commonality (which failed in N58/N70) with return synchronicity gives the commonality branch a cleaner conditioning variable for momentum.",
+      "factors": [
+        {"name": "IDIO_MOM120_X_IDIOSHARE", "expression": "(rank(delay(ts_sum(demean(returns), 120), 20)) * rank((ts_std(demean(returns), 60) / (ts_std(returns, 60) + 0.0001))))", "mechanism": "Product of lagged 120-day idiosyncratic momentum and idiosyncratic volatility share; top stocks are firm-specific winners whose gains are not basket-driven."},
+        {"name": "IDIO_MOM120_PLUS_IDIOSHARE", "expression": "(rank(delay(ts_sum(demean(returns), 120), 20)) + rank((ts_mean(abs(demean(returns)), 120) / (ts_mean(abs(returns), 120) + 0.0001))))", "mechanism": "Additive blend of idiosyncratic momentum and low synchronicity; diversifies the momentum signal toward information-driven stocks."},
+        {"name": "IDIO_UPFREQ_PLUS_IDIOCORR", "expression": "(rank(delay(ts_mean((demean(returns) > 0), 120), 20)) + rank(ts_corr(returns, demean(returns), 60)))", "mechanism": "Frequency of beating the market over 120 days plus how closely total returns track idiosyncratic returns; consistent firm-specific winners rank highest."}
+      ]}
+  ]
+}
