@@ -154,7 +154,9 @@
   "LOUD_NEAR_LIMITDOWN_FREQ120": "-(ts_mean((((low < (0.93 * delay(close, 1))) * (limit_down < 1)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))",
   "GAIN_ERASE_FREQ120": "-(ts_mean(((delay(returns, 2) > 0.03) * (close < delay(close, 3))), 120))",
   "DIP_RESILIENCE_FREQ120": "ts_mean(((delay(returns, 2) < -0.02) * (close > delay(close, 3))), 120)",
-  "GAP_DEPTH_CORR120": "ts_corr(abs(((open / delay(close, 1)) - 1)), ((dollar_volume / ts_median(dollar_volume, 20)) - ((high - low) / ts_median((high - low), 20))), 120)"
+  "GAP_DEPTH_CORR120": "ts_corr(abs(((open / delay(close, 1)) - 1)), ((dollar_volume / ts_median(dollar_volume, 20)) - ((high - low) / ts_median((high - low), 20))), 120)",
+  "CRASH_VOLFOLLOW_FREQ120": "-(ts_mean((delay(((returns - mkt_ret) < -0.04), 1) * (volume > delay(volume, 1))), 120))",
+  "WEEKLY_REL_REVERSION120": "-(ts_corr((returns - mkt_ret), delay(ts_sum((returns - mkt_ret), 5), 1), 120))"
  },
  "origin": {
   "ROC0": "seed",
@@ -305,7 +307,9 @@
   "LOUD_NEAR_LIMITDOWN_FREQ120": "round 26",
   "GAIN_ERASE_FREQ120": "round 27",
   "DIP_RESILIENCE_FREQ120": "round 27",
-  "GAP_DEPTH_CORR120": "round 27"
+  "GAP_DEPTH_CORR120": "round 27",
+  "CRASH_VOLFOLLOW_FREQ120": "round 28",
+  "WEEKLY_REL_REVERSION120": "round 28"
  },
  "family": {
   "ROC0": "ROC0",
@@ -456,7 +460,9 @@
   "LOUD_NEAR_LIMITDOWN_FREQ120": "LOUD_INTRADAY_COLLAPSE_FREQ120",
   "GAIN_ERASE_FREQ120": "GAIN_ERASE_FREQ120",
   "DIP_RESILIENCE_FREQ120": "DIP_RESILIENCE_FREQ120",
-  "GAP_DEPTH_CORR120": "GAP_DEPTH_CORR120"
+  "GAP_DEPTH_CORR120": "GAP_DEPTH_CORR120",
+  "CRASH_VOLFOLLOW_FREQ120": "IDIO_CRASH_UPMKT_FREQ120",
+  "WEEKLY_REL_REVERSION120": "WEEKLY_REL_REVERSION120"
  },
  "stats": {
   "IVOL20": {
@@ -2135,6 +2141,32 @@
     "v2021": 4.35
    },
    "turnover": 0.01
+  },
+  "CRASH_VOLFOLLOW_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.0228,
+    "v2020": 0.0228,
+    "v2021": 0.0232
+   },
+   "long_bp": {
+    "v2019": NaN,
+    "v2020": NaN,
+    "v2021": NaN
+   },
+   "turnover": 0.005
+  },
+  "WEEKLY_REL_REVERSION120": {
+   "rank_ic": {
+    "v2019": 0.0176,
+    "v2020": 0.0128,
+    "v2021": 0.0157
+   },
+   "long_bp": {
+    "v2019": 3.5,
+    "v2020": 1.19,
+    "v2021": 0.78
+   },
+   "turnover": 0.015
   }
  },
  "tree": {
@@ -6057,7 +6089,9 @@
    "hypothesis": "Return seasonality: stocks tend to repeat their relative returns on the same weekday and in the same calendar month a year earlier, because of recurring flows (fund rebalancing, periodic disclosure, investor habits).",
    "reason": "Heston-Sadka style seasonality is a documented, largely independent anomaly that no library family uses, since all library factors use contiguous windows.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Weekday and annual return seasonality is weak (|IC| <= 0.012) or unstable once excess-adjusted; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6070,7 +6104,9 @@
    "hypothesis": "IPO lock-up expiries (about 1 year and 3 years after listing) release large blocks of locked shares; the expected and actual selling pressure around these ages depresses prices.",
    "reason": "Lock-up supply shocks are a structural, calendar-driven event in A-shares that is unrelated to price or volume patterns in the library; only age is needed.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Lock-up expiry windows from listing age are noise (|IC| <= 0.010); age-based event timing carries no signal; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6083,7 +6119,9 @@
    "hypothesis": "Variance ratios show whether a stock's returns trend or mean-revert over multi-day horizons: stocks whose weekly or monthly variance is well above what daily variance implies are driven by feedback traders and later reverse.",
    "reason": "Multi-horizon variance scaling and weekly rank persistence measure serial dependence at horizons that the daily autocorrelation factors in the library do not cover.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Weekly and monthly variance ratios and weekly rank persistence are weak (|IC| 0.006-0.011); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6096,7 +6134,9 @@
    "hypothesis": "Frog-in-the-pan: information that arrives continuously in many small moves is under-reacted to, while information in a few discrete jumps draws attention and is fully priced or over-priced.",
    "reason": "Information discreteness measures the path of a past return rather than its size, which is distinct from momentum, skew and jump-share factors.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Frog-in-the-pan continuity is weak or unstable; the relative version has IC ~0.015 but no long side (short_only); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6109,7 +6149,9 @@
    "hypothesis": "Instead of how often extreme down events occur, measure short-horizon resilience: whether ordinary dips are bought back within two days, or ordinary gains are given back, shows whether a stock has patient demand or fragile speculative support.",
    "reason": "It uses the 3-day sequence of moderate moves instead of tail events or limit flags, so it should be unrelated to crash and limit frequency counts.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "DIP_RESILIENCE_FREQ120 and GAIN_ERASE_FREQ120 joined (IC 0.018-0.026); relative dip rebound is strong but crowded into DV_LEVEL60 family; short-horizon resilience works."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -6122,7 +6164,9 @@
    "hypothesis": "Instead of overnight price gaps, look at the memory of trading activity: attention shocks that fade quickly are noise, while volume that stays persistently high over weeks reflects sustained retail crowding that predicts low returns.",
    "reason": "It uses only volume autocorrelation at weekly and monthly lags, not prices or gaps, so it is orthogonal to the gap families.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Memory of trading activity (volume autocorrelation at lags 1-20, shock persistence) is noise (|IC| <= 0.006); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6135,7 +6179,9 @@
    "hypothesis": "Instead of return-volatility co-movement, measure where a stock sits in its yearly attention cycle: stocks trading far below their peak traded value of the past year are neglected and cheap, while those near peak attention are over-crowded.",
    "reason": "It uses smoothed dollar volume over a 230-day horizon, a different field and time scale from the parent's daily return-volatility correlations.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Attention-cycle distance is strong (trough distance IC 0.027-0.044) but crowded into VOLATILITY10 and correlated 0.73 with YOUNG_ATTENTION_PENALTY; peak age weak; theme covered."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6148,7 +6194,9 @@
    "hypothesis": "Volume expansion reads differently by market depth: expanding volume absorbed by a deep book (traded value up more than range) is accumulation, while expanding volume that moves price on a thin book is speculative chasing.",
    "reason": "It combines the direction of volume change (N67) with a depth measure (traded value relative to range, both against their own medians, from N36) into event counts not yet in the library.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Volume expansion split by depth (value vs range) is weak or unstable (|IC| <= 0.0125); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6161,7 +6209,9 @@
    "hypothesis": "The leverage effect seen through price impact: relative returns made on days when range is high and traded value low (thin book) are fragile and reverse, while returns made on deep, low-impact days are informed and persist.",
    "reason": "It combines the return-volatility link (N43) with the impact split of returns (N169), using an own-history rank-based impact gate that avoids the over-used range normalisers.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "Relative returns split by high or low price impact sit just below threshold (0.013-0.014); impact-conditioned returns are not enough; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -6174,11 +6224,143 @@
    "hypothesis": "Opening gaps read differently by market depth: gaps followed by deep trading (traded value up more than range) reflect absorbed, informed order flow, while gaps on thin books are fragile noise.",
    "reason": "It combines gap events (N214) with the depth measure (N36) instead of raw volume, which earlier gap crossovers used, so it should be less correlated with the saturated gap families.",
    "round": 27,
-   "notes": [],
+   "notes": [
+    "GAP_DEPTH_CORR120 joined (IC -0.010 to -0.021); deep gap-up count is a 0.77 copy of VOLRISE_GAPUP and thin gap-down is crowded into GAP_TRAP; gap families saturated."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.0221
+  },
+  "N271": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Low nominal price attracts lottery-seeking retail investors in A-shares, so cheap and especially cheap-and-volatile stocks are overpriced and underperform.",
+   "reason": "Nominal price illusion makes low-priced shares look like cheap options; retail demand inflates them and future returns are lower.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01143
+  },
+  "N272": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Drawdown duration, not depth, reflects how long holders have been underwater; long-duration drawdowns create persistent supply from break-even sellers while recent highs mark fresh demand.",
+   "reason": "Disposition-driven holders sell as price nears their cost, so stocks deep in long drawdowns face overhead supply and lag.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01167
+  },
+  "N273": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The shape of a stock's trading-activity and range distributions (skewness) separates steady institutional trading from episodic retail bursts.",
+   "reason": "Positively skewed volume and range mean attention arrives in sporadic bursts, typical of speculative names that subsequently underperform.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0075
+  },
+  "N274": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The speed at which a stock's price reverts from deviations relative to its moving average measures liquidity provision quality; stocks with strong reversion are well-arbitraged and fairly priced.",
+   "reason": "Stocks whose returns respond strongly to prior deviations are dominated by liquidity providers, while trending responses indicate noise-trader herding that later reverses.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01537
+  },
+  "N275": {
+   "parent": "N74",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of extreme price events, look at volume droughts: stocks that frequently trade far below their normal activity are neglected, and neglect is compensated with higher returns.",
+   "reason": "Neglected stocks carry an attention/illiquidity premium and are not inflated by retail flows.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01173
+  },
+  "N276": {
+   "parent": "N214",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the overnight gap, compare the volume-weighted price path to the closing price path: closes systematically marked above the day's average trading price are end-of-day manipulation that reverses.",
+   "reason": "When close-to-close returns persistently exceed vwap-to-vwap returns, closing prints are inflated relative to where most volume traded, and the excess unwinds.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00993
+  },
+  "N277": {
+   "parent": "N43",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of return-volatility co-movement, measure volatility clustering at the weekly time scale: stocks whose large weekly moves persist into the next week are in information-driven or speculative regimes.",
+   "reason": "Persistent weekly volatility signals ongoing speculative episodes, which carry overpricing and negative future returns.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00953
+  },
+  "N278": {
+   "parent": "N74",
+   "second_parent": "N67",
+   "op": "crossover",
+   "hypothesis": "Crash and near-limit events read differently by the direction of volume change on the following day: crashes followed by rising volume show continued forced selling, while failed limit-up attempts followed by fading volume show exhausted demand.",
+   "reason": "Follow-up trading activity reveals whether an extreme event is still being digested; continued heavy selling after crashes and drying demand after spikes predict underperformance.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0231
+  },
+  "N279": {
+   "parent": "N214",
+   "second_parent": "N36",
+   "op": "crossover",
+   "hypothesis": "Opening gaps read differently by market depth measured as traded value per unit of range relative to the stock's own recent history: gap-ups on thin books are retail overnight enthusiasm, gap-downs on deep books are absorbed by informed buyers.",
+   "reason": "Depth tells whether the gap was met by real liquidity; thin gap-ups reverse and deep gap-downs recover.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0316
+  },
+  "N280": {
+   "parent": "N67",
+   "second_parent": "N169",
+   "op": "crossover",
+   "hypothesis": "Volume expansion on up days is informative only when price impact is low: low-impact volume-expanding rallies are absorbed institutional buying, while high-impact rallies on contracting volume are thin retail pushes that reverse.",
+   "reason": "Combining the direction of volume change with the day's price impact separates durable accumulation from fragile thin-book rallies.",
+   "round": 28,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0149
   }
  },
  "rounds": [
@@ -7079,6 +7261,38 @@
    "library_size": 149,
    "families": 80,
    "seconds": 94.9
+  },
+  {
+   "round": 28,
+   "expanded": [
+    "N271",
+    "N272",
+    "N273",
+    "N274",
+    "N275",
+    "N276",
+    "N277",
+    "N278",
+    "N279",
+    "N280"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 10,
+    "weak": 13,
+    "accepted": 2,
+    "too_complex": 3,
+    "crowded": 2
+   },
+   "accepted": 2,
+   "library_size": 151,
+   "families": 81,
+   "seconds": 82.8
   }
  ],
  "families_ready": true
