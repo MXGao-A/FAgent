@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N271", "note": "Nominal price level, cheap-and-volatile and price-rank drift are unstable or weak (|IC| <= 0.011); low-price lottery demand carries no signal in CSI 1000; prune."},
+    {"node": "N272", "note": "Drawdown duration (days since high, high-low order, underwater frequency) is weak or flips sign (|IC| <= 0.012); prune."},
+    {"node": "N273", "note": "Skewness of dollar volume, range and volume skew shift is noise or unstable (|IC| <= 0.008); distribution shape of activity carries no signal; prune."},
+    {"node": "N274", "note": "WEEKLY_REL_REVERSION120 joined (IC 0.013-0.018); MA and vwap deviation reversion corr sit below threshold (~0.012); relative-return reversion at weekly scale works, price-level deviation does not."},
+    {"node": "N275", "note": "Volume drought frequency, depth and quiet streaks are unstable or weak (|IC| <= 0.012); prune."},
+    {"node": "N276", "note": "Vwap-versus-close path drift and trend gap are weak or unstable (|IC| <= 0.010); prune."},
+    {"node": "N277", "note": "Weekly persistence of absolute returns, vol and range is weak or unstable (|IC| <= 0.011); weekly vol clustering is noise; prune."},
+    {"node": "N278", "note": "CRASH_VOLFOLLOW_FREQ120 joined (IC ~0.023 all years); crash-then-volume-dry is strong but crowded into full CRASH family; spike-fade was too deep; crash families now saturated."},
+    {"node": "N279", "note": "Deep gap-down depth-rank count is strong (IC 0.026-0.036) but crowded into full GAP_TRAP family; thin gap-up too deep; direction-depth corr is noise; gap themes saturated."},
+    {"node": "N280", "note": "Low-impact volume rallies are unstable; thin push frequency just misses (0.0149); the asymmetry version is too large; prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The spread between the cap-weighted benchmark and the equal-weighted pool (index_ret - mkt_ret) is a within-pool size/style factor; a stock's exposure to that spread and its recent change tell whether it is being bought as a quality large-cap proxy or as a small speculative name.",
+      "reason": "Style rotations in A-shares persist and stocks that load on the large-cap side of the pool carry lower lottery demand and earn better forward returns, while sudden changes in style exposure signal flows.",
+      "factors": [
+        {"name": "STYLE_SPREAD_BETA120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Correlates a stock's excess return with the large-minus-equal spread; top stocks move with the cap-weighted side, i.e. institution-held names with less lottery premium, which should outperform."},
+        {"name": "STYLE_SPREAD_BETA_SHIFT", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 20) - ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120))", "mechanism": "Measures the recent change in style exposure; stocks newly co-moving with the large-cap side are being re-rated by institutional flow and should keep outperforming."},
+        {"name": "STYLE_UP_CAPTURE120", "expression": "(ts_sum(where((index_ret > mkt_ret), (returns - mkt_ret), 0), 120) / (ts_sum((index_ret > mkt_ret), 120) + 1))", "mechanism": "Average excess return on days when large names lead the pool; top stocks gain when quality leads, a sign of institutional ownership that predicts better returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Buy-side support during market-wide stress: stocks that recover from their intraday low and close green on broad sell-off days have patient buyers, while stocks sold into strength on market rally days have supply overhang.",
+      "reason": "Intraday response to market stress reveals the hidden demand curve; supported stocks have committed holders and outperform, overhang stocks keep underperforming.",
+      "factors": [
+        {"name": "MKTDOWN_LOW_REBOUND120", "expression": "(ts_sum(where((index_ret < -0.01), ((close / low) - 1), 0), 120) / (ts_sum((index_ret < -0.01), 120) + 1))", "mechanism": "Average close-over-low rebound on index down days; top stocks get bought on market dips, showing latent demand that supports future returns."},
+        {"name": "SELLOFF_GREEN_CANDLE_FREQ120", "expression": "ts_mean(((mkt_breadth < 0.3) * (close > open)), 120)", "mechanism": "Counts days the stock closes above its open while most of the pool falls; top stocks have buyers absorbing panic and should outperform."},
+        {"name": "MKTUP_HIGH_FADE120", "expression": "-((ts_sum(where((index_ret > 0.01), ((high / close) - 1), 0), 120) / (ts_sum((index_ret > 0.01), 120) + 1)))", "mechanism": "Negated average fade from the high on index up days; top stocks are not sold into market strength, i.e. no supply overhang, so they should beat peers."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Peakedness and tail width of the daily return distribution, measured with quantiles relative to standard deviation, separate stocks whose volatility comes from many ordinary moves from those whose volatility comes from rare jumps.",
+      "reason": "Jump-driven, fat-tailed stocks attract lottery demand and are overpriced, while stocks with thin tails relative to their volatility are informationally efficient and earn higher future returns.",
+      "factors": [
+        {"name": "TAIL_WIDTH_RATIO120", "expression": "((ts_quantile(returns, 120, 0.9) - ts_quantile(returns, 120, 0.1)) / (ts_std(returns, 120) + 0.0001))", "mechanism": "Inter-decile width over std is high when std is not inflated by jumps; top stocks have thin tails and less lottery premium, so they outperform."},
+        {"name": "CENTRAL_MASS_FREQ120", "expression": "ts_mean((abs(returns) < (0.5 * ts_std(returns, 60))), 120)", "mechanism": "Share of days with moves below half the own volatility (peakedness); high values mean volatility is concentrated in jumps, which is overpriced, so this tests the kurtosis premium (sign set by IC)."},
+        {"name": "UPPER_TAIL_STD_RATIO120", "expression": "-((ts_quantile(returns, 120, 0.95) / (ts_std(returns, 120) + 0.0001)))", "mechanism": "Negated upper 95% quantile relative to std; top stocks have a modest upper tail relative to risk, less lottery appeal and better forward returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Breadth exposure: some stocks outperform in narrow rallies driven by a few hot names, others only rise in broad rallies; how a stock behaves when breadth and average return disagree reveals whether it is a crowded leader or a neglected laggard.",
+      "reason": "Narrow-rally winners are crowded theme stocks that mean-revert, while stocks that participate in broad rallies but avoid narrow ones are uncrowded and earn better subsequent returns.",
+      "factors": [
+        {"name": "BREADTH_EXCESS_CORR60", "expression": "ts_corr((returns - mkt_ret), mkt_breadth, 60)", "mechanism": "Correlates excess return with breadth; top stocks outperform when participation is broad rather than when a few names lead, i.e. they are not crowded theme names."},
+        {"name": "NARROW_RALLY_REL120", "expression": "-((ts_sum(where(((mkt_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 120) / (ts_sum(((mkt_ret > 0) * (mkt_breadth < 0.5)), 120) + 1)))", "mechanism": "Negated excess return on narrow rally days; top stocks are not among the few hot names driving narrow rallies, avoiding crowded reversal."},
+        {"name": "BROAD_RALLY_FALL_FREQ120", "expression": "-(ts_mean(((mkt_breadth > 0.75) * (returns < 0)), 120))", "mechanism": "Negated frequency of falling while three quarters of the pool rises; top stocks lack idiosyncratic selling pressure and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of a stock's own crash and limit events, measure its behaviour around systemic market crashes and rallies over a full year: relative return on index crash days, on the day after, and on index surge days.",
+      "reason": "Stocks that hold up in systemic crashes have committed holders and low leverage, and stocks that over-react to market surges are speculative; both properties persist and are priced.",
+      "factors": [
+        {"name": "SYSCRASH_REL_RET250", "expression": "(ts_sum(where((index_ret < -0.025), (returns - mkt_ret), 0), 250) / (ts_sum((index_ret < -0.025), 250) + 1))", "mechanism": "Average excess return on index crash days; top stocks are defensive in systemic stress, showing stable ownership that supports returns."},
+        {"name": "SYSCRASH_NEXTDAY_REL250", "expression": "(ts_sum(where((delay(index_ret, 1) < -0.025), (returns - mkt_ret), 0), 250) / (ts_sum((delay(index_ret, 1) < -0.025), 250) + 1))", "mechanism": "Average excess return the day after an index crash; top stocks are bought first in rebounds, revealing latent demand that predicts outperformance."},
+        {"name": "SYSRALLY_REL_RET250", "expression": "-((ts_sum(where((index_ret > 0.025), (returns - mkt_ret), 0), 250) / (ts_sum((index_ret > 0.025), 250) + 1)))", "mechanism": "Negated excess return on index surge days; top stocks do not over-react to market euphoria, i.e. low speculative beta, which should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N214", "second_parent": "",
+      "hypothesis": "Instead of overnight gaps, look at where the open sits within the day's range: opening at the day's low means buyers dominate from the bell, opening at the high means sellers distribute all session.",
+      "reason": "Open-at-extreme days reveal the direction of persistent intraday order flow; stocks often sold from the open have supply overhang and underperform, those bid from the open outperform.",
+      "factors": [
+        {"name": "OPEN_AT_HIGH_SELL_FREQ120", "expression": "-(ts_mean(((open > (0.998 * high)) * (close < open)), 120))", "mechanism": "Negated frequency of opening at the high then falling; top stocks rarely face all-day distribution and should outperform."},
+        {"name": "OPEN_AT_LOW_BID_FREQ120", "expression": "ts_mean(((open < (1.002 * low)) * (close > open)), 120)", "mechanism": "Frequency of opening at the low and rising all day; top stocks have persistent buyers from the bell, which predicts continued demand."},
+        {"name": "OPEN_EXTREME_ASYM120", "expression": "(ts_mean((open < (1.002 * low)), 120) - ts_mean((open > (0.998 * high)), 120))", "mechanism": "Net share of open-at-low over open-at-high days; top stocks have intraday flow tilted to buying, so they should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility responds to returns, measure how trading activity responds to past gains and losses and to move size (disposition and attention): heavy volume after gains is profit-taking, volume chasing large moves is attention trading.",
+      "reason": "Disposition-driven selling of winners and attention-driven buying create temporary mispricing; stocks whose volume does not chase moves are held by informed investors and outperform.",
+      "factors": [
+        {"name": "GAIN_VOLUME_RESP120", "expression": "-(ts_corr(delay(ts_sum((returns - mkt_ret), 20), 1), (volume / ts_mean(volume, 60)), 120))", "mechanism": "Negated correlation of abnormal volume with prior monthly excess return; top stocks do not attract trading after gains, so no disposition overhang."},
+        {"name": "LOSER_VOLUME_RESP120", "expression": "(ts_sum(where((delay(ts_sum(returns, 20), 1) < -0.1), (volume / ts_mean(volume, 60)), 0), 120) / (ts_sum((delay(ts_sum(returns, 20), 1) < -0.1), 120) + 1))", "mechanism": "Average abnormal volume after monthly losses above 10%; high values indicate capitulation that clears sellers, so top stocks should rebound."},
+        {"name": "ATTENTION_ELASTICITY120", "expression": "-(ts_corr(abs(ts_sum(returns, 5)), (ts_mean(volume, 5) / ts_mean(volume, 60)), 120))", "mechanism": "Negated correlation of weekly abnormal volume with weekly move size; top stocks are not attention-traded, avoiding the overpricing of attention stocks."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N67", "second_parent": "N36",
+      "hypothesis": "Volume-expansion direction read through day-over-day depth change: excess gains on days when volume expands but range contracts (deeper book) are informed, while losses on days when volume shrinks and range widens show a fragile book.",
+      "reason": "Informed accumulation absorbs volume without moving price; thinning-book selloffs reveal fragility that persists; relative-return to depth coupling separates the two.",
+      "factors": [
+        {"name": "DEPTH_RELRET_CORR60", "expression": "ts_corr((returns - mkt_ret), ((dollar_volume / ts_mean(dollar_volume, 20)) - ((high - low) / ts_mean((high - low), 20))), 60)", "mechanism": "Correlates excess return with depth (value relative to range, both vs own norm); top stocks gain on deep days, i.e. absorbed informed buying that continues."},
+        {"name": "DEEP_EXPANSION_UP_FREQ60", "expression": "ts_mean((((returns > mkt_ret) * (dollar_volume > delay(dollar_volume, 1))) * ((high - low) < delay((high - low), 1))), 60)", "mechanism": "Frequency of outperforming days with rising value and shrinking range; top stocks see accumulation that does not move price, predicting further gains."},
+        {"name": "FRAGILE_DOWN_FREQ60", "expression": "-(ts_mean((((returns < mkt_ret) * (dollar_volume < delay(dollar_volume, 1))) * ((high - low) > delay((high - low), 1))), 60))", "mechanism": "Negated frequency of underperforming days on falling value and widening range; top stocks rarely show thin-book selloffs, so they are less fragile."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N67", "second_parent": "N169",
+      "hypothesis": "Short-horizon cumulative excess returns split by volume direction and impact: gains made on volume-expanding, range-contracting days (low impact) persist, while gains on volume-shrinking, range-widening days (high impact) reverse.",
+      "reason": "Like LOUD_QUIET_RET_GAP10, short-horizon splits of returns by trading conditions capture fast reversal of noise-driven moves and continuation of absorbed moves.",
+      "factors": [
+        {"name": "ABSORBED_RET20", "expression": "ts_sum(where(((volume > delay(volume, 1)) * ((high - low) < delay((high - low), 1))), (returns - mkt_ret), 0), 20)", "mechanism": "Sum of excess returns on low-impact volume-expansion days; these moves are informed, so top stocks continue to outperform."},
+        {"name": "FRAGILE_RET20", "expression": "-(ts_sum(where(((volume < delay(volume, 1)) * ((high - low) > delay((high - low), 1))), (returns - mkt_ret), 0), 20))", "mechanism": "Negated sum of excess returns on thin-volume wide-range days; these high-impact moves reverse, so stocks that fell this way rank top and rebound."},
+        {"name": "ABSORPTION_SIGN_CORR60", "expression": "ts_corr((returns - mkt_ret), ((volume > delay(volume, 1)) - ((high - low) > delay((high - low), 1))), 60)", "mechanism": "Correlates excess returns with a volume-up minus range-up indicator; top stocks earn gains when volume rises without range, i.e. low-impact informed flow."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N67",
+      "hypothesis": "Leverage effect at the weekly scale combined with the direction of volume growth: in speculative stocks weekly gains come with volume growth and rising volatility, in normal stocks volume and volatility rise on declines.",
+      "reason": "Positive coupling of returns, volume growth and volatility marks speculative trading that overprices the stock; negative coupling marks normal risk behaviour and better future returns.",
+      "factors": [
+        {"name": "WEEKLY_RET_VOLGROWTH_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), (ts_sum(volume, 5) / (delay(ts_sum(volume, 5), 5) + 1)), 120))", "mechanism": "Negated correlation of weekly return with weekly volume growth; top stocks do not attract volume on rallies, so they lack speculative overpricing."},
+        {"name": "DOWNSIDE_VOLUME_COUPLING60", "expression": "ts_corr(min((returns - mkt_ret), 0), (volume / ts_mean(volume, 20)), 60)", "mechanism": "Correlation of downside excess return with abnormal volume; high values mean volume rises on calm days rather than on drops, i.e. no panic selling, so top stocks outperform."},
+        {"name": "WEEKLY_VOL_VOLUME_COUPLING120", "expression": "-(ts_corr(ts_std(returns, 5), (ts_mean(volume, 5) / ts_mean(volume, 60)), 120))", "mechanism": "Negated correlation of weekly volatility with abnormal weekly volume; top stocks' volatility is not driven by volume bursts, a sign of less speculative trading and better returns."}
+      ]
+    }
+  ]
+}
