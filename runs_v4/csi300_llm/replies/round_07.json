@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N51", "note": "Return and intraday skewness were weak (|IC| <= 0.0087) and the 120d version flipped; distribution skewness carries no stable lottery premium in CSI 300."},
+    {"node": "N52", "note": "Price-volume correlation was strong in 2019-20 (~0.022) but vanished in 2021; rank and return-volume-change versions had stable sign but stayed below 0.015 (best 0.0122)."},
+    {"node": "N53", "note": "Liquidity level flipped in 2021; Amihud and range-impact levels were stable negative but just below threshold (0.0143, 0.0137), so the illiquidity premium is weak and 2021-dependent."},
+    {"node": "N54", "note": "Close location value and Chaikin money flow had a consistent negative sign but |IC| ~0.01 and the 60d version flipped; accumulated close location is a weak reversal proxy."},
+    {"node": "N55", "note": "Gap volatility and gap share flipped sign; down-gap frequency was stable but weak (0.0104), so overnight jump risk adds nothing reliable."},
+    {"node": "N56", "note": "Gap commonality was accepted (IC -0.024/-0.007/-0.015) with a negative 2020 long side; intraday commonality was just below threshold and range commonality was a structural copy of RANGE."},
+    {"node": "N57", "note": "Vol-scaled idiosyncratic reversal had good IC (0.012-0.022) but was a -0.97 copy of ROC10/ROC20; 52-week-high proximity was weak outside 2020."},
+    {"node": "N58", "note": "Idiosyncratic momentum minus relative-volume commonality flipped in 2021 and the product form was a 0.80 copy of MOM_250_20; commonality does not rescue long-horizon momentum."},
+    {"node": "N59", "note": "Stable-dollar-volume-day idiosyncratic momentum was accepted but with zero 2021 IC and negative 2019/2021 long bp; the three-term rank version was a 0.85 copy of MOM_MINUS_SPIKE_FREQ."},
+    {"node": "N60", "note": "Momentum combined with liquidity persistence and low attention reached the highest IC (0.03+) but all were 0.72-0.84 copies of MOM_LOWATTN/MOM_250_20; the momentum-attention space is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality (path efficiency): price moves achieved along a straight, low-noise path reflect steady informed demand, while the same net move reached through large back-and-forth swings reflects noisy speculation that reverts.",
+      "reason": "Efficiency ratios and signed trend R-squared separate gradual information diffusion from noise, independent of the size of the move, so they should differ from plain ROC/momentum.",
+      "factors": [
+        {"name": "EFFICIENCY_RATIO60", "expression": "(close - delay(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + 1e-06)", "mechanism": "Net 60d move divided by total absolute path length is high only for stocks that rose smoothly, which signals persistent demand that keeps lifting the top-ranked names."},
+        {"name": "SIGNED_TREND_R2_120", "expression": "sign(ts_slope(close, 120)) * ts_rsquare(close, 120)", "mechanism": "Ranks stocks by how linear their 120d up-trend is regardless of its slope, so the top names are in orderly uptrends that tend to continue."},
+        {"name": "EFFICIENCY_RATIO120_LAG20", "expression": "delay((close - delay(close, 100)) / (ts_sum(abs(delta(close, 1)), 100) + 1e-06), 20)", "mechanism": "Path efficiency measured over the 100 days ending a month ago skips short-term reversal, so the top names are slow, smooth winners whose diffusion is still incomplete."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Serial dependence of returns measures price efficiency: stocks with negative autocorrelation and variance ratios below one are dominated by liquidity-providing mean reversion, while positive autocorrelation reflects slow, crowded price adjustment that later overshoots.",
+      "reason": "Return autocorrelation and variance ratios are second-moment path properties not captured by volatility levels, momentum or volume measures in the library.",
+      "factors": [
+        {"name": "NEG_AUTOCORR60", "expression": "-(ts_corr(returns, delay(returns, 1), 60))", "mechanism": "Top-ranked stocks have negative daily return autocorrelation, i.e. efficient prices with active liquidity provision, which avoid the overshoot and reversal of trending, sluggish names."},
+        {"name": "NEG_VARRATIO5_120", "expression": "-(ts_std(ts_sum(returns, 5), 120) / ((ts_std(returns, 120) * 2.236) + 1e-06))", "mechanism": "A low 5-day variance ratio means daily moves cancel within the week; the top names are efficiently priced with low momentum-crash exposure."},
+        {"name": "NEG_VARRATIO10_120", "expression": "-(ts_std(ts_sum(returns, 10), 120) / ((ts_std(returns, 120) * 3.162) + 1e-06))", "mechanism": "Same efficiency test at a two-week scale, ranking highest the stocks whose fortnightly risk is smallest relative to daily risk, i.e. least prone to crowded trend swings."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tug of war between overnight and intraday traders: in A-shares overnight gains are driven by retail opening demand that reverses, while intraday gains reflect institutional trading; stocks that earn their returns during the session rather than overnight outperform.",
+      "reason": "Decomposing returns into session and overnight parts captures investor-clientele pressure that total-return momentum and single-day ROC0 do not.",
+      "factors": [
+        {"name": "NEG_OVERNIGHT_SUM60", "expression": "ts_sum((((close / open) - 1) - returns), 60)", "mechanism": "Intraday minus total return is roughly minus the overnight return, so the top names had weak accumulated overnight gains (little retail opening pressure) and avoid the overnight-premium reversal."},
+        {"name": "INTRADAY_UP_FREQ60", "expression": "ts_mean((close > open), 60)", "mechanism": "Counts how often the session closes above the open over 60 days; frequent intraday gains signal persistent in-session institutional buying that continues."},
+        {"name": "NEG_GAPUP_FREQ60", "expression": "-(ts_mean((open > delay(close, 1)), 60))", "mechanism": "Stocks that rarely gap up are less exposed to retail overnight enthusiasm, so they avoid the subsequent reversal and rank on top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Disposition effect and capital-gains overhang: when the price is far above the volume-weighted average purchase price of recent holders, disposition sellers have already pushed price below value, so stocks with large unrealized gains keep rising.",
+      "reason": "The volume-weighted reference price measures the holder base's cost basis, which differs from a simple past-price ratio and is a documented return predictor (Grinblatt-Han).",
+      "factors": [
+        {"name": "CGO120", "expression": "(close / ((ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1)) + 1e-06)) - 1", "mechanism": "Close relative to the 120d volume-weighted cost basis; top names have large unrealized gains whose disposition-driven selling depressed price and is now exhausted."},
+        {"name": "CGO200_LAG20", "expression": "delay((close / ((ts_sum((vwap * volume), 200) / (ts_sum(volume, 200) + 1)) + 1e-06)) - 1, 20)", "mechanism": "The same overhang measured a month ago over 200 days avoids short-term reversal, ranking highest stocks whose long-held positions are deep in profit."},
+        {"name": "REF_PRICE_TREND60_120", "expression": "(ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1)) / ((ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1)) + 1e-06)", "mechanism": "A rising cost basis means recent buyers paid more than earlier holders, i.e. demand is lifting the holder base, so top names have improving ownership and keep outperforming."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of volume stability, the shape of the daily price path measures liquidity depth: in deep markets intraday swings are absorbed and close-to-close moves stay small relative to the daily range, while in thin markets order flow passes straight through to closing prices.",
+      "reason": "The ratio of range-based to close-to-close volatility and the share of the range kept as body use only OHLC prices, so they are orthogonal to dollar-volume dispersion.",
+      "factors": [
+        {"name": "RANGE_TO_CCVOL60", "expression": "ts_mean(((high - low) / close), 60) / (ts_std(returns, 60) + 1e-06)", "mechanism": "High intraday range relative to close-to-close volatility means shocks are absorbed within the day by liquidity providers; such deep-book stocks have less flow-driven mispricing and outperform."},
+        {"name": "NEG_BODY_SHARE60", "expression": "-(ts_mean((abs((close - open)) / ((high - low) + (0.001 * close))), 60))", "mechanism": "A small average body relative to range shows intraday mean reversion and two-sided liquidity; top-ranked stocks are less exposed to one-sided speculative pressure."},
+        {"name": "NEG_CLOSE_VWAP_DISP60", "expression": "-(ts_std(((close - vwap) / close), 60))", "mechanism": "Low dispersion of the close around the daily typical price means closing prices are not pushed by end-of-day order imbalance, marking stable institutional trading that earns a premium."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Rather than volume co-movement, the sensitivity of a stock's returns to market-wide liquidity and turbulence shocks matters: stocks whose prices fall when aggregate trading dries up or turbulence spikes carry liquidity risk and are sold in stress.",
+      "reason": "A Pastor-Stambaugh style liquidity beta and a turbulence beta link returns to market state variables, which differs from volume-volume commonality.",
+      "factors": [
+        {"name": "NEG_DVOL_LIQ_BETA120", "expression": "-(ts_corr(returns, (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 120))", "mechanism": "Correlation of returns with the market-average change in dollar volume; low-sensitivity stocks hold value when liquidity drops, attracting defensive demand that keeps them on top."},
+        {"name": "NEG_DVOL_LIQ_BETA60", "expression": "-(ts_corr(returns, (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 60))", "mechanism": "A faster liquidity-beta estimate that ranks highest stocks whose prices do not depend on market-wide trading surges, i.e. are not retail-flow driven."},
+        {"name": "TURBULENCE_BETA60", "expression": "ts_corr(returns, (abs(returns) - demean(abs(returns))), 60)", "mechanism": "Correlation of returns with the market-average absolute return; top names rise on turbulent days, acting as hedges with steady institutional demand."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of conditioning momentum on liquidity, split long-horizon idiosyncratic returns by trading session: gains made intraday reflect institutional information and persist, while gains made overnight reflect retail opening demand and reverse.",
+      "reason": "Session decomposition uses open prices and a different clientele mechanism than liquidity stability, so it should not copy the liquidity-filtered momentum factors.",
+      "factors": [
+        {"name": "INTRADAY_IDIO_MOM200_20", "expression": "delay(ts_sum(demean(((close / open) - 1)), 200), 20)", "mechanism": "Accumulated cross-sectionally demeaned open-to-close returns, lagged a month; the top names were bought during sessions by informed traders, so their trend continues."},
+        {"name": "NEG_OVERNIGHT_IDIO120_5", "expression": "-(delay(ts_sum(demean((returns - ((close / open) - 1))), 120), 5))", "mechanism": "Stocks with low accumulated idiosyncratic overnight returns have not been bid up at the open by retail traders, so they avoid the overnight-premium reversal."},
+        {"name": "INTRA_MINUS_OVERNIGHT_IDIO120", "expression": "rank(delay(ts_sum(demean(((close / open) - 1)), 120), 20)) - rank(delay(ts_sum(demean((returns - ((close / open) - 1))), 120), 20))", "mechanism": "The top names gained intraday but not overnight, a sign of institutional rather than retail ownership of the trend, which predicts continuation."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N27", "second_parent": "N18",
+      "hypothesis": "Medium-horizon winners whose trading activity is both falling (low attention) and independent of market-wide liquidity swings are held by investors trading on firm news rather than herding, so their gains persist.",
+      "reason": "Combines the working dollar-volume-change commonality ingredient with the low-attention momentum ingredient at a 120-20 horizon instead of the saturated 250-20 momentum.",
+      "factors": [
+        {"name": "MOM120_LOWATTN_LOWCOMMON", "expression": "(rank(delay(ts_sum(returns, 100), 20)) - rank((ts_mean(volume, 20) / (ts_mean(volume, 120) + 1)))) - rank(ts_corr(pct_change(dollar_volume, 1), (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 60))", "mechanism": "Top names have 100d gains lagged a month, falling recent volume and idiosyncratic liquidity changes, i.e. under-attended, non-herded winners whose diffusion is incomplete."},
+        {"name": "LOWATTN_LOWCOMMON", "expression": "-(rank((ts_mean(volume, 20) / (ts_mean(volume, 120) + 1))) + rank(ts_corr(pct_change(dollar_volume, 1), (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 60)))", "mechanism": "Without momentum, ranks highest stocks with fading attention and liquidity independent of the market, which avoid herding-driven overpricing."},
+        {"name": "QUIETDV_MOM120_LOWCOMMON", "expression": "rank(delay(ts_sum(where((dollar_volume < ts_median(dollar_volume, 60)), returns, 0), 100), 20)) - rank(ts_corr(pct_change(dollar_volume, 1), (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 60))", "mechanism": "Momentum accumulated on below-median dollar-volume days combined with low liquidity commonality picks slow-diffusion winners not driven by market-wide flows."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N40",
+      "hypothesis": "Idiosyncratic gains accumulated on calm-liquidity days are most reliable when no recent attention peak occurred and the liquidity rank is stable: the trend was built by patient holders and the attention-driven unwind is not pending.",
+      "reason": "Uses a 100-20 stable-day idiosyncratic momentum (shorter than the saturated 200-20 variants) with volume-peak timing and liquidity-rank stability as a genuinely new third ingredient.",
+      "factors": [
+        {"name": "STABLEDV_MOM100_PEAKAGE_RANKSTAB", "expression": "((rank(delay(ts_sum(where((dollar_volume < (1.3 * ts_mean(dollar_volume, 20))), demean(returns), 0), 100), 20)) - rank(ts_argmax(volume, 60))) - rank(ts_std(rank(dollar_volume), 60)))", "mechanism": "Top names gained idiosyncratically on calm days, have a volume-peak timing on the predictive side and a persistent liquidity rank, the profile of patient accumulation that continues."},
+        {"name": "PEAKAGE120_RANKSTAB", "expression": "-(rank(ts_argmax(dollar_volume, 120)) + rank(ts_std(rank(dollar_volume), 60)))", "mechanism": "Without momentum, ranks highest stocks whose dollar-volume peak timing is on the predictive side and whose liquidity rank is stable, isolating calm institutional ownership."},
+        {"name": "STABLEDV_IDIO60_PEAKAGE", "expression": "rank(ts_sum(where((dollar_volume < (1.3 * ts_mean(dollar_volume, 20))), demean(returns), 0), 60)) - rank(ts_argmax(volume, 60))", "mechanism": "Combines recent calm-day idiosyncratic strength with attention timing on a shorter horizon, so it avoids the 2021 long-horizon momentum crash while keeping the attention-unwind signal."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N27", "second_parent": "N50",
+      "hypothesis": "Idiosyncratic winners are most persistent when their heavy-volume spikes are rare and their liquidity is not synchronised with the market: neither firm-level sentiment spikes nor market-wide herding drove the trend.",
+      "reason": "Merges the accepted spike-frequency filter of N50 with the dollar-volume-change commonality of N27 at a 120-20 horizon, adding a new market-herding ingredient to spike filtering.",
+      "factors": [
+        {"name": "IDIO_MOM120_NOSPIKE_LOWCOMMON", "expression": "(rank(delay(ts_sum(demean(returns), 120), 20)) - rank(ts_mean((volume > (1.5 * ts_mean(volume, 20))), 60))) - rank(ts_corr(pct_change(dollar_volume, 1), (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 60))", "mechanism": "Top names gained idiosyncratically over 120 days with few volume spikes and idiosyncratic liquidity, a trend built by informed, non-herding holders that keeps going."},
+        {"name": "NOSPIKE_LOWCOMMON", "expression": "-(rank(ts_mean((volume > (1.5 * ts_mean(volume, 20))), 120)) + rank(ts_corr(pct_change(dollar_volume, 1), (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 60)))", "mechanism": "Ranks highest stocks with rare attention spikes and market-independent liquidity, which are free of the sentiment-driven overpricing that later reverses."},
+        {"name": "SPIKE_IDIO_REV_LOWCOMMON", "expression": "-(rank(ts_sum(where((volume > (1.5 * ts_mean(volume, 20))), demean(returns), 0), 120)) + rank(ts_corr(pct_change(dollar_volume, 1), (pct_change(dollar_volume, 1) - demean(pct_change(dollar_volume, 1))), 60)))", "mechanism": "Stocks that did not gain on spike days and whose liquidity does not follow the market avoid the reversal of sentiment-driven spike returns, so they rank on top."}
+      ]
+    }
+  ]
+}
