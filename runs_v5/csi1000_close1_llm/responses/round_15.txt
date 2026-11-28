@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N131", "note": "Liquidity commonality is weak or unstable: dollar-volume change vs market abs return has |IC| 0.015 decaying to 0.007 in 2021, and the breadth and market-return versions flip sign; prune."},
+    {"node": "N132", "note": "Shape of the dollar-volume distribution adds nothing new: skew flips sign in 2021, median/mean is a repeat, and the upper-tail ratio is crowded into the full DV_LOGSTD60 family; prune."},
+    {"node": "N133", "note": "Volume leading price is noise at daily and weekly scales (|IC| <= 0.01, sign flips); prune."},
+    {"node": "N134", "note": "Intraday noise ratio (range vs return vol, body share, range/abs-return corr) is weak (|IC| ~0.01) or unstable; prune."},
+    {"node": "N135", "note": "Resilience under stress partly works: dip-recover frequency joined (IC -0.022 to -0.028, long bp unavailable), gap-down frequency is strong but crowded into CRASH_FREQ60, and stress-day relative returns are noise."},
+    {"node": "N136", "note": "Volatility shocks leading returns are noise (|IC| <= 0.01, sign flips) at daily and weekly scales; prune."},
+    {"node": "N137", "note": "Volume dynamics: only dollar-volume new-high frequency joined (IC 0.016-0.028); volume streaks are weak and volume acceleration dies in 2021."},
+    {"node": "N138", "note": "Weekly leverage effect through liquidity ranking is weak (0.012-0.014, fading in 2021) or unstable; prune."},
+    {"node": "N139", "note": "3% moves split by volume direction have strong stable IC (0.020-0.034) but are crowded into the CRASH_FREQ60 and DV_LEVEL60 families; the distribution-day pattern is noise."},
+    {"node": "N140", "note": "Depth-relative extremes are productive: thin spike frequency joined; thin crash intensity is crowded in CRASH_FREQ60 and extreme-move dollar-volume share is very strong (0.033-0.039) but crowded in LIMITUP_FREQ120."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Range compression and expansion bars: stocks that frequently trade inside the previous day's range are in quiet consolidation with balanced supply and demand, while stocks that often print outside bars are dominated by speculative two-way churning.",
+      "reason": "Consolidation reflects absence of retail attention and accumulation, which precedes outperformance, whereas frequent range blow-outs reflect overtrading that reverses.",
+      "factors": [
+        {"name": "INSIDE_DAY_FREQ60", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 60)", "mechanism": "Counts days whose range sits inside yesterday's range; top-ranked stocks are calmly consolidating without speculative churn and should outperform."},
+        {"name": "OUTSIDE_DAY_FREQ60", "expression": "-(ts_mean(((high > delay(high, 1)) * (low < delay(low, 1))), 60))", "mechanism": "Negated frequency of engulfing outside days; top-ranked stocks rarely show two-sided speculative swings and avoid the reversal that follows them."},
+        {"name": "NARROW_RANGE_FREQ120", "expression": "ts_mean(((high - low) <= ts_min((high - low), 7)), 120)", "mechanism": "Counts NR7 days (narrowest absolute range of the week); stocks that often compress are low-attention names whose orderly trading predicts better returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Unfilled gaps relative to the previous day's full range: opens beyond yesterday's high signal urgent buying that retail chases, while gaps below yesterday's low that recover show strong support.",
+      "reason": "Full gap-ups attract attention and overreaction that later reverses, while recovered breakdowns reveal hidden demand; using the prior high/low avoids the crowded close-to-open ratio.",
+      "factors": [
+        {"name": "FULL_GAPUP_FREQ120", "expression": "-(ts_mean((open > delay(high, 1)), 120))", "mechanism": "Negated frequency of opens above yesterday's high; top-ranked stocks are rarely chased at the open and avoid attention-driven reversals."},
+        {"name": "GAP_HOLD_ASYM120", "expression": "(ts_mean((low > delay(high, 1)), 120) - ts_mean((high < delay(low, 1)), 120))", "mechanism": "Unfilled up-gaps minus unfilled down-gaps; expected negative IC because stocks with many unfilled up-gaps are overheated, so the flipped top bucket holds names without euphoric gapping."},
+        {"name": "BREAKDOWN_RECOVER_FREQ120", "expression": "ts_mean(((open < delay(low, 1)) * (close > delay(low, 1))), 120)", "mechanism": "Counts days that open below yesterday's low but close back above it; frequent recoveries reveal persistent buyers absorbing selling, so top-ranked stocks should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Direction persistence of daily returns: stocks whose up days come in runs are being chased by trend-following retail, while stocks whose daily direction alternates are traded by liquidity providers near fair value.",
+      "reason": "Runs of up days build extrapolative demand and overpricing that reverses at the 1-2 day horizon and beyond; sign-based measures are robust to the magnitude effects already in the library.",
+      "factors": [
+        {"name": "UP_STREAK3_FREQ60", "expression": "-(ts_mean(((returns > 0) * (delay(returns, 1) > 0) * (delay(returns, 2) > 0)), 60))", "mechanism": "Negated frequency of three-day up streaks; top-ranked stocks are not being chased by trend-followers and avoid subsequent reversal."},
+        {"name": "SIGN_PERSIST120", "expression": "-(ts_mean((sign(returns) * sign(delay(returns, 1))), 120))", "mechanism": "Negated average agreement of consecutive return signs; top-ranked stocks alternate direction, indicating liquidity-provided fair pricing rather than herding."},
+        {"name": "DOWN_STREAK_GAP120", "expression": "(ts_mean(((returns < 0) * (delay(returns, 1) < 0) * (delay(returns, 2) < 0)), 120) - ts_mean(((returns > 0) * (delay(returns, 1) > 0) * (delay(returns, 2) > 0)), 120))", "mechanism": "Down-streak minus up-streak frequency; top-ranked stocks have been sold in persistent runs without herding buying, setting up a rebound."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Euphoria sensitivity: stocks that outperform and attract trading on days of extreme market breadth are the retail favourites of risk-on bursts and are overpriced afterward.",
+      "reason": "Broad rallies are driven by retail inflows that concentrate in speculative names; their sensitivity to breadth marks lottery-like demand that mean-reverts.",
+      "factors": [
+        {"name": "EUPHORIA_RELRET120", "expression": "-(ts_sum(where((mkt_breadth > 0.75), (returns - mkt_ret), 0), 120))", "mechanism": "Negated cumulative relative return on high-breadth days; top-ranked stocks did not ride retail euphoria and are not overpriced."},
+        {"name": "EUPHORIA_DV_SHARE120", "expression": "-((ts_sum(where((mkt_breadth > 0.7), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "Negated share of trading done on risk-on days; top-ranked stocks are not traded mainly in euphoric bursts and carry less speculative demand."},
+        {"name": "BREADTH_SENS120", "expression": "-(ts_corr(returns, mkt_breadth, 120))", "mechanism": "Negated correlation with daily market breadth; top-ranked stocks move independently of crowd sentiment and avoid sentiment-driven overpricing."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of close-to-close crash and limit events, measure intraday closing pressure and liquidity droughts: closes far below or above the day's vwap mark late-session dumping or ramping, and frequent volume dry-ups mark neglect.",
+      "reason": "Late-session dumps and ramps reveal manipulative or panicked flows that reverse, while neglected stocks with frequent dry-ups earn an attention discount premium.",
+      "factors": [
+        {"name": "LATE_DUMP_FREQ120", "expression": "-(ts_mean((close < (0.97 * vwap)), 120))", "mechanism": "Negated frequency of closes 3% below vwap; top-ranked stocks rarely suffer late-session dumping that signals informed or forced selling."},
+        {"name": "LATE_RAMP_FREQ120", "expression": "-(ts_mean((close > (1.03 * vwap)), 120))", "mechanism": "Negated frequency of closes 3% above vwap; top-ranked stocks are not ramped into the close, so they avoid the reversal of manipulated closing prices."},
+        {"name": "DV_DRYUP_FREQ120", "expression": "ts_mean((dollar_volume < (0.5 * ts_mean(dollar_volume, 20))), 120)", "mechanism": "Counts days when trading falls below half its monthly average; neglected stocks with frequent droughts carry an attention discount and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure the time-scale structure of volatility: whether weekly variance is smaller than daily variance implies (mean-reverting noise) and whether variance comes intraday or overnight.",
+      "reason": "Stocks whose daily moves cancel within the week are liquidity-noise names priced near fair value, while trending variance and intraday-dominated variance indicate speculative trading.",
+      "factors": [
+        {"name": "VARIANCE_RATIO120", "expression": "-((ts_std(ts_sum(returns, 5), 120) / ((ts_std(returns, 120) * 2.236) + 0.0001)))", "mechanism": "Negated weekly-to-daily variance ratio; top-ranked stocks have mean-reverting noise rather than trending speculative runs and should outperform."},
+        {"name": "INTRADAY_VAR_SHARE60", "expression": "-((ts_std(((close - open) / open), 60) / (ts_std(returns, 60) + 0.0001)))", "mechanism": "Negated share of total volatility coming from the trading session; top-ranked stocks move on overnight information rather than intraday speculation."},
+        {"name": "MONTHLY_VARIANCE_RATIO240", "expression": "-((ts_std(ts_sum(returns, 20), 240) / ((ts_std(returns, 240) * 4.472) + 0.0001)))", "mechanism": "Negated monthly-to-daily variance ratio; top-ranked stocks lack persistent monthly speculative trends that later unwind."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of the direction of volume changes, measure price breakouts against the previous day's extremes: frequent closes above yesterday's high are chased breakouts, and new 20-day highs that fail to hold are false breakouts.",
+      "reason": "Retail traders chase technical breakouts, overpricing stocks that break out often; failed breakouts reveal distribution by informed sellers; both predict underperformance.",
+      "factors": [
+        {"name": "CLOSE_ABOVE_PRIORHIGH_FREQ60", "expression": "-(ts_mean((close > delay(high, 1)), 60))", "mechanism": "Negated frequency of closes above yesterday's high; top-ranked stocks are not breakout targets of chasing retail and avoid the reversal."},
+        {"name": "CLOSE_BELOW_PRIORLOW_FREQ60", "expression": "ts_mean((close < delay(low, 1)), 60)", "mechanism": "Counts closes below yesterday's low; expected sign negative if breakdowns persist, positive if oversold breakdowns rebound, testing whether breakdown pressure is exhausted."},
+        {"name": "FALSE_BREAKOUT_FREQ120", "expression": "-(ts_mean(((high > ts_max(delay(high, 1), 20)) * (close < delay(high, 1))), 120))", "mechanism": "Negated frequency of intraday new 20-day highs that close back below yesterday's high; top-ranked stocks lack failed breakouts that reveal distribution."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N67", "second_parent": "N21",
+      "hypothesis": "Returns earned on days when trading expands versus days when it contracts: gains on expanding volume are attention-driven and reverse, gains on shrinking volume are informed and persist.",
+      "reason": "Combines the volume-direction signal of N67 with the loud/quiet return reversal of N21 using day-over-day volume change instead of the median split, at lower turnover windows.",
+      "factors": [
+        {"name": "VOLUP_VOLDN_RET_GAP20", "expression": "-((ts_sum(where((dollar_volume > delay(dollar_volume, 1)), (returns - mkt_ret), 0), 20) - ts_sum(where((dollar_volume < delay(dollar_volume, 1)), (returns - mkt_ret), 0), 20)))", "mechanism": "Negated gap between relative returns on volume-expansion and volume-contraction days; top-ranked stocks earned gains quietly, which persist, rather than loudly, which reverse."},
+        {"name": "LOUD_INTRADAY_RET20", "expression": "-(ts_sum(where((dollar_volume > ts_mean(dollar_volume, 20)), ((close - open) / open), 0), 20))", "mechanism": "Negated intraday returns made on above-average volume days; top-ranked stocks were not pushed up by attention-driven session buying that reverses."},
+        {"name": "VOLUP_RELRET_GAP60", "expression": "-((ts_mean(where((dollar_volume > delay(dollar_volume, 1)), (returns - mkt_ret), 0), 60) - ts_mean(where((dollar_volume < delay(dollar_volume, 1)), (returns - mkt_ret), 0), 60)))", "mechanism": "Quarterly version of the loud-minus-quiet volume-direction return gap; top-ranked stocks have persistent quiet accumulation rather than noisy chasing, with lower turnover."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N21",
+      "hypothesis": "The leverage effect on loud days: in speculative stocks, high-volume up days come with wide ranges (frenzy) while in normal stocks wide ranges accompany loud down days.",
+      "reason": "Combines return-volatility co-movement (N43) with the attention signal of loud days (N21): frenzied loud rallies mark retail overpricing that reverses.",
+      "factors": [
+        {"name": "LOUD_RET_RANGE_CORR60", "expression": "-(ts_corr(where((dollar_volume > ts_mean(dollar_volume, 20)), returns, 0), ((high - low) / open), 60))", "mechanism": "Negated correlation of loud-day returns with daily range; top-ranked stocks do not show frenzied wide-range rallies on volume and avoid speculative reversal."},
+        {"name": "LOUD_UPDOWN_RANGE_GAP60", "expression": "-((ts_mean(where(((returns > 0) * (dollar_volume > ts_mean(dollar_volume, 20))), ((high - low) / open), 0), 60) - ts_mean(where(((returns < 0) * (dollar_volume > ts_mean(dollar_volume, 20))), ((high - low) / open), 0), 60)))", "mechanism": "Negated excess of range on loud up days over loud down days; top-ranked stocks behave like normal stocks where volatility comes with selling, not buying frenzies."},
+        {"name": "WEEKLY_RET_ABDV_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), (ts_sum(dollar_volume, 5) / (ts_sum(dollar_volume, 20) + 1)), 120))", "mechanism": "Negated weekly correlation of returns with abnormal trading share; top-ranked stocks do not attract surging volume when they rise, so gains are not attention-driven."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N21", "second_parent": "N42",
+      "hypothesis": "Returns earned while a stock climbs the pool's liquidity ranking are attention-driven and reverse, while returns earned while it stays low in the ranking are informed and persist.",
+      "reason": "Combines loud/quiet return reversal (N21) with cross-sectional liquidity-rank dynamics (N42), measuring attention relative to peers rather than the stock's own history.",
+      "factors": [
+        {"name": "RANKUP_RANKDN_RET_GAP20", "expression": "-((ts_sum(where((delta(rank(dollar_volume), 1) > 0), (returns - mkt_ret), 0), 20) - ts_sum(where((delta(rank(dollar_volume), 1) < 0), (returns - mkt_ret), 0), 20)))", "mechanism": "Negated gap between relative returns on liquidity-rank-gain and rank-loss days; top-ranked stocks gained without climbing the attention ranking, so gains should persist."},
+        {"name": "RANK_PEAK_RET60", "expression": "-(ts_sum(where((rank(dollar_volume) > delay(ts_max(rank(dollar_volume), 20), 1)), returns, 0), 60))", "mechanism": "Negated returns made on days the stock reaches a new monthly high in liquidity rank; top-ranked stocks lack attention-peak gains that reverse."},
+        {"name": "ILLIQUID_RELRET20", "expression": "ts_sum(where((rank(dollar_volume) < 0.3), (returns - mkt_ret), 0), 20)", "mechanism": "Relative returns accumulated while the stock is in the bottom 30% of pool liquidity; gains made without attention reflect informed buying and continue."}
+      ]
+    }
+  ]
+}

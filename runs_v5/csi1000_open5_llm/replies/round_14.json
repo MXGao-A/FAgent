@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N121", "note": "Serial dependence failed: daily autocorrelation flipped sign, and the weekly autocorrelation and variance ratio were weak (|IC| <= 0.01). Return autocorrelation is not priced in CSI 1000. Abandon."},
+    {"node": "N122", "note": "Skip-month momentum, idio win rate and residual momentum Sharpe all flipped sign (positive in 2020, negative in 2021). Intermediate-horizon relative strength depends on the regime. Abandon."},
+    {"node": "N123", "note": "Gap-up fade and gap-down recovery frequencies were accepted with modest but steady IC (0.013-0.028) and positive long bp every year (4-9 bp). The sign-agreement correlation was unstable. Counting gap events works, correlating them does not."},
+    {"node": "N124", "note": "Shadow structure was weak or unstable: lower-shadow dominance reached IC 0.013, and upper-shadow mean and body-share dispersion were near zero. Candlestick shadows over months carry little signal. Abandon."},
+    {"node": "N125", "note": "Near-limit heat had the strongest IC of the round (0.02-0.054, positive long bp), but all three factors crowded into the full IVOL60 family (corr 0.53-0.63). Big-up-day counts are idio volatility in disguise."},
+    {"node": "N126", "note": "Dollar-volume skew flipped in 2021, range skew was a structural copy of RANGE because it used (high-low)/open, and auction skew was 0.91 correlated with AUCTION_VWAP_ASYM120. Avoid (high-low)/open as an ingredient."},
+    {"node": "N127", "note": "Only the volume vs |index_ret| correlation was accepted, and its IC fades (-0.044/-0.009/-0.004). Down-market volume share flipped and the volume-leads-idio correlation was weak. Market-driven attention is thin."},
+    {"node": "N128", "note": "Limit-day variance share (IC 0.025-0.051, positive long bp every year) and limit-down rebound were accepted. The post-limit-up range factor was unoriginal because it used (high-low)/open."},
+    {"node": "N129", "note": "Two range factors were structural copies of RANGE, and up-day body efficiency was short-only. Range-based asymmetric feedback is exhausted under this structural check."},
+    {"node": "N130", "note": "All three factors were accepted: heavy-volume limit-up ratio, post-limit-up volume jump and limit-up volume peak age (IC 0.01-0.046, positive long bp every year). Attention conditioned on limit events is a productive vein."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight versus intraday return split: in A-shares, retail buyers push prices up in the call auction and institutions trade during the session, so stocks with persistently positive overnight returns are overpriced by sentiment and give it back.",
+      "reason": "The tug of war between overnight and intraday returns is documented in China. A cumulative overnight premium marks retail optimism that reverts over the next week, so stocks with low overnight drift should win.",
+      "factors": [
+        {"name": "OVERNIGHT_DRIFT60", "expression": "-(ts_mean(((open - delay(close, 1)) / delay(close, 1)), 60))", "mechanism": "Averages the overnight return over 60 days and ranks highest the stocks whose auction prices do not run ahead of the prior close, because these carry the least sentiment premium to give back."},
+        {"name": "OVN_INTRA_TUG60", "expression": "-((ts_sum(((open - delay(close, 1)) / delay(close, 1)), 60) - ts_sum(((close - open) / open), 60)))", "mechanism": "Measures how far overnight gains exceed intraday gains, and ranks highest the stocks where session traders (informed flow) push the price up more than auction buyers do, which should persist."},
+        {"name": "OVN_MOVE_SHARE60", "expression": "-((ts_sum(abs((open - delay(close, 1))), 60) / (ts_sum((high - low), 60) + 1e-06)))", "mechanism": "Measures the share of price movement that happens overnight compared with the intraday range, and ranks highest the stocks priced through continuous trading rather than auction jumps, which are less exposed to retail auction overreaction."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: the gap between the current price and the volume-weighted cost basis of recent holders shapes selling pressure, because holders sitting on gains are calm and holders sitting on losses sell into rallies to break even.",
+      "reason": "The disposition effect makes trapped holders supply stock near their cost basis, which caps rallies for stocks trading below that cost. Stocks above their cost basis face little overhead supply.",
+      "factors": [
+        {"name": "CGO120", "expression": "((close - (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) / close)", "mechanism": "Compares the close with the 120-day volume-weighted average cost of holders, and ranks highest the stocks whose holders are in profit and therefore not waiting to sell at break-even."},
+        {"name": "CGO_VOLADJ120", "expression": "(((close - (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) / close) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Scales the capital gains overhang by the stock's volatility, so that the top-ranked stocks have gains that are large relative to their noise and therefore a steady cushion against disposition selling."},
+        {"name": "COST_BASIS_SHIFT20_120", "expression": "-(((ts_sum((vwap * volume), 20) / (ts_sum(volume, 20) + 1)) / ((ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1)) + 1e-06)))", "mechanism": "Compares the recent (20-day) cost basis with the longer (120-day) one, and ranks highest the stocks whose recent buyers did not pay up relative to long-term holders, because these avoid a fragile layer of late, high-cost buyers."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Sensitivity to market breadth: stocks whose idiosyncratic returns and volume rise with the fraction of stocks advancing are retail-sentiment plays, while stocks indifferent to breadth are driven by fundamentals.",
+      "reason": "Breadth is a direct sentiment gauge in a retail-dominated market. Sentiment-loaded stocks are overpriced on average and underperform as euphoria fades, so low breadth exposure should win on the long side.",
+      "factors": [
+        {"name": "BREADTH_IDIO_CORR120", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 120))", "mechanism": "Correlates the idio return with market breadth over 120 days, and ranks highest the stocks whose excess returns do not depend on broad retail buying, which are less sentiment-overpriced."},
+        {"name": "BREADTH_LAG_IDIO120", "expression": "-(ts_corr((returns - mkt_ret), delay(mkt_breadth, 1), 120))", "mechanism": "Correlates today's idio return with yesterday's breadth, and ranks highest the stocks that do not catch late sentiment spill-over, a sign of speculative follow-on demand that later reverses."},
+        {"name": "BREADTH_VOL_CORR120", "expression": "-(ts_corr((volume / (ts_mean(volume, 20) + 1)), mkt_breadth, 120))", "mechanism": "Correlates relative volume with breadth, and ranks highest the stocks whose trading does not surge on broad up days, so their prices are less inflated by herd attention."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the session trades inside its range: a VWAP that sits persistently in the upper half of the daily range means buyers pay up during the day (aggressive chasing), and a VWAP in the lower half means patient accumulation.",
+      "reason": "Aggressive intraday chasing by retail traders produces transient price pressure that reverts, while patient buying at the lower part of the range reflects informed accumulation that persists.",
+      "factors": [
+        {"name": "VWAP_MID_BIAS60", "expression": "-(ts_mean(((vwap - ((high + low) / 2)) / ((high - low) + 1e-06)), 60))", "mechanism": "Averages where the VWAP sits relative to the mid-range over 60 days, and ranks highest the stocks traded mostly in the lower half of their range, which shows patient rather than chasing demand."},
+        {"name": "CLOSE_MID_BIAS60", "expression": "ts_mean(((close - ((high + low) / 2)) / ((high - low) + 1e-06)), 60)", "mechanism": "Averages the close location relative to the mid-range, and ranks highest the stocks that persistently close in the upper half, a sign of end-of-day demand from informed participants."},
+        {"name": "OPEN_VWAP_PREM60", "expression": "-(ts_mean(((open - vwap) / vwap), 60))", "mechanism": "Averages how far the open sits above the day's VWAP, and ranks highest the stocks whose auction does not overprice them relative to the session, so they are not exposed to auction-driven overreaction."}
+      ]},
+    {"op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Market-wide euphoria rather than stock-level boards: stocks that outperform on hot days, when most of the market rises, are speculative beta plays, while stocks that hold up on cold days are defensive winners.",
+      "reason": "This moves from the stock's own limit events to the market sentiment state (mkt_breadth) over a year. Speculative names are overpriced after euphoric days, while resilience on panic days marks real demand.",
+      "factors": [
+        {"name": "HOTDAY_IDIO250", "expression": "-((ts_sum(where((mkt_breadth > 0.75), (returns - mkt_ret), 0), 250) / (ts_sum((mkt_breadth > 0.75), 250) + 1)))", "mechanism": "Averages the idio return on days when more than 75% of stocks rose, and ranks highest the stocks that do not lead euphoric rallies, so they avoid the reversal of speculative demand."},
+        {"name": "COLDDAY_IDIO250", "expression": "(ts_sum(where((mkt_breadth < 0.25), (returns - mkt_ret), 0), 250) / (ts_sum((mkt_breadth < 0.25), 250) + 1))", "mechanism": "Averages the idio return on broad sell-off days, and ranks highest the stocks that hold up when retail panics, which shows committed holders and persistent demand."},
+        {"name": "HOTDAY_VOLRATIO230", "expression": "-((ts_sum(where((mkt_breadth > 0.75), (volume / (ts_mean(volume, 20) + 1)), 0), 230) / (ts_sum((mkt_breadth > 0.75), 230) + 1)))", "mechanism": "Measures relative volume on euphoric market days, and ranks highest the stocks that do not attract herd trading when sentiment peaks, so they carry less sentiment premium."}
+      ]},
+    {"op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Asymmetric price impact instead of asymmetric return volatility: stocks whose prices jump on thin buying but need heavy selling to fall are illiquid lottery names, while stocks where up moves need heavy traded value are driven by real demand.",
+      "reason": "This uses traded value (a liquidity measure) rather than return dispersion. A cheap upward price impact invites speculative overpricing that reverts, so stocks with costly up moves relative to down moves should win.",
+      "factors": [
+        {"name": "UPDOWN_IMPACT_ASYM60", "expression": "(ts_mean((where((returns > 0), returns, 0) / (dollar_volume + 1)), 60) / (ts_mean((where((returns < 0), returns, 0) / (dollar_volume + 1)), 60) - 1e-15))", "mechanism": "Divides the up-day return per unit of traded value by the (negative) down-day impact, which gives minus the impact asymmetry, so the top-ranked stocks are those whose rallies take heavy buying rather than thin speculative bids."},
+        {"name": "WEEKLY_IMPACT_ASYM120", "expression": "(ts_mean((where((pct_change(close, 5) > 0), pct_change(close, 5), 0) / (ts_sum(dollar_volume, 5) + 1)), 120) / (ts_mean((where((pct_change(close, 5) < 0), pct_change(close, 5), 0) / (ts_sum(dollar_volume, 5) + 1)), 120) - 1e-15))", "mechanism": "Applies the same impact asymmetry to weekly returns and weekly traded value, and ranks highest the stocks whose multi-day advances are absorbed by deep liquidity, a sign of sustained demand."},
+        {"name": "THIN_UPTAIL120", "expression": "-(ts_quantile(((returns - mkt_ret) / ((dollar_volume / (ts_mean(dollar_volume, 60) + 1)) + 0.1)), 120, 0.95))", "mechanism": "Takes the 95th percentile of idio return per unit of relative traded value, and ranks highest the stocks without large up moves on thin volume, which are the moves most likely to be speculative and reverse."}
+      ]},
+    {"op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Volume elasticity rather than spike timing: stocks whose trading volume reacts strongly to their own price moves are attention-driven retail names, while stocks with volume that does not depend on price moves are held by steady institutions.",
+      "reason": "High elasticity of volume to absolute returns shows that trading is triggered by price salience, which produces overreaction. The long side should favour stocks traded for reasons other than recent price moves.",
+      "factors": [
+        {"name": "VOL_ELASTICITY120", "expression": "-(ts_corr((volume / (ts_mean(volume, 20) + 1)), abs(returns), 120))", "mechanism": "Correlates relative volume with the absolute daily return over 120 days, and ranks highest the stocks whose trading is not triggered by salient price moves, which makes them less prone to attention overreaction."},
+        {"name": "IDIO_ATTN_ELASTICITY120", "expression": "-((ts_corr((volume / (ts_mean(volume, 20) + 1)), abs(returns), 120) - ts_corr((volume / (ts_mean(volume, 20) + 1)), abs(index_ret), 120)))", "mechanism": "Subtracts the volume response to index moves from the volume response to own moves, and ranks highest the stocks where attention is not stock-specific chasing, which reduces exposure to idiosyncratic overreaction."},
+        {"name": "VOL_DECAY_SPEED120", "expression": "-((ts_corr(volume, delay(volume, 1), 120) - ts_corr(volume, delay(volume, 10), 120)))", "mechanism": "Compares short-lag and long-lag volume autocorrelation, and ranks highest the stocks whose volume is a persistent base rather than short-lived bursts, which shows steady holders instead of transient attention."}
+      ]},
+    {"op": "crossover", "parent": "N30", "second_parent": "N46",
+      "hypothesis": "Recency-weighted asymmetric shocks without argmax: low-risk winners have had few recent volatility-scaled upside shocks compared with downside shocks, and their latest month's best idio day is not extreme by their own history.",
+      "reason": "The upside tail is the working asymmetric ingredient, and recency of upside events works. Linear decay and ts_rank capture recency differently from the saturated argmax peak-age factors, while the volatility scaling keeps them away from IVOL60.",
+      "factors": [
+        {"name": "DECAYED_UPSHOCK120", "expression": "-(decay_linear(((returns - mkt_ret) > (2 * ts_std(returns, 60))), 120))", "mechanism": "Counts 2-sigma idio up-shocks with more weight on recent days, and ranks highest the stocks without fresh lottery-like jumps, which tend to be overpriced and then underperform."},
+        {"name": "DECAYED_SHOCK_ASYM120", "expression": "-(decay_linear((((returns - mkt_ret) > (2 * ts_std(returns, 60))) - ((returns - mkt_ret) < (-2 * ts_std(returns, 60)))), 120))", "mechanism": "Takes the recency-weighted count of upside minus downside 2-sigma shocks, and ranks highest the stocks whose recent extreme moves were not skewed to the upside, so they avoid lottery overpricing."},
+        {"name": "RECENT_MAX_RANK120", "expression": "-(ts_rank(ts_max((returns - mkt_ret), 20), 120))", "mechanism": "Ranks the latest month's maximum idio return against its own 120-day history, and ranks highest the stocks whose recent best day is unremarkable, which shows no fresh speculative episode."}
+      ]},
+    {"op": "crossover", "parent": "N111", "second_parent": "N14",
+      "hypothesis": "Attention build-up before limit-up boards: limit-ups that come after a volume run-up (pre-heated speculation) and limit-ups that absorb a large share of a stock's traded value mark board-chasing names, while limit-ups on quiet prior volume reflect genuine news.",
+      "reason": "This combines the board-chasing signal (N111) with attention timing (N14). Pre-heated, attention-heavy limit-ups attract retail speculators who are left holding overpriced stock, so these names underperform.",
+      "factors": [
+        {"name": "PRE_LIMITUP_BUILDUP230", "expression": "-((ts_sum(where((limit_up > 0.5), (delay(volume, 1) / (ts_mean(volume, 20) + 1)), 0), 230) / (ts_sum(limit_up, 230) + 1)))", "mechanism": "Averages the relative volume on the day before each limit-up, and ranks highest the stocks whose boards were not preceded by speculative volume build-up."},
+        {"name": "LIMITUP_DVOL_SHARE250", "expression": "-((ts_sum((limit_up * dollar_volume), 250) / (ts_sum(dollar_volume, 250) + 1)))", "mechanism": "Measures the share of a year's traded value done on limit-up days, and ranks highest the stocks whose trading is not concentrated in board-chasing sessions."},
+        {"name": "SPIKE_ON_BOARD230", "expression": "-((ts_sum((limit_up * (volume > (2 * ts_mean(volume, 20)))), 230) / (ts_sum((volume > (2 * ts_mean(volume, 20))), 230) + 1)))", "mechanism": "Measures the fraction of attention spikes that coincide with limit-ups, and ranks highest the stocks whose attention is not driven by board-chasing."}
+      ]},
+    {"op": "crossover", "parent": "N111", "second_parent": "N130",
+      "hypothesis": "Volume-qualified board outcomes: follow-through after heavy-volume limit-ups, broken boards on heavy volume, and heavily traded limit-downs show whether speculative boards end in distribution or capitulation.",
+      "reason": "Follow-through and limit-up attention both carry signal. A heavy-volume broken board marks distribution by early holders and predicts weakness, while a heavily traded limit-down marks capitulation with buyers stepping in.",
+      "factors": [
+        {"name": "HEAVY_LIMITUP_FOLLOW230", "expression": "-((ts_sum(where((delay(limit_up, 1) > 0.5), ((returns - mkt_ret) * delay((volume / (ts_mean(volume, 20) + 1)), 1)), 0), 230) / (ts_sum(delay(limit_up, 1), 230) + 1)))", "mechanism": "Averages the idio return on the day after a limit-up, weighted by the board day's relative volume, and ranks highest the stocks where heavy boards were not chased the next day, which avoids reversal after the speculation."},
+        {"name": "HEAVY_BROKEN_BOARD230", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.095) * (1 - limit_up) * (volume / (ts_mean(volume, 20) + 1))), 230))", "mechanism": "Sums, weighted by relative volume, the days when the stock touched the limit but failed to close there, and ranks highest the stocks without heavy-volume distribution at the board."},
+        {"name": "LIMITDOWN_HEAVY_RATIO230", "expression": "(ts_sum(where((limit_down > 0.5), (volume / (ts_mean(volume, 20) + 1)), 0), 230) / (ts_sum(limit_down, 230) + 1))", "mechanism": "Averages relative volume on limit-down days, and ranks highest the stocks whose limit-downs were heavily traded (capitulation absorbed by buyers) rather than sealed with no bids."}
+      ]}
+  ]
+}
