@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N241", "note": "Capital gains overhang was a repeat with a 2020 long bp of -22; the cost-basis shift and trapped-volume share flipped sign. VWAP cost basis is not a stable long signal. Abandon."},
+    {"node": "N242", "note": "Overnight-intraday tug of war came out as structural copies of ROC0, and the net overnight share was weak (0.007). Abandon."},
+    {"node": "N243", "note": "Only SIGN_ATTN_CORR60 was accepted, and it is weak (long bp near zero). Down-day dollar volume share had good IC but was short-only; the down/up volume ratio fell into the full TREND_SHARPE60 family."},
+    {"node": "N244", "note": "VWAP location within the range was short-only, both unweighted and heavy-day weighted, and its follow-through flipped. Abandon VWAP-in-range."},
+    {"node": "N245", "note": "Intraday drift efficiency had a strong 2019 IC (-0.064) but was short-only; the other two were copies of ROC0. The open-to-close path is exhausted."},
+    {"node": "N246", "note": "Breadth beta and breadth-idio correlations were weak or flipped (|IC| <= 0.01). Breadth exposure is not priced. Abandon."},
+    {"node": "N247", "note": "Zero-return and tiny-range frequency had stable IC but were short-only; doji frequency was weak. Price stickiness finds losers."},
+    {"node": "N248", "note": "Board origin was strong (|IC| up to 0.054) but crowded into the full LIMIT_BALANCE250 family or correlated -0.91 with LIMIT_VAR_SHARE120. Board-count variants are saturated."},
+    {"node": "N249", "note": "LIMIT_TOUCH_COLLAPSE250 and LIMITDOWN_TOUCH_RECOVER250 were accepted (stable IC 0.02-0.04); the post-board whipsaw was strong but fell into the full WHIPSAW family. Touched-limit outcomes still work."},
+    {"node": "N250", "note": "LEFT_TAIL_TROUGH_AGE120 and IVOL_JUMP_AGE120 were accepted, with modest IC and positive long bp; skew peak age was weak. Recency of risk shocks still adds thin, positive-long signals."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Range-based price impact: how much intraday range a stock prints per unit of traded value measures market depth. Illiquid (high-impact) stocks earn a liquidity premium, and stocks whose depth is improving are being absorbed by patient buyers.",
+     "reason": "The illiquidity premium is robust in small caps. A range-based impact measure avoids the over-used Amihud sub-formula and captures depth, not just volatility.",
+     "factors": [
+       {"name": "RANGE_IMPACT60", "expression": "ts_mean((((high - low) / close) / sqrt((dollar_volume + 1))), 60)", "mechanism": "Averages the daily range per square-root dollar traded, so the top-ranked stocks are the thin, high-impact names that earn an illiquidity premium."},
+       {"name": "RANGE_IMPACT_INSTAB60", "expression": "-((ts_std((((high - low) / close) / sqrt((dollar_volume + 1))), 60) / (ts_mean((((high - low) / close) / sqrt((dollar_volume + 1))), 60) + 1e-09)))", "mechanism": "Penalises erratic depth, so the top-ranked stocks have consistent liquidity provision and avoid the sporadic liquidity holes linked to speculative trading."},
+       {"name": "RANGE_IMPACT_Z120", "expression": "-(ts_zscore(ts_mean((((high - low) / close) / sqrt((dollar_volume + 1))), 5), 120))", "mechanism": "Ranks stocks whose current weekly price impact is low against their own 120-day history first; deepening books signal absorption by patient buyers ahead of gains."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Size-style exposure inside the pool: the gap between the cap-weighted benchmark and the equal-weighted pool return is a large-vs-small style factor, and a stock's loading on it and its idio behaviour on style days carry a premium.",
+     "reason": "In CSI 1000, small-cap versus mid-cap rotation is a dominant common factor. Loadings measured from returns capture effective size and style tilt that the raw level of dollar volume does not.",
+     "factors": [
+       {"name": "STYLE_BETA120", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 120) / (ts_cov((index_ret - mkt_ret), (index_ret - mkt_ret), 120) + 1e-08))", "mechanism": "Regresses idio returns on the benchmark-minus-pool spread, so the top-ranked stocks behave like the larger, higher-quality names that the cap-weighted index favours."},
+       {"name": "STYLE_CORR250", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 250)", "mechanism": "Measures the yearly co-movement with the large-cap style spread; stocks that track the benchmark's heavyweights carry less micro-cap lottery demand and outperform."},
+       {"name": "SMALLDAY_IDIO120", "expression": "(ts_sum(where((index_ret < mkt_ret), (returns - mkt_ret), 0), 120) / (ts_sum((index_ret < mkt_ret), 120) + 1))", "mechanism": "Averages the idio return on days when small caps beat the benchmark; the top-ranked stocks are the ones speculative small-cap flows chase, which carries forward short-term in a rotating market."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Liquidity floor and dry-ups: stocks whose trading never dries up relative to their norm have a stable investor base, while frequent volume dry-ups mark neglected or abandoned stocks.",
+     "reason": "Sporadic liquidity loss signals investor neglect and higher funding-liquidity risk. A stable floor of trading activity signals continuous interest, which supports continuation without the crowding of attention spikes.",
+     "factors": [
+       {"name": "DVOL_FLOOR_RATIO60", "expression": "(ts_min(dollar_volume, 20) / (ts_mean(dollar_volume, 60) + 1))", "mechanism": "Compares the weakest trading day of the month to the 60-day average, so the top-ranked stocks keep a high liquidity floor and a steady investor base."},
+       {"name": "DVOL_DRYUP_FREQ120", "expression": "-(ts_mean((dollar_volume < (0.5 * ts_median(dollar_volume, 60))), 120))", "mechanism": "Counts days where traded value falls below half its median; the top-ranked stocks rarely dry up, which avoids the neglected names that keep underperforming."},
+       {"name": "DVOL_MEDIAN_SHIFT20_120", "expression": "-((ts_median(dollar_volume, 20) / (ts_median(dollar_volume, 120) + 1)))", "mechanism": "Compares the recent typical traded value, robust to spikes, with its half-year norm; the top-ranked stocks have cooled attention, which avoids crowded names after liquidity inflows."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Systematic coskewness: stocks that do well when the market makes large moves of either sign (positive coskewness) are hedges that investors overpay for, while negative-coskew stocks earn a premium (Harvey-Siddique).",
+     "reason": "Coskewness is a priced nonlinear risk distinct from beta and idio volatility. In retail-heavy A-shares, crash-sensitive stocks are under-held and earn higher returns.",
+     "factors": [
+       {"name": "COSKEW120", "expression": "-(ts_corr(returns, (mkt_ret * mkt_ret), 120))", "mechanism": "Correlates the stock return with the squared pool return, so the top-ranked stocks lose when the market moves sharply and are compensated with a coskewness premium."},
+       {"name": "IDIO_MKTVOL_CORR120", "expression": "-(ts_corr((returns - mkt_ret), abs(mkt_ret), 120))", "mechanism": "Measures whether idio returns fall on volatile market days; the top-ranked stocks underperform in turbulence, which bears a priced risk that pays off on average."},
+       {"name": "INDEX_COSKEW250", "expression": "-(ts_corr((returns - mkt_ret), (index_ret * index_ret), 250))", "mechanism": "Uses the benchmark's squared return over a year, so the top-ranked stocks have stable negative coskewness and earn the associated premium."}
+     ]},
+    {"op": "mutate", "parent": "N111", "second_parent": "",
+     "hypothesis": "Instead of discrete limit boards, test ordinary closing strength: how often a stock closes at the very top or bottom of its non-limit daily range shows persistent end-of-day buying or selling pressure.",
+     "reason": "Closing at the high without hitting the limit reflects informed late buying, and closing at the low reflects persistent distribution. Restricting to the extremes, rather than averaging close location, isolates conviction days.",
+     "factors": [
+       {"name": "CLOSE_AT_HIGH_FREQ60", "expression": "ts_mean(((close > (0.995 * high)) * (1 - limit_up)), 60)", "mechanism": "Counts non-limit days that close at the session high, so the top-ranked stocks show repeated late-session buying conviction that tends to continue."},
+       {"name": "CLOSE_AT_LOW_FREQ60", "expression": "-(ts_mean(((close < (1.005 * low)) * (1 - limit_down)), 60))", "mechanism": "Penalises frequent closes at the session low, so the top-ranked stocks avoid persistent end-of-day distribution by sellers."},
+       {"name": "CLOSE_EXTREME_BAL120", "expression": "ts_mean(((close > (0.995 * high)) - (close < (1.005 * low))), 120)", "mechanism": "Takes the net frequency of high closes minus low closes over half a year; the top-ranked stocks have a sustained balance of end-of-day buying pressure."}
+     ]},
+    {"op": "mutate", "parent": "N30", "second_parent": "",
+     "hypothesis": "Instead of the shape of total idio risk, test where a stock's risk lives: the split of volatility between the overnight gap and the trading session, and the downside share of each.",
+     "reason": "Overnight risk reflects news and auction speculation by retail traders, and session risk reflects continuous trading. Stocks dominated by overnight downside surprises are information-risky and attract lottery demand mispricing.",
+     "factors": [
+       {"name": "OVN_VOL_SHARE120", "expression": "-((ts_std(((open - delay(close, 1)) / delay(close, 1)), 120) / (ts_std(((close - open) / delay(close, 1)), 120) + 1e-06)))", "mechanism": "Ranks stocks whose gap volatility is small relative to session volatility first; these have less auction-driven speculation and outperform."},
+       {"name": "OVN_DOWNSIDE_SHARE120", "expression": "(ts_std(min(((open - delay(close, 1)) / delay(close, 1)), 0), 120) / (ts_std(((open - delay(close, 1)) / delay(close, 1)), 120) + 1e-06))", "mechanism": "Measures the downside share of overnight risk; stocks whose gap risk is mostly downside are shunned by lottery buyers and so are underpriced."},
+       {"name": "INTRA_DOWNSIDE_SHARE120", "expression": "(ts_std(min(((close - open) / delay(close, 1)), 0), 120) / (ts_std(((close - open) / delay(close, 1)), 120) + 1e-06))", "mechanism": "Measures the downside share of session risk; stocks without intraday upside bursts avoid the overpriced lottery profile and earn higher forward returns."}
+     ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+     "hypothesis": "Instead of the intraday shape of whipsaws, test the aftermath of big close-to-close moves: how much volume, range and gap activity a stock shows on the day after a large move reveals whether the move was digested or still contested.",
+     "reason": "Calm follow-up days after big moves mean information was absorbed. Volume bursts, wide ranges and gaps after big moves mean speculative churning that precedes reversal.",
+     "factors": [
+       {"name": "POST_MOVE_VOL_JUMP120", "expression": "-((ts_sum(where((delay(abs(returns), 1) > 0.05), (volume / (delay(volume, 1) + 1)), 0), 120) / (ts_sum((delay(abs(returns), 1) > 0.05), 120) + 1)))", "mechanism": "Averages the volume ratio on the day after a 5% move; the top-ranked stocks see volume fade after big moves, so the information was absorbed rather than chased."},
+       {"name": "POST_MOVE_RANGE120", "expression": "-((ts_sum(where((delay(abs(returns), 1) > 0.05), ((high - low) / delay(close, 1)), 0), 120) / (ts_sum((delay(abs(returns), 1) > 0.05), 120) + 1)))", "mechanism": "Averages the next-day range after big moves; the top-ranked stocks settle quickly instead of being contested by speculators."},
+       {"name": "POST_MOVE_GAP120", "expression": "-((ts_sum(where((delay(abs(returns), 1) > 0.05), abs(((open - delay(close, 1)) / delay(close, 1))), 0), 120) / (ts_sum((delay(abs(returns), 1) > 0.05), 120) + 1)))", "mechanism": "Averages the size of the next-morning gap after big moves; small gaps mean no overnight speculative repricing, which marks stable future winners."}
+     ]},
+    {"op": "crossover", "parent": "N145", "second_parent": "N130",
+     "hypothesis": "Whipsaws around limit-up events: boards started from a low open, dips on the day after a board, and heavy-volume fades after boards show whether board buyers are being trapped.",
+     "reason": "Post-board dips and heavy fades mark distribution into board-chasing retail traders, while boards built from a weak open reflect strong intraday demand. The whipsaw ingredient (big swings vs the prior close) meets the attention ingredient (volume around boards).",
+     "factors": [
+       {"name": "POST_BOARD_DIP_SHARE250", "expression": "-((ts_sum((delay(limit_up, 1) * (low < (0.96 * delay(close, 1)))), 250) / (ts_sum(delay(limit_up, 1), 250) + 1)))", "mechanism": "Takes the share of post-board days that dip 4% below the board close; the top-ranked stocks hold their boards and do not trap chasers."},
+       {"name": "LOWSTART_BOARD_SHARE250", "expression": "(ts_sum((limit_up * (low < (1.02 * delay(close, 1)))), 250) / (ts_sum(limit_up, 250) + 1))", "mechanism": "Takes the share of limit-ups reached from a session low near the prior close; boards built by intraday demand rather than auction hype mark genuine buyers."},
+       {"name": "POST_BOARD_HEAVY_FADE250", "expression": "-((ts_sum((delay(limit_up, 1) * ((returns < 0) * (volume > delay(volume, 1)))), 250) / (ts_sum(delay(limit_up, 1), 250) + 1)))", "mechanism": "Penalises boards followed by a down day on rising volume, a sign of distribution, so the top-ranked stocks have board buyers who keep holding."}
+     ]},
+    {"op": "crossover", "parent": "N30", "second_parent": "N145",
+     "hypothesis": "Idio outcomes and risk on intraday excursion days: what a stock's idiosyncratic return is on days it surges or dips sharply intraday, and how much of its idio variance comes from two-sided whipsaw sessions.",
+     "reason": "Surges that hold and dips that recover in idio terms show real demand. Idio variance concentrated in whipsaw sessions shows speculative, lottery-like risk that is overpriced.",
+     "factors": [
+       {"name": "SURGE_DAY_IDIO120", "expression": "(ts_sum(where((high > (1.05 * delay(close, 1))), (returns - mkt_ret), 0), 120) / (ts_sum((high > (1.05 * delay(close, 1))), 120) + 1))", "mechanism": "Averages the idio return on days the stock surges 5% intraday; the top-ranked stocks keep their surges, which shows persistent buying."},
+       {"name": "DIP_DAY_IDIO120", "expression": "(ts_sum(where((low < (0.95 * delay(close, 1))), (returns - mkt_ret), 0), 120) / (ts_sum((low < (0.95 * delay(close, 1))), 120) + 1))", "mechanism": "Averages the idio return on days the stock dips 5% intraday; the top-ranked stocks recover from dips, which shows support from patient buyers."},
+       {"name": "WHIPSAW_IDIO_VAR_SHARE120", "expression": "-((ts_sum(where((((high > (1.04 * delay(close, 1))) * (low < (0.96 * delay(close, 1)))) > 0.5), ((returns - mkt_ret) * (returns - mkt_ret)), 0), 120) / (ts_sum(((returns - mkt_ret) * (returns - mkt_ret)), 120) + 1e-06)))", "mechanism": "Takes the share of idio variance earned on two-sided whipsaw sessions; the top-ranked stocks have orderly idio risk without speculative churning."}
+     ]},
+    {"op": "crossover", "parent": "N111", "second_parent": "N130",
+     "hypothesis": "Attention inside board chains: how volume grows on the second consecutive board, whether attention persists a week after a board, and the share of one-price boards that trade on thin volume.",
+     "reason": "Second boards on exploding volume mark distribution to latecomers, and attention that persists after a board marks crowding. One-price boards (high equals low) are news-driven with little float turnover, so they keep going.",
+     "factors": [
+       {"name": "CHAIN_BOARD_VOL_JUMP250", "expression": "-((ts_sum(((limit_up * delay(limit_up, 1)) * (volume / (delay(volume, 1) + 1))), 250) / (ts_sum((limit_up * delay(limit_up, 1)), 250) + 1)))", "mechanism": "Averages the volume growth on second consecutive boards; the top-ranked stocks extend chains on shrinking volume, so holders are not distributing."},
+       {"name": "POST_BOARD_WEEK_ATTN240", "expression": "-((ts_sum(where((delay(limit_up, 5) > 0.5), (dollar_volume / (delay(dollar_volume, 5) + 1)), 0), 240) / (ts_sum(delay(limit_up, 5), 240) + 1)))", "mechanism": "Compares traded value a week after a board with the board day; the top-ranked stocks cool off after boards instead of staying crowded by chasers."},
+       {"name": "ONEPRICE_BOARD_SHARE250", "expression": "(ts_sum((limit_up * (low > (0.98 * high))), 250) / (ts_sum(limit_up, 250) + 1))", "mechanism": "Takes the share of limit-ups where the stock barely traded below the limit price; news-driven sealed boards have real information behind them and keep outperforming."}
+     ]}
+  ]
+}
