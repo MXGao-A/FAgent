@@ -117,7 +117,10 @@
   "THIN_THICK_RET_GAP20": "-((ts_sum(where((ts_rank(sqrt(dollar_volume), 20) < 0.4), (returns - mkt_ret), 0), 20) - ts_sum(where((ts_rank(sqrt(dollar_volume), 20) > 0.6), (returns - mkt_ret), 0), 20)))",
   "SMALL_REL_GAIN_FREQ120": "ts_mean((((returns - mkt_ret) > 0) * ((returns - mkt_ret) < 0.015)), 120)",
   "SMALL_GAIN_FREQ60": "ts_mean(((returns > 0.002) * (returns < 0.02)), 60)",
-  "LOWIMPACT_UP_FREQ120": "ts_mean(((returns > mkt_ret) * ((high / low) < ts_median((high / low), 60))), 120)"
+  "LOWIMPACT_UP_FREQ120": "ts_mean(((returns > mkt_ret) * ((high / low) < ts_median((high / low), 60))), 120)",
+  "NARROW_DAY_VOL_SHARE60": "(ts_sum(where(((high / low) < ts_median((high / low), 20)), volume, 0), 60) / (ts_sum(volume, 60) + 1))",
+  "WEEKLY_SMALL_GAIN_FREQ120": "ts_mean(((ts_sum(returns, 5) > 0.005) * (ts_sum(returns, 5) < 0.04)), 120)",
+  "BEST_DAY_AGE60": "ts_argmax(returns, 60)"
  },
  "origin": {
   "ROC0": "seed",
@@ -231,7 +234,10 @@
   "THIN_THICK_RET_GAP20": "round 17",
   "SMALL_REL_GAIN_FREQ120": "round 17",
   "SMALL_GAIN_FREQ60": "round 17",
-  "LOWIMPACT_UP_FREQ120": "round 17"
+  "LOWIMPACT_UP_FREQ120": "round 17",
+  "NARROW_DAY_VOL_SHARE60": "round 18",
+  "WEEKLY_SMALL_GAIN_FREQ120": "round 18",
+  "BEST_DAY_AGE60": "round 18"
  },
  "family": {
   "ROC0": "ROC0",
@@ -345,7 +351,10 @@
   "THIN_THICK_RET_GAP20": "LOUD_QUIET_RET_GAP10",
   "SMALL_REL_GAIN_FREQ120": "IDIO_WINRATE60",
   "SMALL_GAIN_FREQ60": "SMALL_GAIN_FREQ60",
-  "LOWIMPACT_UP_FREQ120": "LOWIMPACT_UP_FREQ120"
+  "LOWIMPACT_UP_FREQ120": "LOWIMPACT_UP_FREQ120",
+  "NARROW_DAY_VOL_SHARE60": "NARROW_DAY_VOL_SHARE60",
+  "WEEKLY_SMALL_GAIN_FREQ120": "WEEKLY_SMALL_GAIN_FREQ120",
+  "BEST_DAY_AGE60": "BEST_DAY_AGE60"
  },
  "stats": {
   "IVOL20": {
@@ -1543,6 +1552,45 @@
     "v2021": 3.15
    },
    "turnover": 0.006
+  },
+  "NARROW_DAY_VOL_SHARE60": {
+   "rank_ic": {
+    "v2019": 0.0334,
+    "v2020": 0.0287,
+    "v2021": 0.0208
+   },
+   "long_bp": {
+    "v2019": 4.17,
+    "v2020": 1.97,
+    "v2021": 1.72
+   },
+   "turnover": 0.016
+  },
+  "WEEKLY_SMALL_GAIN_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.0253,
+    "v2020": 0.0172,
+    "v2021": 0.0303
+   },
+   "long_bp": {
+    "v2019": -0.47,
+    "v2020": 0.67,
+    "v2021": 3.23
+   },
+   "turnover": 0.003
+  },
+  "BEST_DAY_AGE60": {
+   "rank_ic": {
+    "v2019": -0.0243,
+    "v2020": -0.0123,
+    "v2021": -0.0129
+   },
+   "long_bp": {
+    "v2019": 1.31,
+    "v2020": -1.7,
+    "v2021": 0.87
+   },
+   "turnover": 0.064
   }
  },
  "tree": {
@@ -3965,7 +4013,9 @@
    "hypothesis": "Return seasonality: stocks tend to repeat their relative performance at the same point of the weekly and annual cycle (same weekday, same period of the reporting calendar a year ago).",
    "reason": "Recurring flows (reporting dates, dividend seasons, weekday-specific retail and fund flows) recur at fixed calendar lags, so past returns at those lags forecast the next return.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Weekly and annual return seasonality is noise (|IC| <= 0.008) and the gap version exceeded the look-back; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3978,7 +4028,9 @@
    "hypothesis": "Closing-price noise: stocks whose close deviates erratically from the day's vwap are subject to end-of-day marking and thin closing liquidity, so their closes are noisy and partially reverse.",
    "reason": "A stable close-to-vwap relation indicates an orderly, institutionally traded stock, which earns better forward returns than names whose closes are pushed around.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Close-vs-vwap dispersion is very strong and stable (IC 0.034-0.039) but crowded into the full DV_LEVEL60 family; its autocorrelation is noise; theme covered."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3991,7 +4043,9 @@
    "hypothesis": "Price path efficiency: stocks whose net move over a month is small relative to the total distance travelled are dominated by noise traders, while efficient paths reflect information.",
    "reason": "Choppy paths with large gross movement but little net progress are speculative churn and underperform; the efficiency ratio is about path shape rather than direction or volatility level.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Price path efficiency and chop ratios are weak (|IC| <= 0.013) and sign-flip frequency is unstable; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4004,7 +4058,9 @@
    "hypothesis": "Timing of the recent high and low: whether a stock's 40-day low came after or before its high tells whether it is in a fresh decline or a recovery, independent of the size of the move.",
    "reason": "Recovery from a recent low with an old high signals bottoming and absorbed selling, while a fresh low after a high signals ongoing distribution.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Order of the recent high and low has real IC (0.016-0.027) but is a copy of TREND_QUALITY60 (corr 0.59-0.71); low time share is unstable; theme covered."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4017,7 +4073,9 @@
    "hypothesis": "Instead of rare extreme moves, measure the frequency of small steady gains: stocks that rise often by modest amounts are being accumulated quietly, unlike lottery stocks that jump.",
    "reason": "Steady small up days reflect patient institutional buying and information diffusion, which continue, whereas extreme events reflect retail speculation.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Small steady gains are productive: SMALL_GAIN_FREQ60 and SMALL_REL_GAIN_FREQ120 joined (IC 0.025-0.032, positive long bp all years); netting against small losses cancels the signal."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -4030,7 +4088,9 @@
    "hypothesis": "Instead of volatility co-moving with returns, measure the horizon structure of reversal: whether multi-day moves are followed by opposite multi-day moves (overreaction at the 2-5 day scale).",
    "reason": "Stocks with strong multi-day reversal are dominated by liquidity provision to noise traders, while those with mild continuation process information; the sign is testable.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Horizon structure of reversal (2-day, weekly, vwap-change autocorrelations) is weak (|IC| <= 0.009); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4043,7 +4103,9 @@
    "hypothesis": "Instead of counting volume-direction days, measure whether trading value was concentrated at high or low prices over the month: volume-weighted average price versus simple average price.",
    "reason": "Heavy volume at high prices is distribution to latecomers and leaves overhead supply; heavy volume at low prices is accumulation and supports future gains.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Volume-weighted vs equal-weighted price is strong (0.017-0.042) but a 0.84 copy of PV_CORR20; high-price volume share and rank covariance are weak or unstable."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4056,7 +4118,9 @@
    "hypothesis": "Leverage effect through market depth: in normal stocks price impact rises after declines (liquidity dries up when prices fall), while in speculative stocks impact rises after gains as buyers chase thin books.",
    "reason": "Stocks whose depth deteriorates on rallies are being pushed by chasing retail and reverse; stocks whose depth holds on rallies are healthier.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Impact-based leverage effect is unstable or too complex, and the vol-vs-depth-rank version is a 0.72 copy of VOL_DVRANK_CORR120; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -4069,7 +4133,9 @@
    "hypothesis": "Returns made when price impact is high (thin book) are fragile and reverse, while returns made at low impact (deep book) reflect informed trading and persist.",
    "reason": "Splitting returns by how much the price moved per unit of value traded separates liquidity-driven from information-driven moves.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Impact-conditioned returns are very productive: THIN_THICK_RET_GAP20 (IC -0.034 to -0.053) and LOWIMPACT_UP_FREQ120 joined; deep-day relative returns are crowded in TREND_QUALITY60."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -4082,11 +4148,143 @@
    "hypothesis": "Extreme events judged by the volatility regime in which they occur: a crash in a calm stock is an information shock that drifts, while a crash amid already high volatility is noise; surges in calm stocks are fresh attention.",
    "reason": "Conditioning extreme-move counts on the prior volatility regime separates informative shocks from noise and gives a signal distinct from raw event frequencies.",
    "round": 17,
-   "notes": [],
+   "notes": [
+    "Conditioning extremes on the volatility regime is unstable (calm surges, event vol decay) or crowded into CRASH_FREQ60; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.02777
+  },
+  "N171": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The interplay between overnight and intraday returns reveals who trades a stock: when intraday trading systematically reverses or follows the overnight gap, retail gap-chasing or institutional fading dominates.",
+   "reason": "Overnight moves are driven by retail orders at the open while intraday moves reflect institutional flow; stocks where institutions fade the open are mispriced by retail and those with low overnight noise are cleaner and outperform.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0097
+  },
+  "N172": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How often a stock lands in the extreme tails of the daily cross-sectional return ranking measures its lottery appeal, independent of its own volatility scale.",
+   "reason": "Retail investors chase stocks that frequently top the daily leaderboard, overpricing them; stocks that stay in the pack or appear more often near the bottom without crashing are neglected and earn higher subsequent returns.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.03273
+  },
+  "N173": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The recency of a stock's best and worst days over the last quarter tells whether attention-driven overreaction is fresh or fading.",
+   "reason": "A recent best day means attention-driven buying that has not yet reversed, while a distant best day and a recent worst day signal exhausted selling; timing of extremes predicts short-horizon reversals.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0165
+  },
+  "N174": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How a stock's trading is allocated across market states matters: stocks traded heavily on market-down days absorb panic flow, while those traded mainly on up days are momentum-chasing targets.",
+   "reason": "Volume concentrated on market up days reflects retail chasing that overprices the stock; volume on down days reflects liquidity provision or capitulation that precedes recovery.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0083
+  },
+  "N175": {
+   "parent": "N74",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of extreme downside events, measure orderly advance: modest gains achieved on narrow ranges, at weekly scale, or against a falling market indicate patient institutional accumulation.",
+   "reason": "Small steady gains already work at the daily scale; orderly advances that do not attract attention reflect informed demand that persists, while event-driven moves reverse.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02883
+  },
+  "N176": {
+   "parent": "N43",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of short-horizon return-volatility co-movement, measure the leverage effect in price levels: whether a stock's volatility is high when its price is high (bubble-like) or when its price is low (normal leverage).",
+   "reason": "In speculative stocks volatility rises as price climbs because of retail frenzy, a sign of overpricing; in normal stocks volatility rises in drawdowns, and those stocks earn a risk premium.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01177
+  },
+  "N177": {
+   "parent": "N67",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the direction of volume changes, measure absorption: heavy volume on narrow-range days means large hidden orders are being filled without moving price.",
+   "reason": "Absorption days reveal institutional accumulation or distribution through patient limit orders; the direction of the candle on absorption days tells which side the hidden order is on, and accumulation predicts gains.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02763
+  },
+  "N178": {
+   "parent": "N36",
+   "second_parent": "N21",
+   "op": "crossover",
+   "hypothesis": "Returns on high-volume days are informative only when made with low price impact; heavy-volume, wide-range returns are attention-driven and reverse, while heavy-volume narrow-range returns persist.",
+   "reason": "Combining the reversal of loud-day returns with market depth separates attention frenzies (thin book, wide range) from informed block flow (deep book), sharpening the long side.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0391
+  },
+  "N179": {
+   "parent": "N43",
+   "second_parent": "N169",
+   "op": "crossover",
+   "hypothesis": "The leverage effect seen through price impact: in speculative stocks up moves happen on thin books (high impact per traded value) and are fragile, while in normal stocks impact rises on declines.",
+   "reason": "Up moves that require little capital are easy to reverse and indicate retail-driven pricing; stocks whose gains come with deep books reflect real demand and outperform.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0182
+  },
+  "N180": {
+   "parent": "N67",
+   "second_parent": "N169",
+   "op": "crossover",
+   "hypothesis": "Count the direction of days on which volume expands while impact shrinks: up days with rising volume but a narrowing range show demand absorbed by depth, while down days with thinning volume and widening range show fragile selling.",
+   "reason": "Volume-direction counting works but is crowded; conditioning on impact change isolates informed accumulation and exhausted selling, both of which predict subsequent gains.",
+   "round": 18,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0266
   }
  },
  "rounds": [
@@ -4652,6 +4850,41 @@
    "library_size": 112,
    "families": 58,
    "seconds": 81.4
+  },
+  {
+   "round": 18,
+   "expanded": [
+    "N171",
+    "N172",
+    "N173",
+    "N174",
+    "N175",
+    "N176",
+    "N177",
+    "N178",
+    "N179",
+    "N180"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 7,
+    "weak": 10,
+    "empty": 1,
+    "short_only": 1,
+    "crowded": 2,
+    "accepted": 3,
+    "correlated": 5,
+    "too_complex": 1
+   },
+   "accepted": 3,
+   "library_size": 115,
+   "families": 61,
+   "seconds": 74.3
   }
  ],
  "families_ready": true
