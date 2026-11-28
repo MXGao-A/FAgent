@@ -22,7 +22,8 @@ import pandas as pd
 
 MAX_WINDOW = 252
 VERSION = 4              # bump when operator semantics change (invalidates factor caches)
-FIELDS = ("open", "high", "low", "close", "volume", "vwap", "returns", "dollar_volume")
+FIELDS = ("open", "high", "low", "close", "volume", "vwap", "returns", "dollar_volume",
+          "limit_up", "limit_down", "suspended", "age", "mkt_ret", "mkt_breadth", "index_ret")
 
 
 class DSLError(ValueError):
@@ -372,8 +373,15 @@ class Evaluator:
 def reference() -> str:
     """Human/LLM-readable description of the language (used verbatim in prompts)."""
     return """FIELDS (daily, per stock; prices and volume are split- and dividend-adjusted)
-  open, high, low, close, volume, returns (close-to-close), vwap (proxy: (high+low+close)/3),
-  dollar_volume (close * volume)
+  open, high, low, close, volume, returns (close-to-close), vwap (volume-weighted average price),
+  dollar_volume (traded value)
+  limit_up, limit_down   1 if the stock closed at its daily price limit (10%, 20% for ChiNext / STAR), else 0
+  suspended              1 if the stock did not trade that day, else 0
+  age                    trading days since the stock's first trade
+MARKET FIELDS (one value per day, the same for every stock; combine with stock fields, e.g. ts_corr)
+  mkt_ret                equal-weighted average return of the pool's members
+  mkt_breadth            fraction of the pool's members that rose
+  index_ret              return of the pool's benchmark index
 
 OPERATORS  (x, y = expressions; d = integer window in trading days, at most 252; c = numeric constant)
   arithmetic      x + y, x - y, x * y, x / y, -x, comparisons x > y, x < y (give 1 or 0)

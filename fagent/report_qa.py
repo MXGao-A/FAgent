@@ -45,6 +45,11 @@ def main(argv=None) -> None:
     ap.add_argument("--deal", default="open")
     ap.add_argument("--out", default="results_qa")
     ap.add_argument("--seeds", nargs="*", type=int, default=[42])
+    ap.add_argument("--pool", default="csi300")
+    ap.add_argument("--label", default="close", help="close: close t+1 -> close t+1+h; open: open t+1 -> close t+h")
+    ap.add_argument("--horizon", type=int, default=1)
+    ap.add_argument("--every", type=int, default=1, help="rebalance every k days")
+    ap.add_argument("--ndrop", type=int, default=5)
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -53,17 +58,19 @@ def main(argv=None) -> None:
     last = (root / "calendars" / "day.txt").read_text().split()[-1]
     splits = {k: v for k, v in SPLITS_V3.items() if v[0] <= last}
     splits = {k: (a, min(b, last)) for k, (a, b) in splits.items()}
-    ws = Workspace(data.load_qlib(root, "csi300"), splits, cache_dir=args.cache or f".cache/qa_{args.tag}", threads=2,
-                   horizon=1, locked=LOCKED_V3)
+    ws = Workspace(data.load_qlib(root, args.pool), splits, cache_dir=args.cache or f".cache/qa_{args.tag}_{args.pool}",
+                   threads=2, horizon=args.horizon, locked=LOCKED_V3, label=args.label)
+    setting = "" if (args.pool, args.label, args.horizon, args.every, args.ndrop) == ("csi300", "close", 1, 1, 5) else \
+        f"|{args.pool}|{args.label}{args.horizon}|every{args.every}|drop{args.ndrop}"
     for name, lib in all_libraries().items():
         if args.libs and name not in args.libs:
             continue
         for seed in args.seeds:
-            key = f"{args.tag}|{name}|{args.deal}" + ("" if seed == 42 else f"|seed{seed}")
+            key = f"{args.tag}|{name}|{args.deal}" + setting + ("" if seed == 42 else f"|seed{seed}")
             if key in res and "IC_ranklabel" in res[key]["test"]:
                 continue
             pred, it = qa_predict(ws, lib, params=dict(seed=seed))
-            m = qa_evaluate(ws, pred, "test", args.deal)
+            m = qa_evaluate(ws, pred, "test", args.deal, every=args.every, n_drop=args.ndrop)
             res[key] = {"n_factors": len(lib), "best_iteration": it, "valid": ws.ic(pred, "valid"), "test": m}
             (out / "results.json").write_text(json.dumps(res, indent=1, default=float))
             print(key, len(lib), "iter", it, "test IC %.4f RankIC %.4f ARR %.4f IR %.3f MDD %.3f" %

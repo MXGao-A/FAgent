@@ -88,12 +88,55 @@ def _derive(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return f
 
 
+CONTEXT_FIELDS = ("limit_up", "limit_down", "suspended", "age", "mkt_ret", "mkt_breadth", "index_ret")
+
+
+def limit_rate(codes: pd.Index, dates: pd.DatetimeIndex) -> pd.DataFrame:
+    """Daily price limit by board: 20% for the STAR market (SH688) and for ChiNext (SZ300) from 2020-08-24, else
+    10%. ST stocks (5%) cannot be identified from price data and are treated as 10%."""
+    star = np.array([c.upper().startswith("SH688") for c in codes])
+    chinext = np.array([c.upper().startswith("SZ30") for c in codes])
+    after = np.asarray(dates >= pd.Timestamp("2020-08-24"))[:, None]
+    lim = np.where(star[None, :] | (chinext[None, :] & after), 0.20, 0.10)
+    return pd.DataFrame(lim, index=dates, columns=codes)
+
+
+def add_context(fields: dict[str, pd.DataFrame], universe: pd.DataFrame, change: pd.DataFrame,
+                bench: pd.Series) -> dict[str, pd.DataFrame]:
+    """Fields derived from price data only, all known at the close of day t.
+
+    limit_up / limit_down  1 if the stock closed at its daily limit (board-specific), else 0
+    suspended              1 if the stock did not trade that day (no volume) while listed, else 0
+    age                    trading days since the stock's first trade in the data
+    mkt_ret                equal-weighted mean return of the pool's members that day (same for every stock)
+    mkt_breadth            fraction of the pool's members that rose that day (same for every stock)
+    index_ret              the pool's benchmark index return that day (same for every stock)
+    """
+    close, high, low, vol = fields["close"], fields["high"], fields["low"], fields["volume"]
+    lim = limit_rate(close.columns, close.index)
+    ch = change.reindex_like(close)
+    f = dict(fields)
+    f["limit_up"] = ((ch >= lim - 0.003) & (close >= high * 0.999)).astype(np.float32).where(close.notna())
+    f["limit_down"] = ((ch <= -lim + 0.003) & (close <= low * 1.001)).astype(np.float32).where(close.notna())
+    listed = close.notna().cumsum() > 0
+    traded = vol.fillna(0) > 0
+    f["suspended"] = (listed & ~traded).astype(np.float32).where(listed)
+    f["age"] = traded.cumsum().astype(np.float32).where(listed)
+    r = fields["returns"].where(universe)
+    mk = lambda s: pd.DataFrame(np.repeat(s.to_numpy(np.float32)[:, None], close.shape[1], axis=1),
+                                index=close.index, columns=close.columns)
+    f["mkt_ret"] = mk(r.mean(axis=1))
+    f["mkt_breadth"] = mk((r > 0).sum(axis=1) / r.notna().sum(axis=1).replace(0, np.nan))
+    f["index_ret"] = mk(bench / bench.shift(1) - 1.0)
+    return f
+
+
 def load_qlib(root: Path = DEFAULT_DIR, market: str = "csi300", benchmark: str | None = None,
               start: str = "2005-01-01", end: str | None = None, cache: bool = True) -> Panel:
     """Load every stock that was ever a member of ``market`` over [start, end]."""
     root = Path(root).expanduser()
     benchmark = benchmark or BENCHMARKS.get(market, "SH000300")
-    cache_file = root / f"fagent_{market}_{start}_{end}.pkl"
+    cache_file = root / f"fagent_v2_{market}_{start}_{end}.pkl"           # v2: with context fields
     if cache and cache_file.exists():
         return pd.read_pickle(cache_file)
     cal = pd.to_datetime(pd.read_csv(root / "calendars" / "day.txt", header=None)[0])
@@ -113,7 +156,7 @@ def load_qlib(root: Path = DEFAULT_DIR, market: str = "csi300", benchmark: str |
         universe.loc[s:e, code] = True
     bench = pd.Series(_read_bin(root / "features" / benchmark.lower() / "close.day.bin", len(cal))[keep.to_numpy()],
                       index=dates, name=benchmark).astype(float)
-    panel = Panel(_derive(raw), universe, raw["change"], raw["factor"], bench)
+    panel = Panel(add_context(_derive(raw), universe, raw["change"], bench), universe, raw["change"], raw["factor"], bench)
     if cache:
         pd.to_pickle(panel, cache_file)
     return panel
@@ -146,4 +189,5 @@ def synthetic(n_days: int = 900, n_stocks: int = 80, seed: int = 0) -> Panel:
     universe = pd.DataFrame(True, index=dates, columns=codes)
     universe.iloc[: n_days // 3, : n_stocks // 10] = False          # a few stocks join the index later
     bench = pd.Series(100 * np.exp(np.cumsum(ret.mean(axis=1))), index=dates, name="BENCH")
-    return Panel(_derive(raw), universe, mk(ret), mk(np.ones_like(close)), bench)
+    universe_, change_ = universe, mk(ret)
+    return Panel(add_context(_derive(raw), universe_, change_, bench), universe_, change_, mk(np.ones_like(close)), bench)

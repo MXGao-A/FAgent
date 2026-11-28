@@ -88,10 +88,11 @@ def screen(ws, library: dict[str, str], expr: str, banned: set[str], nodes: dict
     return r | {"status": "screened"}
 
 
-def make_workspace(data_dir: str, pool: str, horizon: int, cache: str, threads: int = 1) -> Workspace:
+def make_workspace(data_dir: str, pool: str, horizon: int, cache: str, threads: int = 1, label: str = "close",
+                   start: str = "2005-01-01") -> Workspace:
     from . import data
-    panel = data.load_qlib(Path(data_dir), pool)
-    return Workspace(panel, SPLITS_V3, cache_dir=cache, threads=threads, horizon=horizon, locked=LOCKED_V3)
+    panel = data.load_qlib(Path(data_dir).expanduser(), pool, start=start)
+    return Workspace(panel, SPLITS_V3, cache_dir=cache, threads=threads, horizon=horizon, locked=LOCKED_V3, label=label)
 
 
 def node_reward(n: dict) -> float:

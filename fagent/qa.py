@@ -100,7 +100,7 @@ def qa_predict(ws, lib: dict[str, str], segments=("valid", "test"), params: dict
     return pred, int(booster.best_iteration)
 
 
-def qa_evaluate(ws, pred: np.ndarray, segment: str = "test", deal: str = "open") -> dict:
+def qa_evaluate(ws, pred: np.ndarray, segment: str = "test", deal: str = "open", every: int = 1, n_drop: int = 5) -> dict:
     ws.unlocked.add(segment)
     m = ws.ic(pred, segment)
     # QuantaAlpha's custom-factor path rank-normalises the label before the signal analysis, so the IC it reports for
@@ -111,7 +111,7 @@ def qa_evaluate(ws, pred: np.ndarray, segment: str = "test", deal: str = "open")
     from .pipeline import _corr_by_day
     d = _corr_by_day(pred[seg].astype(float), rl[seg], ws.day[seg], ws.dates)
     m["IC_ranklabel"], m["ICIR_ranklabel"] = float(d.mean()), float(d.mean() / d.std())
-    rep = topk_dropout(ws.to_frame(pred, segment), ws.panel, topk=50, n_drop=5, deal=deal)
+    rep = topk_dropout(ws.to_frame(pred, segment), ws.panel, topk=50, n_drop=n_drop, deal=deal, every=every)
     m |= summarize(rep)
     d = ws.daily_ic(pred, segment, rank=True)
     m["RankIC_by_year"] = {int(k): round(float(v), 4) for k, v in d.groupby(d.index.year).mean().items()}

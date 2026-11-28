@@ -73,9 +73,11 @@ def screen(ws, st: dict, expr: str, banned: set[str], nodes: dict) -> dict:
 
 
 # --------------------------------------------------------------------------- state
-def init_arm(arm: Arm, method: str, pool: str = "csi300", horizon: int = 1) -> None:
+def init_arm(arm: Arm, method: str, pool: str = "csi300", horizon: int = 1, label: str = "close",
+             start: str = "2005-01-01") -> None:
     lib = dict(QA_ALPHA20)
-    arm.state = {"mode": "library_v4", "method": method, "pool": pool, "horizon": horizon, "library": lib,
+    arm.state = {"mode": "library_v4", "method": method, "pool": pool, "horizon": horizon, "label": label,
+                 "start": start, "library": lib,
                  "origin": {k: "seed" for k in lib}, "family": {k: k for k in lib}, "stats": {},
                  "tree": {"R": {"parent": None, "hypothesis": "Alpha158(20) seed library (root)", "round": 0, "notes": [],
                                 "n": 0, "n_screened": 0, "n_accepted": 0, "best_score": 0.0}},
@@ -144,13 +146,13 @@ def run_round(arm: Arm, ws, proposals: list[dict], meta: dict) -> dict:
 
 # --------------------------------------------------------------------------- prompt
 SCENARIO = """You are a quantitative researcher building a library of formulaic alpha factors for China A-shares.
-The library will be combined by a LightGBM model into a long-only portfolio: hold the top 50 of {pool}, replace up to
-5 names a day, trade at the next day's open, 0.2% round-trip cost. So factors must be good at picking WINNERS (the long
+The library will be combined by a LightGBM model into a long-only portfolio: hold the top 50 of {pool}, {rebalance},
+trade at the next day's open, 0.2% round-trip cost. So factors must be good at picking WINNERS (the long
 side), stable over time, and different from each other.
 
 Setting (fixed):
 - Universe: {pool} members on each day (point-in-time), daily bars.
-- Target: return from the close of day t+1 to the close of day t+2, from factors known at the close of day t.
+- Target: {target}, from factors known at the close of day t.
 - Data shown to you: up to the end of 2021; Y1, Y2, Y3 are 2019, 2020, 2021. Later periods exist and are never shown
   to you or used to make decisions.
 - A candidate joins the library if ALL hold:
@@ -224,7 +226,11 @@ def family_table(st: dict) -> str:
 def build_prompt(arm: Arm) -> str:
     st = arm.state
     pool = {"csi300": "CSI 300", "csi500": "CSI 500", "csi1000": "CSI 1000"}[st["pool"]]
-    parts = [SCENARIO.format(pool=pool, max_size=v2.MAX_SIZE, max_depth=v2.MAX_DEPTH, sim=v2.MAX_STRUCT_SIM,
+    h, lab = st.get("horizon", 1), st.get("label", "close")
+    target = (f"return from the close of day t+1 to the close of day t+{1 + h}" if lab == "close" else
+              f"return from the OPEN of day t+1 to the close of day t+{h} ({h} trading days held)")
+    rebalance = "replace up to 5 names a day" if h == 1 else f"rebalance every {h} days, replacing up to 10 names"
+    parts = [SCENARIO.format(pool=pool, target=target, rebalance=rebalance, max_size=v2.MAX_SIZE, max_depth=v2.MAX_DEPTH, sim=v2.MAX_STRUCT_SIM,
                              minic=MIN_IC, corr=MAX_CORR, fcorr=FAMILY_CORR, fcap=FAMILY_CAP),
              "== Factor expression language ==\n" + dsl.reference()]
     n_fam = len(set(st["family"].values()))
@@ -296,14 +302,17 @@ def main(argv=None) -> None:
     ap.add_argument("command", choices=["init", "prompt", "respond", "random", "gp"])
     ap.add_argument("--run", required=True)
     ap.add_argument("--pool", default="csi300")
+    ap.add_argument("--horizon", type=int, default=1)
+    ap.add_argument("--label", default="close")
+    ap.add_argument("--start", default="2005-01-01")
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--file")
     ap.add_argument("--data", default="~/.qlib/qlib_data/cn_data_recent")
-    ap.add_argument("--cache", default=".cache/factors_v3")          # same sample rows as v3
+    ap.add_argument("--cache", default=None)        # default: .cache/factors_v3 for CSI 300 (same rows as v3)
     args = ap.parse_args(argv)
     arm = Arm.open(args.run)
     if not arm.state:
-        init_arm(arm, {"random": "random", "gp": "gp"}.get(args.command, "llm"), args.pool)
+        init_arm(arm, {"random": "random", "gp": "gp"}.get(args.command, "llm"), args.pool, args.horizon, args.label, args.start)
         if args.command == "init":
             print("initialised", args.run)
             return
@@ -313,7 +322,11 @@ def main(argv=None) -> None:
         p.write_text(build_prompt(arm))
         print(p)
         return
-    ws = v3.make_workspace(args.data, arm.state["pool"], 1, args.cache, 1)
+    st = arm.state
+    cache = args.cache or (".cache/factors_v3" if st["pool"] == "csi300" and st.get("start", "2005-01-01") == "2005-01-01"
+                           else f".cache/factors_{st['pool']}_{st.get('start', '2005-01-01')[:4]}")
+    ws = v3.make_workspace(args.data, st["pool"], st.get("horizon", 1), cache, 1, label=st.get("label", "close"),
+                           start=st.get("start", "2005-01-01"))
     show = lambda r: print(f"round {r['round']}: {r['statuses']} accepted={r['accepted']} library={r['library_size']} "
                            f"families={r['families']} ({r['seconds']}s)", flush=True)
     if args.command == "respond":

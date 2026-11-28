@@ -58,7 +58,7 @@ class Workspace:
     """The sample table (one row per index member per day) and a cache of factor columns on it."""
 
     def __init__(self, panel: Panel, splits: Splits | dict = Splits(), cache_dir: str | Path | None = None, threads: int = 2,
-                 horizon: int = 1, locked: tuple[str, ...] = ("test",)):
+                 horizon: int = 1, locked: tuple[str, ...] = ("test",), label: str = "close"):
         """``splits`` is the v1 ``Splits`` or a dict name -> (start, end) that contains "train" and either "valid" or
         the v2 validation blocks; ``horizon`` is the label length in days (decide at t, trade at t+1 close, hold h)."""
         self.panel, self.threads, self.horizon = panel, threads, horizon
@@ -76,7 +76,14 @@ class Workspace:
         member = panel.universe.to_numpy()[lo:hi]
         self.day, self.stock = np.nonzero(member)                  # sample row -> (day index, stock index)
         close = panel.fields["close"]
-        self.label = self._take(close.shift(-(1 + horizon)) / close.shift(-1) - 1.0)
+        if label == "close":        # buy at the close of t+1, sell at the close of t+1+h
+            self.label = self._take(close.shift(-(1 + horizon)) / close.shift(-1) - 1.0)
+        elif label == "open":       # buy at the open of t+1, sell at the close of t+h (h trading days held)
+            opn = panel.fields["open"]
+            self.label = self._take(close.shift(-horizon) / opn.shift(-1) - 1.0)
+        else:
+            raise ValueError(f"unknown label {label!r}")
+        self.label_kind = label
         d = self.dates[self.day]
         self.segment = {k: np.asarray((d >= pd.Timestamp(a)) & (d <= pd.Timestamp(b))) for k, (a, b) in seg.items()}
         if "valid" not in self.segment:
