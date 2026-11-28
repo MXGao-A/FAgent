@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N151", "note": "52-week-high proximity was weak in raw form (0.0115) and the lagged close version had stable IC but was crowded into the MOM_250_20 family (corr 0.58); anchoring is long-horizon momentum already covered."},
+    {"node": "N152", "note": "Same-month-last-year seasonality was consistently positive but weak (best 0.0148 for median idio); seasonality is real but too faint to clear the bar alone."},
+    {"node": "N153", "note": "Negated MAX/idio Q95 had consistent positive IC (up to 0.025) but was short-only in 2019-2020; avoiding lottery stocks removes losers rather than picking winners."},
+    {"node": "N154", "note": "One accepted: negative ts_rank price-volume correlation (0.024/0.029/0.008); raw price-volume and vwap-DV correlations flipped in 2021, so rank-transformed inputs are needed."},
+    {"node": "N155", "note": "Thin-volume reversals were weak (<= 0.0133); short-horizon liquidity-provision reversal is not priced in CSI 300."},
+    {"node": "N156", "note": "Decoupling of dollar volume from range flipped sign in every form (positive only in 2020); volume-volatility decoupling is a dead end."},
+    {"node": "N157", "note": "One accepted: up-minus-down idio day DV change (-0.020/-0.023/-0.010); the direct idio-return/DV-change corr was 0.78 correlated with it and the rank version flipped in 2021."},
+    {"node": "N158", "note": "Robust idio momentum plus long-horizon DV stability had strong IC (0.028-0.030) and positive long bp but all three were crowded into the full IDIO_MEDIAN_MOM120 / QUIET_MOM families."},
+    {"node": "N159", "note": "Pullback-plus-DV-commonality variants were structural copies of TRIM_IDIO_MOM150_MINUS_TRIM20 / Q50_IDIO_MOM200_MINUS_Q50_40 or 0.76 correlated; adding a third rank term does not escape similarity."},
+    {"node": "N160", "note": "Pullback-plus-short-liquidity variants were structural copies of existing pullback factors or weak (0.0149); the pullback template is exhausted unless the pullback is measured differently."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Information-shock age: the recency of a stock's largest recent idiosyncratic or range shock tells how far post-event drift has progressed; recently shocked stocks are still being repriced while old shocks are fully absorbed.",
+      "reason": "DAYS_SINCE_VOLPEAK60 shows event recency is priced with a positive long side every year; price-based shocks are a different event definition likely less correlated with volume peaks.",
+      "factors": [
+        {"name": "DAYS_SINCE_IDIO_SHOCK60", "expression": "-(ts_argmax(abs(demean(returns)), 60))", "mechanism": "Ranks highest the stocks whose largest absolute idiosyncratic move happened most recently, which are still in the post-news drift phase driven by slow institutional repricing."},
+        {"name": "DAYS_SINCE_RANGE_PEAK60", "expression": "-(ts_argmax(((high - low) / vwap), 60))", "mechanism": "Ranks highest stocks whose widest intraday range was recent, i.e. fresh information arrival whose price discovery is not finished, so they keep outperforming."},
+        {"name": "BEST_MINUS_WORST_IDIO_AGE60", "expression": "(ts_argmin(demean(returns), 60) - ts_argmax(demean(returns), 60))", "mechanism": "Positive when the best idiosyncratic day is more recent than the worst one, so top stocks have the latest shock on the upside and benefit from under-reaction to good news."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality: a price path that rises smoothly along a straight line (high R-squared of log price on time) reflects steady information diffusion, and such orderly trends persist more than noisy ones of the same size.",
+      "reason": "Investors under-react to gradual, linear trends while jumpy trends attract attention and reverse; R-squared is a path-shape measure that momentum returns do not capture.",
+      "factors": [
+        {"name": "SIGNED_TREND_R2_60", "expression": "(ts_rsquare(log(close), 60) * sign(ts_slope(log(close), 60)))", "mechanism": "Top stocks have a clean, linear 60-day uptrend, the signature of steady accumulation that continues to drift up."},
+        {"name": "VOL_ADJ_SLOPE120", "expression": "(ts_slope(log(close), 120) / (ts_std(returns, 120) + 0.001))", "mechanism": "Ranks stocks by the half-year trend slope per unit of daily risk, so the top quintile holds the highest-quality trends rather than just the biggest movers."},
+        {"name": "LAG_SIGNED_TREND_R2_120", "expression": "delay((ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120))), 20)", "mechanism": "Skipping the last month removes short-term reversal, so stocks with a long, orderly uptrend ending a month ago are expected to keep their drift."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital-gains overhang: the gap between the current price and the volume-weighted average cost basis of recent holders drives disposition-effect selling; stocks trading near or above their cost basis with modest unrealised gains face less overhang and drift up.",
+      "reason": "Grinblatt-Han style reference-price effects are strong among retail-heavy A-share investors, and a volume-weighted cost basis is a different construction from plain price momentum.",
+      "factors": [
+        {"name": "CGO120", "expression": "((close / (ts_sum(dollar_volume, 120) / ts_sum(volume, 120))) - 1)", "mechanism": "Measures the unrealised gain of the average holder over the last half-year; high-gain stocks have absorbed disposition selling and under-reacted good news keeps them rising."},
+        {"name": "CGO250_LAG5", "expression": "(delay(close, 5) / (ts_sum(dollar_volume, 250) / ts_sum(volume, 250)))", "mechanism": "Uses the yearly volume-weighted cost basis and skips the last week to avoid reversal, ranking stocks whose holders sit on gains that are slowly being priced in."},
+        {"name": "VWAP20_OVER_VWAP120", "expression": "((ts_sum(dollar_volume, 20) / ts_sum(volume, 20)) / (ts_sum(dollar_volume, 120) / ts_sum(volume, 120)))", "mechanism": "Compares the recent month's cost basis to the half-year one, so the top names are those where new buyers are paying up relative to older holders, a sign of persistent demand."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tug of war between overnight and intraday traders: retail demand shows up in overnight gaps while institutions trade intraday; stocks whose gains are earned intraday rather than overnight have institutional support and keep outperforming.",
+      "reason": "Lou-Polk-Skouras show overnight and intraday components have opposite persistence; in A-shares retail-driven overnight gains tend to reverse while intraday gains reflect informed trading.",
+      "factors": [
+        {"name": "INTRADAY_MINUS_OVERNIGHT60", "expression": "(ts_sum(((close - open) / open), 60) - ts_sum(((open - delay(close, 1)) / delay(close, 1)), 60))", "mechanism": "Top stocks earned their recent returns during the session rather than in the gap, indicating institutional rather than retail buying, which persists."},
+        {"name": "NEG_IDIO_OVERNIGHT60", "expression": "-(ts_mean(demean(((open - delay(close, 1)) / delay(close, 1))), 60))", "mechanism": "Stocks with persistently weak idiosyncratic overnight returns have little retail overpricing at the open and so are less exposed to subsequent correction."},
+        {"name": "IDIO_INTRADAY_MOM120", "expression": "delay(ts_mean(demean(((close - open) / open)), 120), 5)", "mechanism": "Persistent idiosyncratic intraday gains over half a year reflect steady institutional accumulation during trading hours that continues to push prices up."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N138", "second_parent": "",
+      "hypothesis": "Instead of long-horizon robust return levels, the daily lead-lag between trading activity and idiosyncratic returns matters: where yesterday's volume increases precede today's firm-specific gains, informed traders are accumulating and the price has further to go.",
+      "reason": "Informed trading leaves volume footprints before prices adjust; a positive volume-to-future-return link marks stocks with ongoing informed buying, a daily-scale mechanism unrelated to long momentum.",
+      "factors": [
+        {"name": "VOL_LEADS_IDIO_RET60", "expression": "ts_corr(delay(pct_change(volume, 1), 1), demean(returns), 60)", "mechanism": "High values mean volume surges are followed by firm-specific gains, a footprint of informed accumulation, so top stocks should keep rising."},
+        {"name": "DVRANK_LEADS_RETRANK120", "expression": "ts_corr(delay(rank(dollar_volume), 1), rank(returns), 120)", "mechanism": "Stocks whose cross-sectional trading intensity predicts their next-day relative return have buy-side informed flow, ranking them at the top."},
+        {"name": "NEG_RET_LEADS_VOL60", "expression": "-(ts_corr(delay(demean(returns), 1), pct_change(volume, 1), 60))", "mechanism": "Penalises stocks where idiosyncratic gains attract next-day volume (retail attention chasing), so top stocks are those rising without attracting the crowd."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N118", "second_parent": "",
+      "hypothesis": "Instead of return levels and dollar-volume smoothness, the riskiness of overnight gaps matters: stocks with small, stable overnight moves relative to intraday moves have less information asymmetry and less retail-driven overnight speculation.",
+      "reason": "Overnight gap risk is borne by holders who cannot trade; high gap volatility reflects news-driven speculation that is overpriced, while calm overnight behaviour marks institutionally held stocks.",
+      "factors": [
+        {"name": "NEG_GAP_VOL60", "expression": "-(ts_std(((open - delay(close, 1)) / delay(close, 1)), 60))", "mechanism": "Ranks highest stocks with the calmest overnight gaps, which carry less speculative premium and earn higher subsequent returns."},
+        {"name": "NEG_GAP_TO_INTRADAY_VOL60", "expression": "-((ts_std(((open - delay(close, 1)) / delay(close, 1)), 60) / (ts_std(((close - open) / open), 60) + 0.001)))", "mechanism": "Top stocks have price discovery happening during the session rather than overnight, indicating institutional rather than retail price setting."},
+        {"name": "NEG_ABS_GAP_RANK120", "expression": "-(ts_mean(rank((abs((open - delay(close, 1))) / delay(close, 1))), 120))", "mechanism": "Stocks whose overnight gaps are persistently small in cross-sectional terms attract little lottery-type overnight demand and outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N128", "second_parent": "",
+      "hypothesis": "Instead of jump-robust return levels, intraday price efficiency matters: stocks whose daily body (open-to-close move) fills most of the range trade directionally on information, while stocks with long wicks are churned by noise traders.",
+      "reason": "A high body-to-range ratio over months indicates orderly, informed trading and low noise-trader participation, a structural intraday property rather than a return level.",
+      "factors": [
+        {"name": "INTRADAY_EFFICIENCY60", "expression": "ts_mean((abs((close - open)) / ((high - low) + (0.01 * close))), 60)", "mechanism": "Ranks highest stocks whose daily moves are clean bodies rather than wicks, signalling informed directional trading and lower noise premium."},
+        {"name": "INTRADAY_EFFICIENCY_RANK120", "expression": "ts_mean(rank((abs((close - open)) / ((high - low) + (0.01 * close)))), 120)", "mechanism": "The cross-sectional rank version over half a year captures a persistent trait of efficient price formation that rewards holders."},
+        {"name": "NEG_EFFICIENCY_STD60", "expression": "-(ts_std((abs((close - open)) / ((high - low) + (0.01 * close))), 60))", "mechanism": "Stocks whose intraday efficiency is consistent day to day have a stable investor base, while erratic efficiency marks speculative churning that underperforms."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N118", "second_parent": "N22",
+      "hypothesis": "Intermediate-horizon robust idiosyncratic momentum (lagged a full quarter, skipping the most recent months) persists most in stocks with stable long-horizon liquidity, separating the slow institutional drift from recent momentum already in the library.",
+      "reason": "Novy-Marx shows intermediate past returns drive momentum; lagging by 60 days lowers overlap with the 20-day-lagged idio momentum family while stable liquidity marks institutional ownership.",
+      "factors": [
+        {"name": "INTERMED_IDIO_MED_MINUS_DVSTD120", "expression": "(rank(delay(ts_median(demean(returns), 120), 60)) - rank(ts_std(log(dollar_volume), 120)))", "mechanism": "Top stocks had robust firm-specific gains 3-7 months ago and steady liquidity, so institutional drift is still in progress."},
+        {"name": "INTERMED_CLIP_MOM_X_DVSTAB250", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.02, 0.02), 100), 60)) * rank(-(ts_std(log(dollar_volume), 250))))", "mechanism": "The product only rewards stocks that are strong on both intermediate clipped idio momentum and yearly liquidity stability, the combination that marks persistent winners."},
+        {"name": "INTERMED_Q60_PLUS_DVFLOOR250", "expression": "(rank(delay(ts_quantile(demean(returns), 120, 0.6), 60)) + rank((ts_quantile(dollar_volume, 250, 0.1) / ts_median(dollar_volume, 250))))", "mechanism": "Combines intermediate robust idio strength with the absence of yearly liquidity droughts, picking institutionally held stocks with ongoing drift."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N22", "second_parent": "N27",
+      "hypothesis": "Stocks whose weekly volume changes are both small and synchronised with market-wide volume are held by stable, diversified institutions rather than event-driven traders, and they earn a liquidity-quality premium.",
+      "reason": "Commonality in liquidity and stability of liquidity each signal institutional ownership; measuring them on weekly changes of volume avoids the overused daily dollar-volume change subformulas.",
+      "factors": [
+        {"name": "WEEKLY_VOLCHG_COMMON_MINUS_STD120", "expression": "(rank(ts_corr(delta(log(volume), 5), (delta(log(volume), 5) - demean(delta(log(volume), 5))), 120)) - rank(ts_std(delta(log(volume), 5), 120)))", "mechanism": "Top stocks have weekly volume moving with the market and little idiosyncratic volume churn, the signature of steady institutional holders."},
+        {"name": "WEEKLY_DVCHG_STAB_MINUS_IDIOSHARE", "expression": "(rank(-(ts_std(delta(log(dollar_volume), 5), 120))) - rank(ts_corr(delta(log(dollar_volume), 5), demean(delta(log(dollar_volume), 5)), 120)))", "mechanism": "Rewards stable weekly dollar-volume changes that are not stock-specific, so the long side holds names without event-driven attention spikes."},
+        {"name": "WEEKLY_VOL_COMMON_MINUS_RANGE60", "expression": "(rank(ts_corr(delta(log(volume), 5), (delta(log(volume), 5) - demean(delta(log(volume), 5))), 60)) - rank(ts_std(((high - low) / vwap), 60)))", "mechanism": "Market-synchronised liquidity combined with stable intraday ranges picks low-noise institutionally traded stocks that outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N138", "second_parent": "N118",
+      "hypothesis": "Long lagged robust idiosyncratic winners are best bought when they have pulled back in price toward a recent high-relative low while volume dries up, i.e. a quiet consolidation rather than distribution.",
+      "reason": "A pullback on falling volume signals profit-taking without informed selling, so the long-run institutional drift resumes; measuring the pullback in price distance and volume dry-up differs from the existing return-based pullback factors.",
+      "factors": [
+        {"name": "LONG_Q50_MOM_PULLBACK_DRYUP", "expression": "((rank(delay(ts_quantile(demean(returns), 180, 0.5), 30)) - rank((close / ts_max(close, 20)))) - rank((ts_mean(volume, 5) / ts_mean(volume, 40))))", "mechanism": "Top stocks are long-run robust idio winners now below their monthly high on shrinking volume, a quiet consolidation from which the drift resumes."},
+        {"name": "TRIM_MOM_PULLBACK_RANGE_CONTRACT", "expression": "((rank(delay(ts_mean(clip(demean(returns), -0.012, 0.012), 160), 25)) - rank((close / ts_max(high, 20)))) - rank((ts_mean(((high - low) / vwap), 10) / ts_mean(((high - low) / vwap), 60))))", "mechanism": "Combines lagged trimmed idio momentum with a price pullback and contracting ranges, picking winners that are resting calmly before continuing."},
+        {"name": "Q60_MOM_DVFLOOR_SHORT_DIP", "expression": "((rank(delay(ts_quantile(demean(returns), 180, 0.6), 30)) + rank((ts_min(dollar_volume, 40) / ts_mean(dollar_volume, 40)))) - rank(ts_mean(demean(returns), 10)))", "mechanism": "Long-run robust idio winners with no recent liquidity drought that dipped in the last two weeks are temporarily mispriced and should rebound with the drift."}
+      ]
+    }
+  ]
+}
