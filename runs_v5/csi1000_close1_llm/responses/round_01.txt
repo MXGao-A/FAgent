@@ -1,0 +1,107 @@
+{
+  "notes": [
+    {"node": "R", "note": "Seed library only covers short-horizon price momentum, raw volume ratios, range and candle shape; no prior expansions exist, so this round explores 10 orthogonal mechanisms."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-volume co-movement: stocks whose price rises on rising volume are driven by speculative retail chasing and subsequently underperform, while negative price-volume correlation marks quiet accumulation.",
+      "reason": "In A-shares, retail-driven price-volume feedback is a well-documented reversal signal; low corr names avoid crowded speculation.",
+      "factors": [
+        {"name": "PV_CORR20", "expression": "-ts_corr(close, log(volume + 1), 20)", "mechanism": "Ranks highest the stocks whose price level moves against volume over 20 days, i.e. no speculative chasing, which tend to outperform as crowded names revert."},
+        {"name": "RV_CORR10", "expression": "-ts_corr(returns, delta(log(volume + 1), 1), 10)", "mechanism": "Negative correlation of daily return with volume change identifies stocks where up days are not hype-driven, favoring persistent winners over pump reversals."},
+        {"name": "PV_RANKCORR40", "expression": "-ts_corr(rank(close), rank(dollar_volume), 40)", "mechanism": "Cross-sectional rank co-movement of price and traded value over 40 days; low co-movement stocks are less exposed to attention-driven overpricing."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight vs intraday return decomposition: persistent overnight gains reflect retail/informed overnight demand, while intraday drift reflects institutional trading; their divergence predicts next returns.",
+      "reason": "Overnight-intraday 'tug of war' effects are strong in China where T+1 rules make overnight gaps carry distinct information.",
+      "factors": [
+        {"name": "GAP_MEAN20", "expression": "-ts_mean(open / delay(close, 1) - 1, 20)", "mechanism": "Stocks with persistently negative overnight gaps are oversold at the open by sentiment traders and recover, so the highest values outperform."},
+        {"name": "GAP_MINUS_INTRA10", "expression": "ts_sum(close / open - 1, 10) - ts_sum(open / delay(close, 1) - 1, 10)", "mechanism": "High intraday gains relative to overnight gains mark buying during trading hours by informed investors, which tends to continue."},
+        {"name": "GAP_ABS_STD20", "expression": "-ts_std(open / delay(close, 1) - 1, 20)", "mechanism": "Low overnight gap volatility signals less news/speculation risk; stable-gap stocks earn higher subsequent returns as lottery-like names underperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Illiquidity premium: stocks with high price impact per unit traded value (Amihud) earn a premium, especially within small caps.",
+      "reason": "Liquidity providers demand compensation; illiquidity is not covered by raw volume ratios in the library.",
+      "factors": [
+        {"name": "AMIHUD20", "expression": "log(ts_mean(abs(returns) / (dollar_volume + 1), 20) + 1e-12)", "mechanism": "Higher average absolute return per yuan traded means less liquid stocks, which carry a liquidity premium and rank as winners."},
+        {"name": "AMIHUD_CHG", "expression": "log(ts_mean(abs(returns) / (dollar_volume + 1), 5) + 1e-12) - log(ts_mean(abs(returns) / (dollar_volume + 1), 60) + 1e-12)", "mechanism": "A recent rise in illiquidity relative to its 60-day norm means liquidity has dried up after selling pressure, and prices rebound as liquidity returns."},
+        {"name": "DV_LEVEL60", "expression": "-log(ts_mean(dollar_volume, 60) + 1)", "mechanism": "Lower average traded value proxies smaller, neglected stocks that earn a size/attention premium within CSI 1000."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon anchoring: distance from the 52-week high/low and 6-12 month reversal capture slow-moving mispricing distinct from 5-20 day momentum.",
+      "reason": "Investors anchor to 52-week extremes; in A-shares long-horizon losers rebound and stocks near highs face selling.",
+      "factors": [
+        {"name": "HIGH252_DIST", "expression": "close / ts_max(high, 252) - 1", "mechanism": "Measures proximity to the 52-week high; the sign will be learned, and the top side identifies stocks whose anchoring-driven under/overreaction resolves."},
+        {"name": "REV120_SKIP20", "expression": "-(delay(close, 20) / delay(close, 120) - 1)", "mechanism": "Medium-term losers excluding the last month are overreacted and revert, so stocks that fell most over months 2-6 outperform."},
+        {"name": "POS252", "expression": "-ts_rank(close, 252)", "mechanism": "Stocks trading at the bottom of their one-year range are oversold and outperform as long-horizon reversal dominates in small caps."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Market exposure and idiosyncratic risk: low-beta and low-idiosyncratic-volatility stocks outperform (betting-against-beta / IVOL puzzle).",
+      "reason": "Leverage constraints and lottery preferences overprice high-beta, high-IVOL stocks; library has no market-relative fields.",
+      "factors": [
+        {"name": "BETA60", "expression": "-ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60) + 1e-12)", "mechanism": "Low 60-day beta to the equal-weighted market ranks highest, capturing the low-beta anomaly."},
+        {"name": "IVOL20", "expression": "-ts_std(returns - mkt_ret, 20)", "mechanism": "Low volatility of market-excess returns identifies stocks without lottery appeal, which earn higher subsequent returns."},
+        {"name": "MKT_CORR60", "expression": "-ts_corr(returns, index_ret, 60)", "mechanism": "Stocks least synchronized with the benchmark carry more stock-specific information and less crowded beta exposure, outperforming on average."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery preference: stocks with extreme recent maximum returns, positive skew, or recent limit-up hits are overbought by retail and underperform.",
+      "reason": "MAX effect and skewness preference are strong in retail-dominated A-share markets; price-limit events attract attention.",
+      "factors": [
+        {"name": "MAX_RET20", "expression": "-ts_max(returns, 20)", "mechanism": "Stocks without large single-day jumps in the last month are not lottery-overpriced and outperform those with extreme MAX."},
+        {"name": "SKEW60", "expression": "-ts_skew(returns, 60)", "mechanism": "Negative or low return skewness stocks are under-demanded by lottery seekers and earn higher returns."},
+        {"name": "LIMITUP_CNT60", "expression": "-ts_sum(limit_up, 60) + ts_sum(limit_down, 60) * 0.5", "mechanism": "Fewer limit-up hits (and some limit-down overshoot) mean less attention-driven overpricing, so top-ranked stocks outperform as hyped names revert."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality: a smooth, linear price path (high R-squared, low path noise) signals gradual information diffusion that continues, unlike jumpy moves.",
+      "reason": "Frog-in-the-pan: investors underreact to continuous small news, so smooth trends persist while discrete jumps revert.",
+      "factors": [
+        {"name": "TREND_QUALITY60", "expression": "ts_slope(log(close), 60) * ts_rsquare(log(close), 60)", "mechanism": "Rewards uptrends that are both steep and linear, which are under-reacted and tend to continue."},
+        {"name": "PATH_EFFICIENCY20", "expression": "(close - delay(close, 20)) / (ts_sum(abs(delta(close, 1)), 20) + 1e-12)", "mechanism": "Net 20-day move divided by total path length; high efficiency means steady drift that persists rather than noisy reversal-prone moves."},
+        {"name": "TREND_RESI_Z", "expression": "-ts_resi(log(close), 60) / (ts_std(log(close), 60) + 1e-12)", "mechanism": "Stocks trading below their 60-day linear trend line are temporarily depressed relative to trend and revert upward."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "VWAP positioning: where the close sits relative to the day's VWAP reveals end-of-day order imbalance and informed pressure.",
+      "reason": "Close above VWAP means late buying pressure; persistent close-vs-VWAP gaps reflect institutional accumulation or distribution.",
+      "factors": [
+        {"name": "CLOSE_VWAP10", "expression": "-ts_mean(close / vwap - 1, 10)", "mechanism": "Stocks that repeatedly close below VWAP have been hit by late selling that overshoots, so they rebound and rank as winners."},
+        {"name": "VWAP_TREND5_20", "expression": "ts_mean(vwap, 5) / ts_mean(vwap, 20) - 1", "mechanism": "Trend in volume-weighted price reflects where money actually traded; its direction captures cost-basis drift distinct from close-based MAs."},
+        {"name": "VWAP_DEV_Z", "expression": "-ts_zscore(close / vwap, 20)", "mechanism": "An unusually weak close relative to VWAP versus the stock's own history marks a transient liquidity shock that reverses."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regime: a contraction of short-term volatility relative to long-term volatility precedes calmer, better-performing periods, while vol expansion signals distress.",
+      "reason": "Volatility clustering and the low-vol anomaly; regime shift ratios are not covered by single-window vol seeds.",
+      "factors": [
+        {"name": "VOL_RATIO10_60", "expression": "-ts_std(returns, 10) / (ts_std(returns, 60) + 1e-12)", "mechanism": "Low short/long volatility ratio identifies stocks calming down after shocks, which outperform as risk premia normalize."},
+        {"name": "RANGE_REGIME", "expression": "-ts_mean((high - low) / close, 5) / (ts_mean((high - low) / close, 120) + 1e-12)", "mechanism": "Compressed recent intraday ranges relative to the 6-month norm signal reduced uncertainty and favorable subsequent returns."},
+        {"name": "DOWNSIDE_VOL20", "expression": "-sqrt(ts_mean(min(returns, 0) * min(returns, 0), 20))", "mechanism": "Low downside semi-deviation means little recent crash risk, and such stocks earn higher risk-adjusted next-day returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon turnover and attention: abnormally high traded value relative to a long baseline signals retail attention peaks that revert, and unusual activity on down days vs up days reveals distribution.",
+      "reason": "Abnormal turnover is a strong negative predictor in A-shares; longer windows and directional volume are absent from the 5-10 day volume seeds.",
+      "factors": [
+        {"name": "DV_ABNORMAL20_120", "expression": "-log(ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1) + 1e-12)", "mechanism": "Stocks whose recent monthly traded value is low versus the half-year baseline are out of the attention spotlight and outperform overheated names."},
+        {"name": "UPDOWN_VOL20", "expression": "ts_sum(where(returns > 0, volume, 0), 20) / (ts_sum(volume, 20) + 1)", "mechanism": "Share of volume on up days measures net buying pressure; the learned sign picks stocks where directional flow predicts continuation or reversal."},
+        {"name": "VOLUME_TREND60", "expression": "-ts_slope(log(volume + 1), 60) / (ts_mean(log(volume + 1), 60) + 1e-12)", "mechanism": "Declining volume trend over three months marks fading speculative interest after which prices are no longer inflated, favoring the top-ranked stocks."}
+      ]
+    }
+  ]
+}
