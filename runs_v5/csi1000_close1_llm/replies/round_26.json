@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N241", "note": "Overnight-vs-intraday risk split is weak (|IC| <= 0.015) or flips sign; the range-to-vol ratio is a structural copy of RANGE; prune."},
+    {"node": "N242", "note": "Close location value mean flips sign; its std and volume correlation sit just below threshold (0.013-0.014); the CLV denominator is now over-used; prune."},
+    {"node": "N243", "note": "Correlation-stability factors are weak (0.013-0.014) except the correlation floor, which is strong (IC 0.013-0.028) but crowded into the full WEEKLY_MKT_CORR family; prune."},
+    {"node": "N244", "note": "Timing of trading relative to market down days, big market days or breadth all flips sign; prune."},
+    {"node": "N245", "note": "IDIO_CRASH_UPMKT_FREQ120 joined (IC 0.022-0.029, positive long bp all years); quantile co-crash is weak and the tail-dependence gap is unstable; idiosyncratic-crash conditioning works, joint tails do not."},
+    {"node": "N246", "note": "Inside, outside and range-break day frequencies are noise or weak (|IC| <= 0.012); prune."},
+    {"node": "N247", "note": "Intraday directional efficiency (body over range) in mean, std and up-down form is weak or unstable (|IC| <= 0.010); prune."},
+    {"node": "N248", "note": "Crash and limit events by overnight session: limit-up-then-gap-down and flat-open crash are strong but crowded into full LIMITUP and CRASH families; crash gap-up rebound just below threshold; prune."},
+    {"node": "N249", "note": "All three split leverage-effect factors used (high-low)/open and were structural copies of RANGE; untested, avoid that range normaliser."},
+    {"node": "N250", "note": "GAP_AND_GO_LOUD_FREQ120 joined (IC -0.015 to -0.021); gap-down slide and the net fade count are weak; only the gap-up continuation side carries signal."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Systematic skewness (coskewness) is priced: stocks that do well when the market makes large moves of either sign offer lottery-like convex payoffs that speculators overpay for, so they earn less afterwards.",
+      "reason": "Harvey-Siddique coskewness is a priced risk; in a retail-dominated small-cap pool, convex exposure to market swings attracts lottery demand and becomes overpriced.",
+      "factors": [
+        {"name": "COSKEW120", "expression": "-(ts_corr(returns, (mkt_ret * mkt_ret), 120))", "mechanism": "Correlation of the stock's return with the squared pool return measures coskewness; stocks with low (negative) coskewness are not overpaid for convexity, so they rank high and should outperform."},
+        {"name": "IDIO_ABSMKT_CORR120", "expression": "-(ts_corr((returns - mkt_ret), abs(mkt_ret), 120))", "mechanism": "Stocks whose relative return rises on big market days of any sign are convex speculative vehicles; the negated correlation favours stocks that are not chased on turbulent days."},
+        {"name": "INDEX_COSKEW120", "expression": "-(ts_corr(returns, (index_ret * index_ret), 120))", "mechanism": "Same coskewness test against the cap-weighted benchmark, capturing convexity to large-cap-led swings; low-coskew stocks rank high because they carry no lottery premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring to the 52-week high and low: investors under-react to news that pushes a stock near its yearly high (resistance from anchoring) and the yearly-range position drifts toward continuation over the next days.",
+      "reason": "George-Hwang 52-week-high anchoring makes stocks near their highs under-priced relative to fundamentals; the effect is different from short-horizon ROC and from drawdown frequency.",
+      "factors": [
+        {"name": "PRICE_TO_HIGH250", "expression": "close / ts_max(high, 250)", "mechanism": "Ratio of the close to the 250-day high measures nearness to the yearly anchor; stocks near the high are under-reacted to and should keep outperforming."},
+        {"name": "YEAR_RANGE_POS250", "expression": "(close - ts_min(low, 250)) / ((ts_max(high, 250) - ts_min(low, 250)) + (0.0001 * close))", "mechanism": "Position of the close inside the yearly high-low range; the predictive sign picks stocks whose yearly position implies continued drift rather than mean reversion of the 5-day RSV."},
+        {"name": "NEAR_HIGH_FREQ120", "expression": "ts_mean((close > (0.95 * ts_max(close, 120))), 120)", "mechanism": "Fraction of days spent within 5% of the trailing 120-day high measures persistent strength near the anchor rather than a single spike; top-ranked stocks have steady anchored momentum."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The term structure of volatility, not its level, signals regime change: stocks whose short-term volatility is rising relative to their long-term norm, or whose volatility itself is unstable, are being re-rated by speculative flows and underperform.",
+      "reason": "Volatility shocks in small caps coincide with attention spikes and overpricing; a calm or declining volatility regime indicates stable ownership and better forward returns.",
+      "factors": [
+        {"name": "VOL_TERM20_120", "expression": "-(ts_std(returns, 20) / (ts_std(returns, 120) + 0.0001))", "mechanism": "Ratio of 20-day to 120-day return volatility is level-free; stocks whose volatility is compressing relative to their norm rank high and should outperform post-attention names."},
+        {"name": "VOL_OF_VOL120", "expression": "-(ts_std(ts_std(returns, 20), 120) / (ts_mean(ts_std(returns, 20), 120) + 0.0001))", "mechanism": "Coefficient of variation of rolling volatility measures volatility-regime instability; stable-volatility stocks rank high because they lack recurring speculative episodes."},
+        {"name": "VOL_TREND120", "expression": "-(ts_slope(ts_std(returns, 20), 120) / (ts_mean(ts_std(returns, 20), 120) + 0.0001))", "mechanism": "Normalised slope of rolling volatility over half a year; stocks with a falling volatility trend rank high as speculative interest drains and prices settle above fair-value discounts."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Realised signed semivariance: the split of return variance into upside and downside parts reveals jump direction; stocks whose variance comes from up moves are lottery-like and reverse, those whose variance comes from down moves carry a premium.",
+      "reason": "Signed jump variation (Bollerslev et al.) negatively predicts returns, and it is a variance decomposition rather than the third-moment skewness already in the library.",
+      "factors": [
+        {"name": "RSJ60", "expression": "-((ts_sum((max(returns, 0) * max(returns, 0)), 60) - ts_sum((min(returns, 0) * min(returns, 0)), 60)) / (ts_sum((returns * returns), 60) + 1e-06))", "mechanism": "Relative signed jump variation over 60 days; stocks whose variance is dominated by downside moves rank high and earn the downside-risk premium while upside-jump stocks reverse."},
+        {"name": "REL_DOWN_SEMIVAR_SHARE120", "expression": "ts_sum((min((returns - mkt_ret), 0) * min((returns - mkt_ret), 0)), 120) / (ts_sum(((returns - mkt_ret) * (returns - mkt_ret)), 120) + 1e-06)", "mechanism": "Share of idiosyncratic variance from relative down days over 120 days; high-share stocks are disliked by lottery buyers and rank high because they are under-priced."},
+        {"name": "INTRADAY_RSJ60", "expression": "-((ts_sum((max(((close / open) - 1), 0) * max(((close / open) - 1), 0)), 60) - ts_sum((min(((close / open) - 1), 0) * min(((close / open) - 1), 0)), 60)) / (ts_sum((((close / open) - 1) * ((close / open) - 1)), 60) + 1e-06))", "mechanism": "Signed semivariance of the intraday session, where retail trades; stocks whose intraday variance comes from up-pushes are speculative and reverse, so downside-dominated stocks rank high."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of single extreme price events, look at the persistence of ordinary daily direction: runs of consecutive down days are slow, uninformed liquidation that later reverses, while runs of consecutive up days reflect herding that overshoots.",
+      "reason": "Streak structure measures order-flow persistence at small magnitudes, unrelated to the size of crash or limit events, and herding in A-shares creates overshoot after directional runs.",
+      "factors": [
+        {"name": "DOWN_STREAK_FREQ120", "expression": "ts_mean((((returns < mkt_ret) * (delay(returns, 1) < delay(mkt_ret, 1))) * (delay(returns, 2) < delay(mkt_ret, 2))), 120)", "mechanism": "Frequency of three consecutive days of underperforming the pool; the predictive sign rewards stocks whose persistent relative selling is liquidity-driven and tends to revert."},
+        {"name": "UP_STREAK_FREQ120", "expression": "-(ts_mean((((returns > mkt_ret) * (delay(returns, 1) > delay(mkt_ret, 1))) * (delay(returns, 2) > delay(mkt_ret, 2))), 120))", "mechanism": "Frequency of three-day relative up runs measures herding; stocks rarely caught in herding runs rank high because they are not overshooting."},
+        {"name": "SIGN_PERSIST120", "expression": "-(ts_mean((sign((returns - mkt_ret)) * delay(sign((returns - mkt_ret)), 1)), 120))", "mechanism": "Average agreement of consecutive relative-return signs, independent of magnitude; stocks with alternating rather than trending day-to-day direction rank high as they lack herding flow."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N214", "second_parent": "",
+      "hypothesis": "Instead of the overnight gap, look at the cross-sectional rank of daily returns: the average daily rank and its consistency capture robust relative strength that is not driven by one or two big days.",
+      "reason": "Mean daily cross-sectional rank is a robust, outlier-free momentum/reversal measure, and rank volatility separates steady performers from lottery stocks; neither uses open prices or gaps.",
+      "factors": [
+        {"name": "RET_RANK_MEAN60", "expression": "ts_mean(rank(returns), 60)", "mechanism": "Average daily cross-sectional return rank over 60 days; the predictive sign picks stocks whose relative strength is broad-based rather than concentrated in a few jumps."},
+        {"name": "RET_RANK_STD60", "expression": "-(ts_std(rank(returns), 60))", "mechanism": "Volatility of the daily return rank; stocks that stay in the middle of the cross-section rank high because they are not alternating between lottery-like extremes."},
+        {"name": "RET_RANK_MEDIAN_GAP60", "expression": "ts_median(rank(returns), 60) - ts_mean(rank(returns), 60)", "mechanism": "A median rank above the mean rank means typical days are good and a few days are very bad (negative rank skew); such stocks rank high as they lack lottery appeal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure where volume trades within the day's range: vwap above the high-low midpoint means volume was absorbed near the highs (distribution to late buyers), vwap below it means accumulation near the lows.",
+      "reason": "The vwap-midpoint gap is a volume-weighted intraday location measure, different from close location (which failed) and from range-based volatility; buying at the highs by retail precedes reversal.",
+      "factors": [
+        {"name": "VWAP_MID_GAP60", "expression": "-(ts_mean(((vwap - (0.5 * (high + low))) / vwap), 60))", "mechanism": "Average distance of vwap above the day's midpoint; stocks whose volume trades near the lows (accumulation) rank high and should outperform those distributed near the highs."},
+        {"name": "VWAP_MID_RET_CORR60", "expression": "-(ts_corr(((vwap - (0.5 * (high + low))) / vwap), (returns - mkt_ret), 60))", "mechanism": "Correlation of the vwap-midpoint gap with relative return tests whether up days are bought at the top; stocks where gains are not chased at the highs rank high."},
+        {"name": "VWAP_MID_SHIFT10_60", "expression": "-(ts_mean(((vwap - (0.5 * (high + low))) / vwap), 10) - ts_mean(((vwap - (0.5 * (high + low))) / vwap), 60))", "mechanism": "Recent shift of volume location toward the lows versus the 60-day norm marks fresh accumulation; such stocks rank high for the next days."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N169",
+      "hypothesis": "The leverage effect measured in price impact rather than in raw volatility: in speculative stocks up days come with high range per unit of relative trading (thin books moved up easily), which is fragile and reverses.",
+      "reason": "Combining the return-volatility asymmetry with an impact normaliser isolates moves that happened on thin books; thinly-made gains reverse, thinly-made losses are liquidity damage that recovers.",
+      "factors": [
+        {"name": "IMPACT_RET_CORR60", "expression": "-(ts_corr(returns, (((high / low) - 1) / sqrt((dollar_volume / ts_median(dollar_volume, 60)))), 60))", "mechanism": "Correlation of return with range per square root of relative traded value; stocks whose up days are not thin-book moves rank high because their gains are not fragile."},
+        {"name": "LAG_IMPACT_CORR60", "expression": "-(ts_corr(delay(returns, 1), (((high / low) - 1) / sqrt((dollar_volume / ts_median(dollar_volume, 60)))), 60))", "mechanism": "Whether yesterday's return raises today's impact (book thinning after gains); stocks whose books do not thin after up days rank high as their demand is genuine."},
+        {"name": "UPDOWN_IMPACT_GAP120", "expression": "ts_mean(where((returns > 0), (((high / low) - 1) / sqrt((dollar_volume / ts_median(dollar_volume, 60)))), 0), 120) - ts_mean(where((returns < 0), (((high / low) - 1) / sqrt((dollar_volume / ts_median(dollar_volume, 60)))), 0), 120)", "mechanism": "Average impact on up days minus down days; the predictive sign picks stocks whose gains are made on deep books and whose losses are thin-book liquidity damage."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N214", "second_parent": "N43",
+      "hypothesis": "Gaps read through the range they trigger: gap-downs that explode the day's range are panic (leverage effect) and revert, gap-ups that open into a calm, narrow day are informed and hold, while gap-downs in calm regimes are informed bad news.",
+      "reason": "Regime-conditioned gap counts worked before (VOLRISE_GAPUP); conditioning on the same day's absolute range expansion, not on correlations, adds the leverage-effect ingredient without the over-used range ratios.",
+      "factors": [
+        {"name": "GAPDOWN_RANGE_BLOWOUT_FREQ120", "expression": "ts_mean(((open < (0.98 * delay(close, 1))) * ((high - low) > (1.5 * ts_mean((high - low), 20)))), 120)", "mechanism": "Frequency of gap-downs with a range blowout counts panic episodes; the predictive sign picks stocks whose panic selling is liquidity-driven and tends to revert."},
+        {"name": "GAPUP_NARROW_FREQ120", "expression": "ts_mean(((open > (1.02 * delay(close, 1))) * ((high - low) < ts_mean((high - low), 20))), 120)", "mechanism": "Frequency of gap-ups followed by a calmer-than-usual day marks orderly informed repricing rather than retail frenzy; the predictive sign ranks stocks by the quality of their up-gaps."},
+        {"name": "GAPDOWN_CALM_FREQ120", "expression": "-(ts_mean(((open < (0.98 * delay(close, 1))) * (ts_std(returns, 20) < ts_std(returns, 60))), 120))", "mechanism": "Gap-downs arriving in a calm, falling-volatility regime are informed bad news that keeps drifting; stocks with few such gaps rank high."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N169",
+      "hypothesis": "Failed limit approaches mean different things by liquidity: near-limit-up failures on heavy trading are distribution by informed holders into retail chasing, failures on thin trading are fragile pumps, and near-limit-down touches on heavy trading that do not lock are forced selling.",
+      "reason": "BROKEN_BOARD_FREQ60 is one of the strongest single factors and its family has room; conditioning it and its downside analogue on traded value adds the impact ingredient with time-series gates instead of sparse rank gates.",
+      "factors": [
+        {"name": "LOUD_BROKEN_BOARD_FREQ120", "expression": "-(ts_mean((((high > (1.09 * delay(close, 1))) * (limit_up < 1)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))", "mechanism": "Counts near-limit-up failures on heavy trading (distribution into chasing); stocks with few such episodes rank high because they lack overhead supply."},
+        {"name": "THIN_BROKEN_BOARD_FREQ120", "expression": "-(ts_mean((((high > (1.07 * delay(close, 1))) * (close < (1.03 * delay(close, 1)))) * (dollar_volume < ts_median(dollar_volume, 60))), 120))", "mechanism": "Counts thin-book intraday spikes of 7% that give back most of the move, a signature of fragile pumps; stocks rarely pumped rank high."},
+        {"name": "LOUD_NEAR_LIMITDOWN_FREQ120", "expression": "-(ts_mean((((low < (0.93 * delay(close, 1))) * (limit_down < 1)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))", "mechanism": "Counts heavy-volume touches near the down limit that do not lock, i.e. forced liquidation on deep books; stocks without such stress rank high and outperform."}
+      ]
+    }
+  ]
+}

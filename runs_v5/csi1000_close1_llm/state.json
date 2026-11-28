@@ -148,7 +148,10 @@
   "COST_BASIS_DISPERSION120": "-((ts_std(vwap, 120) / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))))",
   "SELLOFF_VOLUME_RESP120": "-((ts_sum(where((mkt_breadth < 0.3), (dollar_volume / (ts_mean(dollar_volume, 20) + 1)), 0), 120) / (ts_sum((mkt_breadth < 0.3), 120) + 1)))",
   "IDIO_CRASH_UPMKT_FREQ120": "-(ts_mean((((returns - mkt_ret) < -0.04) * (mkt_ret > 0)), 120))",
-  "GAP_AND_GO_LOUD_FREQ120": "ts_mean((((open > (1.01 * delay(close, 1))) * (close > open)) * (volume > delay(volume, 1))), 120)"
+  "GAP_AND_GO_LOUD_FREQ120": "ts_mean((((open > (1.01 * delay(close, 1))) * (close > open)) * (volume > delay(volume, 1))), 120)",
+  "LOUD_BROKEN_BOARD_FREQ120": "-(ts_mean((((high > (1.09 * delay(close, 1))) * (limit_up < 1)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))",
+  "GAPDOWN_RANGE_BLOWOUT_FREQ120": "ts_mean(((open < (0.98 * delay(close, 1))) * ((high - low) > (1.5 * ts_mean((high - low), 20)))), 120)",
+  "LOUD_NEAR_LIMITDOWN_FREQ120": "-(ts_mean((((low < (0.93 * delay(close, 1))) * (limit_down < 1)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))"
  },
  "origin": {
   "ROC0": "seed",
@@ -293,7 +296,10 @@
   "COST_BASIS_DISPERSION120": "round 24",
   "SELLOFF_VOLUME_RESP120": "round 24",
   "IDIO_CRASH_UPMKT_FREQ120": "round 25",
-  "GAP_AND_GO_LOUD_FREQ120": "round 25"
+  "GAP_AND_GO_LOUD_FREQ120": "round 25",
+  "LOUD_BROKEN_BOARD_FREQ120": "round 26",
+  "GAPDOWN_RANGE_BLOWOUT_FREQ120": "round 26",
+  "LOUD_NEAR_LIMITDOWN_FREQ120": "round 26"
  },
  "family": {
   "ROC0": "ROC0",
@@ -438,7 +444,10 @@
   "COST_BASIS_DISPERSION120": "COST_BASIS_DISPERSION120",
   "SELLOFF_VOLUME_RESP120": "SELLOFF_VOLUME_RESP120",
   "IDIO_CRASH_UPMKT_FREQ120": "IDIO_CRASH_UPMKT_FREQ120",
-  "GAP_AND_GO_LOUD_FREQ120": "GAP_AND_GO_LOUD_FREQ120"
+  "GAP_AND_GO_LOUD_FREQ120": "GAP_AND_GO_LOUD_FREQ120",
+  "LOUD_BROKEN_BOARD_FREQ120": "BROKEN_BOARD_FREQ60",
+  "GAPDOWN_RANGE_BLOWOUT_FREQ120": "LOUD_GAPDOWN_FREQ120",
+  "LOUD_NEAR_LIMITDOWN_FREQ120": "LOUD_INTRADAY_COLLAPSE_FREQ120"
  },
  "stats": {
   "IVOL20": {
@@ -2039,6 +2048,45 @@
     "v2021": 1.76
    },
    "turnover": 0.005
+  },
+  "LOUD_BROKEN_BOARD_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.03,
+    "v2020": 0.0279,
+    "v2021": 0.0284
+   },
+   "long_bp": {
+    "v2019": 3.26,
+    "v2020": 3.04,
+    "v2021": 2.24
+   },
+   "turnover": 0.005
+  },
+  "GAPDOWN_RANGE_BLOWOUT_FREQ120": {
+   "rank_ic": {
+    "v2019": -0.0246,
+    "v2020": -0.0318,
+    "v2021": -0.0219
+   },
+   "long_bp": {
+    "v2019": 2.03,
+    "v2020": 5.86,
+    "v2021": NaN
+   },
+   "turnover": 0.008
+  },
+  "LOUD_NEAR_LIMITDOWN_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.0211,
+    "v2020": 0.0278,
+    "v2021": 0.0239
+   },
+   "long_bp": {
+    "v2019": 0.43,
+    "v2020": 3.36,
+    "v2021": 1.89
+   },
+   "turnover": 0.007
   }
  },
  "tree": {
@@ -5661,7 +5709,9 @@
    "hypothesis": "How a stock's risk splits between the overnight session (information arrival) and the trading session (noise and retail trading) characterises its investor base: stocks whose variance comes mostly from intraday trading and whose intraday range far exceeds their close-to-close moves are noise-driven and mean-reverting.",
    "reason": "Intraday-dominated, range-heavy volatility signals speculative churning that is later unwound, while information-driven risk is compensated.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "Overnight-vs-intraday risk split is weak (|IC| <= 0.015) or flips sign; the range-to-vol ratio is a structural copy of RANGE; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5674,7 +5724,9 @@
    "hypothesis": "Where the close settles inside the daily high-low range (close location value) summarises who wins the end-of-day battle; a consistently high, stable close location and closes that are strong on heavy-volume days indicate persistent buying pressure.",
    "reason": "Close location captures daily order-imbalance outcomes that are not visible in close-to-close returns and accumulates slowly into prices.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "Close location value mean flips sign; its std and volume correlation sit just below threshold (0.013-0.014); the CLV denominator is now over-used; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5687,7 +5739,9 @@
    "hypothesis": "The stability of a stock's co-movement with the market reveals whether it is held for fundamentals or traded in themes: correlations that swing wildly or keep drifting up reflect episodic theme speculation that is later unwound.",
    "reason": "Theme-driven stocks with unstable betas attract lottery demand and are overpriced; stocks with steady co-movement are fairly priced and earn the premium.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "Correlation-stability factors are weak (0.013-0.014) except the correlation floor, which is strong (IC 0.013-0.028) but crowded into the full WEEKLY_MKT_CORR family; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5700,7 +5754,9 @@
    "hypothesis": "When a stock's trading happens relative to the market tells who trades it: stocks whose volume concentrates on market down days or big market-move days are traded by reactive, macro-driven retail flow, while stocks traded independently of market state have informed clienteles.",
    "reason": "Reactive flow creates temporary price pressure and higher noise, so stocks with market-timed volume underperform those with idiosyncratic volume timing.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "Timing of trading relative to market down days, big market days or breadth all flips sign; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5713,7 +5769,9 @@
    "hypothesis": "Instead of how often a stock has its own extreme down days, measure its tail dependence on the market: stocks that crash together with the market carry systematic crash risk, idiosyncratic crashes on up-market days signal bad stock-specific news, and asymmetric upside versus downside co-movement reveals a speculative profile.",
    "reason": "Downside tail dependence and idiosyncratic bad-news crashes are priced differently by retail investors, producing predictable return differences.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "IDIO_CRASH_UPMKT_FREQ120 joined (IC 0.022-0.029, positive long bp all years); quantile co-crash is weak and the tail-dependence gap is unstable; idiosyncratic-crash conditioning works, joint tails do not."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -5726,7 +5784,9 @@
    "hypothesis": "Instead of the opening gap, look at whether a whole day's trading accepts or rejects the previous day's range: inside days show acceptance and consolidation, outside days show contested two-sided trading, and closes beyond yesterday's extremes show genuine breakouts or breakdowns.",
    "reason": "Two-day bar structure captures supply and demand balance at prior reference prices; consolidation and clean breakouts precede orderly gains while contested days precede reversals.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "Inside, outside and range-break day frequencies are noise or weak (|IC| <= 0.012); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5739,7 +5799,9 @@
    "hypothesis": "Instead of how volatility co-moves with returns, measure the directional efficiency of intraday trading: the share of the daily range kept as a net open-to-close move, its stability, and whether up-sessions are more efficient than down-sessions.",
    "reason": "Efficient, directional sessions reflect informed order flow while choppy sessions with large ranges and little net move reflect noise trading that predicts lower returns.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "Intraday directional efficiency (body over range) in mean, std and up-down form is weak or unstable (|IC| <= 0.010); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5752,7 +5814,9 @@
    "hypothesis": "Crash and limit events read differently depending on the overnight session around them: crashes followed by gap-up opens show overnight buyers absorbing panic, limit-ups followed by gap-down opens show failed speculative boards, and crashes from a flat open are intraday-driven selling without overnight news.",
    "reason": "The overnight response to extreme events reveals whether informed capital or retail flow dominates, which predicts subsequent drift.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "Crash and limit events by overnight session: limit-up-then-gap-down and flat-open crash are strong but crowded into full LIMITUP and CRASH families; crash gap-up rebound just below threshold; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5765,7 +5829,9 @@
    "hypothesis": "Combine crash events with the leverage effect by splitting the return-range relation into downside and upside parts: in normal stocks ranges widen mainly on down moves, in speculative stocks on up moves, and disorderly crash days with very wide ranges mark fragile books.",
    "reason": "The asymmetric volatility response separates fundamentally held stocks from speculative ones, and disorderly crashes indicate liquidity fragility that is priced later.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "All three split leverage-effect factors used (high-low)/open and were structural copies of RANGE; untested, avoid that range normaliser."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5778,11 +5844,143 @@
    "hypothesis": "Combine the direction of the overnight gap, the intraday follow-through and the direction of volume change: gaps that extend intraday on rising volume reflect genuine demand or supply, while gaps faded on rising volume reflect distribution or absorption.",
    "reason": "Volume expansion confirms who won the session after the gap, separating informed continuation from retail-driven gaps that reverse.",
    "round": 25,
-   "notes": [],
+   "notes": [
+    "GAP_AND_GO_LOUD_FREQ120 joined (IC -0.015 to -0.021); gap-down slide and the net fade count are weak; only the gap-up continuation side carries signal."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.0168
+  },
+  "N251": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Systematic skewness (coskewness) is priced: stocks that do well when the market makes large moves of either sign offer lottery-like convex payoffs that speculators overpay for, so they earn less afterwards.",
+   "reason": "Harvey-Siddique coskewness is a priced risk; in a retail-dominated small-cap pool, convex exposure to market swings attracts lottery demand and becomes overpriced.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0108
+  },
+  "N252": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Anchoring to the 52-week high and low: investors under-react to news that pushes a stock near its yearly high (resistance from anchoring) and the yearly-range position drifts toward continuation over the next days.",
+   "reason": "George-Hwang 52-week-high anchoring makes stocks near their highs under-priced relative to fundamentals; the effect is different from short-horizon ROC and from drawdown frequency.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01103
+  },
+  "N253": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The term structure of volatility, not its level, signals regime change: stocks whose short-term volatility is rising relative to their long-term norm, or whose volatility itself is unstable, are being re-rated by speculative flows and underperform.",
+   "reason": "Volatility shocks in small caps coincide with attention spikes and overpricing; a calm or declining volatility regime indicates stable ownership and better forward returns.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0242
+  },
+  "N254": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Realised signed semivariance: the split of return variance into upside and downside parts reveals jump direction; stocks whose variance comes from up moves are lottery-like and reverse, those whose variance comes from down moves carry a premium.",
+   "reason": "Signed jump variation (Bollerslev et al.) negatively predicts returns, and it is a variance decomposition rather than the third-moment skewness already in the library.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02557
+  },
+  "N255": {
+   "parent": "N74",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of single extreme price events, look at the persistence of ordinary daily direction: runs of consecutive down days are slow, uninformed liquidation that later reverses, while runs of consecutive up days reflect herding that overshoots.",
+   "reason": "Streak structure measures order-flow persistence at small magnitudes, unrelated to the size of crash or limit events, and herding in A-shares creates overshoot after directional runs.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0053
+  },
+  "N256": {
+   "parent": "N214",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the overnight gap, look at the cross-sectional rank of daily returns: the average daily rank and its consistency capture robust relative strength that is not driven by one or two big days.",
+   "reason": "Mean daily cross-sectional rank is a robust, outlier-free momentum/reversal measure, and rank volatility separates steady performers from lottery stocks; neither uses open prices or gaps.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0364
+  },
+  "N257": {
+   "parent": "N43",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how volatility co-moves with returns, measure where volume trades within the day's range: vwap above the high-low midpoint means volume was absorbed near the highs (distribution to late buyers), vwap below it means accumulation near the lows.",
+   "reason": "The vwap-midpoint gap is a volume-weighted intraday location measure, different from close location (which failed) and from range-based volatility; buying at the highs by retail precedes reversal.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01433
+  },
+  "N258": {
+   "parent": "N43",
+   "second_parent": "N169",
+   "op": "crossover",
+   "hypothesis": "The leverage effect measured in price impact rather than in raw volatility: in speculative stocks up days come with high range per unit of relative trading (thin books moved up easily), which is fragile and reverses.",
+   "reason": "Combining the return-volatility asymmetry with an impact normaliser isolates moves that happened on thin books; thinly-made gains reverse, thinly-made losses are liquidity damage that recovers.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0215
+  },
+  "N259": {
+   "parent": "N214",
+   "second_parent": "N43",
+   "op": "crossover",
+   "hypothesis": "Gaps read through the range they trigger: gap-downs that explode the day's range are panic (leverage effect) and revert, gap-ups that open into a calm, narrow day are informed and hold, while gap-downs in calm regimes are informed bad news.",
+   "reason": "Regime-conditioned gap counts worked before (VOLRISE_GAPUP); conditioning on the same day's absolute range expansion, not on correlations, adds the leverage-effect ingredient without the over-used range ratios.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0261
+  },
+  "N260": {
+   "parent": "N74",
+   "second_parent": "N169",
+   "op": "crossover",
+   "hypothesis": "Failed limit approaches mean different things by liquidity: near-limit-up failures on heavy trading are distribution by informed holders into retail chasing, failures on thin trading are fragile pumps, and near-limit-down touches on heavy trading that do not lock are forced selling.",
+   "reason": "BROKEN_BOARD_FREQ60 is one of the strongest single factors and its family has room; conditioning it and its downside analogue on traded value adds the impact ingredient with time-series gates instead of sparse rank gates.",
+   "round": 26,
+   "notes": [],
+   "n": 3,
+   "n_screened": 2,
+   "n_accepted": 2,
+   "best_score": 0.02877
   }
  },
  "rounds": [
@@ -6615,6 +6813,41 @@
    "library_size": 143,
    "families": 77,
    "seconds": 55.6
+  },
+  {
+   "round": 26,
+   "expanded": [
+    "N251",
+    "N252",
+    "N253",
+    "N254",
+    "N255",
+    "N256",
+    "N257",
+    "N258",
+    "N259",
+    "N260"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 12,
+    "unstable": 7,
+    "short_only": 1,
+    "correlated": 2,
+    "crowded": 3,
+    "too_complex": 1,
+    "repeat": 1,
+    "accepted": 3
+   },
+   "accepted": 3,
+   "library_size": 146,
+   "families": 77,
+   "seconds": 61.2
   }
  ],
  "families_ready": true
