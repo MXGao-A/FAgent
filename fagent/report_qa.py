@@ -1,0 +1,58 @@
+"""Evaluate factor libraries with QuantaAlpha's protocol (fagent.qa) and write results_qa/results.json.
+
+    python -m fagent.report_qa --data ~/.qlib/qlib_data/cn_data_recent --tag ours --libs "QA Alpha158(20)" Alpha158
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from . import data
+from .alpha158 import alpha158_full
+from .pipeline import Workspace
+from .qa import QA_ALPHA20, qa_evaluate, qa_predict
+from .report_v3 import libraries
+from .v3 import LOCKED_V3, SPLITS_V3
+
+
+def all_libraries() -> dict[str, dict[str, str]]:
+    libs = {"QA Alpha158(20)": QA_ALPHA20}
+    libs.update(libraries())
+    return libs
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--tag", required=True, help="name of the dataset in the results")
+    ap.add_argument("--cache", default=None)
+    ap.add_argument("--libs", nargs="*", default=None)
+    ap.add_argument("--deal", default="open")
+    ap.add_argument("--out", default="results_qa")
+    args = ap.parse_args(argv)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    res = json.loads((out / "results.json").read_text()) if (out / "results.json").exists() else {}
+    root = Path(args.data).expanduser()
+    last = (root / "calendars" / "day.txt").read_text().split()[-1]
+    splits = {k: v for k, v in SPLITS_V3.items() if v[0] <= last}
+    splits = {k: (a, min(b, last)) for k, (a, b) in splits.items()}
+    ws = Workspace(data.load_qlib(root, "csi300"), splits, cache_dir=args.cache or f".cache/qa_{args.tag}", threads=2,
+                   horizon=1, locked=LOCKED_V3)
+    for name, lib in all_libraries().items():
+        if args.libs and name not in args.libs:
+            continue
+        key = f"{args.tag}|{name}|{args.deal}"
+        if key in res:
+            continue
+        pred, it = qa_predict(ws, lib)
+        m = qa_evaluate(ws, pred, "test", args.deal)
+        res[key] = {"n_factors": len(lib), "best_iteration": it, "valid": ws.ic(pred, "valid"), "test": m}
+        (out / "results.json").write_text(json.dumps(res, indent=1, default=float))
+        print(key, len(lib), "iter", it, "test IC %.4f RankIC %.4f ARR %.4f IR %.3f MDD %.3f" %
+              (m["IC"], m["RankIC"], m["ARR"], m["IR"], m["MDD"]), flush=True)
+
+
+if __name__ == "__main__":
+    main()

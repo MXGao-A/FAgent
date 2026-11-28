@@ -1,0 +1,110 @@
+"""QuantaAlpha's evaluation protocol, re-implemented without Qlib (arXiv 2602.07085; configs/backtest.yaml in
+github.com/QuantaAlpha/QuantaAlpha). Used to put FAgent's libraries on exactly the footing of the paper's Table 1.
+
+  sample     CSI 300 members on each day, 2016-01-01 .. 2025-12-26; train 2016-2020, valid 2021, test 2022-2025
+  label      close[t+2] / close[t+1] - 1
+  features   Fillna(0) -> ProcessInf (inf -> that day's mean) -> CSRankNorm (daily pct rank, centred, x3.46)
+  target     train / valid rows without a label dropped, then features and label CSRankNorm'ed again within each day
+             (Qlib applies the learn processors on top of the infer processors)
+  model      LightGBM, lr 0.1, 500 rounds, early stopping 50 on valid l2, min_child_samples 100, seed 42
+  IC         daily Pearson / Spearman correlation of the prediction with the raw label (Qlib SigAnaRecord)
+  portfolio  TopkDropout 50 / 5, the score of day t traded at the OPEN of t+1, 5 / 15 bp, min 5 yuan,
+             no trade at +-9.5% (close-to-close change of the trade day), excess return over SH000300 after costs,
+             annualised with 238 days (Qlib's risk_analysis)
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .backtest import summarize, topk_dropout
+
+QA_LGB = dict(objective="mse", learning_rate=0.1, max_depth=8, num_leaves=210, colsample_bytree=0.8879,
+              subsample=0.8789, lambda_l1=205.6999, lambda_l2=580.9768, min_child_samples=100,
+              feature_fraction_bynode=0.8, seed=42, verbosity=-1)
+QA_ROUNDS, QA_EARLY_STOP = 500, 50
+
+# QuantaAlpha's Alpha158(20) seed set (quantaalpha/backtest/factor_loader.py, ALPHA158_20_FACTORS), in FAgent's DSL.
+# Not the same 20 as RD-Agent's Alpha20.
+QA_ALPHA20 = {
+    "ROC0": "(close - open) / open",
+    "ROC1": "close / delay(close, 1) - 1",
+    "ROC5": "(close - delay(close, 5)) / delay(close, 5)",
+    "ROC10": "(close - delay(close, 10)) / delay(close, 10)",
+    "ROC20": "(close - delay(close, 20)) / delay(close, 20)",
+    "VRATIO5": "volume / ts_mean(volume, 5)",
+    "VRATIO10": "volume / ts_mean(volume, 10)",
+    "VSTD5_RATIO": "ts_std(volume, 5) / ts_mean(volume, 5)",
+    "RANGE": "(high - low) / open",
+    "VOLATILITY5": "ts_std(close, 5) / close",
+    "VOLATILITY10": "ts_std(close, 10) / close",
+    "RET_VOL5": "ts_std(close / delay(close, 1) - 1, 5)",
+    "RSV5": "(close - ts_min(low, 5)) / (ts_max(high, 5) - ts_min(low, 5) + 1e-12)",
+    "RSV10": "(close - ts_min(low, 10)) / (ts_max(high, 10) - ts_min(low, 10) + 1e-12)",
+    "HIGH_RATIO5": "close / ts_max(high, 5) - 1",
+    "LOW_RATIO5": "close / ts_min(low, 5) - 1",
+    "SHADOW_RATIO": "(high - close) / (close - low + 1e-12)",
+    "BODY_RATIO": "(close - open) / (high - low + 1e-12)",
+    "MA_RATIO5_10": "ts_mean(close, 5) / ts_mean(close, 10) - 1",
+    "MA_RATIO10_20": "ts_mean(close, 10) / ts_mean(close, 20) - 1",
+}
+
+
+def cs_rank_norm(values: np.ndarray, day: np.ndarray) -> np.ndarray:
+    """Qlib's CSRankNorm: within-day percentile rank (average ties), minus 0.5, times 3.46. NaN stays NaN."""
+    r = pd.Series(values).groupby(day).rank(pct=True).to_numpy()
+    return ((r - 0.5) * 3.46).astype(np.float32)
+
+
+def qa_feature(col: np.ndarray, day: np.ndarray) -> np.ndarray:
+    """Fillna(0) -> ProcessInf (inf replaced by the day's mean of finite values) -> CSRankNorm."""
+    x = np.asarray(col, dtype=np.float64).copy()
+    x[np.isnan(x)] = 0.0
+    inf = np.isinf(x)
+    if inf.any():
+        fin = np.where(inf, np.nan, x)
+        mean = pd.Series(fin).groupby(day).transform("mean").to_numpy()
+        x[inf] = mean[inf]
+    return cs_rank_norm(x, day)
+
+
+def qa_predict(ws, lib: dict[str, str], segments=("valid", "test"), params: dict | None = None) -> tuple[np.ndarray, int]:
+    """Train on 2016-2020, early-stop on 2021, predict ``segments``. Returns (prediction per sample row, best iteration)."""
+    import lightgbm as lgb
+    day = ws.day
+    tr, va = ws.segment["train"], ws.segment["valid"]
+    out = np.logical_or.reduce([ws.segment[s] for s in segments])
+    rows = np.flatnonzero(tr | va | out)
+    pos = np.full(len(day), -1)
+    pos[rows] = np.arange(len(rows))
+    lab = ws.label.astype(np.float64)
+    ok = np.isfinite(lab)
+    learn = ((tr | va) & ok)[rows]           # Qlib's learn processors re-rank train / valid rows after DropnaLabel
+    x = np.empty((len(rows), len(lib)), dtype=np.float32)
+    for j, e in enumerate(lib.values()):
+        f = qa_feature(np.asarray(ws.column(e))[rows], day[rows])
+        f[learn] = cs_rank_norm(f[learn], day[rows][learn])
+        x[:, j] = f
+    y = np.full(len(day), np.nan, dtype=np.float32)
+    for seg in (tr, va):                                     # DropnaLabel, then CSRankNorm within each day
+        m = seg & ok
+        y[m] = cs_rank_norm(lab[m], day[m])
+    p = dict(QA_LGB, num_threads=ws.threads, **(params or {}))
+    dtr = lgb.Dataset(x[pos[tr & ok]], y[tr & ok])
+    dva = lgb.Dataset(x[pos[va & ok]], y[va & ok], reference=dtr)
+    booster = lgb.train(p, dtr, num_boost_round=QA_ROUNDS, valid_sets=[dtr, dva], valid_names=["train", "valid"],
+                        callbacks=[lgb.early_stopping(QA_EARLY_STOP, verbose=False)])
+    pred = np.full(len(day), np.nan)
+    idx = np.flatnonzero(out)
+    pred[idx] = booster.predict(x[pos[idx]], num_iteration=booster.best_iteration)
+    return pred, int(booster.best_iteration)
+
+
+def qa_evaluate(ws, pred: np.ndarray, segment: str = "test", deal: str = "open") -> dict:
+    ws.unlocked.add(segment)
+    m = ws.ic(pred, segment)
+    rep = topk_dropout(ws.to_frame(pred, segment), ws.panel, topk=50, n_drop=5, deal=deal)
+    m |= summarize(rep)
+    d = ws.daily_ic(pred, segment, rank=True)
+    m["RankIC_by_year"] = {int(k): round(float(v), 4) for k, v in d.groupby(d.index.year).mean().items()}
+    return m

@@ -22,8 +22,12 @@ DAYS_PER_YEAR = 238        # Qlib's annualisation convention for China A-shares
 
 def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int = 5, account: float = 1e8,
                  open_cost: float = 0.0005, close_cost: float = 0.0015, min_cost: float = 5.0,
-                 limit: float = 0.095, risk_degree: float = 0.95, trade_unit: int = 100, every: int = 1) -> pd.DataFrame:
+                 limit: float = 0.095, risk_degree: float = 0.95, trade_unit: int = 100, every: int = 1,
+                 deal: str = "close") -> pd.DataFrame:
     """Simulate the strategy over ``score.index``. Returns one row per day: return, cost, bench, turnover, value.
+
+    ``deal`` is the execution price: "close" (default) or "open" of the trade day (QuantaAlpha's setting); holdings
+    are always marked at the close.
 
     ``return`` is the portfolio return before costs and ``cost`` the cost paid, both as a fraction of the
     previous day's value; ``bench`` is the benchmark return.
@@ -32,6 +36,7 @@ def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int 
     cols = panel.stocks
     take = lambda f: f.reindex(index=dates, columns=cols).to_numpy(dtype=float)
     close, change, factor = take(panel.fields["close"]), take(panel.change), take(panel.factor)
+    px = take(panel.fields["open"]) if deal == "open" else close
     s_all = score.reindex(columns=cols).to_numpy(dtype=float)
     bench = (panel.benchmark / panel.benchmark.shift(1) - 1.0).reindex(dates).to_numpy()
 
@@ -41,7 +46,7 @@ def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int 
         cost = traded = 0.0
         s = s_all[i - 1] if i > 0 and i % every == 0 else None      # trade only every `every` days
         if s is not None and np.isfinite(s).any():
-            frozen = np.isnan(close[i]) | (np.abs(change[i]) >= limit)
+            frozen = np.isnan(close[i]) | np.isnan(px[i]) | (np.abs(change[i]) >= limit)
             held = list(amount)
             rank_key = lambda c: (np.isnan(s[c]), -s[c] if np.isfinite(s[c]) else 0.0, c)
             last = sorted(held, key=rank_key)
@@ -56,7 +61,7 @@ def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int 
 
             for c in held:                                           # sells first
                 if c in dropped and not frozen[c]:
-                    value = amount.pop(c) * close[i, c]
+                    value = amount.pop(c) * px[i, c]
                     fee = max(value * close_cost, min_cost)
                     cash += value - fee
                     cost += fee
@@ -66,10 +71,10 @@ def topk_dropout(score: pd.DataFrame, panel: Panel, topk: int = 50, n_drop: int 
             for c in buy:
                 if frozen[c]:
                     continue
-                shares = budget / close[i, c]
+                shares = budget / px[i, c]
                 if np.isfinite(factor[i, c]):                         # round down to a board lot of raw shares
                     shares = (shares * factor[i, c] + 0.1) // trade_unit * trade_unit / factor[i, c]
-                value = shares * close[i, c]
+                value = shares * px[i, c]
                 fee = max(value * open_cost, min_cost)
                 if shares <= 0 or cash < value + fee:
                     continue
