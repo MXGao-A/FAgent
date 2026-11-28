@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N111", "note": "Overnight-vs-intraday tug and overnight idio momentum were weak (0.010-0.011) and the intraday idio sum flipped in 2020; the overnight/intraday clientele split is not priced in CSI 300."},
+    {"node": "N112", "note": "Trend R2, residual z-score and fit-plus-slope were all just weak (0.0138-0.0140) with near-zero 2021 IC; trend quality adds little beyond plain momentum."},
+    {"node": "N113", "note": "Timing of 60-250 day price extremes (argmax/argmin, Aroon) flipped sign in every form; extreme-timing of prices carries no stable signal (unlike volume-peak age)."},
+    {"node": "N114", "note": "Capital-gains-overhang (price vs volume-weighted cost basis) flipped sign at 60 and 120 days and the term gap was weak (0.0131); the disposition effect is not stably priced."},
+    {"node": "N115", "note": "Gap frequency, gap variance share and gap rank mean were weak or flipped (best 0.0098, 2021-driven); overnight smoothness is not a useful liquidity proxy."},
+    {"node": "N116", "note": "Raw, idiosyncratic and rank return autocorrelations were all weak (<= 0.0088); daily price-adjustment speed is not priced, unconditional autocorrelation is a dead end."},
+    {"node": "N117", "note": "Long-horizon idiosyncratic risk level (std, abs mean, 90% tail) was 2021-driven and near zero or flipped in 2020; idiosyncratic volatility level is not a stable premium."},
+    {"node": "N118", "note": "Two accepted: Q50 idio momentum + 20d dollar-volume min/max range (0.027/0.028/0.012) and clipped idio momentum - DV change std (0.016/0.023/0.012); the DV-peak version was 0.71 correlated with VOLPEAK_AGE_SMOOTH_MOM, both accepted ones have weak/negative 2021 long bp."},
+    {"node": "N119", "note": "Q50 idio momentum minus 60d spike count accepted (0.020/0.033/0.012) but 2021 long bp negative; calm-day clipped mean was weak (0.0138) and calm up-day balance flipped in 2021, so gating by below-median days loses too much information."},
+    {"node": "N120", "note": "Market-opposed quiet-day ideas hit an over-used sub-formula, depth limits, or were 0.73 correlated with HIGHVOL_IDIO_RET_NEG60; volume-change commonality needs a shallower formulation."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery preference: stocks whose idiosyncratic return distribution is right-skewed (big up-jumps, shallow down-jumps) are overpriced by retail investors seeking lottery payoffs and subsequently underperform, while left-skewed stocks are underpriced.",
+      "reason": "A-share retail dominance makes skewness preference strong; the factor uses distribution asymmetry rather than volatility level, momentum or volume, which no library family covers.",
+      "factors": [
+        {"name": "NEG_IDIO_SKEW120", "expression": "-(ts_skew(demean(returns), 120))", "mechanism": "Ranks stocks by negative 120-day skewness of market-relative returns, so top names are those lacking lottery-like upside jumps and thus not overpriced by skewness seekers."},
+        {"name": "NEG_IDIO_EXTREME_ASYM20", "expression": "-((ts_max(demean(returns), 20) + ts_min(demean(returns), 20)))", "mechanism": "The sum of the largest and smallest 20-day idiosyncratic returns measures recent tail asymmetry; top-ranked stocks had deeper down-tails than up-tails, i.e. no recent lottery spike, and avoid the MAX-effect overpricing."},
+        {"name": "NEG_IDIO_TAIL_ASYM_Q120", "expression": "-((ts_quantile(demean(returns), 120, 0.95) + ts_quantile(demean(returns), 120, 0.05)))", "mechanism": "A robust quantile-based tail asymmetry over 120 days; top names have heavier lower than upper tails, so they are shunned by lottery buyers and earn a premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Downside-risk asymmetry: stocks whose volatility is concentrated on down days (high downside semi-deviation relative to upside) carry crash risk that investors demand compensation for, or conversely signal informed selling; the down/up volatility split is priced separately from total volatility.",
+      "reason": "Semi-variance ratios are scale-free and orthogonal to total-volatility families (RANGE family is full); they capture the shape of risk rather than its level.",
+      "factors": [
+        {"name": "DOWN_UP_VOL_RATIO120", "expression": "(ts_std(min(returns, 0), 120) / (ts_std(max(returns, 0), 120) + 0.0001))", "mechanism": "Ratio of downside to upside semi-deviation over 120 days; after sign flipping, top stocks are those whose risk asymmetry predicts compensation or the absence of informed selling."},
+        {"name": "DOWNDAY_RANGE_SHARE60", "expression": "(ts_sum(where((returns < 0), log((high / low)), 0), 60) / (ts_sum(log((high / low)), 60) + 0.001))", "mechanism": "Share of 60-day intraday range produced on down days; it separates stocks whose price discovery and turbulence happen on selling days from those turbulent on buying days."},
+        {"name": "IDIO_DOWN_UP_VOL_RATIO250", "expression": "(ts_std(min(demean(returns), 0), 250) / (ts_std(max(demean(returns), 0), 250) + 0.0001))", "mechanism": "Yearly ratio of idiosyncratic downside to upside semi-deviation, a slow firm-specific crash-risk measure; top-ranked stocks receive the crash-risk premium or lack chronic informed selling."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Accumulation vs distribution: the share of trading volume executed on up days versus down days (on-balance-volume style) reveals whether patient buyers are accumulating; stocks with net buying volume outperform as the accumulation is incorporated into prices.",
+      "reason": "Signed volume flow is a volume-price interaction measure that uses the direction of each day rather than the return size, so it differs from momentum and from volume stability families.",
+      "factors": [
+        {"name": "OBV_SHARE60", "expression": "(ts_sum((sign(returns) * dollar_volume), 60) / ts_sum(dollar_volume, 60))", "mechanism": "Net fraction of 60-day dollar volume traded on up days; top stocks have trading concentrated on rising days, indicating accumulation that should continue to push prices up."},
+        {"name": "IDIO_OBV_SHARE120", "expression": "(ts_sum((sign(demean(returns)) * volume), 120) / ts_sum(volume, 120))", "mechanism": "Volume-weighted balance of market-beating versus market-lagging days over 120 days; top stocks see heavier trading when outperforming, a sign of informed accumulation."},
+        {"name": "CLOSE_VWAP_FLOW20", "expression": "(ts_sum((sign((close - vwap)) * volume), 20) / ts_sum(volume, 20))", "mechanism": "Money-flow measure signing each day's volume by whether the close finished above the typical price; top stocks close strong on heavy volume, meaning buyers dominate late trading."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume at price extremes: breakouts to new 20-day lows on light volume mark seller exhaustion while heavy-volume new lows mark informed selling; the volume accompanying price extremes tells whether the extreme will hold.",
+      "reason": "It conditions on price-level events (new highs/lows) rather than volume spikes, a volume-price interaction no library family uses.",
+      "factors": [
+        {"name": "NEWLOW_VOL_SHARE60", "expression": "(ts_sum(where((close < delay(ts_min(close, 20), 1)), volume, 0), 60) / ts_sum(volume, 60))", "mechanism": "Fraction of 60-day volume traded on days closing at a new 20-day low; after sign flipping, top stocks are those with little volume at new lows, i.e. no heavy informed selling."},
+        {"name": "NEWHIGH_VOL_SHARE60", "expression": "(ts_sum(where((close > delay(ts_max(close, 20), 1)), volume, 0), 60) / ts_sum(volume, 60))", "mechanism": "Fraction of volume traded on new 20-day-high days; top stocks have volume-confirmed breakouts, which tend to persist."},
+        {"name": "NEWLOW_REL_VOLUME120", "expression": "(ts_sum(where((close < delay(ts_min(close, 20), 1)), (volume / ts_median(volume, 60)), 0), 120) / (ts_sum((close < delay(ts_min(close, 20), 1)), 120) + 1))", "mechanism": "Average relative volume on new-low days over 120 days; light-volume new lows (low values) mark seller exhaustion and rebound, so the predictive direction picks exhausted-seller stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N118", "second_parent": "",
+      "hypothesis": "Instead of robust return levels plus liquidity smoothness, the multi-day price efficiency matters: stocks whose multi-week returns vary more than daily volatility implies (variance ratio above 1) are trending under-reaction stocks, while ratios below 1 mark noisy mean-reverting prices.",
+      "reason": "Variance ratios aggregate many lags of autocorrelation into one scale-free statistic of trending vs reverting behaviour, a different mechanism and time scale than return levels or liquidity, so they should be uncorrelated with N118 factors.",
+      "factors": [
+        {"name": "VARIANCE_RATIO5_120", "expression": "(ts_std(delta(log(close), 5), 120) / ts_std(returns, 120))", "mechanism": "Std of 5-day log returns relative to daily std over 120 days; high values mean weekly trending (slow information diffusion), and the predictive direction picks stocks whose price path is efficient or trending accordingly."},
+        {"name": "VARIANCE_RATIO20_250", "expression": "(ts_std(delta(log(close), 20), 250) / ts_std(returns, 250))", "mechanism": "Monthly-to-daily volatility ratio over a year captures slow trend persistence versus noise reversal at the monthly scale; top-ranked stocks have the price dynamics that historically continue."},
+        {"name": "IDIO_VARIANCE_RATIO10_120", "expression": "(ts_std(ts_sum(demean(returns), 10), 120) / ts_std(demean(returns), 120))", "mechanism": "Variance ratio of 10-day versus daily idiosyncratic returns removes market moves, isolating firm-specific under-reaction; stocks with persistent firm news drift should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of the stability of trading volume, the effective bid-ask spread implied by the high-low-close price path (Abdi-Ranaldo / Corwin-Schultz estimators) matters: stocks with low implied trading costs attract institutions and outperform in the large-cap universe.",
+      "reason": "Spread estimators are built only from prices, not volume, so they measure a different dimension of liquidity than dollar-volume stability; Amihud showed illiquid names lag in CSI 300.",
+      "factors": [
+        {"name": "AR_SPREAD60", "expression": "ts_mean((((2 * log(delay(close, 1))) - delay(log((high * low)), 1)) * ((2 * log(delay(close, 1))) - log((high * low)))), 60)", "mechanism": "Abdi-Ranaldo close-high-low spread estimator averaged over 60 days; the predictive sign selects stocks with low implied trading frictions where prices bounce less around the mid-range."},
+        {"name": "AR_SPREAD_MEDIAN120", "expression": "ts_median((((2 * log(delay(close, 1))) - delay(log((high * low)), 1)) * ((2 * log(delay(close, 1))) - log((high * low)))), 120)", "mechanism": "A robust 120-day median version of the spread estimator, less sensitive to news days, ranks persistent transaction-cost levels; low-cost stocks are preferred by institutions."},
+        {"name": "TWO_DAY_RANGE_OVERLAP60", "expression": "ts_median((log((ts_max(high, 2) / ts_min(low, 2))) / (log((high / low)) + delay(log((high / low)), 1) + 0.001)), 60)", "mechanism": "Ratio of the two-day range to the sum of daily ranges (Corwin-Schultz idea): high overlap means bid-ask bounce, low overlap means directional price moves, separating cost-dominated from information-dominated stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Instead of commonality of volume with the market, the volume-return dynamics (Llorente et al.) matter: in stocks where high-volume returns continue the next day, trading is informed and prices under-react; where they reverse, volume is liquidity-driven noise.",
+      "reason": "This conditions return autocorrelation on volume, which unconditional autocorrelation (N116) lacked, and measures the information content of trading rather than its co-movement.",
+      "factors": [
+        {"name": "VOLUME_RET_CONTINUATION120", "expression": "ts_corr(returns, delay((returns * (volume / ts_mean(volume, 60))), 1), 120)", "mechanism": "Correlation of today's return with yesterday's volume-scaled return over 120 days; high values identify informed-trading stocks whose volume-backed moves continue, which should keep drifting in the direction of informed flow."},
+        {"name": "IDIO_VOLUME_RET_CONTINUATION60", "expression": "ts_corr(demean(returns), delay((demean(returns) * rank((dollar_volume / ts_mean(dollar_volume, 60)))), 1), 60)", "mechanism": "Same test on market-relative returns weighted by cross-sectional abnormal dollar volume; it isolates firm-specific informed trading from market-wide liquidity shocks."},
+        {"name": "RANK_VOLUME_RET_COV120", "expression": "ts_cov(rank(returns), delay((rank(returns) * rank((volume / ts_mean(volume, 20)))), 1), 120)", "mechanism": "Rank-based covariance of returns with the lagged rank return times relative-volume rank, robust to outliers; it separates stocks where heavy-volume winners keep winning from those that reverse."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N118", "second_parent": "N59",
+      "hypothesis": "Firm-specific gains that are robust to jumps (trimmed or inter-quartile) and were built without dollar-volume spikes reflect slow institutional accumulation; combining a robust central statistic at a new horizon with a spike-free liquidity condition identifies persistent winners.",
+      "reason": "Both parents' ingredients work (robust idio momentum and absence of liquidity spikes), but existing factors use 60/90/120-day medians; shorter trimmed means and inter-quartile midpoints with median-based spike definitions should be less correlated.",
+      "factors": [
+        {"name": "TRIM_IDIO_MOM40_PLUS_DVRANGE", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.015, 0.015), 40), 5)) + rank((ts_min(dollar_volume, 10) / ts_max(dollar_volume, 60))))", "mechanism": "Adds the rank of a tightly clipped 40-day idiosyncratic return to the rank of short-run liquidity floor versus the 60-day peak, so top names are steady recent outperformers with no recent liquidity spike."},
+        {"name": "IQR_MID_IDIO_MOM120_MINUS_DVSPIKES", "expression": "(rank(delay((ts_quantile(demean(returns), 120, 0.25) + ts_quantile(demean(returns), 120, 0.75)), 20)) - rank(ts_sum((dollar_volume > (2 * ts_median(dollar_volume, 120))), 120)))", "mechanism": "The inter-quartile midpoint of 120-day idio returns is a jump-robust drift; subtracting the count of dollar-volume spikes favours winners whose gains came without attention bursts."},
+        {"name": "NONSPIKE_CLIPPED_IDIO_MOM90", "expression": "delay(ts_mean(where((dollar_volume < (1.5 * ts_median(dollar_volume, 60))), clip(demean(returns), -0.02, 0.02), 0), 90), 10)", "mechanism": "Averages clipped idiosyncratic returns over 90 days excluding only liquidity-spike days, keeping most information while removing attention-driven moves, so top names have quiet steady drift."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N22", "second_parent": "N110",
+      "hypothesis": "Quarterly robust idiosyncratic winners are most persistent when their current liquidity is stable on a short (monthly) window and attention is fading relative to its longer median; short-window stability differs from the closed 60-day stability family.",
+      "reason": "N110 accepted median idio momentum minus attention; adding a 20-day liquidity stability term (different time scale than DVOL_STABILITY60) should add the institutional-holding effect without crowding into full families.",
+      "factors": [
+        {"name": "MEDIAN_IDIO_MOM60_MINUS_DVSTD20", "expression": "(rank(delay(ts_median(demean(returns), 60), 10)) - rank(ts_std(log(dollar_volume), 20)))", "mechanism": "Ranks quarterly median idio momentum minus the rank of 20-day log dollar-volume volatility, so top names are steady winners currently traded smoothly by institutions."},
+        {"name": "MEDIAN_IDIO_MOM60_FADE_STABLE", "expression": "((rank(delay(ts_median(demean(returns), 60), 10)) + rank((ts_median(dollar_volume, 120) / ts_mean(dollar_volume, 10)))) - rank(ts_std(log(dollar_volume), 20)))", "mechanism": "Adds fading attention (recent dollar volume below its 120-day median) and subtracts short-window liquidity instability, selecting under-reacted, neglected but stably traded winners."},
+        {"name": "MEDIAN_IDIO_MOM60_MINUS_DVCV20", "expression": "(rank(delay(ts_median(demean(returns), 60), 10)) - rank((ts_std(dollar_volume, 20) / ts_mean(dollar_volume, 60))))", "mechanism": "Uses the 20-day dollar-volume dispersion scaled by the 60-day level as the instability penalty, favouring winners whose recent trading is calm relative to normal."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N118", "second_parent": "N27",
+      "hypothesis": "Robust idiosyncratic momentum persists most in stocks whose trading volume responds to their own news rather than to market-wide moves: volume tied to firm-specific returns marks information-driven trading, while volume tied to total moves marks herding flows.",
+      "reason": "N120 failed on depth and over-used sub-formulas; a shallow volume/abs-return correlation is a commonality proxy that avoids the market-return sub-formula and combines additively with robust momentum as N118 showed works.",
+      "factors": [
+        {"name": "Q50_IDIO_MOM90_PLUS_VOL_NEWS_SENS", "expression": "(rank(delay(ts_quantile(demean(returns), 90, 0.5), 10)) + rank(ts_corr(log(dollar_volume), abs(demean(returns)), 60)))", "mechanism": "Adds robust idio momentum rank to the rank of how strongly dollar volume tracks firm-specific absolute moves, so top names are steady winners whose trading is news-driven rather than herd-driven."},
+        {"name": "CLIPPED_IDIO_MOM60_MINUS_VOL_TOTAL_SENS", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.02, 0.02), 60), 5)) - rank(ts_corr(log(dollar_volume), abs(returns), 60)))", "mechanism": "Penalises stocks whose volume reacts to total absolute returns (including market swings), favouring robust winners not driven by market-wide retail herding."},
+        {"name": "MEDIAN_IDIO_MOM120_PLUS_VOL_NEWS_RANKCORR", "expression": "(rank(delay(ts_median(demean(returns), 120), 20)) + rank(ts_corr(rank(volume / ts_median(volume, 60)), rank(abs(demean(returns))), 120)))", "mechanism": "Cross-sectional rank correlation between abnormal volume and firm-specific move size over 120 days measures information-driven trading; added to long robust momentum it picks winners whose drift reflects firm news."}
+      ]
+    }
+  ]
+}

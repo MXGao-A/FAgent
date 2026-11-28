@@ -52,7 +52,9 @@
   "MOM_ACCEL60": "(ts_sum(returns, 60) - delay(ts_sum(returns, 60), 60))",
   "Q50_IDIO_MOM90_PLUS_DVRANGE20": "(rank(delay(ts_quantile(demean(returns), 90, 0.5), 10)) + rank((ts_min(dollar_volume, 20) / ts_max(dollar_volume, 20))))",
   "Q50_IDIO_MOM60_MINUS_SPIKES": "(rank(delay(ts_quantile(demean(returns), 60, 0.5), 5)) - rank(ts_sum((volume > (2 * ts_mean(volume, 60))), 60)))",
-  "CLIPPED_IDIO_MOM90_MINUS_DVCHG_S": "(rank(delay(ts_mean(clip(demean(returns), -0.02, 0.02), 90), 10)) - rank(ts_std(pct_change(dollar_volume, 1), 60)))"
+  "CLIPPED_IDIO_MOM90_MINUS_DVCHG_S": "(rank(delay(ts_mean(clip(demean(returns), -0.02, 0.02), 90), 10)) - rank(ts_std(pct_change(dollar_volume, 1), 60)))",
+  "IQR_MID_IDIO_MOM120_MINUS_DVSPIK": "(rank(delay((ts_quantile(demean(returns), 120, 0.25) + ts_quantile(demean(returns), 120, 0.75)), 20)) - rank(ts_sum((dollar_volume > (2 * ts_median(dollar_volume, 120))), 120)))",
+  "NONSPIKE_CLIPPED_IDIO_MOM90": "delay(ts_mean(where((dollar_volume < (1.5 * ts_median(dollar_volume, 60))), clip(demean(returns), -0.02, 0.02), 0), 90), 10)"
  },
  "origin": {
   "ROC0": "seed",
@@ -103,7 +105,9 @@
   "MOM_ACCEL60": "round 11",
   "Q50_IDIO_MOM90_PLUS_DVRANGE20": "round 12",
   "Q50_IDIO_MOM60_MINUS_SPIKES": "round 12",
-  "CLIPPED_IDIO_MOM90_MINUS_DVCHG_S": "round 12"
+  "CLIPPED_IDIO_MOM90_MINUS_DVCHG_S": "round 12",
+  "IQR_MID_IDIO_MOM120_MINUS_DVSPIK": "round 13",
+  "NONSPIKE_CLIPPED_IDIO_MOM90": "round 13"
  },
  "family": {
   "ROC0": "ROC0",
@@ -154,7 +158,9 @@
   "MOM_ACCEL60": "MOM_ACCEL60",
   "Q50_IDIO_MOM90_PLUS_DVRANGE20": "IDIO_MEDIAN_MOM120",
   "Q50_IDIO_MOM60_MINUS_SPIKES": "EVENT_HOLD_RATIO",
-  "CLIPPED_IDIO_MOM90_MINUS_DVCHG_S": "IDIO_MEDIAN_MOM120"
+  "CLIPPED_IDIO_MOM90_MINUS_DVCHG_S": "IDIO_MEDIAN_MOM120",
+  "IQR_MID_IDIO_MOM120_MINUS_DVSPIK": "QUIET_MOM120_20",
+  "NONSPIKE_CLIPPED_IDIO_MOM90": "IDIO_MEDIAN_MOM120"
  },
  "stats": {
   "MOM_250_20": {
@@ -533,6 +539,32 @@
     "v2021": -0.86
    },
    "turnover": 0.016
+  },
+  "IQR_MID_IDIO_MOM120_MINUS_DVSPIK": {
+   "rank_ic": {
+    "v2019": 0.0266,
+    "v2020": 0.0312,
+    "v2021": 0.0123
+   },
+   "long_bp": {
+    "v2019": 3.01,
+    "v2020": 5.4,
+    "v2021": 1.48
+   },
+   "turnover": 0.017
+  },
+  "NONSPIKE_CLIPPED_IDIO_MOM90": {
+   "rank_ic": {
+    "v2019": 0.0159,
+    "v2020": 0.0293,
+    "v2021": 0.0079
+   },
+   "long_bp": {
+    "v2019": 1.09,
+    "v2020": 7.93,
+    "v2021": -4.05
+   },
+   "turnover": 0.013
   }
  },
  "tree": {
@@ -2205,7 +2237,9 @@
    "hypothesis": "Overnight and intraday returns are earned by different clienteles: overnight moves reflect institutional information and persist, while intraday moves are driven by retail day trading and revert (tug of war).",
    "reason": "Decomposing returns into night and day parts separates persistent information from noise trading, which plain close-to-close momentum mixes together.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Overnight-vs-intraday tug and overnight idio momentum were weak (0.010-0.011) and the intraday idio sum flipped in 2020; the overnight/intraday clientele split is not priced in CSI 300."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2218,7 +2252,9 @@
    "hypothesis": "Trend quality matters beyond trend size: prices that rise along a smooth, well-fitted line reflect steady information diffusion and keep going, while noisy trends do not.",
    "reason": "The R-squared of a log-price regression on time measures how orderly a trend is, a property distinct from return magnitude or volatility level.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Trend R2, residual z-score and fit-plus-slope were all just weak (0.0138-0.0140) with near-zero 2021 IC; trend quality adds little beyond plain momentum."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2231,7 +2267,9 @@
    "hypothesis": "The timing of price extremes reveals trend state: stocks whose yearly high is recent and whose yearly low is long past are in confirmed recovery, while stocks with a recent low are still being sold.",
    "reason": "Days-since-extreme measures (Aroon-like) depend on ordering rather than magnitude, so they capture trend phase differently from return sums.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Timing of 60-250 day price extremes (argmax/argmin, Aroon) flipped sign in every form; extreme-timing of prices carries no stable signal (unlike volume-peak age)."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2244,7 +2282,9 @@
    "hypothesis": "Capital gains overhang: when the price is above holders' volume-weighted cost basis, the disposition effect creates selling pressure that delays price discovery, so stocks with unrealized gains under-react and drift up later.",
    "reason": "The volume-weighted average purchase price approximates holders' reference point, which conditions trading behaviour differently from simple past returns.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Capital-gains-overhang (price vs volume-weighted cost basis) flipped sign at 60 and 120 days and the term gap was weak (0.0131); the disposition effect is not stably priced."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2257,7 +2297,9 @@
    "hypothesis": "Instead of the stability of trading activity, the smoothness of overnight price discovery matters: stocks that frequently open with large gaps are hit by discrete news and speculative overnight flows, while stocks that open close to the prior close are held by patient institutions.",
    "reason": "Gap magnitude uses open and previous close rather than volume, so it measures information discreteness rather than liquidity stability.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Gap frequency, gap variance share and gap rank mean were weak or flipped (best 0.0098, 2021-driven); overnight smoothness is not a useful liquidity proxy."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2270,7 +2312,9 @@
    "hypothesis": "Instead of volume commonality, the speed of price adjustment matters: stocks with positive daily return autocorrelation incorporate information slowly (price delay), while negative autocorrelation marks liquidity-provision overreaction.",
    "reason": "Return autocorrelation uses only the stock's own return path and measures informational efficiency, unrelated to market-wide volume co-movement.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Raw, idiosyncratic and rank return autocorrelations were all weak (<= 0.0088); daily price-adjustment speed is not priced, unconditional autocorrelation is a dead end."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2283,7 +2327,9 @@
    "hypothesis": "Instead of idiosyncratic momentum plus attention, the long-horizon level of idiosyncratic risk matters: among large caps, stocks with persistently low idiosyncratic volatility are mispriced by lottery-seeking investors and earn higher returns.",
    "reason": "The idiosyncratic volatility anomaly uses the dispersion, not the direction, of market-adjusted returns and a yearly horizon unlike short-window volatility seeds.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Long-horizon idiosyncratic risk level (std, abs mean, 90% tail) was 2021-driven and near zero or flipped in 2020; idiosyncratic volatility level is not a stable premium."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2296,7 +2342,9 @@
    "hypothesis": "Robust idiosyncratic momentum (median or clipped returns) persists most for stocks whose liquidity is currently smooth over short windows, because steady institutional accumulation produces both.",
    "reason": "Using short-window liquidity smoothness and a non-median robust statistic combines both working ingredients while staying away from the full DVOL_STABILITY60 family and the IDIO_MEDIAN_MOM120 structure.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Two accepted: Q50 idio momentum + 20d dollar-volume min/max range (0.027/0.028/0.012) and clipped idio momentum - DV change std (0.016/0.023/0.012); the DV-peak version was 0.71 correlated with VOLPEAK_AGE_SMOOTH_MOM, both accepted ones have weak/negative 2021 long bp."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -2309,7 +2357,9 @@
    "hypothesis": "Idiosyncratic gains earned robustly (clipped or by frequency) and only on calm-liquidity days at a quarterly horizon reflect quiet informed accumulation that has not yet been priced.",
    "reason": "Restricting robust idiosyncratic returns to calm days at a shorter horizon than earlier attempts keeps the persistence benefit while lowering correlation with the 120-day median momentum.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Q50 idio momentum minus 60d spike count accepted (0.020/0.033/0.012) but 2021 long bp negative; calm-day clipped mean was weak (0.0138) and calm up-day balance flipped in 2021, so gating by below-median days loses too much information."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -2322,11 +2372,143 @@
    "hypothesis": "Idiosyncratic returns earned on days when a stock's trading activity moved against the market (stock-specific quiet) persist, while those earned on stock-specific attention days revert; robust momentum is strongest when volume is not driven by market-wide herding.",
    "reason": "Conditioning robust idiosyncratic returns on the cross-sectionally demeaned change in liquidity joins the commonality ingredient with the momentum ingredient on the same day.",
    "round": 12,
-   "notes": [],
+   "notes": [
+    "Market-opposed quiet-day ideas hit an over-used sub-formula, depth limits, or were 0.73 correlated with HIGHVOL_IDIO_RET_NEG60; volume-change commonality needs a shallower formulation."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.01567
+  },
+  "N121": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Lottery preference: stocks whose idiosyncratic return distribution is right-skewed (big up-jumps, shallow down-jumps) are overpriced by retail investors seeking lottery payoffs and subsequently underperform, while left-skewed stocks are underpriced.",
+   "reason": "A-share retail dominance makes skewness preference strong; the factor uses distribution asymmetry rather than volatility level, momentum or volume, which no library family covers.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01223
+  },
+  "N122": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Downside-risk asymmetry: stocks whose volatility is concentrated on down days (high downside semi-deviation relative to upside) carry crash risk that investors demand compensation for, or conversely signal informed selling; the down/up volatility split is priced separately from total volatility.",
+   "reason": "Semi-variance ratios are scale-free and orthogonal to total-volatility families (RANGE family is full); they capture the shape of risk rather than its level.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01037
+  },
+  "N123": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Accumulation vs distribution: the share of trading volume executed on up days versus down days (on-balance-volume style) reveals whether patient buyers are accumulating; stocks with net buying volume outperform as the accumulation is incorporated into prices.",
+   "reason": "Signed volume flow is a volume-price interaction measure that uses the direction of each day rather than the return size, so it differs from momentum and from volume stability families.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01037
+  },
+  "N124": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Volume at price extremes: breakouts to new 20-day lows on light volume mark seller exhaustion while heavy-volume new lows mark informed selling; the volume accompanying price extremes tells whether the extreme will hold.",
+   "reason": "It conditions on price-level events (new highs/lows) rather than volume spikes, a volume-price interaction no library family uses.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00457
+  },
+  "N125": {
+   "parent": "N118",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of robust return levels plus liquidity smoothness, the multi-day price efficiency matters: stocks whose multi-week returns vary more than daily volatility implies (variance ratio above 1) are trending under-reaction stocks, while ratios below 1 mark noisy mean-reverting prices.",
+   "reason": "Variance ratios aggregate many lags of autocorrelation into one scale-free statistic of trending vs reverting behaviour, a different mechanism and time scale than return levels or liquidity, so they should be uncorrelated with N118 factors.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00447
+  },
+  "N126": {
+   "parent": "N22",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the stability of trading volume, the effective bid-ask spread implied by the high-low-close price path (Abdi-Ranaldo / Corwin-Schultz estimators) matters: stocks with low implied trading costs attract institutions and outperform in the large-cap universe.",
+   "reason": "Spread estimators are built only from prices, not volume, so they measure a different dimension of liquidity than dollar-volume stability; Amihud showed illiquid names lag in CSI 300.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01043
+  },
+  "N127": {
+   "parent": "N27",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of commonality of volume with the market, the volume-return dynamics (Llorente et al.) matter: in stocks where high-volume returns continue the next day, trading is informed and prices under-react; where they reverse, volume is liquidity-driven noise.",
+   "reason": "This conditions return autocorrelation on volume, which unconditional autocorrelation (N116) lacked, and measures the information content of trading rather than its co-movement.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00883
+  },
+  "N128": {
+   "parent": "N118",
+   "second_parent": "N59",
+   "op": "crossover",
+   "hypothesis": "Firm-specific gains that are robust to jumps (trimmed or inter-quartile) and were built without dollar-volume spikes reflect slow institutional accumulation; combining a robust central statistic at a new horizon with a spike-free liquidity condition identifies persistent winners.",
+   "reason": "Both parents' ingredients work (robust idio momentum and absence of liquidity spikes), but existing factors use 60/90/120-day medians; shorter trimmed means and inter-quartile midpoints with median-based spike definitions should be less correlated.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 2,
+   "n_accepted": 2,
+   "best_score": 0.02337
+  },
+  "N129": {
+   "parent": "N22",
+   "second_parent": "N110",
+   "op": "crossover",
+   "hypothesis": "Quarterly robust idiosyncratic winners are most persistent when their current liquidity is stable on a short (monthly) window and attention is fading relative to its longer median; short-window stability differs from the closed 60-day stability family.",
+   "reason": "N110 accepted median idio momentum minus attention; adding a 20-day liquidity stability term (different time scale than DVOL_STABILITY60) should add the institutional-holding effect without crowding into full families.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02703
+  },
+  "N130": {
+   "parent": "N118",
+   "second_parent": "N27",
+   "op": "crossover",
+   "hypothesis": "Robust idiosyncratic momentum persists most in stocks whose trading volume responds to their own news rather than to market-wide moves: volume tied to firm-specific returns marks information-driven trading, while volume tied to total moves marks herding flows.",
+   "reason": "N120 failed on depth and over-used sub-formulas; a shallow volume/abs-return correlation is a commonality proxy that avoids the market-return sub-formula and combines additively with robust momentum as N118 showed works.",
+   "round": 13,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00863
   }
  },
  "rounds": [
@@ -2724,6 +2906,39 @@
    "library_size": 49,
    "families": 23,
    "seconds": 69.8
+  },
+  {
+   "round": 13,
+   "expanded": [
+    "N121",
+    "N122",
+    "N123",
+    "N124",
+    "N125",
+    "N126",
+    "N127",
+    "N128",
+    "N129",
+    "N130"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 14,
+    "unstable": 9,
+    "invalid": 1,
+    "accepted": 2,
+    "correlated": 3,
+    "unoriginal": 1
+   },
+   "accepted": 2,
+   "library_size": 51,
+   "families": 23,
+   "seconds": 33.7
   }
  ],
  "families_ready": true
