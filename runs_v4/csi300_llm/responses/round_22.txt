@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N201", "note": "Information discreteness flipped sign or was weak (best 0.0087), and the idio version hit the over-used ts_sum(demean(returns),120); frog-in-the-pan is not priced in CSI 300."},
+    {"node": "N202", "note": "Idio max-to-vol lottery measure had consistent IC (0.020/0.012/0.015) but was short-only; the rank and tail-asymmetry versions flipped or were weak, so lottery demand only identifies losers."},
+    {"node": "N203", "note": "Long-horizon abnormal DV (20/250, trend, ts_rank) was weak or flipped, and one exceeded the 252-day look-back; abnormal turnover levels carry little stable signal."},
+    {"node": "N204", "note": "Coskewness via correlation or covariance with squared or absolute market moves flipped sign (|IC| <= 0.01); one form too deep; coskewness is a dead end."},
+    {"node": "N205", "note": "Thin-volume idio reversal and volume-scaled idio returns were consistent but weak (0.007-0.0135); short-horizon liquidity-provision reversal is just under the bar."},
+    {"node": "N206", "note": "Direction of trading value on idio up/down days flipped or was weak (<= 0.0077); signed DV flow adds nothing."},
+    {"node": "N207", "note": "Intraday-versus-overnight vol split was structurally identical to ROC0 or flipped; timing of price discovery carries no signal."},
+    {"node": "N208", "note": "DV commonality combined with spike frequency or DV rank range kept the right sign but was weak (0.007-0.0147); commonality needs a momentum leg to clear the bar."},
+    {"node": "N209", "note": "One accepted: Q60 idio momentum lag 40 plus 60d volume commonality (0.022/0.022/0.006), thin long bp; the product form flipped and the triple combo was too deep."},
+    {"node": "N210", "note": "All three accepted (0.019-0.022 mean IC) and now fill their family; the DV20-change commonality plus robust lagged idio momentum combination is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality: prices that rise along a smooth, efficient path (high R-square, little back-and-forth) reflect steady information diffusion and continue, while noisy paths revert.",
+      "reason": "Investors underreact to gradual, low-noise price trends, and path smoothness is distinct from the return level that existing momentum factors measure.",
+      "factors": [
+        {"name": "TREND_R2_SIGNED120", "expression": "(ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120)))", "mechanism": "Signed R-square of log price on time ranks smooth up-trends highest, so the top stocks are those with steady, low-noise appreciation that should keep drifting."},
+        {"name": "EFFICIENCY_RATIO60_LAG10", "expression": "delay((delta(close, 60) / (ts_sum(abs(delta(close, 1)), 60) + 0.0001)), 10)", "mechanism": "Kaufman efficiency ratio (net move over total path length) skipping 10 days ranks stocks whose gains came with little churn highest, which signals persistent rather than noisy demand."},
+        {"name": "TREND_R2_LAG20", "expression": "delay(ts_rsquare(log(close), 100), 20)", "mechanism": "Unsigned trend linearity over 100 days, lagged 20, tests whether orderly price paths (whatever their direction) belong to calmer, better-informed stocks that outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume-return dynamics (Llorente et al.): when high-volume returns are followed by same-direction returns, the stock's trading is information-driven, and its trends continue.",
+      "reason": "Continuation after volume-weighted moves identifies informed trading, whose price impact is permanent and incompletely absorbed, unlike liquidity-driven reversals.",
+      "factors": [
+        {"name": "INFORMED_CONT120", "expression": "ts_corr(returns, delay((returns * (volume / ts_mean(volume, 20))), 1), 120)", "mechanism": "Correlation of today's return with yesterday's relative-volume-weighted return ranks stocks where heavy-volume moves continue highest, so informed flow should keep pushing them."},
+        {"name": "IDIO_INFORMED_CONT120", "expression": "ts_corr(demean(returns), delay((demean(returns) * log((volume / ts_mean(volume, 60)))), 1), 120)", "mechanism": "The same continuation test on idiosyncratic returns with log abnormal volume isolates firm-specific informed trading, and the top-ranked names should drift with their information."},
+        {"name": "DV_WEIGHTED_IDIO_AUTOCOV120", "expression": "ts_cov(demean(returns), delay((demean(returns) * (dollar_volume / ts_median(dollar_volume, 60))), 1), 120)", "mechanism": "Covariance of idio returns with lagged dollar-volume-scaled idio returns measures the magnitude of informed continuation, so the top names have large and persistent information-driven moves."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring and capital-gains overhang: stocks trading near their yearly high or well above holders' volume-weighted cost basis are underpriced, because investors anchor on the high and the disposition effect makes them sell winners too early.",
+      "reason": "George-Hwang 52-week-high and Grinblatt-Han capital-gains-overhang effects come from reference-point biases, which differ from raw return momentum.",
+      "factors": [
+        {"name": "NEAR_HIGH240", "expression": "(close / ts_max(close, 240))", "mechanism": "Proximity to the 240-day closing high ranks stocks closest to their anchor highest, and their good news is underreacted to because investors resist bidding past the high."},
+        {"name": "NEAR_HIGH240_MINUS_NEAR_HIGH20", "expression": "(rank((close / ts_max(close, 240))) - rank((close / ts_max(close, 20))))", "mechanism": "Ranks stocks near their yearly high that have pulled back from their monthly high, separating the slow anchoring effect from short-term overextension that reverses."},
+        {"name": "CGO_VWAP120", "expression": "log((close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))))", "mechanism": "Price relative to the 120-day volume-weighted cost basis measures unrealised gains, and stocks with large overhang face disposition selling that has temporarily held their prices below fair value."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Betting against beta: low-market-beta stocks earn higher risk-adjusted returns because constrained and retail investors overpay for high-beta names.",
+      "reason": "Demand for leverage-like exposure overprices high-beta stocks; covariance (beta) differs from the correlation-based commonality factors already in the library.",
+      "factors": [
+        {"name": "NEG_BETA_COV120", "expression": "ts_cov(returns, (demean(returns) - returns), 120)", "mechanism": "Covariance with the negative market return equals minus beta times a market variance that is common across stocks, so the top-ranked names are the lowest-beta stocks, which should outperform."},
+        {"name": "NEG_DOWNBETA_COV120", "expression": "ts_cov(returns, max((demean(returns) - returns), 0), 120)", "mechanism": "Covariance with the market's down-day magnitude ranks stocks with the least downside beta highest, so they carry less crash risk than investors price in."},
+        {"name": "LOW_BETA250_PLUS_LOW_IDIOVOL120", "expression": "(rank(ts_cov(returns, (demean(returns) - returns), 250)) + rank(-(ts_std(demean(returns), 120))))", "mechanism": "Combines yearly low beta with low idiosyncratic volatility, so the top names are stocks that are safe on both systematic and firm-specific risk and that lottery-seeking investors neglect."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N210", "second_parent": "",
+      "hypothesis": "Instead of liquidity commonality, the divergence between price trend and trading-value trend matters: prices rising while trading value fades show quiet accumulation by patient holders, while prices driven up by surging value are crowded.",
+      "reason": "Price-volume divergence over a quarter separates informed, low-attention appreciation from attention-driven buying that later reverses.",
+      "factors": [
+        {"name": "PRICE_TREND_MINUS_DV_TREND60", "expression": "(rank(ts_slope(log(close), 60)) - rank(ts_slope(log(dollar_volume), 60)))", "mechanism": "Ranks stocks with rising price slopes but falling dollar-volume slopes highest, which identifies quiet accumulation that should continue."},
+        {"name": "NEG_PRICE_DV_LEVEL_CORR120", "expression": "-(ts_corr(log(close), log(dollar_volume), 120))", "mechanism": "Negative correlation between price level and trading-value level over 120 days ranks stocks whose rallies are not attention-driven highest, and those should outperform crowded names."},
+        {"name": "NEG_RET_DV5CHG_CORR60", "expression": "-(ts_corr(returns, delta(log(dollar_volume), 5), 60))", "mechanism": "Stocks whose daily returns do not chase weekly increases in trading value have prices that are less driven by speculative inflows, so the top-ranked names avoid the later reversal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N138", "second_parent": "",
+      "hypothesis": "Instead of lagged idiosyncratic momentum, return seasonality matters: stocks that did well in the same calendar window a year ago, or around past quarterly reporting cycles, tend to repeat it.",
+      "reason": "Heston-Sadka seasonality and earnings-cycle effects come from recurring firm-specific flows (reporting, dividends, fund rebalancing) at fixed yearly and quarterly lags, which differ from continuous momentum.",
+      "factors": [
+        {"name": "SEASONAL_RET_1Y20", "expression": "delay(ts_sum(returns, 20), 228)", "mechanism": "The 20-day return in the same window one year ago predicts the coming return through recurring annual flows, so last year's seasonal winners rank highest."},
+        {"name": "SEASONAL_IDIO_1Y20", "expression": "delay(ts_sum(demean(returns), 20), 228)", "mechanism": "The idiosyncratic version removes the market's own seasonality, so it ranks stocks with recurring firm-specific strength at this time of year highest."},
+        {"name": "QTR_CYCLE_RET10", "expression": "(((delay(ts_sum(returns, 10), 55) + delay(ts_sum(returns, 10), 115)) + delay(ts_sum(returns, 10), 175)) + delay(ts_sum(returns, 10), 235))", "mechanism": "Sums returns from the same phase of the last four roughly 60-day reporting cycles, so stocks that repeatedly gain in this phase of the earnings calendar rank highest."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N118", "second_parent": "",
+      "hypothesis": "Instead of liquidity smoothness, liquidity depth relative to risk matters: stocks with deep trading value but low price risk are institutional quality names, while thin, jumpy stocks are speculative and overpriced.",
+      "reason": "Combining liquidity level with volatility level captures a quality/safety premium that neither the smoothness nor the momentum families measure.",
+      "factors": [
+        {"name": "DEPTH_MINUS_RISK120", "expression": "(rank(ts_mean(dollar_volume, 120)) - rank(ts_std(returns, 120)))", "mechanism": "Ranks stocks with high average dollar volume and low return volatility highest, so the top names are liquid, safe stocks that speculative demand neglects."},
+        {"name": "NEG_VOL_ABSRET_CORR20", "expression": "-(ts_corr(volume, abs(returns), 20))", "mechanism": "Stocks whose volume does not spike with large absolute moves are traded for liquidity rather than in reaction to news, so the top-ranked names carry less disagreement and overpricing."},
+        {"name": "DVMED_MINUS_MAX_IDIO_MOVE60", "expression": "(rank(ts_median(dollar_volume, 60)) - rank(ts_max(abs(demean(returns)), 60)))", "mechanism": "Ranks stocks with deep typical liquidity and no extreme idiosyncratic jumps highest, which picks stable institutional names over jump-prone speculative ones."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N210", "second_parent": "N27",
+      "hypothesis": "Stocks whose trading activity co-moves with market-wide liquidity at both monthly-change and level horizons are held by broad institutional flows, and they outperform when that is paired with a non-momentum quality leg (low beta or trend smoothness).",
+      "reason": "The combined commonality signal identifies institutional ownership; pairing it with orthogonal winner signals instead of idio momentum avoids the full DV20CHG family.",
+      "factors": [
+        {"name": "DV20CHG_COMMON120_PLUS_VOLCOMMON250", "expression": "(rank(ts_corr(pct_change(dollar_volume, 20), (pct_change(dollar_volume, 20) - demean(pct_change(dollar_volume, 20))), 120)) + rank(ts_corr(log(volume), (log(volume) - demean(log(volume))), 250)))", "mechanism": "Adds monthly DV-change commonality to yearly volume-level commonality, so the top names are stocks consistently traded by market-wide institutional flows, without a momentum leg."},
+        {"name": "VOL5CHG_COMMON120_PLUS_LOW_BETA", "expression": "(rank(ts_corr(pct_change(volume, 5), (pct_change(volume, 5) - demean(pct_change(volume, 5))), 120)) + rank(ts_cov(returns, (demean(returns) - returns), 120)))", "mechanism": "Ranks stocks whose weekly volume changes follow the market but whose prices have low beta highest, which picks institutionally traded, low-risk names that should earn the low-beta premium."},
+        {"name": "DV20CHG_COMMON120_PLUS_TREND_R2", "expression": "(rank(ts_corr(pct_change(dollar_volume, 20), (pct_change(dollar_volume, 20) - demean(pct_change(dollar_volume, 20))), 120)) + rank(delay(ts_rsquare(log(close), 100), 20)))", "mechanism": "Combines DV-change commonality with lagged trend linearity, so the top names are broadly traded stocks with orderly price paths that should keep drifting."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N138", "second_parent": "N128",
+      "hypothesis": "Jump-robust, inter-quantile idiosyncratic gains earned over a long window lagged further back than existing factors (40-60 days) continue, especially after a recent robust pullback or acceleration.",
+      "reason": "Longer lags and lower-quantile trimming move the signal away from the 20-day-lag IDIO_MEDIAN family while keeping the slow-diffusion mechanism of robust idiosyncratic momentum.",
+      "factors": [
+        {"name": "Q40_IDIO_MOM150_LAG40_MINUS_Q60_20", "expression": "(rank(delay(ts_quantile(demean(returns), 150, 0.4), 40)) - rank(ts_quantile(demean(returns), 20, 0.6)))", "mechanism": "A lower-quantile, long-lagged idio return captures robust slow gains, and subtracting the recent upper-quantile return favours winners that have cooled off, which should resume their drift."},
+        {"name": "TRIM12_IDIO_MOM200_LAG50_MINUS_TRIM30", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.012, 0.012), 200), 50)) - rank(ts_mean(clip(demean(returns), -0.012, 0.012), 30)))", "mechanism": "Tightly clipped idio gains over 200 days ending 50 days ago, minus the recent clipped month, rank jump-free long-term winners that have pulled back highest."},
+        {"name": "Q50_IDIO_ACCEL_LAG60_VS_LAG150", "expression": "(rank(delay(ts_quantile(demean(returns), 90, 0.5), 60)) - rank(delay(ts_quantile(demean(returns), 60, 0.5), 150)))", "mechanism": "Ranks stocks whose robust idio performance improved from the older window to the more recent lagged window highest, which signals strengthening firm-specific news still being priced in."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N118", "second_parent": "N128",
+      "hypothesis": "Jump-robust idiosyncratic winners from a long-lagged window persist most when their recent liquidity is smooth and floored relative to its quarterly norm, showing steady institutional ownership rather than episodic attention.",
+      "reason": "Pairing long-lag (40-60 day) robust momentum with short-window liquidity smoothness measures that differ from the DV std/CV family should lower correlation with both parent families.",
+      "factors": [
+        {"name": "Q50_IDIO_MOM120_LAG40_MINUS_DVSTD20", "expression": "(rank(delay(ts_quantile(demean(returns), 120, 0.5), 40)) - rank(ts_std(log(dollar_volume), 20)))", "mechanism": "Ranks stocks with robust lagged idio gains and smooth recent monthly dollar volume highest, so their gains come from stable holders and should continue."},
+        {"name": "TRIM8_IDIO_MOM180_LAG60_PLUS_DVFLOOR", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.008, 0.008), 180), 60)) + rank((ts_min(dollar_volume, 10) / ts_mean(dollar_volume, 60))))", "mechanism": "Combines tightly clipped long-lag idio momentum with a high floor of recent dollar volume relative to its quarterly mean, which picks winners whose liquidity never dries up."},
+        {"name": "Q40_IDIO_MOM100_LAG40_MINUS_DV5CHG_STD", "expression": "(rank(delay(ts_quantile(demean(returns), 100, 0.4), 40)) - rank(ts_std(pct_change(dollar_volume, 5), 60)))", "mechanism": "Ranks stocks with robust lagged idio gains whose weekly dollar-volume changes are stable highest, so the top names are winners held by steady, non-speculative flows."}
+      ]
+    }
+  ]
+}
