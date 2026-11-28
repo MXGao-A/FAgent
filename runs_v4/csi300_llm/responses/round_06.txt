@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N41", "note": "New-high frequency flipped sign at 20/60d; the lagged 120d new-high frequency had stable IC and strong long bp but was crowded into the full MOM_250_20 family (corr 0.59), so new-high counting is just slow momentum."},
+    {"node": "N42", "note": "Drawdown depth was stable in sign but weak (0.0144), and drawdown timing (days since low, duration) was weak and driven by 2020; drawdown measures add little beyond momentum."},
+    {"node": "N43", "note": "Cross-sectional dollar-volume rank stability (DVOL_RANK_STABILITY60) was accepted with positive long bp every year; volume autocorrelation was a -0.74 copy of DVOL_STABILITY60 and volume trend linearity was weak."},
+    {"node": "N44", "note": "Volatility term-structure ratios had consistent signs but all stayed below 0.015 (best 0.0143 for log-range 10/120), so short-vs-long risk is a weak, stable signal that needs a stronger ingredient."},
+    {"node": "N45", "note": "Liquidity resilience (volume-shock reversion) was stable but just weak (0.0136); aftershock ratio and volume-to-volatility transmission flipped sign in some year."},
+    {"node": "N46", "note": "Exposure to cross-sectional dispersion carried no signal (|IC| < 0.01); relative dollar-volume slope was near threshold (0.0146) but uneven in 2020."},
+    {"node": "N47", "note": "Weekly low-volume idiosyncratic reversal was very stable (0.011-0.012) but weak; intraday and spread versions flipped, so short-scale quiet-day reversal is real but too small alone."},
+    {"node": "N48", "note": "Only the cumulative idiosyncratic return on record-volume days (VOLRECORD_IDIO_RET120) was accepted with positive long bp every year; event age and its rank spread were weak or unstable."},
+    {"node": "N49", "note": "Combining momentum with liquidity stability failed: ratio form was a structural copy, the stable-day momentum was too deep, and the rank product flipped; the interaction needs a different form."},
+    {"node": "N50", "note": "Idiosyncratic 200d momentum minus spike frequency (MOM_MINUS_SPIKE_FREQ) was accepted with the strongest 2019-20 IC, but 2021 long bp stayed negative; spike-minus-quiet idiosyncratic return was short-only."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return-distribution skewness is priced: investors overpay for positively skewed, lottery-like return distributions and underprice stocks with negatively skewed returns.",
+      "reason": "Skewness preference by retail investors in A-shares creates persistent overpricing of right-skewed stocks, so low-skew stocks earn higher subsequent returns; skewness is a third moment not covered by the volatility or range families.",
+      "factors": [
+        {"name": "RET_SKEW60", "expression": "-(ts_skew(returns, 60))", "mechanism": "Ranks stocks by negative 60-day return skewness, so the top names are those without lottery-like right tails that skewness-seeking investors bid up."},
+        {"name": "RET_SKEW120", "expression": "-(ts_skew(returns, 120))", "mechanism": "A slower 120-day skewness estimate that captures persistent distribution shape, favouring stocks whose returns are not driven by rare large up-moves."},
+        {"name": "INTRADAY_SKEW60", "expression": "-(ts_skew((close / open), 60))", "mechanism": "Measures skewness of the intraday session only, where retail speculation concentrates, so top-ranked stocks are those without speculative intraday spikes."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The co-movement of price level and trading volume reveals who drives the price: when volume rises as prices rise, demand is chasing, which reverses; when price and volume diverge, prices are set by patient traders.",
+      "reason": "Positive price-volume correlation marks attention-driven buying that overshoots, so stocks with low or negative price-volume correlation should outperform as crowded names mean-revert.",
+      "factors": [
+        {"name": "PV_CORR20", "expression": "-(ts_corr(close, volume, 20))", "mechanism": "Ranks stocks by negative 20-day correlation between price and volume, so the top names are not experiencing volume-chasing rallies."},
+        {"name": "PV_RANKCORR20", "expression": "-(ts_corr(rank(vwap), rank(volume), 20))", "mechanism": "Uses cross-sectional ranks of vwap and volume to measure whether a stock's relative price and relative trading activity move together, favouring stocks without crowd-driven relative moves."},
+        {"name": "RET_DVCHG_CORR60", "expression": "-(ts_corr(returns, pct_change(dollar_volume, 1), 60))", "mechanism": "Correlates daily returns with daily changes in dollar volume, so top-ranked stocks are those whose up-moves are not accompanied by surges in trading value."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The level of liquidity and price impact (not its stability) carries an illiquidity premium even inside large caps: less traded, higher-impact stocks must offer higher expected returns.",
+      "reason": "Investors demand compensation for holding stocks that are costly to trade, and within CSI 300 the lower-liquidity members also receive less attention, so they should outperform the heavily traded names.",
+      "factors": [
+        {"name": "DVOL_LEVEL60", "expression": "-(log(ts_mean(dollar_volume, 60)))", "mechanism": "Ranks stocks by low average dollar volume over 60 days, so the top names are the least traded index members that earn an illiquidity and low-attention premium."},
+        {"name": "AMIHUD60", "expression": "ts_mean((abs(returns) / (dollar_volume + 1)), 60)", "mechanism": "Amihud price impact per unit of trading value; top-ranked stocks are the most illiquid and should be compensated with higher returns."},
+        {"name": "RANGE_IMPACT60", "expression": "ts_mean(((high - low) / (close * log((dollar_volume + 1)))), 60)", "mechanism": "Intraday range per unit of log trading value is a range-based price-impact measure, favouring stocks whose prices move a lot per unit of liquidity."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the close settles within the daily range, accumulated over weeks, measures persistent buying or selling pressure into the close by informed and institutional traders.",
+      "reason": "Institutions execute near the close; stocks that repeatedly close near the high (volume-weighted) are under steady accumulation that is not yet fully priced, unlike one-day candle shape.",
+      "factors": [
+        {"name": "CLV_MEAN20", "expression": "ts_mean((((2 * close) - high) - low) / ((high - low) + (0.001 * close)), 20)", "mechanism": "Averages the close location value over 20 days, so the top names consistently close near the top of their range, signalling sustained closing demand."},
+        {"name": "CLV_MEAN60", "expression": "ts_mean((((2 * close) - high) - low) / ((high - low) + (0.001 * close)), 60)", "mechanism": "A slower 60-day version that captures persistent accumulation rather than single-day candle patterns already covered by the ROC0 family."},
+        {"name": "CMF20", "expression": "(ts_sum((((((2 * close) - high) - low) / ((high - low) + (0.001 * close))) * volume), 20) / (ts_sum(volume, 20) + 1))", "mechanism": "Chaikin money flow weights each day's close location by volume, so top-ranked stocks are where heavy volume consistently finishes near the high."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N22", "second_parent": "",
+      "hypothesis": "Instead of trading-activity stability, overnight jump risk matters: stocks whose prices jump between sessions carry news and gap risk that investors overprice, while stocks with small, rare gaps are underpriced.",
+      "reason": "Overnight gaps reflect discrete information shocks and retail order imbalances at the open; low gap risk is a distinct, price-based quality signal using open and previous close rather than volume.",
+      "factors": [
+        {"name": "GAP_VOL60", "expression": "-(ts_std(log((open / delay(close, 1))), 60))", "mechanism": "Ranks stocks by low volatility of the overnight gap, so the top names have little jump risk and should earn a low-risk premium."},
+        {"name": "GAP_SHARE60", "expression": "-((ts_sum(abs(log((open / delay(close, 1)))), 60) / (ts_sum(abs(returns), 60) + 1e-06)))", "mechanism": "Measures the share of total price movement that happens overnight, favouring stocks whose prices are discovered during the trading session rather than by jumps."},
+        {"name": "GAP_DOWN_FREQ120", "expression": "-(ts_mean((open < (0.98 * delay(close, 1))), 120))", "mechanism": "Counts how often the stock opens more than 2% below the previous close, so top-ranked stocks rarely suffer negative overnight shocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N27", "second_parent": "",
+      "hypothesis": "Rather than volume commonality, commonality in the components of the price path (overnight gaps, intraday session, range) shows whether a stock is priced by market-wide sentiment flows in a specific part of the day.",
+      "reason": "Stocks whose intraday or overnight moves are dominated by market-wide flows are held by sentiment traders and are mispriced relative to firm fundamentals; low commonality in these components marks independent, information-driven pricing.",
+      "factors": [
+        {"name": "INTRADAY_COMMONALITY60", "expression": "-(ts_corr((close / open), ((close / open) - demean((close / open))), 60))", "mechanism": "Correlates the stock's intraday return with the market-average intraday return, favouring stocks whose sessions are not driven by market-wide sentiment."},
+        {"name": "GAP_COMMONALITY60", "expression": "-(ts_corr((open / delay(close, 1)), ((open / delay(close, 1)) - demean((open / delay(close, 1)))), 60))", "mechanism": "Correlates the stock's overnight gap with the market-average gap, so top-ranked stocks open on their own news rather than on market-wide overnight sentiment."},
+        {"name": "RANGE_COMMONALITY60", "expression": "-(ts_corr(((high - low) / open), (((high - low) / open) - demean(((high - low) / open))), 60))", "mechanism": "Correlates the stock's daily range with the market-average range, favouring stocks whose activity bursts are idiosyncratic rather than tied to market turmoil."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N18", "second_parent": "",
+      "hypothesis": "Instead of long-horizon momentum filtered by attention, short-horizon idiosyncratic price pressure reverts once scaled by the stock's own risk, and anchoring to the 52-week high creates under-reaction near the high.",
+      "reason": "Volatility-scaled idiosyncratic reversal isolates liquidity-driven price pressure from risk, and investors anchoring to the 52-week high under-react to good news near it, giving signals at different time scales than 12-1 momentum.",
+      "factors": [
+        {"name": "HIGH52_PROXIMITY", "expression": "(close / ts_max(high, 250))", "mechanism": "Ranks stocks by closeness to their 52-week high, where anchoring makes investors under-react so the top names keep drifting upward."},
+        {"name": "IDIO_REV10_VOLADJ", "expression": "-((ts_sum(demean(returns), 10) / (ts_std(returns, 60) + 1e-06)))", "mechanism": "Buys stocks whose last two weeks of market-relative returns are most negative relative to their own volatility, betting that risk-adjusted price pressure reverts."},
+        {"name": "IDIO_REV20_VOLADJ", "expression": "-((ts_sum(demean(returns), 20) / (ts_std(returns, 120) + 1e-06)))", "mechanism": "A one-month version of risk-scaled idiosyncratic reversal, favouring stocks that were oversold relative to peers by more than their normal risk implies."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N27", "second_parent": "N50",
+      "hypothesis": "Idiosyncratic long-horizon momentum persists most when the stock's trading activity is not synchronised with market-wide volume waves, because such winners are driven by firm information rather than herding flows.",
+      "reason": "N50 shows idiosyncratic momentum works but fails when sentiment drives it; N27 shows volume commonality marks herding holders, so combining high idiosyncratic momentum with low relative-volume commonality should isolate information-driven winners.",
+      "factors": [
+        {"name": "IDIO_MOM_MINUS_RVOL_COMMON", "expression": "(rank(delay(ts_sum(demean(returns), 200), 20)) - rank(ts_corr((volume / ts_mean(volume, 20)), ((volume / ts_mean(volume, 20)) - demean((volume / ts_mean(volume, 20)))), 60)))", "mechanism": "Ranks high 200-day idiosyncratic momentum together with low correlation between the stock's relative volume and the market's relative volume, so top names are winners not held by herding flows."},
+        {"name": "QUIET_IDIO_MOM_MINUS_COMMON", "expression": "(rank(delay(ts_sum(where((volume < ts_mean(volume, 20)), demean(returns), 0), 200), 20)) - rank(ts_corr((volume / ts_mean(volume, 20)), ((volume / ts_mean(volume, 20)) - demean((volume / ts_mean(volume, 20)))), 60)))", "mechanism": "Uses idiosyncratic returns earned only on quiet days and penalises volume commonality, favouring stocks whose gains came from slow diffusion rather than market-wide volume waves."},
+        {"name": "IDIO_MOM_X_INDEP_VOLUME", "expression": "(delay(ts_sum(demean(returns), 200), 20) * (1 - ts_corr((volume / ts_mean(volume, 20)), ((volume / ts_mean(volume, 20)) - demean((volume / ts_mean(volume, 20)))), 60)))", "mechanism": "Scales idiosyncratic momentum by how independent the stock's volume is from market volume, so momentum counts most for stocks traded on their own information."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N22", "second_parent": "N50",
+      "hypothesis": "Idiosyncratic momentum built while liquidity stayed stable and without volume spikes reflects patient institutional accumulation, which continues, unlike momentum produced by erratic trading.",
+      "reason": "N22 shows stable liquidity marks institutional holders and N50 shows non-spike idiosyncratic momentum persists; the intersection should select winners whose trend was built by steady holders and is least prone to the 2021 momentum crash.",
+      "factors": [
+        {"name": "STABLE_NONSPIKE_IDIO_MOM", "expression": "((rank(delay(ts_sum(demean(returns), 200), 20)) - rank(ts_std(rank(dollar_volume), 120))) - rank(ts_mean((volume > (1.5 * ts_mean(volume, 20))), 120)))", "mechanism": "Three-term rank combining idiosyncratic momentum, stable cross-sectional liquidity rank and few volume spikes, so the top names are steady, uncrowded winners."},
+        {"name": "STABLEDV_DAY_IDIO_MOM", "expression": "delay(ts_sum(where((dollar_volume < (1.3 * ts_mean(dollar_volume, 20))), demean(returns), 0), 200), 20)", "mechanism": "Accumulates idiosyncratic returns only on days without elevated trading value, so the score reflects gains built during normal liquidity rather than speculative bursts."},
+        {"name": "IDIO_MOM_PER_DVRANK_INSTAB", "expression": "(delay(ts_sum(demean(returns), 200), 20) / (ts_std(rank(dollar_volume), 60) + 0.02))", "mechanism": "Divides idiosyncratic momentum by the instability of the stock's liquidity rank, rewarding winners whose trading activity is predictable."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N18", "second_parent": "N43",
+      "hypothesis": "Long-horizon winners whose liquidity rank is persistent and whose attention is not rising are held by stable investors and continue, while winners with drifting liquidity rank and rising turnover are crowded.",
+      "reason": "N18 shows momentum works with low attention and N43 shows persistent cross-sectional liquidity rank is a positive long-side signal; adding liquidity-rank persistence as a third ingredient gives a new filter on momentum.",
+      "factors": [
+        {"name": "MOM_STABLE_LOWATTN", "expression": "((rank((delay(close, 20) / delay(close, 250))) - rank(ts_std(rank(dollar_volume), 60))) - rank((ts_mean(volume, 20) / (ts_mean(volume, 120) + 1))))", "mechanism": "Three-term rank of 12-1 momentum, low liquidity-rank volatility and a falling turnover trend, so the top names are winners with stable holders and no attention surge."},
+        {"name": "MOM_MINUS_RELDV_SLOPE_PERSIST", "expression": "((rank((delay(close, 20) / delay(close, 250))) - rank(ts_slope(rank(dollar_volume), 60))) - rank(ts_corr(volume, delay(volume, 1), 60)))", "mechanism": "Combines momentum with a non-rising relative dollar-volume trend and low raw volume autocorrelation, favouring winners whose trading is not building into a crowded trend."},
+        {"name": "MOM_MINUS_VOLPERSIST", "expression": "(rank((delay(close, 20) / delay(close, 250))) - rank(ts_corr(volume, delay(volume, 1), 60)))", "mechanism": "Penalises momentum stocks whose daily volume is highly persistent (sustained crowding), so top names are winners with intermittent rather than sustained attention."}
+      ]
+    }
+  ]
+}
