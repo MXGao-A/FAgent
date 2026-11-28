@@ -177,10 +177,14 @@ def llm_round(run: Run, ws: Workspace, response_text: str) -> dict:
     return run.record(hyp, result)
 
 
+BASE_FIELDS = ("open", "high", "low", "close", "volume", "vwap", "returns", "dollar_volume")
+GEN_FIELDS = BASE_FIELDS          # set to dsl.FIELDS for runs that give the LLM the context fields too
+
+
 def random_expression(rng: random.Random, depth: int = 3) -> str:
     """A random well-formed expression from the same grammar the agent uses."""
     windows = (3, 5, 10, 20, 40, 60, 120)
-    fields = ("open", "high", "low", "close", "volume", "vwap", "returns", "dollar_volume")
+    fields = GEN_FIELDS
 
     def gen(d: int) -> str:
         if d == 0 or rng.random() < 0.25:

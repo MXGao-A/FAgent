@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N41", "note": "Jump share and quantile-range Gaussianity were unstable or weak (|IC| <= 0.013); the median-mean gap had decent IC but fell into the full SKEW60 family, so jump-versus-diffusion shape is just skewness again. Abandon."},
+    {"node": "N42", "note": "The 60d mean close-VWAP premium was accepted (IC 0.036/0.001/0.029, long bp positive in 2019 and 2021). Its correlations with volume and its own lag were weak or unstable, so only the level of closing pressure is priced."},
+    {"node": "N43", "note": "Only the open-above-previous-high frequency passed, with small but very steady IC (~0.017) and positive long bp every year. Open location in the range and open-at-high flipped sign, so only the extreme auction-gap event carries signal."},
+    {"node": "N44", "note": "All three path or drawdown measures (Hurst proxy, ulcer, new-high frequency) flipped sign across years. Path persistence at 60d is not a stable signal. Abandon."},
+    {"node": "N45", "note": "The near-limit-down count was accepted with strong, steady IC (0.03-0.046). Weekly semivolatility asymmetry flipped sign and wick asymmetry was weak, so near-limit tail events beat smooth asymmetry measures."},
+    {"node": "N46", "note": "All three event-recency factors were accepted (IC ~0.02-0.03), and the range-peak age had positive long bp in every year. Time since an extreme event is a productive and fairly orthogonal construction."},
+    {"node": "N47", "note": "Volume leading risk flipped in 2021, the intraday-volume chase copied ROC0, and the VWAP-return correlation was unstable. The volume information clock adds nothing new."},
+    {"node": "N48", "note": "Quiet-illiquid rank composites have high IC (0.06) but correlate 0.75 with IVOL60, and price-to-liquidity risk was short-only. Only the heavy-day idio-vol share passed, and its long side was weak in 2019-2020."},
+    {"node": "N49", "note": "Range asymmetry conditioned on idiosyncratic sign either crowded into TREND_SHARPE60 or flipped sign. Directional range feedback is exhausted."},
+    {"node": "N50", "note": "Two liquidity-feedback correlations were accepted (range attracting dollar volume, idio return vs dollar-volume change), the latter with positive long bp every year. Rank-gap stability was weak. Correlations involving traded value remain productive."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon anchoring and reversal: A-share retail investors overreact over 6-12 month horizons, so stocks that fell over the past year (skipping the latest month) and sit near their 52-week lows are under-priced relative to past winners.",
+      "reason": "Long-term reversal and 52-week-range positioning use a 250-day scale that no library family covers (the library tops out at 120d), and A-share retail overreaction makes long-run losers rebound.",
+      "factors": [
+        {"name": "LTR_SKIP20_250", "expression": "-((delay(close, 20) / delay(close, 250)) - 1)", "mechanism": "Negative 11-month return skipping the latest month; the top-ranked stocks are long-run losers whose overreaction should reverse, and skipping the last month avoids overlap with short-term reversal."},
+        {"name": "LOW52_DIST", "expression": "-((close / ts_min(low, 250)) - 1)", "mechanism": "Ranks stocks close to their 52-week low highest; investors who anchor on year-long extremes over-sell these names, so they should rebound."},
+        {"name": "RANGE52_POS", "expression": "-((close - ts_min(low, 250)) / (ts_max(high, 250) - ts_min(low, 250) + 0.001 * close))", "mechanism": "Position of the close inside the 52-week range; stocks at the bottom of their yearly range are long-run losers set up for overreaction reversal and rank highest."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Limit-up lottery chasing: stocks that often hit the daily limit-up attract retail lottery demand and become overpriced, and the returns after limit-up days show whether that demand fades or continues.",
+      "reason": "The library uses limit_down and broken limit-ups but never the limit-up count itself or the drift after a limit-up; limit-up chasing by A-share retail traders is well documented and reverses.",
+      "factors": [
+        {"name": "LIMITUP_CNT120", "expression": "-(ts_sum(limit_up, 120))", "mechanism": "Fewer limit-up closes over 120 days means less lottery overpricing, so the top-ranked stocks avoid the post-hype reversal."},
+        {"name": "POST_LIMITUP_DRIFT120", "expression": "ts_sum(where(delay(limit_up, 1) > 0, returns - mkt_ret, 0), 120) / (ts_sum(delay(limit_up, 1), 120) + 1)", "mechanism": "Average excess return on the day after a limit-up; stocks whose limit-ups are followed by continuation have real information-driven demand and should keep outperforming."},
+        {"name": "LIMIT_BALANCE250", "expression": "ts_sum(limit_down, 250) - ts_sum(limit_up, 250)", "mechanism": "Over a year, a net excess of limit-downs over limit-ups marks names that retail traders oversold and ignore, which should rebound, while net limit-up names are over-hyped."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday close location: where the close sits inside the day's high-low range shows end-of-day buying or selling pressure, and stocks that persistently close near the daily high are pushed by short-lived retail momentum that later reverses.",
+      "reason": "The close-location value uses high, low and close together within one day, which no existing factor does (RSV uses multi-day windows and the VWAP premium uses vwap); the intraday-structure theme is under-represented.",
+      "factors": [
+        {"name": "CLV_MEAN60", "expression": "-(ts_mean((close - low) / (high - low + 0.001 * close), 60))", "mechanism": "Stocks that habitually close low in their daily range have no late-day retail chasing pushing them up, so they are not overpriced and rank highest."},
+        {"name": "CLV_STD60", "expression": "-(ts_std((close - low) / (high - low + 0.001 * close), 60))", "mechanism": "A stable closing location points to orderly, institution-dominated trading rather than erratic retail swings, and such stable stocks should earn the quiet-stock premium."},
+        {"name": "CLV_RET_CORR60", "expression": "-(ts_corr((close - low) / (high - low + 0.001 * close), delay(returns, 1), 60))", "mechanism": "A low correlation between today's close location and yesterday's return means closing pressure does not chase recent moves, so prices are less contaminated by feedback trading."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Liquidity trend: stocks whose traded value is drifting down over months are losing investor attention and become cheap, while stocks with rising traded value are being bid up by incoming retail flows that later reverse.",
+      "reason": "Existing liquidity factors measure level or instability (LOG_DVOL60, DVOL_INSTAB20) or short ratios (VRATIO5/10), not the slow 60-120 day trend of liquidity, which reflects attention build-up.",
+      "factors": [
+        {"name": "DVOL_TREND120", "expression": "-(ts_slope(log(dollar_volume + 1), 120))", "mechanism": "A falling 120-day trend in log traded value marks fading attention; the top-ranked stocks are neglected and set for a liquidity-premium rebound."},
+        {"name": "DVOL_SHIFT20_120", "expression": "-(log((ts_mean(dollar_volume, 20) + 1) / (ts_mean(dollar_volume, 120) + 1)))", "mechanism": "Recent traded value low relative to the half-year norm shows that attention has dried up, so the top-ranked stocks are not crowded by retail flows."},
+        {"name": "DVOL_TREND_ACCEL", "expression": "-(ts_slope(log(dollar_volume + 1), 20) - ts_slope(log(dollar_volume + 1), 120))", "mechanism": "Ranks stocks whose short-run liquidity trend lags the long-run trend highest; their attention is decelerating, so less hype-driven overpricing is left to unwind."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Volume-side asymmetry of risk: instead of the shape of the return distribution, the share of traded value that happens on losing days shows persistent selling pressure or capitulation, while winners trade most of their value on up days.",
+      "reason": "This uses dollar_volume conditioned on the sign of the excess return, a different field set from the parent's return semivolatility and quantiles, so the factors should correlate little with N30.",
+      "factors": [
+        {"name": "DOWNDAY_DVOL_SHARE60", "expression": "-(ts_sum(dollar_volume * ((returns - mkt_ret) < 0), 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "A low share of traded value on days the stock lags the market means little distribution or selling pressure, so the top-ranked stocks have net buyer support."},
+        {"name": "LOSS_VOLUME_CORR60", "expression": "ts_corr(min(returns - mkt_ret, 0), dollar_volume / ts_mean(dollar_volume, 20), 60)", "mechanism": "A high value means that big idiosyncratic losses come on light volume (no capitulation selling), so declines are liquidity noise that recovers and the stock should outperform."},
+        {"name": "UPDOWN_TURNOVER_RATIO60", "expression": "ts_mean(where(returns > mkt_ret, dollar_volume, 0), 60) / (ts_mean(where(returns < mkt_ret, dollar_volume, 0), 60) + 1)", "mechanism": "More traded value on outperforming days than on underperforming days points to accumulation by buyers, so the top-ranked stocks have persistent demand."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Yearly attention cycle: instead of daily volume-spike timing at 60 days, the position of a stock's smoothed traded value within its own one-year history and relative to its peer ranks shows where it sits in a slow attention cycle; stocks far below their attention peak are neglected and cheap.",
+      "reason": "This uses smoothed dollar_volume at a 250-day scale and cross-sectional rank shifts rather than raw daily volume maxima, so it should be orthogonal to VMAX_AGE60 and the volume autocorrelation.",
+      "factors": [
+        {"name": "ATTN_PEAK_RATIO250", "expression": "-(ts_mean(dollar_volume, 20) / (ts_max(ts_mean(dollar_volume, 20), 250) + 1))", "mechanism": "Monthly traded value far below its one-year peak means the attention episode is over and overpricing has unwound, so the top-ranked stocks are neglected names that should earn the premium."},
+        {"name": "ATTN_RANK_SHIFT", "expression": "-(rank(ts_mean(dollar_volume, 20)) - rank(ts_mean(dollar_volume, 250)))", "mechanism": "A stock whose traded-value rank among peers has fallen versus its yearly rank is losing relative attention, so retail-driven overpricing is absent."},
+        {"name": "ATTN_PEAK_AGE250", "expression": "ts_argmax(ts_mean(dollar_volume, 20), 250)", "mechanism": "The number of days since the monthly attention peak within a year; stocks long past their attention cycle (high value) have digested the hype."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N23", "second_parent": "",
+      "hypothesis": "Volatility feedback at weekly and monthly horizons and around VWAP: instead of daily range-return correlation, the response of next-period volatility to past weekly or monthly returns, and the skew of intraday excursions around VWAP, show whether a stock is in a fear regime (losses breed volatility) or a calm one.",
+      "reason": "It uses multi-day aggregation (5d and 20d returns, rolling std) and vwap, a different time scale and different fields from the parent's daily range correlations.",
+      "factors": [
+        {"name": "WEEKLY_LEVERAGE120", "expression": "-(ts_corr(delay(pct_change(close, 5), 5), ts_std(returns, 5), 120))", "mechanism": "A strong negative link between last week's return and this week's volatility (a fear regime) gives a high value; the factor ranks highest the stocks where losses do not feed volatility (weak leverage effect), which are steady winners."},
+        {"name": "MONTHLY_LEVERAGE240", "expression": "-(ts_corr(delay(pct_change(close, 20), 20), ts_std(returns, 20), 240))", "mechanism": "The same feedback test at a monthly scale; stocks whose volatility rises after monthly gains instead of losses show speculative heat and rank low, while calm compounders rank high."},
+        {"name": "VWAP_EXCURSION_CORR60", "expression": "ts_corr(returns - mkt_ret, (high + low - 2 * vwap) / vwap, 60)", "mechanism": "Tests whether up days come with excursions above VWAP (volume-backed upside range) rather than below it; positive feedback backed by volume shows genuine demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N4",
+      "hypothesis": "Quiet attention and low idiosyncratic risk combined: stocks long past their last attention spike whose idiosyncratic moves happen on ordinary rather than heavy volume are neglected low-risk names that earn the low-risk premium.",
+      "reason": "It joins the attention-timing ingredient (argmax of volume, volume regime) with the idiosyncratic-volatility ingredient, through rank composites and volume-weighting rather than either alone.",
+      "factors": [
+        {"name": "QUIET_AGE_IVOL", "expression": "rank(ts_argmax(dollar_volume, 60)) - rank(ts_std(returns - mkt_ret, 20))", "mechanism": "Ranks highest the stocks whose last traded-value spike is long past and whose recent idiosyncratic volatility is low, which are neglected, calm names that should outperform."},
+        {"name": "VOLW_IDIO_RATIO60", "expression": "-(ts_sum(abs(returns - mkt_ret) * dollar_volume, 60) / (ts_sum(dollar_volume, 60) * ts_mean(abs(returns - mkt_ret), 60) + 1e-06))", "mechanism": "A low ratio of volume-weighted to equal-weighted absolute idio return means big moves do not coincide with attention bursts, so the top-ranked stocks are not prone to retail-driven overshooting."},
+        {"name": "QUIET_DAY_SHARE60", "expression": "ts_mean((volume < ts_median(volume, 60)) * (abs(returns - mkt_ret) < ts_median(abs(returns - mkt_ret), 60)), 60)", "mechanism": "The fraction of days that are quiet in both volume and idiosyncratic move; a high share marks low-attention, low-risk stocks that earn the premium."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N4",
+      "hypothesis": "Downside systematic and idiosyncratic risk: low-risk winners have low exposure to market declines (downside beta and down-market correlation) and mild worst-case idiosyncratic weeks relative to their own volatility.",
+      "reason": "It combines the asymmetry ingredient of N30 (downside versus upside) with the market-exposure ingredient of N4 (beta and correlation), giving conditional betas that MKT_CORR60 and IVOL60 do not capture.",
+      "factors": [
+        {"name": "DOWNSIDE_BETA120", "expression": "-(ts_cov(returns, min(mkt_ret, 0), 120) / (ts_cov(min(mkt_ret, 0), min(mkt_ret, 0), 120) + 1e-08))", "mechanism": "Low sensitivity to market down-moves means the stock loses little in sell-offs; under the low-risk anomaly these defensive names have higher risk-adjusted returns."},
+        {"name": "DOWN_UP_CORR_ASYM120", "expression": "ts_corr(where(mkt_ret > 0, returns, 0), where(mkt_ret > 0, mkt_ret, 0), 120) - ts_corr(where(mkt_ret < 0, returns, 0), where(mkt_ret < 0, mkt_ret, 0), 120)", "mechanism": "Ranks highest the stocks that co-move with the market more on up days than on down days; this favorable convexity marks defensive winners."},
+        {"name": "WORST_WEEK_SCALED120", "expression": "ts_min(ts_sum(returns - mkt_ret, 5), 120) / (ts_std(returns - mkt_ret, 120) + 1e-06)", "mechanism": "The worst 5-day excess loss scaled by the stock's own idio vol; a mild worst week relative to normal volatility means no hidden crash risk, so the stock should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N23", "second_parent": "N2",
+      "hypothesis": "Illiquidity feedback: price impact per unit traded value (Amihud) that rises on down days, clusters over time, or forecasts range expansion marks fragile stocks; stocks whose illiquidity is symmetric and transient are safe and earn the illiquidity premium without the crash risk.",
+      "reason": "It merges the feedback and clustering correlations that worked in N23 with the Amihud illiquidity ingredient of N2, applying the correlation template to price impact instead of range or returns.",
+      "factors": [
+        {"name": "AMIHUD_RET_CORR60", "expression": "ts_corr(returns, abs(returns) / (dollar_volume + 1), 60)", "mechanism": "A positive value means price impact is larger on up days than on down days, which signals buyer-side scarcity rather than fragile selling, so the top-ranked stocks outperform."},
+        {"name": "AMIHUD_CLUSTER60", "expression": "-(ts_corr(abs(returns) / (dollar_volume + 1), delay(abs(returns) / (dollar_volume + 1), 1), 60))", "mechanism": "Non-persistent illiquidity shocks mean liquidity recovers quickly, so the top-ranked stocks avoid lasting liquidity spirals and keep the premium."},
+        {"name": "AMIHUD_LEADS_RANGE60", "expression": "-(ts_corr(delay(abs(returns) / (dollar_volume + 1), 1), (high - low) / close, 60))", "mechanism": "When yesterday's price impact does not predict today's range expansion, illiquidity does not feed volatility, so the top-ranked stocks are stable and less crash-prone."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N31", "note": "Serial dependence measures (variance ratio, daily and weekly return autocorrelation) are all weak (|IC| < 0.015); price efficiency in this form carries no signal in CSI 1000, so prune this branch."},
+    {"node": "N32", "note": "Zero-return frequency was accepted with a stable IC (0.017-0.026) but a near-zero long side; flat-body frequency is weak and stickiness net of range is sign-unstable, so price stickiness has little room left."},
+    {"node": "N33", "note": "Price relative to a 120-day volume-weighted cost basis has decent IC but is 0.75 correlated with TREND_QUALITY60; the 250-day version is unstable and the loud-day cost basis was too deep, so capital gains overhang mostly restates trend."},
+    {"node": "N34", "note": "Closing at the high or low and loud-day close location all sit just below the IC threshold (0.009-0.015); closing-pressure persistence is too weak to stand alone."},
+    {"node": "N35", "note": "Conditioning relative returns on market state (calm, euphoric or panic days) is weak or unstable; conditioning on the stock's own volume (N21) works much better than conditioning on the market."},
+    {"node": "N36", "note": "Market depth is productive: range per unit of dollar-volume rank (RANGE_PER_DV_SLOPE60, IC 0.034-0.047, long bp positive every year) and range-dollar-volume correlation both joined; the abs-idio-return vs dollar-volume-shock correlation is noise."},
+    {"node": "N37", "note": "Only JUMP_SHARE60 joined, with a very stable IC and long bp (~1.3 bp every year); sign persistence and information discreteness are weak, so the edge is in the jump share of movement rather than sign patterns."},
+    {"node": "N38", "note": "Overnight-burst concentration formulas were too deep (depth 9) and the loud-day gap is pure noise (IC ~0.001); gap concentration is untested but gaps on loud days carry nothing."},
+    {"node": "N39", "note": "The short/long idio-vol ratio is strong (IC 0.03-0.044) but crowded into the full volatility family; idio-move concentration and volume-burst correlation are weak, so jumpy idio risk restates volatility."},
+    {"node": "N40", "note": "Overnight lottery signals (max gap z-score, big-day overnight share) are noise; intraday-return skew is just below the threshold, so lottery demand does not show at the open."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Path efficiency: stocks whose price wanders a lot for little net progress (high intraday range and day-to-day churn relative to net movement) are dominated by noise traders and earn lower future returns than stocks with efficient paths.",
+      "reason": "Noise-dominated price paths reflect liquidity-provision costs and retail churning that do not get paid back, whereas efficient moves reflect information; this is a ratio of movement types, not a volatility level.",
+      "factors": [
+        {"name": "PATH_EFFICIENCY20", "expression": "abs((close - delay(close, 20))) / (ts_sum(abs(delta(close, 1)), 20) + 1e-06)", "mechanism": "Net 20-day move divided by the total distance travelled; top-ranked stocks move efficiently, with information rather than churn, and should outperform noisy peers."},
+        {"name": "RANGE_NOISE_RATIO20", "expression": "-((ts_mean(((high - low) / vwap), 20) / (ts_std(returns, 20) + 1e-06)))", "mechanism": "Intraday range relative to close-to-close volatility measures how much intraday noise reverts by the close; low ratios (top ranked after negation) mean less unrewarded intraday churning."},
+        {"name": "EFF_RATIO60", "expression": "abs(ts_sum(returns, 60)) / (ts_sum(abs(returns), 60) + 1e-06)", "mechanism": "Kaufman efficiency of daily returns over 60 days; stocks with high efficiency trend on information and should keep doing better than stocks whose returns cancel out."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional liquidity rank dynamics: a stock climbing the pool's liquidity ranking attracts attention and overpricing, while a stock whose liquidity rank is stable or falling is neglected and underpriced.",
+      "reason": "Rank-based liquidity changes remove market-wide turnover swings and isolate shifts in relative attention, which retail flows overprice in small caps.",
+      "factors": [
+        {"name": "DV_RANK_SHIFT10_120", "expression": "-((ts_mean(rank(dollar_volume), 10) - ts_mean(rank(dollar_volume), 120)))", "mechanism": "Recent minus long-run dollar-volume rank; stocks losing relative liquidity (top after negation) have shed attention-driven premium and should outperform."},
+        {"name": "DV_RANK_STD60", "expression": "-(ts_std(rank(dollar_volume), 60))", "mechanism": "Volatility of a stock's liquidity rank; stable relative liquidity signals a steady investor base, and those top-ranked stocks avoid attention-driven reversals."},
+        {"name": "DV_RANK_SLOPE120", "expression": "-(ts_slope(rank(dollar_volume), 120))", "mechanism": "Slow trend in liquidity rank over six months; stocks whose relative trading interest is fading are out of favour and earn a neglect premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return-volatility co-movement (leverage effect): in normal stocks volatility rises when prices fall, but in speculative stocks volatility rises on up moves; inverse-leverage stocks are retail-driven and underperform.",
+      "reason": "A positive return-range correlation marks frenzied buying where gains come with a wider range, a feature of overpriced lottery stocks, while a normal negative correlation marks fundamentally anchored stocks.",
+      "factors": [
+        {"name": "RET_RANGE_CORR60", "expression": "-(ts_corr(returns, ((high - low) / vwap), 60))", "mechanism": "Same-day correlation of return and range; top-ranked stocks show the normal leverage effect (range widens on down days) rather than speculative up-move volatility."},
+        {"name": "LAGRET_RANGE_CORR60", "expression": "-(ts_corr(delay(returns, 1), ((high - low) / vwap), 60))", "mechanism": "Whether yesterday's gains are followed by wider ranges today (chasing); stocks where gains do not attract volatile follow-up trading are ranked top and should outperform."},
+        {"name": "WEEKLY_RET_VOL_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), ts_std(returns, 5), 120))", "mechanism": "Weekly return vs weekly volatility correlation over six months; low or negative values mean rallies are calm, not frenzied, and these top-ranked stocks avoid speculative reversal."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility of volatility: uncertainty about a stock's risk level, separate from the risk level itself, is disliked by investors only in the short run and marks unstable speculative episodes; stocks with steady risk outperform.",
+      "reason": "Swings in range and volatility reflect episodic speculative bursts and news shocks; dividing by the mean removes the level, so the factor targets the regime instability rather than plain volatility.",
+      "factors": [
+        {"name": "RANGE_VOV60", "expression": "-((ts_std(((high - low) / vwap), 60) / (ts_mean(((high - low) / vwap), 60) + 1e-06)))", "mechanism": "Coefficient of variation of the daily range; top-ranked stocks have stable intraday risk and are free of episodic speculative bursts."},
+        {"name": "VOLVOL120", "expression": "-((ts_std(ts_std(returns, 10), 120) / (ts_mean(ts_std(returns, 10), 120) + 1e-06)))", "mechanism": "Relative variability of 10-day volatility over six months; stocks with a steady volatility regime are ranked top and avoid the reversal after volatility spikes."},
+        {"name": "RANGE_TAIL60", "expression": "-((ts_quantile(((high - low) / vwap), 60, 0.9) / (ts_median(((high - low) / vwap), 60) + 1e-06)))", "mechanism": "90th-percentile range relative to the median range; a thin tail of wild days (top after negation) means risk is not driven by occasional frenzies."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N36", "second_parent": "",
+      "hypothesis": "Instead of how far the range expands per unit of traded value, measure the asymmetry of price impact: stocks where selling moves the price much more than buying per yuan traded have thin buy-side depth and face fragile demand, while stocks that absorb selling well are underpriced.",
+      "reason": "Directional illiquidity shows which side of the book is thin; absorbing sell pressure at low impact points to patient buyers, and this uses signed returns rather than the range.",
+      "factors": [
+        {"name": "DOWN_IMPACT_SHARE60", "expression": "-((ts_sum(where((returns < 0), (abs(returns) / (dollar_volume + 1)), 0), 60) / (ts_sum((abs(returns) / (dollar_volume + 1)), 60) + 1e-15)))", "mechanism": "Share of total Amihud price impact that comes from down days; stocks where selling is absorbed cheaply (top after negation) have strong latent demand and should outperform."},
+        {"name": "DOWN_DV_EXCESS60", "expression": "((ts_sum(where((returns < 0), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1)) - ts_mean((returns < 0), 60))", "mechanism": "Down-day share of traded value beyond the down-day frequency; heavy turnover on down days means sellers were met by buyers at small price cost, which marks accumulation and predicts gains."},
+        {"name": "AMIHUD_RANKSTD60", "expression": "-(ts_std(rank((abs(returns) / (dollar_volume + 1))), 60))", "mechanism": "Instability of a stock's daily price-impact rank; stocks with a steady depth profile (top ranked) carry less liquidity-shock risk mispricing and less retail churning."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N21", "second_parent": "",
+      "hypothesis": "Instead of conditioning on volume, condition on the day's price range: relative returns earned on wide-range (high-uncertainty) days are noise-driven overreactions that reverse, while returns made on narrow-range days and the follow-through after wide days reflect information.",
+      "reason": "Wide-range days are when liquidity is thin and order flow is emotional, so the prices set then overshoot; the range uses the high and low instead of volume, so it sorts days differently from the loud-day factors.",
+      "factors": [
+        {"name": "WIDE_DAY_RELRET40", "expression": "-(ts_mean(where((((high - low) / vwap) > ts_quantile(((high - low) / vwap), 40, 0.8)), (returns - mkt_ret), 0), 40))", "mechanism": "Average market-relative return on the stock's widest-range days; stocks that fell on chaotic days (top after negation) are due a rebound when the overreaction reverses."},
+        {"name": "NARROW_DAY_RELRET40", "expression": "ts_mean(where((((high - low) / vwap) < ts_quantile(((high - low) / vwap), 40, 0.2)), (returns - mkt_ret), 0), 40)", "mechanism": "Relative return on calm, narrow-range days captures quiet informed accumulation; stocks gaining on such days should keep outperforming."},
+        {"name": "POST_WIDE_DAY_RET40", "expression": "-(ts_mean(where((delay(((high - low) / vwap), 1) > ts_quantile(((high - low) / vwap), 40, 0.8)), (returns - mkt_ret), 0), 40))", "mechanism": "Relative return on days right after a wide-range day measures follow-through chasing; stocks whose post-shock days were weak (top after negation) have already flushed sellers and should rebound."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of same-day price-volume co-movement, measure how trading activity responds to past returns: stocks where volume surges after gains are chased by trend-following retail investors and become overpriced, while stocks where volume rises after losses show panic sales that later reverse.",
+      "reason": "A lagged return-to-volume response picks up feedback trading by retail investors, a separate behavioural channel from contemporaneous price-volume correlation, and uses lagged and weekly time scales.",
+      "factors": [
+        {"name": "VOL_CHASE60", "expression": "-(ts_corr(delay(returns, 1), (volume / (ts_mean(volume, 20) + 1)), 60))", "mechanism": "Correlation of yesterday's return with today's abnormal volume; stocks with no return-chasing inflow (top after negation) are not inflated by feedback traders."},
+        {"name": "WEEKLY_VOL_CHASE120", "expression": "-(ts_corr(delay(ts_sum(returns, 5), 5), (ts_sum(volume, 5) / (ts_sum(volume, 60) + 1)), 120))", "mechanism": "Weekly version, in which last week's return predicts this week's share of volume; low chasing intensity marks stocks held by fundamental investors that outperform."},
+        {"name": "PANIC_VOL_RESP60", "expression": "ts_corr(where((delay(returns, 1) < 0), delay(returns, 1), 0), (volume / (ts_mean(volume, 20) + 1)), 60)", "mechanism": "How mildly volume responds to prior losses; a high value means losses do not trigger panic volume, while a low value means panic selling that the sign test will reveal as rebound fuel, and the predictive sign is learned."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N15", "second_parent": "N5",
+      "hypothesis": "Idiosyncratic risk concentrated on high-volume days is attention-driven noise, while idiosyncratic moves on quiet days and moves that are not led by volume bursts reflect information; stocks with less loud-day idiosyncratic movement outperform.",
+      "reason": "Combines the volume time structure (bursts) with idiosyncratic risk: the share of idio movement on loud days separates speculative idio risk from informational idio risk without measuring its level.",
+      "factors": [
+        {"name": "LOUD_IDIO_SHARE40", "expression": "-((ts_sum(where((volume > ts_quantile(volume, 40, 0.8)), abs((returns - mkt_ret)), 0), 40) / (ts_sum(abs((returns - mkt_ret)), 40) + 1e-06)))", "mechanism": "Fraction of idiosyncratic absolute movement made on the top-quintile volume days; low shares (top ranked) mean stock-specific moves are not speculative frenzies."},
+        {"name": "QUIET_IDIO_RATIO40", "expression": "-((ts_std(where((volume < ts_median(volume, 40)), (returns - mkt_ret), 0), 40) / (ts_std((returns - mkt_ret), 40) + 1e-06)))", "mechanism": "Quiet-day idio volatility relative to total idio volatility; a level-free ratio, so top-ranked stocks are those whose idio risk sits on a few active days rather than diffuse noise."},
+        {"name": "VOLLEAD_IDIO_CORR60", "expression": "-(ts_corr(delay((volume / (ts_mean(volume, 20) + 1)), 1), abs((returns - mkt_ret)), 60))", "mechanism": "Whether volume bursts lead next-day idiosyncratic moves; stocks where volume does not precede big idio moves (top after negation) are less exposed to rumour-driven trading."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N36", "second_parent": "N1",
+      "hypothesis": "Combine market depth with price-volume co-movement: stocks whose price level rises together with their range or price impact are being pushed up through thin books by speculative buying and will reverse, while stocks whose returns do not load on liquidity rank are fairly priced.",
+      "reason": "N36 shows that range per unit of liquidity is priced and N1 that price-volume co-movement is priced; linking the price level and return to depth shows whether gains come from thin-book pushes.",
+      "factors": [
+        {"name": "PRICE_RANGE_CORR40", "expression": "-(ts_corr(close, ((high - low) / vwap), 40))", "mechanism": "Correlation of price level with relative range; stocks whose ranges widen as price rises are speculatively driven, so the top-ranked (negative correlation) stocks should outperform."},
+        {"name": "RET_DVRANK_SLOPE60", "expression": "-((ts_cov(returns, rank(dollar_volume), 60) / (ts_std(rank(dollar_volume), 60) + 1e-06)))", "mechanism": "Regression slope of daily return on the stock's liquidity rank; stocks that do not rise when they become relatively liquid are not attention-inflated and are ranked top."},
+        {"name": "PRICE_DEPTH_CORR60", "expression": "-(ts_corr(rank(close), (((high - low) / vwap) / (rank(dollar_volume) + 0.01)), 60))", "mechanism": "Correlation of price rank with range per liquidity rank; when rising prices come with thinner depth the rally is fragile, so low correlation (top after negation) marks durable winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N5",
+      "hypothesis": "Combine price-volume co-movement with market exposure: stocks whose market co-movement and idiosyncratic gains are concentrated on high-volume days are speculative vehicles, while those whose idiosyncratic returns are unrelated to trading activity are informationally driven.",
+      "reason": "Splitting market correlation by volume state and relating idiosyncratic returns to liquidity shocks separates beta and alpha that come from speculative trading from those that come from fundamentals.",
+      "factors": [
+        {"name": "LOUD_QUIET_MKTCORR60", "expression": "(ts_corr(where((volume > ts_median(volume, 60)), returns, 0), mkt_ret, 60) - ts_corr(where((volume < ts_median(volume, 60)), returns, 0), mkt_ret, 60))", "mechanism": "Market correlation on high-volume days minus on low-volume days; it tests whether the stock is traded as a market-sentiment vehicle, and the sign is learned on the long side."},
+        {"name": "IDIO_DVSHOCK_CORR60", "expression": "-(ts_corr(ts_sum((returns - mkt_ret), 5), (ts_mean(dollar_volume, 5) / (ts_mean(dollar_volume, 60) + 1)), 60))", "mechanism": "Correlation of weekly idiosyncratic returns with weekly abnormal traded value; stocks whose idio gains do not need volume surges (top after negation) are driven by information and persist."},
+        {"name": "IDIO_TREND_DVRANK_CORR60", "expression": "-(ts_corr(ts_sum((returns - mkt_ret), 20), rank(dollar_volume), 60))", "mechanism": "Whether monthly relative strength moves with the stock's liquidity rank; relative strength that is not attention-funded (top after negation) is more likely to continue."}
+      ]
+    }
+  ]
+}

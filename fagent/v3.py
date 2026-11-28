@@ -89,10 +89,13 @@ def screen(ws, library: dict[str, str], expr: str, banned: set[str], nodes: dict
 
 
 def make_workspace(data_dir: str, pool: str, horizon: int, cache: str, threads: int = 1, label: str = "close",
-                   start: str = "2005-01-01") -> Workspace:
+                   start: str = "2005-01-01", end: str | None = None) -> Workspace:
+    """``end`` cuts the data (and the splits) at that date. Every operator is causal, so factor values up to ``end``
+    are unchanged; screening, which only uses data up to 2021, then gives the same decisions, faster."""
     from . import data
-    panel = data.load_qlib(Path(data_dir).expanduser(), pool, start=start)
-    return Workspace(panel, SPLITS_V3, cache_dir=cache, threads=threads, horizon=horizon, locked=LOCKED_V3, label=label)
+    panel = data.load_qlib(Path(data_dir).expanduser(), pool, start=start, end=end)
+    splits = SPLITS_V3 if end is None else {k: (a, min(b, end)) for k, (a, b) in SPLITS_V3.items() if a <= end}
+    return Workspace(panel, splits, cache_dir=cache, threads=threads, horizon=horizon, locked=LOCKED_V3, label=label)
 
 
 def node_reward(n: dict) -> float:

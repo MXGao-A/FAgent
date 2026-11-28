@@ -530,7 +530,7 @@ def gp_proposals(arm: Arm, seed: int = 0) -> list[dict]:
     rng = random.Random(seed * 7_919 + arm.round)
     pop = [c for c in arm.ledger if c.get("score") is not None and c["status"] not in ("invalid", "too_complex")]
     out, tries = [], 0
-    while len(out) < CANDIDATES_PER_ROUND and tries < 500:
+    while len(out) < CANDIDATES_PER_ROUND and tries < 20 * CANDIDATES_PER_ROUND:
         tries += 1
         u = rng.random()
         if len(pop) < 6 or u < 0.15:

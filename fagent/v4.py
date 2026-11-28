@@ -104,7 +104,7 @@ def run_round(arm: Arm, ws, proposals: list[dict], meta: dict) -> dict:
     seen = {c["expression"] for c in arm.ledger}
     nodes = {n: dsl.parse(e) for n, e in st["library"].items()}
     results = []
-    for p in proposals[:CANDIDATES_PER_ROUND]:
+    for p in proposals[:st.get("per_round", CANDIDATES_PER_ROUND)]:
         r = screen(ws, st, str(p.get("expression", "")), banned, nodes)
         if r["status"] == "screened" and r["expression"] in seen:
             r |= {"status": "repeat", "reason": "already tested in an earlier round"}
@@ -305,6 +305,8 @@ def main(argv=None) -> None:
     ap.add_argument("--horizon", type=int, default=1)
     ap.add_argument("--label", default="close")
     ap.add_argument("--start", default="2005-01-01")
+    ap.add_argument("--per-round", type=int, default=None, help="random / gp: candidates per round (default 30)")
+    ap.add_argument("--all-fields", action="store_true", help="random / gp: also generate from the context fields")
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--file")
     ap.add_argument("--data", default="~/.qlib/qlib_data/cn_data_recent")
@@ -313,6 +315,10 @@ def main(argv=None) -> None:
     arm = Arm.open(args.run)
     if not arm.state:
         init_arm(arm, {"random": "random", "gp": "gp"}.get(args.command, "llm"), args.pool, args.horizon, args.label, args.start)
+        arm.state["all_fields"] = bool(args.all_fields)
+        if args.per_round:
+            arm.state["per_round"] = args.per_round
+        arm.save()
         if args.command == "init":
             print("initialised", args.run)
             return
@@ -325,8 +331,11 @@ def main(argv=None) -> None:
     st = arm.state
     cache = args.cache or (".cache/factors_v3" if st["pool"] == "csi300" and st.get("start", "2005-01-01") == "2005-01-01"
                            else f".cache/factors_{st['pool']}_{st.get('start', '2005-01-01')[:4]}")
+    end = st.get("screen_end")
+    if end:
+        cache = args.cache or f".cache/factors_{st['pool']}_{st.get('start', '2005-01-01')[:4]}_to{end[:4]}"
     ws = v3.make_workspace(args.data, st["pool"], st.get("horizon", 1), cache, 1, label=st.get("label", "close"),
-                           start=st.get("start", "2005-01-01"))
+                           start=st.get("start", "2005-01-01"), end=end)
     show = lambda r: print(f"round {r['round']}: {r['statuses']} accepted={r['accepted']} library={r['library_size']} "
                            f"families={r['families']} ({r['seconds']}s)", flush=True)
     if args.command == "respond":
@@ -336,8 +345,11 @@ def main(argv=None) -> None:
         rp.write_text(text)
         show(llm_round(arm, ws, text))
     else:
+        from . import agent
+        if st.get("all_fields"):
+            agent.GEN_FIELDS = dsl.FIELDS
         old = v2.CANDIDATES_PER_ROUND
-        v2.CANDIDATES_PER_ROUND = CANDIDATES_PER_ROUND
+        v2.CANDIDATES_PER_ROUND = st.get("per_round", CANDIDATES_PER_ROUND)
         gen = v2.random_proposals if args.command == "random" else v2.gp_proposals
         try:
             for _ in range(args.rounds):

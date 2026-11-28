@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N41", "note": "Path efficiency at 20 and 60 days and range-to-noise ratio are all weak (|IC| 0.007-0.014); price wandering versus net progress carries no stand-alone signal, so prune this branch."},
+    {"node": "N42", "note": "Liquidity-rank dynamics are productive: rank std and 120-day rank slope joined; the 10-vs-120 rank shift has the strongest IC (0.03-0.04) but no long side, so the signal sits mostly in the short leg."},
+    {"node": "N43", "note": "Best node of round 5: all three return-volatility co-movement factors joined; the lagged-return vs range correlation has positive long bp every year (3-5 bp), the weekly version is uneven in 2020."},
+    {"node": "N44", "note": "Range vol-of-vol and range tail ratio joined with strong 2019-2020 long bp but IC fades in 2021; vol-of-vol built on return std is weak, so the edge is in range-based uncertainty."},
+    {"node": "N45", "note": "Asymmetric price impact is sign-unstable (impact share, Amihud rank std) and the down-volume excess is crowded into the SKEW60 family; this mechanism adds little."},
+    {"node": "N46", "note": "Wide-range-day relative returns are strong (IC 0.03-0.04) but 0.73 correlated with LOUD_DAY_RET40; narrow-day and post-wide-day returns are weak, so range conditioning restates volume conditioning."},
+    {"node": "N47", "note": "Volume response to the previous day's return (VOL_CHASE60) joined with good long bp; weekly and panic-only versions are unstable or noise, so the effect is a daily-horizon one."},
+    {"node": "N48", "note": "Loud-day share of idiosyncratic movement joined (IC 0.02-0.03, long bp negative in 2020); the quiet-day ratio is its mirror (-0.81 corr) and lead volume vs idio move is weak."},
+    {"node": "N49", "note": "Price-level vs range correlation and return vs liquidity-rank slope joined; price vs depth-ratio correlation is weak, so plain range works better than range-per-liquidity in this combination."},
+    {"node": "N50", "note": "Idio trend vs liquidity-rank correlation joined with modest IC; idio trend vs dv shock is strong but crowded into TREND_QUALITY60, and loud/quiet market-correlation gap is unstable."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-limit events are the purest retail-attention markers in A-shares: stocks that often hit the up limit attract speculative demand and become overpriced, while limit-free stocks are fairly priced.",
+      "reason": "Limit-up streaks draw retail lottery demand and margin chasing, leading to subsequent underperformance; the library has no factor using limit fields.",
+      "factors": [
+        {"name": "LIMITUP_FREQ120", "expression": "-(ts_mean(limit_up, 120))", "mechanism": "Ranks stocks by how rarely they closed limit-up over half a year, so top-ranked names avoid retail frenzy overpricing and should outperform."},
+        {"name": "LIMIT_TOUCH_COUNT120", "expression": "-(ts_sum((limit_up + limit_down), 120))", "mechanism": "Counts all limit closes in either direction as a measure of speculative, discontinuous trading; stocks with few limit events have orderly price discovery and better forward returns."},
+        {"name": "LIMITUP_RECENCY240", "expression": "-((ts_sum(limit_up, 20) / (ts_sum(limit_up, 240) + 1)))", "mechanism": "Measures how concentrated a stock's limit-ups are in the last month relative to the year; low recent concentration means attention has not just spiked, so the top names avoid post-hype reversal."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring on the 52-week high: investors under-react to news for stocks near their yearly high and over-sell stocks far from it, so the position within the one-year range predicts returns.",
+      "reason": "George-Hwang 52-week-high effect is driven by anchoring rather than past returns, so it should differ from short-horizon ROC and trend-quality families.",
+      "factors": [
+        {"name": "HIGH252_PROX", "expression": "(close / ts_max(high, 252))", "mechanism": "Ranks stocks by closeness to their one-year high; if anchoring holds the top names have under-reacted good news and keep drifting up (sign learned from IC)."},
+        {"name": "RANGE252_POS", "expression": "((close - ts_min(low, 252)) / ((ts_max(high, 252) - ts_min(low, 252)) + 1e-06))", "mechanism": "Locates the close inside the yearly high-low range, a slower anchor than RSV5/RSV10, so top-ranked names are those whose long-term anchoring mispricing is largest."},
+        {"name": "HIGH252_AGE", "expression": "ts_argmax(high, 252)", "mechanism": "Measures how long ago the yearly high was set; a long-past peak means holders' anchor is stale and overhang has dissipated, separating timing from level of the anchor."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Betting against beta: constrained and lottery-seeking investors overpay for high-beta, market-synchronous stocks, so low-beta stocks earn higher risk-adjusted returns.",
+      "reason": "Leverage-constrained retail traders express market views through high-beta names, pushing their prices up; beta level has not been tested in the library (only conditional and lagged versions).",
+      "factors": [
+        {"name": "MKT_CORR60", "expression": "-(ts_corr(returns, mkt_ret, 60))", "mechanism": "Ranks stocks by low co-movement with the pool average, so the top names are less exposed to crowded market bets and should outperform."},
+        {"name": "INDEX_BETA120", "expression": "-((ts_cov(returns, index_ret, 120) / ((ts_std(index_ret, 120) * ts_std(index_ret, 120)) + 1e-08)))", "mechanism": "Estimates 120-day beta to the benchmark; low-beta top names are under-demanded by leverage-seeking investors and earn higher returns."},
+        {"name": "WEEKLY_MKT_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), ts_sum(mkt_ret, 5), 120))", "mechanism": "Uses weekly returns to measure market synchronicity robust to non-trading noise; top-ranked stocks have idiosyncratic pricing and less speculative premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intermediate-horizon price history (months 2-12) and deviation from the long-term log-price trend capture slow over- or under-reaction distinct from short-term reversal.",
+      "reason": "In A-shares long-horizon winners tend to reverse as retail extrapolation fades, and the gap between price and its yearly trend line measures this stretched valuation.",
+      "factors": [
+        {"name": "MOM_12_1", "expression": "((delay(close, 21) / delay(close, 231)) - 1)", "mechanism": "Skip-month 10-month momentum isolates slow price drift from the short-term reversal families; top names (after sign flip) are those whose long-run trend mispricing should correct in their favour."},
+        {"name": "TREND_DEV240", "expression": "-(ts_resi(log(close), 240))", "mechanism": "Residual of log price from its 240-day linear trend; stocks far below their own trend line are temporarily oversold and should revert upward."},
+        {"name": "XS_RANKRET_MEAN120", "expression": "-(ts_mean(rank(returns), 120))", "mechanism": "Average daily cross-sectional return rank over six months measures persistent relative winning; persistent winners are extrapolated by retail and reverse, so low-rank top names outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure how persistent volatility shocks are: stocks whose turbulence clusters for long (high absolute-return autocorrelation) carry ongoing information or speculative churn that investors misprice.",
+      "reason": "Persistent volatility regimes signal unresolved uncertainty and sustained retail trading; stocks whose shocks die out quickly are more efficiently priced and earn higher returns.",
+      "factors": [
+        {"name": "ABSRET_AUTOCORR60", "expression": "-(ts_corr(abs(returns), delay(abs(returns), 1), 60))", "mechanism": "Low day-to-day autocorrelation of absolute returns means shocks do not cluster; top names have resolved uncertainty and avoid the speculative-regime discount."},
+        {"name": "RANGE_PERSIST60", "expression": "-(ts_corr(((high - low) / close), delay(((high - low) / close), 1), 60))", "mechanism": "Persistence of the daily range measures volatility clustering on an intraday basis; stocks with transient ranges are calmer and should outperform."},
+        {"name": "WEEKLY_VOL_PERSIST120", "expression": "-(ts_corr(ts_std(returns, 5), delay(ts_std(returns, 5), 5), 120))", "mechanism": "Correlation of consecutive weekly volatility estimates measures slow volatility regimes; top names with non-persistent weekly volatility have no prolonged turbulence and better returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N36", "second_parent": "",
+      "hypothesis": "Instead of range per unit of traded value, measure transient execution cost from price-path shape: how far the close strays from the VWAP and how much two-day ranges exceed one-day ranges reveal bid-ask bounce and temporary price pressure.",
+      "reason": "Stocks with high implicit trading costs and noisy closing prints are held by impatient retail traders and carry temporary pricing errors; cleanly priced stocks outperform.",
+      "factors": [
+        {"name": "CLOSE_VWAP_LOC20", "expression": "-(ts_mean((abs((close - vwap)) / ((high - low) + (0.001 * close))), 20))", "mechanism": "Average distance of the close from VWAP relative to the day's range measures closing-print pressure regardless of direction; top names have orderly closes and less transient mispricing."},
+        {"name": "TWO_DAY_RANGE_RATIO20", "expression": "-((ts_mean(log((ts_max(high, 2) / ts_min(low, 2))), 20) / (ts_mean(log((high / low)), 20) + 1e-06)))", "mechanism": "Corwin-Schultz style ratio of two-day to one-day ranges separates persistent price moves from spread bounce; low ratio top names trade with small drift between days and are more efficiently priced."},
+        {"name": "CLOSE_VWAP_ABS60", "expression": "-(ts_median(abs(((close / vwap) - 1)), 60))", "mechanism": "Typical absolute close-vs-VWAP gap over a quarter proxies the cost of trading at the close; low-cost top names avoid the illiquidity-driven noise that reverses."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N21", "second_parent": "",
+      "hypothesis": "Instead of conditioning returns on the stock's own volume distribution, condition on cross-sectional attention and its aftermath: returns made when the stock is among the pool's most abnormally traded names, or in the days after a volume spike, reflect market-wide attention flows that reverse.",
+      "reason": "Cross-sectional attention (being on top-mover lists) attracts retail buying beyond what own-history volume captures, and the post-spike drift shows whether the attention-driven price has been corrected.",
+      "factors": [
+        {"name": "XS_ATTENTION_DAY_RET40", "expression": "-(ts_mean(where((rank((dollar_volume / ts_mean(dollar_volume, 60))) > 0.9), (returns - mkt_ret), 0), 40))", "mechanism": "Sums relative returns on days the stock ranked in the pool's top 10% of abnormal turnover; stocks that fell on such days were oversold by attention flows and should rebound."},
+        {"name": "RET_PER_ABDV20", "expression": "((ts_sum((returns - mkt_ret), 20) * ts_mean(dollar_volume, 120)) / (ts_mean(dollar_volume, 20) + 1))", "mechanism": "Monthly relative return scaled down by abnormal trading value; gains achieved without a volume surge reflect informed accumulation and persist (sign learned from IC)."},
+        {"name": "POST_SPIKE_RET60", "expression": "ts_mean(where((delay(dollar_volume, 5) > ts_quantile(dollar_volume, 60, 0.9)), (returns - mkt_ret), 0), 60)", "mechanism": "Averages relative returns five days after dollar-volume spikes, measuring whether attention shocks are followed by drift or reversal; the top names show sustained post-attention demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N36", "second_parent": "N1",
+      "hypothesis": "Combine market depth with price-volume co-movement in changes rather than levels: stocks whose returns and range expansions move together with day-to-day changes in traded value are driven by flow-chasing liquidity shocks.",
+      "reason": "When price and range respond strongly to volume changes, the stock has shallow depth and speculative flow drives prices, which later reverses; deep stocks with decoupled changes outperform.",
+      "factors": [
+        {"name": "RET_DVCHG_CORR60", "expression": "-(ts_corr(returns, delta(log((dollar_volume + 1)), 1), 60))", "mechanism": "Correlation of daily returns with daily traded-value changes captures price moves pushed by volume shocks; top names with low correlation are not flow-driven and avoid reversal."},
+        {"name": "RANGECHG_DVCHG_CORR60", "expression": "-(ts_corr(delta(((high - low) / close), 1), delta(log((dollar_volume + 1)), 1), 60))", "mechanism": "Tests whether range expands day-to-day with traded value (shallow depth in changes); top names absorb volume shocks without range blowouts and are institutionally held."},
+        {"name": "TSRANK_PV_CORR60", "expression": "-(ts_corr(ts_rank(close, 20), ts_rank(dollar_volume, 20), 60))", "mechanism": "Correlation of each stock's own monthly price and traded-value positions measures whether price highs coincide with volume highs; top names lack volume-confirmed speculative peaks."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N1",
+      "hypothesis": "Combine return-volatility co-movement with volume: stocks whose returns co-move with the instability of their own trading activity or with gains in liquidity rank are speculative names whose rallies are fuelled by erratic volume.",
+      "reason": "In speculative stocks rising prices come with bursty, unstable volume (the volume analogue of the inverted leverage effect), and these rallies reverse.",
+      "factors": [
+        {"name": "RET_DVINSTAB_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), (ts_std(dollar_volume, 5) / (ts_mean(dollar_volume, 5) + 1)), 120))", "mechanism": "Correlation of weekly returns with weekly volume instability; top names do not rally on erratic trading and avoid speculative reversals."},
+        {"name": "RET_DVRANKCHG_CORR60", "expression": "-(ts_corr(returns, delta(rank(dollar_volume), 1), 60))", "mechanism": "Correlation of returns with daily gains in cross-sectional liquidity rank measures whether price rises attract pool-wide attention; top names gain without attention inflows."},
+        {"name": "LAGRET_DVSTD_CORR60", "expression": "-(ts_corr(delay(returns, 1), ts_std(log((dollar_volume + 1)), 5), 60))", "mechanism": "Tests whether past returns are followed by more erratic trading (volatility of volume responding to price); top names show no performance-chasing churn."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N21", "second_parent": "N49",
+      "hypothesis": "Combine loud-day reversal with market depth: price movement that occurs on high-volume or low-depth days is transient attention or impact, so the share of range and returns earned on such days identifies mispricing.",
+      "reason": "Attention days and thin-depth days both produce temporary price pressure; stocks whose movement is concentrated there, or that fell on them, should revert.",
+      "factors": [
+        {"name": "LOUD_RANGE_SHARE40", "expression": "-((ts_sum(where((volume > ts_quantile(volume, 40, 0.8)), ((high - low) / close), 0), 40) / (ts_sum(((high - low) / close), 40) + 1e-06)))", "mechanism": "Share of total intraday range realised on the loudest volume days; top names move mostly on quiet days, so their price action reflects information rather than attention."},
+        {"name": "THIN_DAY_RELRET40", "expression": "-(ts_mean(where(((abs(returns) / (dollar_volume + 1)) > ts_quantile((abs(returns) / (dollar_volume + 1)), 40, 0.8)), (returns - mkt_ret), 0), 40))", "mechanism": "Relative returns on the stock's highest price-impact days are pure liquidity pressure; top names fell on such days and should rebound."},
+        {"name": "LOUD_DAY_EFFICIENCY40", "expression": "-(ts_mean(where((volume > ts_quantile(volume, 40, 0.8)), ((returns - mkt_ret) / (((high - low) / close) + 0.01)), 0), 40))", "mechanism": "Scales loud-day relative returns by their range, measuring how decisively attention days pushed the price; top names were pushed down on loud days and are due to reverse."}
+      ]
+    }
+  ]
+}
