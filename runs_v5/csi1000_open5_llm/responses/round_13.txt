@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N111", "note": "All three limit-up board factors were accepted (consecutive limit-ups IC 0.043/0.045/0.025, recent limit-up share IC 0.069/0.039/0.037, follow-through IC ~-0.02); long bp is nan for the count factors because of ties, so the signal sits mostly in avoiding board-chasing names. Productive vein."},
+    {"node": "N112", "note": "Idio coskewness, cokurtosis and index-style exposure all flipped sign across years (|IC| <= 0.026); systematic higher moments are not priced. Abandon."},
+    {"node": "N113", "note": "Listing age, lock-up proximity and suspension count were all weak (|IC| 0.009-0.014); seasoning and governance-event proxies carry little signal. Abandon."},
+    {"node": "N114", "note": "Only the prior-close straddle frequency passed (IC 0.026/0.023/0.009, long bp negative in 2021); holding above or failing to reach the prior close was weak or unstable."},
+    {"node": "N115", "note": "Down/up semibeta, capture and correlation gap all flipped sign; asymmetric systematic exposure is not stable. Abandon."},
+    {"node": "N116", "note": "Volume share at 20d lows/highs and stretch-volume correlation had IC ~0.02-0.03 in 2019/2021 but flipped in 2020; volume at price extremes is regime-dependent."},
+    {"node": "N117", "note": "20d efficiency ratio was accepted with positive long bp every year (13-18 bp) but very high turnover (0.196); weekly efficiency and choppiness were unstable."},
+    {"node": "N118", "note": "Only the quantile tail-asymmetry peak age was accepted (IC ~-0.02 to -0.03); skew peak age and scaled max peak age were weak. Recency works only with robust quantile asymmetry."},
+    {"node": "N119", "note": "IVOL peak age was strong but crowded into the full HEAVYDAY_IVOL family, the blend copied MAXRET_AGE120 structurally and beta peak age flipped. Risk-peak recency is covered."},
+    {"node": "N120", "note": "Attention/price peak order was structurally a copy, newsless attention age crowded into the full UPVOL_PEAK_AGE family, and quiet jump age was weak. Peak-age factors are saturated; move away from ts_argmax."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Serial dependence of returns: stocks whose returns are negatively autocorrelated (mean-reverting, noise-dominated) at daily or weekly scale differ from those trending, and a variance ratio summarises this.",
+      "reason": "Positive autocorrelation in small caps reflects slow information diffusion and speculative herding that later reverses, while liquid efficient stocks show little dependence; the degree of path dependence is a distinct characteristic from volatility level.",
+      "factors": [
+        {"name": "RET_AUTOCORR60", "expression": "-(ts_corr(returns, delay(returns, 1), 60))", "mechanism": "Ranks stocks with low or negative daily return autocorrelation highest, avoiding herding-driven trending names that tend to reverse."},
+        {"name": "WEEKLY_AUTOCORR120", "expression": "-(ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120))", "mechanism": "Measures weekly return persistence over 120 days; stocks without weekly momentum chasing are less exposed to speculative overshoot and outperform."},
+        {"name": "VARIANCE_RATIO120", "expression": "-((ts_std(pct_change(close, 5), 120) / ((ts_std(returns, 120) * 2.236) + 1e-06)))", "mechanism": "A variance ratio below one means daily moves cancel within the week (noise, liquidity provision) rather than accumulate into trends; top-ranked low-ratio stocks avoid trend-overshoot reversal."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intermediate-horizon relative strength: performance over the past six months excluding the latest month, and the consistency of beating the market, capture slow-moving information not covered by short-term reversal factors.",
+      "reason": "Skipping the last month removes the short-term reversal effect; consistency (win rate) separates steady accumulation from a few lottery jumps, and steady winners tend to keep outperforming.",
+      "factors": [
+        {"name": "MOM_SKIP120", "expression": "((delay(close, 20) / delay(close, 120)) - 1)", "mechanism": "Ranks stocks by their return from 120 to 20 days ago, testing whether medium-term winners net of the reversal month continue to outperform."},
+        {"name": "IDIO_WINRATE120", "expression": "ts_mean((returns > mkt_ret), 120)", "mechanism": "Fraction of days a stock beat the equal-weighted market; a high win rate indicates steady, diffuse buying rather than jumpy speculation."},
+        {"name": "RESID_MOM_SHARPE120", "expression": "((ts_sum((returns - mkt_ret), 120) - ts_sum((returns - mkt_ret), 20)) / (ts_std((returns - mkt_ret), 120) + 1e-06))", "mechanism": "Volatility-scaled market-relative momentum skipping the last month; risk-adjusted residual winners are less crash-prone than raw-momentum winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Gap follow-through: whether overnight gaps are faded or extended during the session reveals the balance between overnight (retail, news) demand and intraday (institutional) trading.",
+      "reason": "Stocks whose gap-ups are routinely sold into show distribution by informed intraday traders, while stocks that recover gap-downs intraday show absorption; these patterns persist and predict subsequent drift.",
+      "factors": [
+        {"name": "GAPUP_FADE60", "expression": "-(ts_mean(((open > delay(close, 1)) * (close < open)), 60))", "mechanism": "Penalises stocks whose gap-up opens are frequently sold during the day, a sign of intraday distribution; top-ranked stocks do not see their openings faded."},
+        {"name": "GAPDOWN_RECOVER60", "expression": "ts_mean(((open < delay(close, 1)) * (close > open)), 60)", "mechanism": "Counts gap-down days that close above the open, i.e. intraday buyers absorbing overnight selling; frequent absorption signals hidden demand and later outperformance."},
+        {"name": "GAP_SESSION_AGREE120", "expression": "-(ts_corr(sign((open - delay(close, 1))), sign((close - open)), 120))", "mechanism": "Directional agreement between overnight and intraday moves; stocks where the session does not chase the gap are less driven by overnight retail flow and outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Candlestick shadow structure over months: persistent lower shadows mark intraday support buying, persistent upper shadows mark selling into strength, and erratic body share marks indecisive trading.",
+      "reason": "Averaging shadows over 60 days turns noisy single-day candle patterns into a stable measure of where intraday buyers and sellers dominate; support-backed stocks should outperform.",
+      "factors": [
+        {"name": "LOWER_SHADOW_DOM60", "expression": "ts_mean(((min(open, close) - low) > (high - max(open, close))), 60)", "mechanism": "Frequency of days where the lower shadow exceeds the upper shadow; stocks with repeated dip-buying support rank highest."},
+        {"name": "UPPER_SHADOW_MEAN60", "expression": "-(ts_mean(((high - max(open, close)) / ((high - low) + 1e-06)), 60))", "mechanism": "Average share of the range given back from the high; low upper-shadow stocks face less overhead supply and outperform."},
+        {"name": "BODY_SHARE_STD60", "expression": "-(ts_std((abs((close - open)) / ((high - low) + 1e-06)), 60))", "mechanism": "Stability of the candle body share of the range; stocks with consistent session structure are less noise-traded and outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Near-limit speculative heat without hitting the board: strong up days that stop short of the limit, intraday surges that are given back, and the share of traded value concentrated on big up days measure speculative demand that later reverses.",
+      "reason": "Limit-up counts are sparse and tied; continuous measures of hot-money activity on large up moves cover many more stocks and capture the same overpricing through different fields (high, dollar_volume) and conditions.",
+      "factors": [
+        {"name": "HOT_CLOSE_CNT60", "expression": "-(ts_sum(((returns > 0.06) * (1 - limit_up)), 60))", "mechanism": "Counts strong but uncapped up days over 60 days; stocks with few speculative surges avoid the subsequent reversal and rank highest."},
+        {"name": "SURGE_GIVEBACK120", "expression": "ts_mean(where(((high / delay(close, 1)) > 1.05), ((close - high) / high), 0), 120)", "mechanism": "Average give-back from the intraday high on surge days; stocks whose surges hold (small give-back) show genuine demand rather than pump-and-dump selling."},
+        {"name": "BIGUP_DVOL_SHARE120", "expression": "-((ts_sum(where((returns > 0.05), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "Share of traded value done on big up days; low shares mean trading is not dominated by speculative chasing, so these stocks outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Asymmetry in the distribution of trading activity and auction prices rather than of returns: right-skewed traded value, right-skewed daily range and skewed opening auctions relative to the prior VWAP indicate episodic speculative bursts.",
+      "reason": "Skewness of non-return quantities captures lottery-like episodic attention and volatility bursts, which are overpriced by retail investors, using fields and statistics different from idiosyncratic return semivolatility.",
+      "factors": [
+        {"name": "DVOL_SKEW120", "expression": "-(ts_skew(sqrt(dollar_volume), 120))", "mechanism": "Penalises stocks whose traded value has a long right tail of bursts; evenly traded stocks are less speculative and outperform."},
+        {"name": "RANGE_SKEW60", "expression": "-(ts_skew(((high - low) / open), 60))", "mechanism": "Right-skewed daily range means rare explosive sessions; stocks with symmetric range distributions avoid lottery overpricing."},
+        {"name": "AUCTION_SKEW120", "expression": "-(ts_skew((open / delay(vwap, 1)), 120))", "mechanism": "Skewness of the open relative to the prior session's VWAP; positively skewed auctions reflect overnight retail euphoria that later reverses."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Attention driven by the market rather than by the stock: stocks whose volume surges on large index moves or on index down days, and whose volume surprises lead their own idiosyncratic returns, reveal panic- and flow-driven ownership.",
+      "reason": "Instead of the timing of a stock's own spikes, this measures how trading activity couples to market conditions and whether volume predicts next-day idiosyncratic returns, a different mechanism of noise-trader exposure.",
+      "factors": [
+        {"name": "VOL_MKT_ABS_CORR120", "expression": "-(ts_corr(volume, abs(index_ret), 120))", "mechanism": "Stocks whose volume jumps with absolute index moves are traded as market-beta vehicles by flow traders; low-coupling stocks rank highest."},
+        {"name": "DOWNMKT_VOL_SHARE120", "expression": "-((ts_sum(where((index_ret < 0), volume, 0), 120) / (ts_sum(volume, 120) + 1)))", "mechanism": "Share of volume traded on index down days; heavy panic-day trading indicates fragile holders, so low-share stocks outperform."},
+        {"name": "VOL_LEADS_IDIO120", "expression": "-(ts_corr(delay((volume / ts_mean(volume, 20)), 1), (returns - mkt_ret), 120))", "mechanism": "Whether volume surprises are followed by idiosyncratic gains; stocks where attention does not feed next-day chasing are less overpriced."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N4",
+      "hypothesis": "Limit events and low risk: the part of a stock's idiosyncratic variance generated by limit days, the behaviour after limit-downs and the volatility after limit-ups separate board-driven risk from ordinary risk.",
+      "reason": "Low-risk winners are stocks whose risk is not created by board speculation; limit-day variance share and post-limit dynamics isolate the speculative component of volatility that is overpriced.",
+      "factors": [
+        {"name": "LIMIT_VAR_SHARE120", "expression": "-((ts_sum(where(((limit_up + limit_down) > 0.5), ((returns - mkt_ret) * (returns - mkt_ret)), 0), 120) / (ts_sum(((returns - mkt_ret) * (returns - mkt_ret)), 120) + 1e-06)))", "mechanism": "Share of idio variance coming from limit days; stocks whose risk is not board-generated rank highest and avoid speculative reversal."},
+        {"name": "LIMITDOWN_REBOUND250", "expression": "(ts_sum(where((delay(limit_down, 1) > 0.5), (returns - mkt_ret), 0), 250) / (ts_sum(delay(limit_down, 1), 250) + 1))", "mechanism": "Average idio return the day after limit-downs; strong rebounds reveal demand at low prices and resilient holders."},
+        {"name": "POST_LIMITUP_RANGE250", "expression": "-((ts_sum(where((delay(limit_up, 1) > 0.5), ((high - low) / open), 0), 250) / (ts_sum(delay(limit_up, 1), 250) + 1)))", "mechanism": "Average intraday range after a limit-up; violent post-limit sessions mark hot-money turnover, so stocks with calm follow-up sessions outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N23",
+      "hypothesis": "Asymmetric volatility feedback to the market and to own up-moves: low-risk winners have ranges that do not blow up when the index falls and big idiosyncratic gains that are not preceded by range expansion.",
+      "reason": "Combining downside asymmetry with range feedback isolates crash-sensitive volatility (range spikes on market down days) and speculative breakout gains after wide sessions, both overpriced characteristics.",
+      "factors": [
+        {"name": "RANGE_DOWNMKT_CORR120", "expression": "ts_corr(((high - low) / open), min(index_ret, 0), 120)", "mechanism": "A strongly negative value means range expands as the index falls (crash sensitivity); stocks with high values are defensive and outperform."},
+        {"name": "RANGE_LEADS_UPIDIO120", "expression": "-(ts_corr(delay(((high - low) / open), 1), max((returns - mkt_ret), 0), 120))", "mechanism": "Penalises stocks whose idio gains follow wide-range sessions, a speculative breakout pattern; top stocks gain without volatility build-up."},
+        {"name": "UPDAY_BODY_EFF120", "expression": "ts_mean(where((returns > mkt_ret), ((close - open) / ((high - low) + 1e-06)), 0), 120)", "mechanism": "On idio up days, how much of the range is captured as body; efficient up days show orderly accumulation rather than volatile spikes."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N14",
+      "hypothesis": "Attention around limit-up events: limit-ups achieved on heavy relative volume, followed by next-day volume frenzies, or whose heaviest instance is recent signal distribution by hot money rather than sealed demand.",
+      "reason": "Sealed low-volume limit-ups indicate strong demand, while heavy-volume or frenzy-followed limit-ups mark speculative turnover that reverses; the timing of the heaviest limit-up day adds attention-cycle information.",
+      "factors": [
+        {"name": "LIMITUP_HEAVY_RATIO230", "expression": "-((ts_sum(where((limit_up > 0.5), (dollar_volume / ts_mean(dollar_volume, 20)), 0), 230) / (ts_sum(limit_up, 230) + 1)))", "mechanism": "Average relative traded value on limit-up days; high values mean the board was opened and churned, so stocks with low values rank highest."},
+        {"name": "POST_LIMITUP_VOL_JUMP230", "expression": "-((ts_sum(where((delay(limit_up, 1) > 0.5), (volume / (delay(volume, 1) + 1)), 0), 230) / (ts_sum(delay(limit_up, 1), 230) + 1)))", "mechanism": "Volume expansion the day after limit-ups; frenzied follow-up trading marks hot-money exit, so stocks without it outperform."},
+        {"name": "LIMITUP_VOL_PEAK_AGE240", "expression": "ts_argmax(where((limit_up > 0.5), volume, 0), 240)", "mechanism": "Days since the heaviest-volume limit-up; long-past board episodes have finished reversing, so older peaks rank higher after sign flipping."}
+      ]
+    }
+  ]
+}

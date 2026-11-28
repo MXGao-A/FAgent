@@ -107,7 +107,10 @@
   "CRASH_REBOUND_FREQ120": "ts_mean((delay((returns < -0.05), 1) * (returns > mkt_ret)), 120)",
   "LOW_BREADTH_UP_FREQ120": "ts_mean(((returns > 0) * (mkt_breadth < 0.4)), 120)",
   "DOWN_UP_DV_RATIO60": "-((ts_sum(where((returns < 0), dollar_volume, 0), 60) / (ts_sum(where((returns > 0), dollar_volume, 0), 60) + 1)))",
-  "WEEK_RANGE_EFFICIENCY60": "-(ts_mean(((ts_max(high, 5) - ts_min(low, 5)) / (ts_sum((high - low), 5) + 0.0001)), 60))"
+  "WEEK_RANGE_EFFICIENCY60": "-(ts_mean(((ts_max(high, 5) - ts_min(low, 5)) / (ts_sum((high - low), 5) + 0.0001)), 60))",
+  "DIP_RECOVER_FREQ120": "ts_mean(((low < (0.95 * delay(close, 1))) * (close > delay(close, 1))), 120)",
+  "THIN_SPIKE_FREQ120": "-(ts_mean(((high > (1.07 * delay(close, 1))) * (dollar_volume < ts_mean(dollar_volume, 20))), 120))",
+  "DV_NEWHIGH_FREQ120": "-(ts_mean((dollar_volume > ts_max(delay(dollar_volume, 1), 20)), 120))"
  },
  "origin": {
   "ROC0": "seed",
@@ -211,7 +214,10 @@
   "CRASH_REBOUND_FREQ120": "round 13",
   "LOW_BREADTH_UP_FREQ120": "round 13",
   "DOWN_UP_DV_RATIO60": "round 13",
-  "WEEK_RANGE_EFFICIENCY60": "round 13"
+  "WEEK_RANGE_EFFICIENCY60": "round 13",
+  "DIP_RECOVER_FREQ120": "round 14",
+  "THIN_SPIKE_FREQ120": "round 14",
+  "DV_NEWHIGH_FREQ120": "round 14"
  },
  "family": {
   "ROC0": "ROC0",
@@ -315,7 +321,10 @@
   "CRASH_REBOUND_FREQ120": "CRASH_FREQ60",
   "LOW_BREADTH_UP_FREQ120": "WEEKLY_MKT_CORR120",
   "DOWN_UP_DV_RATIO60": "UPVOL_DAY_FREQ_GAP60",
-  "WEEK_RANGE_EFFICIENCY60": "WEEK_RANGE_EFFICIENCY60"
+  "WEEK_RANGE_EFFICIENCY60": "WEEK_RANGE_EFFICIENCY60",
+  "DIP_RECOVER_FREQ120": "DIP_RECOVER_FREQ120",
+  "THIN_SPIKE_FREQ120": "THIN_SPIKE_FREQ120",
+  "DV_NEWHIGH_FREQ120": "DV_NEWHIGH_FREQ120"
  },
  "stats": {
   "IVOL20": {
@@ -1383,6 +1392,45 @@
     "v2021": -1.57
    },
    "turnover": 0.006
+  },
+  "DIP_RECOVER_FREQ120": {
+   "rank_ic": {
+    "v2019": -0.0276,
+    "v2020": -0.0251,
+    "v2021": -0.0222
+   },
+   "long_bp": {
+    "v2019": NaN,
+    "v2020": NaN,
+    "v2021": NaN
+   },
+   "turnover": 0.007
+  },
+  "THIN_SPIKE_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.0274,
+    "v2020": 0.0227,
+    "v2021": 0.0172
+   },
+   "long_bp": {
+    "v2019": NaN,
+    "v2020": NaN,
+    "v2021": NaN
+   },
+   "turnover": 0.006
+  },
+  "DV_NEWHIGH_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.0281,
+    "v2020": 0.0157,
+    "v2021": 0.0173
+   },
+   "long_bp": {
+    "v2019": 4.79,
+    "v2020": 1.28,
+    "v2021": 1.38
+   },
+   "turnover": 0.01
   }
  },
  "tree": {
@@ -3205,7 +3253,9 @@
    "hypothesis": "Intraday opening location: where the open sits inside the day's range, and how far the stock pushes above its open and body, reveals whether the opening auction is dominated by chasing retail buyers (open near the high, then selling) or by patient demand (open near the low, then buying).",
    "reason": "Open-above-vwap frequency already shows the opening auction relative to the day's prices carries stable information; the open's position in the full range and the upper-shadow share are different summaries of the same intraday supply-demand structure.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Opening location is productive: OPEN_PUSH_ASYM60 joined with strong stable IC (0.026-0.035); open range position is a 0.85 copy of it and upper shadow share is noise."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3218,7 +3268,9 @@
    "hypothesis": "Within-pool size-style exposure: the gap between the cap-weighted benchmark return and the equal-weighted pool return is a large-versus-small style factor, and stocks that co-move with the larger-cap side are held by institutions rather than retail speculators.",
    "reason": "Institutional ownership is associated with better information and less lottery overpricing in A-shares; style co-movement is a market-field signal not covered by any beta or market-correlation family in the library.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Size-style exposure (index minus pool return) correlations are unstable in every form and window; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3231,7 +3283,9 @@
    "hypothesis": "Cross-sectional rank behaviour: a stock's typical daily rank in the pool (its median rank) and how often it lands in the extreme top decile separate steady relative strength from lottery-like spikes.",
    "reason": "The median of daily ranks is robust to the jump days that drive raw momentum and MAX effects, so it captures steady accumulation, while frequent top-decile days mark attention-grabbing stocks that subsequently underperform.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Cross-sectional daily-rank statistics are unstable and the top-decile count was empty; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3244,7 +3298,9 @@
    "hypothesis": "Slow information diffusion at the weekly scale: stocks that respond to market moves with a lag, or whose relative weekly returns persist or reverse, reveal how quickly prices incorporate information.",
    "reason": "Lagged adjustment (Hou-Moskowitz price delay) and weekly relative-return autocorrelation are distinct from daily autocorrelation already in the library; slowly adjusting neglected stocks earn a premium and weekly overreaction reverses.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Only weekly range efficiency joined, and weakly (IC 0.011-0.018, negative 2021 long bp); lagged-market and weekly relative autocorrelation are unstable or weak."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3257,7 +3313,9 @@
    "hypothesis": "Instead of counting long-window extreme events, use short-horizon liquidity-conditioned reversal: relative moves made on quiet days are liquidity noise that reverses, while moves made on loud days reflect information that persists.",
    "reason": "Volume-conditioned short-term reversal (Campbell-Grossman-Wang) separates price pressure from news at a 5-10 day horizon, a different time scale and mechanism from the 60-120 day event frequencies of the parent.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Loud-minus-quiet relative return gap is the strongest new factor (IC 0.030-0.044) but has high turnover (0.126); quiet-only sums are unstable and quiet drop frequency is short-only."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3270,7 +3328,9 @@
    "hypothesis": "Instead of how volatility co-moves with returns, measure how intraday price moves carry across the overnight boundary: when yesterday's intraday gains are extended in the next overnight session and today's intraday move repeats yesterday's, retail momentum chasing dominates the stock.",
    "reason": "Intraday-to-overnight continuation and intraday autocorrelation capture trend chasing by retail investors who buy after strong sessions; such stocks are overpriced, while stocks whose intraday moves revert are liquidity-driven and earn a premium.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Intraday/overnight carry correlations are noise (|IC| <= 0.01, sign flips); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3283,7 +3343,9 @@
    "hypothesis": "Instead of counting the direction of volume changes, count relative wins conditioned on the market's direction: stocks that beat the pool mainly when the market falls are defensive quality names, while stocks that beat it only in rallies are speculative.",
    "reason": "Conditional win rates use market fields instead of volume and capture asymmetric downside protection, which A-share investors underprice relative to rally participation.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Low-breadth up-day frequency joined with a weak 2020 (IC -0.005); conditioning relative wins on market or index direction is otherwise weak."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3296,7 +3358,9 @@
    "hypothesis": "Extreme price events matter most when they coincide with a jump in the stock's position in the pool's liquidity ranking: surges or crashes that suddenly pull the stock up the attention ranking mark speculative episodes that later reverse.",
    "reason": "Combining the event counts of N74 with the cross-sectional liquidity-rank dynamics of N42 targets attention shocks relative to peers rather than to the stock's own volume history, which the loud-event families measure.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Liquidity-rank jumps with surges are crowded into the LIMITUP_FREQ120 family and post-surge rank gain dies in 2021; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3309,7 +3373,9 @@
    "hypothesis": "The leverage effect expressed through market depth: in speculative stocks trading concentrates on up days (buying frenzy) while in healthy stocks capitulation volume appears on down days; the asymmetry of where dollar volume and liquidity rank sit between up and down days reveals this.",
    "reason": "Combines the return-sign asymmetry of the leverage effect (N43) with depth measures (N36) in a simple, low-complexity form that avoids the over-used impact ratio and the size limit hit in N118.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Down/up dollar-volume ratio joined (IC 0.011-0.020, negative 2020 long bp); rank-based versions are weak or unstable."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -3322,11 +3388,143 @@
    "hypothesis": "What happens to volume and relative price the day after an extreme event: crashes followed by relative rebounds show buyers stepping in, surges followed by shrinking volume show attention fading, and limit-ups followed by volume blowouts show distribution.",
    "reason": "Combines the extreme-event triggers of N74 with the volume-direction counting of N67, using two-term conditions only (triple products came out empty before), to capture next-day order-flow response to extremes.",
    "round": 13,
-   "notes": [],
+   "notes": [
+    "Crash-rebound frequency joined with thin long bp; surge-then-volume-fade is short-only and limit-up blowout is crowded into LIMITUP_FREQ120."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.02373
+  },
+  "N131": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Liquidity commonality: stocks whose trading activity surges with market-wide moves are traded by momentum-chasing retail flows, while stocks with idiosyncratic volume are driven by stock-specific information.",
+   "reason": "Volume that co-moves with market moves reflects noise and herding demand that is later reversed, so stocks with low volume commonality should outperform.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0146
+  },
+  "N132": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The shape of a stock's trading-value distribution, not its level or dispersion, reveals attention episodes: right-skewed volume with rare enormous days marks event-driven speculation.",
+   "reason": "Stocks with occasional attention spikes are temporarily overpriced by retail buying and underperform, while stocks with a symmetric, steady volume profile are fairly priced.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.019
+  },
+  "N133": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Volume leading price: in stocks where yesterday's volume expansion is followed by today's relative gains, flows are persistent momentum-chasing; where it is followed by losses, volume marks liquidity provision that pays off.",
+   "reason": "Volume-to-next-return correlation measures whether trading is noise-driven overshoot, and stocks where volume shocks precede gains are prone to later reversal.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00617
+  },
+  "N134": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Intraday noise ratio: stocks whose intraday ranges are large relative to their close-to-close volatility are dominated by intraday noise trading that nets out, signalling heavy speculative churning.",
+   "reason": "Excess intraday range per unit of close-to-close risk reflects day-trader turnover and illiquidity costs that predict lower subsequent returns.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0102
+  },
+  "N135": {
+   "parent": "N74",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of close-to-close crashes and limit events, measure resilience under stress: how a stock behaves on market sell-off days, on gap-down opens, and whether intraday dips are bought back.",
+   "reason": "Stocks with dip-buying support and relative strength on market stress days have committed holders and are underpriced relative to fragile stocks.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0284
+  },
+  "N136": {
+   "parent": "N43",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of returns leading volatility, test volatility shocks leading returns: in speculative stocks a volatility burst attracts lottery buying that lifts the next days' returns before reversing.",
+   "reason": "Stocks whose returns rise after their own or the market's volatility shocks are priced by lottery demand and are overvalued; the opposite group is underpriced.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0099
+  },
+  "N137": {
+   "parent": "N67",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the price direction of volume changes, measure the dynamics of volume itself: persistent volume build-ups and frequent new volume highs mark accumulating attention regardless of return direction.",
+   "reason": "Accumulating attention attracts retail buying that pushes prices above value, so stocks with calm or fading volume dynamics should outperform.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02037
+  },
+  "N138": {
+   "parent": "N43",
+   "second_parent": "N42",
+   "op": "crossover",
+   "hypothesis": "The leverage effect at the weekly scale expressed through liquidity ranking: in speculative stocks weekly gains coincide with or are followed by climbs in the pool's liquidity ranking, and large moves pull in turnover share.",
+   "reason": "Stocks whose relative liquidity follows their gains are attention-driven and later reverse; stocks with liquidity unrelated to returns are fairly priced.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01357
+  },
+  "N139": {
+   "parent": "N74",
+   "second_parent": "N67",
+   "op": "crossover",
+   "hypothesis": "Moderate extreme moves split by the direction of volume change: 3% drops on shrinking volume are exhausted selling, while 3% rallies on expanding volume and distribution days after loud rallies mark speculative tops.",
+   "reason": "Volume direction distinguishes informed from noise-driven extreme moves at a lower threshold than the crash family, giving more frequent and less correlated events.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.03107
+  },
+  "N140": {
+   "parent": "N74",
+   "second_parent": "N36",
+   "op": "crossover",
+   "hypothesis": "Extreme events measured against the stock's own depth: crashes and near-limit spikes that happen on thin trading relative to normal are transient impact, and a large share of trading value concentrated on extreme days marks speculative stocks.",
+   "reason": "Price impact during extremes separates liquidity-driven dislocations from information, and turnover concentration in extremes reflects lottery trading that underperforms.",
+   "round": 14,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0356
   }
  },
  "rounds": [
@@ -3759,6 +3957,38 @@
    "library_size": 102,
    "families": 50,
    "seconds": 54.1
+  },
+  {
+   "round": 14,
+   "expanded": [
+    "N131",
+    "N132",
+    "N133",
+    "N134",
+    "N135",
+    "N136",
+    "N137",
+    "N138",
+    "N139",
+    "N140"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 12,
+    "unstable": 8,
+    "repeat": 1,
+    "crowded": 6,
+    "accepted": 3
+   },
+   "accepted": 3,
+   "library_size": 105,
+   "families": 53,
+   "seconds": 71.1
   }
  ],
  "families_ready": true

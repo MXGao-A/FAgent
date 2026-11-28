@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N121", "note": "Opening location is productive: OPEN_PUSH_ASYM60 joined with strong stable IC (0.026-0.035); open range position is a 0.85 copy of it and upper shadow share is noise."},
+    {"node": "N122", "note": "Size-style exposure (index minus pool return) correlations are unstable in every form and window; prune."},
+    {"node": "N123", "note": "Cross-sectional daily-rank statistics are unstable and the top-decile count was empty; prune."},
+    {"node": "N124", "note": "Only weekly range efficiency joined, and weakly (IC 0.011-0.018, negative 2021 long bp); lagged-market and weekly relative autocorrelation are unstable or weak."},
+    {"node": "N125", "note": "Loud-minus-quiet relative return gap is the strongest new factor (IC 0.030-0.044) but has high turnover (0.126); quiet-only sums are unstable and quiet drop frequency is short-only."},
+    {"node": "N126", "note": "Intraday/overnight carry correlations are noise (|IC| <= 0.01, sign flips); prune."},
+    {"node": "N127", "note": "Low-breadth up-day frequency joined with a weak 2020 (IC -0.005); conditioning relative wins on market or index direction is otherwise weak."},
+    {"node": "N128", "note": "Liquidity-rank jumps with surges are crowded into the LIMITUP_FREQ120 family and post-surge rank gain dies in 2021; prune."},
+    {"node": "N129", "note": "Down/up dollar-volume ratio joined (IC 0.011-0.020, negative 2020 long bp); rank-based versions are weak or unstable."},
+    {"node": "N130", "note": "Crash-rebound frequency joined with thin long bp; surge-then-volume-fade is short-only and limit-up blowout is crowded into LIMITUP_FREQ120."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Liquidity commonality: stocks whose trading activity surges with market-wide moves are traded by momentum-chasing retail flows, while stocks with idiosyncratic volume are driven by stock-specific information.",
+      "reason": "Volume that co-moves with market moves reflects noise and herding demand that is later reversed, so stocks with low volume commonality should outperform.",
+      "factors": [
+        {"name": "DVCHG_MKTABS_CORR60", "expression": "-(ts_corr(pct_change(dollar_volume, 1), abs(mkt_ret), 60))", "mechanism": "Low correlation between daily volume changes and the size of the market move marks stocks not swept by herding flows, which should outperform."},
+        {"name": "DVRANK_BREADTH_CORR120", "expression": "-(ts_corr(rank(dollar_volume), mkt_breadth, 120))", "mechanism": "Stocks whose liquidity rank rises on broad up days attract bull-market attention and are overpriced, so the negated correlation ranks under-chased stocks on top."},
+        {"name": "DVCHG_MKTRET_CORR60", "expression": "-(ts_corr(pct_change(dollar_volume, 1), mkt_ret, 60))", "mechanism": "Stocks whose volume expands when the market rises are traded by trend chasers; low values pick stocks with information-driven rather than sentiment-driven turnover."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of a stock's trading-value distribution, not its level or dispersion, reveals attention episodes: right-skewed volume with rare enormous days marks event-driven speculation.",
+      "reason": "Stocks with occasional attention spikes are temporarily overpriced by retail buying and underperform, while stocks with a symmetric, steady volume profile are fairly priced.",
+      "factors": [
+        {"name": "DV_SKEW60", "expression": "-(ts_skew(dollar_volume, 60))", "mechanism": "Negated skewness of daily traded value puts stocks without attention spikes on top, which avoid post-attention reversal."},
+        {"name": "DV_MEDIAN_MEAN_RATIO60", "expression": "(ts_median(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1))", "mechanism": "A median close to the mean means turnover is not dominated by a few loud days, picking stocks with steady, non-speculative trading."},
+        {"name": "DV_UPPER_TAIL120", "expression": "-((ts_quantile(dollar_volume, 120, 0.9) / (ts_quantile(dollar_volume, 120, 0.5) + 1)))", "mechanism": "A small ratio of the 90th to the 50th percentile of traded value means few frenzy days, so top-ranked stocks carry less attention premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume leading price: in stocks where yesterday's volume expansion is followed by today's relative gains, flows are persistent momentum-chasing; where it is followed by losses, volume marks liquidity provision that pays off.",
+      "reason": "Volume-to-next-return correlation measures whether trading is noise-driven overshoot, and stocks where volume shocks precede gains are prone to later reversal.",
+      "factors": [
+        {"name": "DVCHG_NEXT_RELRET_CORR60", "expression": "-(ts_corr(delay(pct_change(dollar_volume, 1), 1), (returns - mkt_ret), 60))", "mechanism": "Low correlation of yesterday's volume change with today's relative return means volume does not trigger chasing, so the negated value picks stocks free of herding premia."},
+        {"name": "ABDV_NEXTRET_CORR120", "expression": "-(ts_corr(delay((dollar_volume / (ts_mean(dollar_volume, 20) + 1)), 1), returns, 120))", "mechanism": "Stocks where abnormal volume is not followed by further gains have no attention-momentum to unwind, so they should outperform."},
+        {"name": "WEEKLY_DV_LEAD_CORR120", "expression": "-(ts_corr(delay(pct_change(ts_sum(dollar_volume, 5), 5), 5), ts_sum(returns, 5), 120))", "mechanism": "At the weekly scale, a negative link between last week's volume growth and this week's return marks stocks without speculative follow-through, ranking them on top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday noise ratio: stocks whose intraday ranges are large relative to their close-to-close volatility are dominated by intraday noise trading that nets out, signalling heavy speculative churning.",
+      "reason": "Excess intraday range per unit of close-to-close risk reflects day-trader turnover and illiquidity costs that predict lower subsequent returns.",
+      "factors": [
+        {"name": "RANGE_TO_RETVOL60", "expression": "-((ts_mean(((high / low) - 1), 60) / (ts_std(returns, 60) + 0.0001)))", "mechanism": "A low ratio of average intraday range to close-to-close volatility marks stocks where intraday moves carry information rather than churning, which should outperform."},
+        {"name": "BODY_SHARE60", "expression": "ts_mean((abs((close - open)) / ((high - low) + 0.0001)), 60)", "mechanism": "A large average body-to-range share means intraday moves are directional rather than wicks of noise trading, ranking decisive, less speculative stocks on top."},
+        {"name": "RANGE_ABSRET_CORR60", "expression": "ts_corr((high / low), abs(returns), 60)", "mechanism": "Tight coupling between range and close-to-close move means wide days are genuine repricing rather than intraday round trips, favouring informationally efficient stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of close-to-close crashes and limit events, measure resilience under stress: how a stock behaves on market sell-off days, on gap-down opens, and whether intraday dips are bought back.",
+      "reason": "Stocks with dip-buying support and relative strength on market stress days have committed holders and are underpriced relative to fragile stocks.",
+      "factors": [
+        {"name": "DIP_RECOVER_FREQ120", "expression": "ts_mean(((low < (0.95 * delay(close, 1))) * (close > delay(close, 1))), 120)", "mechanism": "Counting days that fell 5% intraday but closed up captures strong dip-buying demand, so high-count stocks should outperform."},
+        {"name": "GAPDOWN_FREQ120", "expression": "-(ts_mean((open < (0.97 * delay(close, 1))), 120))", "mechanism": "Frequent large gap-down opens mark overnight bad news and fragile holders, so stocks rarely gapping down rank on top."},
+        {"name": "STRESS_RELRET120", "expression": "ts_sum(where((mkt_ret < -0.02), (returns - mkt_ret), 0), 120)", "mechanism": "Cumulative relative return on market sell-off days measures defensive demand, and resilient stocks should keep outperforming."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of returns leading volatility, test volatility shocks leading returns: in speculative stocks a volatility burst attracts lottery buying that lifts the next days' returns before reversing.",
+      "reason": "Stocks whose returns rise after their own or the market's volatility shocks are priced by lottery demand and are overvalued; the opposite group is underpriced.",
+      "factors": [
+        {"name": "LAGRANGE_RELRET_CORR60", "expression": "-(ts_corr(delay((high / low), 1), (returns - mkt_ret), 60))", "mechanism": "Low correlation between yesterday's range and today's relative return means no lottery chasing after volatility bursts, ranking those stocks on top."},
+        {"name": "LAGVOL_WEEKRET_CORR120", "expression": "-(ts_corr(delay(ts_std(returns, 5), 5), ts_sum(returns, 5), 120))", "mechanism": "At the weekly scale, stocks whose returns do not rise after volatile weeks lack speculative feedback, so the negated correlation favours them."},
+        {"name": "MKTVOL_RELRET_CORR120", "expression": "-(ts_corr(delay(abs(index_ret), 1), (returns - mkt_ret), 120))", "mechanism": "Stocks that outperform after large index moves are high-beta speculative names; negating ranks stable stocks that do not ride market turbulence on top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of the price direction of volume changes, measure the dynamics of volume itself: persistent volume build-ups and frequent new volume highs mark accumulating attention regardless of return direction.",
+      "reason": "Accumulating attention attracts retail buying that pushes prices above value, so stocks with calm or fading volume dynamics should outperform.",
+      "factors": [
+        {"name": "DV_STREAK_FREQ60", "expression": "-(ts_mean(((dollar_volume > delay(dollar_volume, 1)) * (delay(dollar_volume, 1) > delay(dollar_volume, 2))), 60))", "mechanism": "Frequent two-day volume build-ups signal snowballing attention, so stocks with few streaks rank on top."},
+        {"name": "DV_NEWHIGH_FREQ120", "expression": "-(ts_mean((dollar_volume > ts_max(delay(dollar_volume, 1), 20)), 120))", "mechanism": "Counting days that set a 20-day high in traded value measures repeated attention shocks, and rarely-shocked stocks should outperform."},
+        {"name": "DV_ACCEL20", "expression": "-(ts_slope((ts_mean(dollar_volume, 5) / (ts_mean(dollar_volume, 60) + 1)), 20))", "mechanism": "A falling short-to-long volume ratio means attention is cooling, so stocks with decelerating volume rank on top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N42",
+      "hypothesis": "The leverage effect at the weekly scale expressed through liquidity ranking: in speculative stocks weekly gains coincide with or are followed by climbs in the pool's liquidity ranking, and large moves pull in turnover share.",
+      "reason": "Stocks whose relative liquidity follows their gains are attention-driven and later reverse; stocks with liquidity unrelated to returns are fairly priced.",
+      "factors": [
+        {"name": "WEEKRET_DVRANKCHG_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), delta(rank(dollar_volume), 5), 120))", "mechanism": "Low co-movement between weekly returns and weekly liquidity-rank changes means gains do not draw crowds, ranking those stocks on top."},
+        {"name": "LAG_WEEKRET_DVRANK_CORR120", "expression": "-(ts_corr(delay(ts_sum(returns, 5), 5), ts_mean(rank(dollar_volume), 5), 120))", "mechanism": "Stocks whose liquidity rank does not rise after good weeks lack attention feedback, so the negated correlation favours them."},
+        {"name": "ABSRET_DVRANKCHG_CORR60", "expression": "-(ts_corr(abs(returns), delta(rank(dollar_volume), 1), 60))", "mechanism": "When big moves of either sign do not pull up the liquidity rank, volatility is not attracting speculators, so these stocks should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N67",
+      "hypothesis": "Moderate extreme moves split by the direction of volume change: 3% drops on shrinking volume are exhausted selling, while 3% rallies on expanding volume and distribution days after loud rallies mark speculative tops.",
+      "reason": "Volume direction distinguishes informed from noise-driven extreme moves at a lower threshold than the crash family, giving more frequent and less correlated events.",
+      "factors": [
+        {"name": "QUIET_DROP3_FREQ60", "expression": "ts_mean(((returns < -0.03) * (dollar_volume < delay(dollar_volume, 1))), 60)", "mechanism": "Drops on falling volume show no forced selling and tend to recover, so frequent quiet drops rank on top."},
+        {"name": "RALLY3_VOLDIR_GAP120", "expression": "(ts_mean(((returns > 0.03) * (dollar_volume < delay(dollar_volume, 1))), 120) - ts_mean(((returns > 0.03) * (dollar_volume > delay(dollar_volume, 1))), 120))", "mechanism": "Rallies on contracting volume reflect scarce supply while rallies on expanding volume reflect chasing, so a high gap favours supply-constrained winners."},
+        {"name": "DISTRIBUTION_DAY_FREQ120", "expression": "-(ts_mean((delay(((returns > 0) * (dollar_volume > delay(dollar_volume, 1))), 1) * ((returns < -0.03) * (dollar_volume > delay(dollar_volume, 1)))), 120))", "mechanism": "A loud rally followed by a loud 3% drop marks distribution to latecomers, so stocks rarely showing it rank on top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N36",
+      "hypothesis": "Extreme events measured against the stock's own depth: crashes and near-limit spikes that happen on thin trading relative to normal are transient impact, and a large share of trading value concentrated on extreme days marks speculative stocks.",
+      "reason": "Price impact during extremes separates liquidity-driven dislocations from information, and turnover concentration in extremes reflects lottery trading that underperforms.",
+      "factors": [
+        {"name": "THIN_CRASH_INTENSITY120", "expression": "ts_sum(where((returns < -0.05), (ts_mean(dollar_volume, 20) / (dollar_volume + 1)), 0), 120)", "mechanism": "Crashes on unusually thin volume are temporary impact that reverts, so stocks with high thin-crash intensity should rebound."},
+        {"name": "THIN_SPIKE_FREQ120", "expression": "-(ts_mean(((high > (1.07 * delay(close, 1))) * (dollar_volume < ts_mean(dollar_volume, 20))), 120))", "mechanism": "Spikes above 7% on below-average volume reflect easy manipulation in shallow markets, so stocks rarely showing them rank on top."},
+        {"name": "EXTREME_DV_SHARE120", "expression": "-((ts_sum(where((abs(returns) > 0.05), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "A small share of trading value on 5% move days means turnover is not driven by lottery episodes, favouring fairly priced stocks."}
+      ]
+    }
+  ]
+}
