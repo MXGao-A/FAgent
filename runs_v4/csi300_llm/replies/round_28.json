@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N261", "note": "Signed trend R2 was weak (0.010) at 120d and the lag-20/200d version correlated 0.78 with MOM_250_20; trend quality adds nothing beyond long momentum."},
+    {"node": "N262", "note": "Intraday-return means flipped sign in raw and rank forms; the 200d median form kept sign (0.014/0.019/0.014) but crowded the IDIO_MEDIAN_MOM120 family; intraday clientele is absorbed by idio momentum."},
+    {"node": "N263", "note": "Breakout relative volume flipped, new-high minus new-low frequency was weak (0.012, only 2020 strong), breakout body was a ROC0 copy; breakout confirmation is a dead end."},
+    {"node": "N264", "note": "Overnight risk share and intraday-minus-overnight vol were near zero or flipped (|IC| <= 0.0055); overnight risk concentration carries no signal."},
+    {"node": "N265", "note": "Range commonality was a RANGE copy, abs-return and vol5 commonality flipped sign; volatility commonality does not work, unlike liquidity commonality."},
+    {"node": "N266", "note": "Down-market idio returns and down-minus-up asymmetry flipped; the lagged rank form kept sign but was weak (0.0094); down-market resilience is not priced."},
+    {"node": "N267", "note": "Opening strength vs prior VWAP kept sign but was weak (0.013-0.0149, near zero in 2021) and the prior-range form flipped; opening strength is just under the bar."},
+    {"node": "N268", "note": "Q50 lag-30 pullback plus relvol commonality was strong (0.030/0.024/0.024) but correlated 0.86 with the Q50_IDIO_MOM120_LAG60 family; the Q40 form was short-only and the 3-leg form too complex."},
+    {"node": "N269", "note": "Robust idio momentum with DV smoothness legs was strong (0.023-0.040) with positive long bp but every version crowded the full Q50_IDIO_MOM120_LAG60 or IDIO_MEDIAN_MOM120 families."},
+    {"node": "N270", "note": "Lagged idio momentum minus pullback plus intraday/high-gap commonality reached 0.031-0.041 IC with positive long bp but crowded ROC5 or Q50 families or correlated 0.73; the momentum-pullback core is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: when the current price is well above the volume-weighted average cost basis of recent holders, the disposition effect has already been worked off and selling pressure fades, so these stocks keep outperforming.",
+      "reason": "Grinblatt-Han: disposition-driven investors sell winners early, creating underreaction that is measured by price relative to the turnover-weighted reference price, not by raw momentum.",
+      "factors": [
+        {"name": "CGO_VWAP120_LAG10", "expression": "delay(((close - (ts_sum((vwap * volume), 120) / ts_sum(volume, 120))) / close), 10)", "mechanism": "Measures unrealised gain versus the 120-day volume-weighted cost basis; high overhang stocks have less disposition selling ahead and drift up."},
+        {"name": "REFPRICE_LONG_MINUS_SHORT", "expression": "(((ts_sum((vwap * volume), 250) / ts_sum(volume, 250)) - (ts_sum((vwap * volume), 60) / ts_sum(volume, 60))) / close)", "mechanism": "Compares the long-horizon and recent cost basis; a recent basis well above the yearly one (negative value) shows holders accumulated at rising prices, and the sign is learned from IC."},
+        {"name": "CGO250_NET_ROC20", "expression": "(rank(((close - (ts_sum((vwap * volume), 250) / ts_sum(volume, 250))) / close)) - rank(pct_change(close, 20)))", "mechanism": "Keeps the yearly capital-gains overhang while removing recent one-month momentum, so top stocks have large embedded gains that were not just made last month."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-extreme recency: stocks whose yearly low lies far in the past and whose high is recent are in an established recovery, while recently set lows mark ongoing distress.",
+      "reason": "The timing of price extremes captures trend state in a bounded, return-magnitude-free way, which should correlate less with return-based momentum families.",
+      "factors": [
+        {"name": "LOW_AGE_MINUS_HIGH_AGE250", "expression": "(ts_argmin(close, 250) - ts_argmax(close, 250))", "mechanism": "Large when the yearly low is old and the yearly high is recent, flagging stocks in a mature recovery that tend to continue."},
+        {"name": "RANK_LOWAGE250_MINUS_HIGHAGE60", "expression": "(rank(ts_argmin(low, 250)) - rank(ts_argmax(high, 60)))", "mechanism": "Combines an old yearly low with a fresh quarterly high, selecting stocks that escaped distress long ago and are still making highs."},
+        {"name": "NEG_SMOOTH_HIGH_AGE60", "expression": "-(ts_mean(ts_argmax(close, 60), 20))", "mechanism": "A smoothed count of days since the 60-day high; stocks that keep setting highs persistently rank top and continue drifting."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Attention-driven volume: when trading value reacts strongly to a stock's idiosyncratic price moves, its price is set by attention-chasing retail flow and overshoots; stocks whose volume is insensitive to their idio moves are priced by steadier holders.",
+      "reason": "Volume responding to idio moves is a signature of retail attention trading in A-shares, which is followed by reversal and low subsequent returns.",
+      "factors": [
+        {"name": "NEG_IDIOMOVE_DV_CORR120", "expression": "-(ts_corr(abs(demean(returns)), log(dollar_volume), 120))", "mechanism": "Low correlation between idio move size and trading value means attention flow does not drive the stock, so top-ranked names avoid attention-induced overpricing."},
+        {"name": "NEG_IDIOMOVE_DV_RANKCORR60", "expression": "-(ts_corr(rank(abs(demean(returns))), rank(dollar_volume), 60))", "mechanism": "Cross-sectional rank version over 60 days, selecting stocks whose relative trading share does not jump with relative idio moves."},
+        {"name": "NEG_IDIOMOVE_DV_FOLLOW120", "expression": "-(ts_corr(delay(abs(demean(returns)), 1), log(dollar_volume), 120))", "mechanism": "Measures whether volume chases yesterday's idio move; stocks without attention follow-through are less overbought and outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tug of war (Lou-Polk-Skouras): when overnight and intraday returns are strongly negatively correlated, retail overnight demand is repeatedly reversed by institutions during the day; stocks where both sessions agree have aligned clienteles.",
+      "reason": "Persistent opposition between sessions signals retail-driven mispricing that institutions lean against, predicting weaker future returns for strong tug-of-war stocks.",
+      "factors": [
+        {"name": "OVERNIGHT_INTRADAY_CORR120", "expression": "ts_corr((log(open) - log(delay(close, 1))), ((close - open) / open), 120)", "mechanism": "Higher correlation means the overnight and day sessions agree, so the top stocks lack the retail-vs-institution conflict that precedes underperformance."},
+        {"name": "OVERNIGHT_INTRADAY_RANKCORR60", "expression": "ts_corr(rank((log(open) - log(delay(close, 1)))), rank(((close - open) / open)), 60)", "mechanism": "Cross-sectional rank form robust to market-wide gaps, selecting stocks whose relative overnight and intraday moves agree."},
+        {"name": "IDIO_OVERNIGHT_INTRADAY_COV120", "expression": "ts_cov(demean((log(open) - log(delay(close, 1)))), demean(((close - open) / open)), 120)", "mechanism": "Idiosyncratic covariance of the two sessions; positive covariance marks aligned clienteles, which should hold up better than tug-of-war names."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N210", "second_parent": "",
+      "hypothesis": "Instead of liquidity commonality, the volatility term structure matters: stocks whose recent volatility is low relative to their own yearly volatility are in a calm regime after uncertainty has resolved and attract risk-budgeted buyers.",
+      "reason": "Vol-targeting institutions add to positions as a stock's own volatility falls, creating buying pressure; this uses price-risk fields at a short-versus-yearly scale rather than trading-value changes.",
+      "factors": [
+        {"name": "NEG_VOL20_OVER_VOL250", "expression": "-((ts_std(returns, 20) / (ts_std(returns, 250) + 0.001)))", "mechanism": "Low ratio means current risk is subdued versus the stock's own history, so vol-managed buyers are scaling in and the stock outperforms."},
+        {"name": "NEG_IDIOVOL20_OVER_IDIOVOL250", "expression": "-((ts_std(demean(returns), 20) / (ts_std(demean(returns), 250) + 0.001)))", "mechanism": "Idiosyncratic version that removes market-wide vol swings, selecting stocks whose firm-specific uncertainty has recently resolved."},
+        {"name": "NEG_IDIOVOL10_ZSCORE200", "expression": "-(ts_zscore(ts_std(demean(returns), 10), 200))", "mechanism": "Standardises short-window idio vol against its 200-day history; stocks at unusually calm points rank top and benefit from risk-budget inflows."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N118", "second_parent": "",
+      "hypothesis": "Instead of liquidity smoothness, the serial dependence of returns matters: stocks whose idiosyncratic returns mean-revert day to day are dominated by noise traders and liquidity provision, while positively autocorrelated stocks incorporate information gradually.",
+      "reason": "Return autocorrelation and variance ratios measure price efficiency at daily-versus-weekly scales, a mechanism independent of trading-value smoothness.",
+      "factors": [
+        {"name": "NEG_IDIO_AUTOCORR120", "expression": "-(ts_corr(demean(returns), delay(demean(returns), 1), 120))", "mechanism": "Negative daily idio autocorrelation indicates liquidity-provision reversals around a fair value; such stocks rank top and earn the liquidity premium."},
+        {"name": "NEG_VARIANCE_RATIO5_120", "expression": "-((ts_std(ts_sum(returns, 5), 120) / ((ts_std(returns, 120) * 2.236) + 0.0001)))", "mechanism": "A weekly-to-daily variance ratio below one signals overreaction noise that is corrected; top-ranked low-ratio stocks are priced efficiently and avoid trend crashes."},
+        {"name": "NEG_IDIO_WEEKLY_AUTOCORR120", "expression": "-(ts_corr(ts_sum(demean(returns), 5), delay(ts_sum(demean(returns), 5), 5), 120))", "mechanism": "Weekly idio autocorrelation; stocks whose weekly moves revert are anchored by value-aware holders and outperform persistently trending ones."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N138", "second_parent": "",
+      "hypothesis": "Instead of lagged idiosyncratic momentum, intraday excursion asymmetry matters: stocks whose daily highs reach further above the prior close than their lows fall below it face persistent buying interest during the session.",
+      "reason": "The high and low excursions reveal intraday demand and supply pressure that close-to-close returns hide, using high/low/open fields rather than returns.",
+      "factors": [
+        {"name": "EXCURSION_ASYM60", "expression": "ts_mean((((high + low) - (2 * delay(close, 1))) / delay(close, 1)), 60)", "mechanism": "Average midpoint of the day's range relative to the prior close; upward-skewed excursions reflect buyers probing higher and predict continued gains."},
+        {"name": "IDIO_EXCURSION_MEDIAN120_LAG10", "expression": "delay(ts_median(demean(((high + low) / delay(close, 1))), 120), 10)", "mechanism": "Robust idiosyncratic excursion asymmetry over half a year, lagged to avoid short-term reversal, selecting stocks with persistent firm-specific intraday demand."},
+        {"name": "OPEN_UP_MINUS_DOWN_EXCURSION60", "expression": "ts_mean((rank(((high - open) / open)) - rank(((open - low) / open))), 60)", "mechanism": "Relative upside reach from the open minus downside reach; stocks that habitually trade above their open attract session buyers and outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N210", "second_parent": "N128",
+      "hypothesis": "Stocks whose quarterly or weekly trading-value changes co-move with market liquidity are held by broad institutional money, and when their idiosyncratic gains were also built on non-spike days with jumps trimmed, that drift is persistent.",
+      "reason": "Liquidity commonality marks institutional ownership while jump-robust, low-attention idio momentum marks gradual information diffusion; using new DV-change horizons and non-spike masking should avoid the crowded DV20 and Q50-lag families.",
+      "factors": [
+        {"name": "DV60CHG_COMMON_PLUS_NONSPIKE_TRIM_IDIO120", "expression": "(rank(ts_corr(pct_change(dollar_volume, 60), (pct_change(dollar_volume, 60) - demean(pct_change(dollar_volume, 60))), 120)) + rank(delay(ts_mean(where((volume < (2 * ts_mean(volume, 20))), clip(demean(returns), -0.01, 0.01), 0), 120), 20)))", "mechanism": "Top stocks have quarterly liquidity changes tied to the market plus trimmed idio gains earned on normal-volume days, both signs of steady institutional accumulation."},
+        {"name": "DV5CHG_COMMON240_PLUS_MIDHINGE_IDIO120", "expression": "(rank(ts_corr(pct_change(dollar_volume, 5), (pct_change(dollar_volume, 5) - demean(pct_change(dollar_volume, 5))), 240)) + rank(delay((ts_quantile(demean(returns), 120, 0.75) + ts_quantile(demean(returns), 120, 0.25)), 40)))", "mechanism": "Yearly weekly-liquidity commonality combined with a lagged inter-quartile midhinge of idio returns, selecting institutionally held stocks with jump-free firm-specific gains."},
+        {"name": "DV60CHG_COMMON_TRIM_IDIO150_LOWPEAK", "expression": "((rank(ts_corr(pct_change(dollar_volume, 60), (pct_change(dollar_volume, 60) - demean(pct_change(dollar_volume, 60))), 120)) + rank(delay(ts_mean(clip(demean(returns), -0.008, 0.008), 150), 40))) - rank((ts_max(volume, 20) / ts_mean(volume, 120))))", "mechanism": "Adds a penalty for recent volume spikes, so top stocks have market-linked liquidity, tightly trimmed lagged idio gains and no fresh attention burst."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N138", "second_parent": "N27",
+      "hypothesis": "Robust, lagged idiosyncratic winners keep drifting when their weekly volume changes co-move with market-wide volume, because such stocks are traded by broad index and institutional flows rather than idiosyncratic speculation.",
+      "reason": "Volume commonality identifies institutionally traded names in which robust idio momentum reflects gradual information diffusion; weekly volume changes and long windows differ from the crowded relvol and DV20 versions.",
+      "factors": [
+        {"name": "Q50_IDIO150_LAG50_PULLBACK10_VOL5CHG_COMMON", "expression": "((rank(delay(ts_quantile(demean(returns), 150, 0.5), 50)) - rank(ts_mean(demean(returns), 10))) + rank(ts_corr(pct_change(volume, 5), (pct_change(volume, 5) - demean(pct_change(volume, 5))), 120)))", "mechanism": "Lagged median idio winners that paused over the last two weeks and whose weekly volume tracks market volume resume their institutional drift."},
+        {"name": "Q60_IDIO120_LAG30_VOL5CHG_COMMON240", "expression": "(rank(delay(ts_quantile(demean(returns), 120, 0.6), 30)) + rank(ts_corr(pct_change(volume, 5), (pct_change(volume, 5) - demean(pct_change(volume, 5))), 240)))", "mechanism": "Upper-quantile lagged idio gains plus yearly weekly-volume commonality, without a pullback leg, to pick broadly held steady winners."},
+        {"name": "TRIM_IDIO120_LAG60_PULLBACK20_LOGVOL5_COMMON", "expression": "((rank(delay(ts_mean(clip(demean(returns), -0.01, 0.01), 120), 60)) - rank(ts_quantile(demean(returns), 20, 0.5))) + rank(ts_corr(delta(log(volume), 5), (delta(log(volume), 5) - demean(delta(log(volume), 5))), 120)))", "mechanism": "Trimmed far-lagged idio momentum minus a one-month median pullback, plus commonality in weekly log-volume changes, selecting institutionally traded winners on a dip."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N128", "second_parent": "N22",
+      "hypothesis": "Jump-robust idiosyncratic gains built without attention spikes persist most for stocks whose liquidity is stable and predictable, because such stocks are held by patient institutions who accumulate gradually.",
+      "reason": "Non-spike trimmed idio momentum captures slow information diffusion and stable liquidity captures institutional ownership; using weekly DV-change volatility and long-window stability avoids the short-window DV smoothness legs that crowded before.",
+      "factors": [
+        {"name": "NONSPIKE_TRIM_IDIO120_MINUS_DV5CHG_STD120", "expression": "(rank(delay(ts_mean(where((volume < (2 * ts_mean(volume, 20))), clip(demean(returns), -0.01, 0.01), 0), 120), 20)) - rank(ts_std(pct_change(dollar_volume, 5), 120)))", "mechanism": "Top stocks earned trimmed idio gains on normal days and have steady weekly trading-value changes, the signature of patient institutional accumulation."},
+        {"name": "MIDHINGE_IDIO120_LAG20_PLUS_DVMED_MAX60", "expression": "(rank(delay((ts_quantile(demean(returns), 120, 0.75) + ts_quantile(demean(returns), 120, 0.25)), 20)) + rank((ts_median(dollar_volume, 60) / ts_max(dollar_volume, 60))))", "mechanism": "Jump-robust inter-quartile idio drift plus a quarterly measure of how evenly trading value is spread, selecting stocks gaining steadily without volume bursts."},
+        {"name": "TRIM_IDIO200_LAG40_MINUS_DVSTD250", "expression": "(rank(delay(ts_mean(clip(demean(returns), -0.01, 0.01), 200), 40)) - rank(ts_std(log(dollar_volume), 250)))", "mechanism": "Long-horizon trimmed idio winners with stable yearly liquidity are institutionally anchored holdings whose drift continues."}
+      ]
+    }
+  ]
+}
