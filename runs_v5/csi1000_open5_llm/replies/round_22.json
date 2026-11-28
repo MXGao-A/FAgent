@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N201", "note": "Median idio day and average daily rank both flipped sign (2020 positive, 2019/2021 negative); top-decile frequency was empty. Typical-day relative strength is not priced. Abandon."},
+    {"node": "N202", "note": "Trend R-square, 52-week-high proximity and trend residual z-score all flipped sign; the residual z-score was strong in 2019 (0.057) but negative in 2021. Trend linearity and anchoring are unstable. Abandon."},
+    {"node": "N203", "note": "Light breakouts, heavy breakdowns and breakout hold rates were all unstable with |IC| <= 0.024. Breakout quality does not predict in CSI 1000. Abandon."},
+    {"node": "N204", "note": "Drought frequency and dvol skew flipped in 2021; the dvol quantile spread was strong (0.048/0.045/0.013, long bp positive) but 0.86 correlated with DVOL_CONCENTRATION120. The traded-value distribution shape is already covered."},
+    {"node": "N205", "note": "SURGE_UP_FREQ60 was accepted (IC 0.042/0.023/0.030) though its long bp is thin after 2019; surge-down was short-only and shrinking pullbacks weak. Only volume surges on up days carry signal."},
+    {"node": "N206", "note": "Close above the prior high crowded into TREND_SHARPE60; close below the prior low and the break balance flipped sign. Two-bar close breakouts repeat trend quality. Abandon."},
+    {"node": "N207", "note": "FILLED_GAPDOWN_FREQ120 was accepted with modest IC (-0.025/-0.028/-0.010) and long bp negative in 2021; unfilled gaps were weak or unstable. Gap persistence is a thin vein."},
+    {"node": "N208", "note": "Spike-after-board share was strong (0.041/0.049/0.023) but 0.73 correlated with POST_LIMITUP_VOL_JUMP230; two factors were too complex (depth 9). Board-timed attention is saturated; watch the depth."},
+    {"node": "N209", "note": "POST_SPIKE_DRIFT120 was accepted (2020 IC only -0.004); the non-board up tail crowded into IVOL60 and the spike downside share was -0.79 correlated with ATTN_SPIKE_COUNT120. Spike-conditioned idio returns are nearly mined."},
+    {"node": "N210", "note": "Post-board range expansion had strong IC (0.048/0.053/0.027) but was 0.78 correlated with POST_LIMITUP_VOL_JUMP230; the near-board range share copied NEARBOARD_ATTN120 and one factor was too complex. Range around boards repeats board attention."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Idiosyncratic performance conditional on the market regime: stocks that hold up on index crash days, or that lead on large-cap-driven up days with weak breadth, are held by patient investors and keep outperforming.",
+      "reason": "Behaviour on stress days shows who owns the stock and how forced selling hits it. Resilient stocks get less fire-sale pressure later and draw flows from investors looking for quality.",
+      "factors": [
+        {"name": "CRASH_DAY_IDIO120", "expression": "(ts_sum(where((index_ret < -0.015), (returns - mkt_ret), 0), 120) / (ts_sum((index_ret < -0.015), 120) + 1))", "mechanism": "Averages the stock's idio return on index crash days; stocks that hold up in crashes have resilient ownership and should outperform afterwards."},
+        {"name": "RALLY_DAY_IDIO120", "expression": "-((ts_sum(where((index_ret > 0.015), (returns - mkt_ret), 0), 120) / (ts_sum((index_ret > 0.015), 120) + 1)))", "mechanism": "Penalises stocks that overshoot on strong index rally days, a sign of high-beta retail chasing that later reverses, so stocks that rally calmly rank on top."},
+        {"name": "NARROW_RALLY_IDIO120", "expression": "(ts_sum(where(((index_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 120) / (ts_sum(((index_ret > 0) * (mkt_breadth < 0.5)), 120) + 1))", "mechanism": "Measures idio return on days when cap-weighted leaders rise but most stocks fall; stocks that join such institution-led days carry institutional demand and should keep winning."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetric market exposure: stocks with high upside capture and low downside capture relative to the equal-weighted pool, or whose correlation is concentrated on down-market days, are priced differently from symmetric-beta stocks.",
+      "reason": "Investors pay for convex market exposure and demand a premium for downside beta (Ang-Chen-Xing). Stocks with low downside capture are cheap to hold through drawdowns and attract defensive flows.",
+      "factors": [
+        {"name": "DOWNSIDE_CORR_GAP120", "expression": "(ts_corr(returns, min(mkt_ret, 0), 120) - ts_corr(returns, max(mkt_ret, 0), 120))", "mechanism": "Takes the correlation with down-market moves minus the correlation with up-market moves; stocks that are coupled mainly on the downside should earn a premium (or be avoided, depending on the learned sign)."},
+        {"name": "CAPTURE_SPREAD120", "expression": "((ts_sum(where((mkt_ret > 0), returns, 0), 120) / ts_sum(where((mkt_ret > 0), mkt_ret, 0), 120)) - (ts_sum(where((mkt_ret < 0), returns, 0), 120) / ts_sum(where((mkt_ret < 0), mkt_ret, 0), 120)))", "mechanism": "Subtracts the down-market capture ratio from the up-market capture ratio; top stocks gain more in rallies than they lose in selloffs, which signals persistent relative strength."},
+        {"name": "BETA_SHIFT20_120", "expression": "-(((ts_cov(returns, mkt_ret, 20) / (ts_cov(mkt_ret, mkt_ret, 20) + 1e-08)) - (ts_cov(returns, mkt_ret, 120) / (ts_cov(mkt_ret, mkt_ret, 120) + 1e-08))))", "mechanism": "Measures a recent jump in market beta relative to its 120-day level; a sudden rise in beta marks speculative crowding, so stocks whose beta has fallen should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon attention growth: a stock whose base liquidity has risen steadily over months is being slowly accumulated, while a short burst of traded value against a quiet year is retail froth that fades.",
+      "reason": "Gradual growth in the volume floor reflects new long-term holders. A sharp short-term surge in traded value relative to the annual mean reflects overreaction that reverses over the following weeks.",
+      "factors": [
+        {"name": "DVOL_GROWTH20_240", "expression": "-(log((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 240) + 1))))", "mechanism": "Takes the log ratio of monthly to annual traded value; stocks without a recent attention surge avoid the post-attention reversal and should rank on top."},
+        {"name": "VOL_FLOOR_RISE20_120", "expression": "(ts_quantile(volume, 20, 0.2) / (ts_quantile(volume, 120, 0.2) + 1))", "mechanism": "Compares the recent low-quantile volume with the half-year low quantile; a rising volume floor shows steady accumulation rather than spikes and should precede gains."},
+        {"name": "VOL_TREND_T60", "expression": "(ts_slope(log((volume + 1)), 60) / (ts_std(log((volume + 1)), 60) + 1e-06))", "mechanism": "Measures the trend in log volume per unit of its dispersion, a t-stat of trend; a smooth, persistent rise in interest marks informed accumulation, unlike noisy spikes."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing location and support: stocks that persistently close in the upper part of the daily range, above the prior day's midpoint, or that hold their lows on relative down days are supported by patient buyers.",
+      "reason": "Closing strength reflects end-of-day demand, often institutional. Higher lows on down days show that dips are absorbed, which predicts continuation over the next week.",
+      "factors": [
+        {"name": "CLV_MEAN60", "expression": "ts_mean(((close - low) / ((high - low) + 1e-06)), 60)", "mechanism": "Averages the close location value within each day's range; persistent closes near the high show end-of-day demand (or, with the learned sign, chasing that reverses)."},
+        {"name": "CLOSE_ABOVE_PRIOR_MID60", "expression": "ts_mean((close > ((delay(high, 1) + delay(low, 1)) / 2)), 60)", "mechanism": "Counts how often the close clears the previous day's range midpoint; frequent clears mean buyers keep defending prior value areas."},
+        {"name": "SUPPORTED_PULLBACK60", "expression": "ts_mean(((low > delay(low, 1)) * (returns < mkt_ret)), 60)", "mechanism": "Counts relative down days whose low stays above yesterday's low; pullbacks that hold support show dip absorption, and such stocks should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of discrete limit boards, test ordinary return streaks: runs of three or more consecutive up days or down days, without any price limit, reveal extrapolative retail trading and overreaction.",
+      "reason": "Extrapolative investors chase streaks. Long winning runs overshoot and losing runs undershoot, so streak frequency predicts reversal using only the sign of plain daily returns, not limit flags.",
+      "factors": [
+        {"name": "UP_STREAK3_FREQ120", "expression": "-(ts_mean((((returns > 0) * (delay(returns, 1) > 0)) * (delay(returns, 2) > 0)), 120))", "mechanism": "Counts the frequency of three-day winning streaks; stocks that seldom streak upward are less exposed to extrapolative overpricing and should outperform."},
+        {"name": "DOWN_STREAK3_FREQ120", "expression": "ts_mean((((returns < 0) * (delay(returns, 1) < 0)) * (delay(returns, 2) < 0)), 120)", "mechanism": "Counts the frequency of three-day losing streaks; repeated capitulation runs leave stocks oversold and set up a rebound."},
+        {"name": "STREAK_BALANCE120", "expression": "ts_mean(((((returns < 0) * (delay(returns, 1) < 0)) * (delay(returns, 2) < 0)) - (((returns > 0) * (delay(returns, 1) > 0)) * (delay(returns, 2) > 0))), 120)", "mechanism": "Takes the down-streak frequency minus the up-streak frequency, a net extrapolation pressure; stocks with more losing runs than winning runs are oversold and should rebound."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of daily idio risk asymmetry, test medium-term idiosyncratic momentum that skips the last month, and how consistent monthly idio gains are, at a 120-day scale.",
+      "reason": "Residual momentum without the short-term reversal month captures slow diffusion of firm-specific news. Consistency of monthly outperformance separates information-driven trends from single jumps.",
+      "factors": [
+        {"name": "IDIO_MOM_SKIP20", "expression": "delay(ts_sum((returns - mkt_ret), 100), 20)", "mechanism": "Sums idio returns from month -5 to month -1, skipping the latest month; residual momentum reflects slow news diffusion, so past idio winners should keep winning."},
+        {"name": "IDIO_MONTH_WINRATE120", "expression": "ts_mean((ts_sum((returns - mkt_ret), 20) > 0), 120)", "mechanism": "Measures the share of rolling 20-day windows with positive idio return; consistent monthly outperformers have steady fundamental demand rather than one-off jumps."},
+        {"name": "IDIO_ACCEL20_120", "expression": "-((ts_sum((returns - mkt_ret), 20) - (ts_sum((returns - mkt_ret), 120) / 6)))", "mechanism": "Takes the latest month's idio return minus the average month of the half-year; stocks that lag their own trend recently are short-term oversold within a longer trend and should rebound."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of single-session whipsaws, test volatility regime position: where the current range and idio volatility sit relative to the stock's own recent history (compression versus expansion).",
+      "reason": "Volatility expansion against a stock's own history marks attention shocks and speculative episodes that later disappoint. Compressed volatility marks neglected stocks that earn a premium.",
+      "factors": [
+        {"name": "RANGE_COMPRESS5_60", "expression": "-((ts_mean(((high / low) - 1), 5) / (ts_mean(((high / low) - 1), 60) + 1e-06)))", "mechanism": "Divides the weekly average range by the quarterly average; stocks in a compressed regime avoid the reversal that follows range blowouts and should rank on top."},
+        {"name": "IVOL_PCTL120", "expression": "-(ts_rank(ts_std((returns - mkt_ret), 10), 120))", "mechanism": "Takes the percentile of current two-week idio volatility in its own 120-day history; a low self-relative vol means the stock is out of a speculative phase."},
+        {"name": "RANGE_ZSCORE20_120", "expression": "-(ts_zscore(ts_mean(((high / low) - 1), 20), 120))", "mechanism": "Takes the z-score of the monthly average range against its half-year history; a monthly range below its norm signals calm accumulation rather than contested trading."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N23",
+      "hypothesis": "Range feedback around limit events and big non-limit moves: wide contested ranges on the day before a limit-up, wide ranges after a limit-down, and big up days with wider ranges than big down days mark speculative instability.",
+      "reason": "Contested ranges around extreme days show disagreement and distribution, and stocks with explosive up-day ranges are lottery-like. Both predict poor forward returns, while stable stocks win.",
+      "factors": [
+        {"name": "PRE_BOARD_RANGE240", "expression": "-((ts_sum(where((limit_up > 0.5), ((delay(high, 1) / delay(low, 1)) - 1), 0), 240) / (ts_sum(limit_up, 240) + 1)))", "mechanism": "Averages the prior-day range before each limit-up; boards that follow wide contested sessions are pump-style speculation, so stocks without them rank on top."},
+        {"name": "POST_LIMITDOWN_RANGE240", "expression": "(ts_sum(where((delay(limit_down, 1) > 0.5), ((high / low) - 1), 0), 240) / (ts_sum(delay(limit_down, 1), 240) + 1))", "mechanism": "Averages the range on the day after a limit-down; a wide range after a crash shows active two-sided capitulation that clears supply and precedes a rebound."},
+        {"name": "BIGMOVE_RANGE_ASYM120", "expression": "-((ts_sum(where(((returns > 0.05) * (1 - limit_up)), ((high / low) - 1), 0), 120) / (ts_sum(where((returns < -0.05), ((high / low) - 1), 0), 120) + 0.001)))", "mechanism": "Takes the total range on big non-board up days relative to big down days; low explosive-upside range share marks non-lottery stocks that should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N14",
+      "hypothesis": "Asymmetric idio outcomes timed around attention: the week-long idio drift after volume spikes, the ordering of best and worst idio days, and contemporaneous idio return-abnormal volume coupling separate informed from lottery attention.",
+      "reason": "If spikes are followed by weekly idio gains, the attention is informed and recurs. If spikes coincide with idio up days, it is retail lottery demand that later fades.",
+      "factors": [
+        {"name": "POST_SPIKE_WEEK_IDIO180", "expression": "(ts_sum(where(delay((volume > (2 * ts_median(volume, 60))), 5), (pct_change(close, 5) - ts_sum(mkt_ret, 5)), 0), 180) / (ts_sum(delay((volume > (2 * ts_median(volume, 60))), 5), 180) + 1))", "mechanism": "Averages the idio return in the week after each volume spike; stocks whose spikes are followed by gains have informed attention that tends to repeat."},
+        {"name": "BEST_WORST_ORDER60", "expression": "(ts_argmax((returns - mkt_ret), 60) - ts_argmin((returns - mkt_ret), 60))", "mechanism": "Compares the age of the best idio day with the age of the worst; a positive value means the worst day is more recent, so the stock is past its lottery spike and in a fresh dip that should revert."},
+        {"name": "IDIO_ABVOL_CORR120", "expression": "-(ts_corr((returns - mkt_ret), (volume / (ts_median(volume, 60) + 1)), 120))", "mechanism": "Correlates idio return with abnormal volume on the same day; a strong positive coupling is retail lottery buying that fades, so low-coupling stocks should rank on top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N145", "second_parent": "N14",
+      "hypothesis": "Timing and attention of below-board whipsaws: how recently the stock printed its largest failed surge or dip recovery, and how much abnormal volume its failed surges drew.",
+      "reason": "A recent failed surge leaves trapped buyers who sell into strength for weeks, and heavy volume on failed surges marks distribution. Recent dip recoveries show absorbed panic.",
+      "factors": [
+        {"name": "SURGE_FAIL_AGE120", "expression": "ts_argmax((((high / delay(close, 1)) - 1) * (returns < 0)), 120)", "mechanism": "Counts the days since the largest intraday surge that closed down; a failed surge long ago means its trapped supply has cleared, so those stocks should outperform."},
+        {"name": "DIP_RECOVER_AGE120", "expression": "ts_argmax(((1 - (low / delay(close, 1))) * (returns > 0)), 120)", "mechanism": "Counts the days since the deepest intraday dip that closed up; the learned sign shows whether a recent absorbed panic predicts follow-through demand."},
+        {"name": "FAILED_SURGE_ATTN120", "expression": "(ts_sum(where((((high / delay(close, 1)) > 1.05) * (returns < 0)), (volume / ts_median(volume, 60)), 0), 120) / (ts_sum((((high / delay(close, 1)) > 1.05) * (returns < 0)), 120) + 1))", "mechanism": "Averages abnormal volume on failed-surge days; heavy volume on failed surges means large holders distributed into retail chasing, so stocks with light failed surges should rank on top."}
+      ]
+    }
+  ]
+}
