@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N61", "note": "Small-minus-large style exposure did not hold: the style-spread correlation and index beta gap had IC 0.03 in 2019-2020 but flipped in 2021, and breadth sensitivity was weak. Abandon style-spread exposure."},
+    {"node": "N62", "note": "Wick measures have decent IC (upper wick 0.03-0.05) but every variant was short-only (negative long bp in 2019-2020). Candle-wick structure picks losers, not winners."},
+    {"node": "N63", "note": "Annual and quarterly return seasonality flipped sign or was near zero (|IC| <= 0.03 and not stable). Seasonality is not priced in CSI 1000. Abandon."},
+    {"node": "N64", "note": "Suspension count and listing age were weak (|IC| < 0.015), and age-scaled vol was 0.88 correlated with IVOL60. Seasoning adds nothing beyond low volatility."},
+    {"node": "N65", "note": "VWAP wick asymmetry was short-only, the 20d high giveback crowded into IVOL60 (0.52), and weekly tail sums flipped sign. Intraday asymmetry around VWAP is exhausted."},
+    {"node": "N66", "note": "Only quiet-day idio drift passed, and it is weak (IC 0.01/0.03/0.006, long bp negative in 2019 and 2021). The volume-weighted body copied ROC0 and the rank PV correlation flipped sign."},
+    {"node": "N67", "note": "Range sensitivity to absolute index moves passed (IC -0.04/-0.016/-0.016, mixed long side). Co-skewness was unstable and market-vol feedback weak, so only range-to-market sensitivity carries signal."},
+    {"node": "N68", "note": "Signed volume-peak recency worked: both up-volume and down-volume peak ages were accepted with positive long bp every year (down-volume age 11-15 bp). The peak-gap difference was a structural copy."},
+    {"node": "N69", "note": "Downside range feedback either crowded into TREND_SHARPE60 (0.65) or was unstable or weak. Range-direction feedback is closed."},
+    {"node": "N70", "note": "Illiquidity rebuild (20/120 Amihud ratio) passed with IC rising to 0.044 but a near-zero long side. Impact-peak age was unstable and the dollar-volume trough age was short-only."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight versus intraday tug of war: in A-shares, overnight returns reflect retail auction demand and intraday returns reflect institutional trading, so how a stock's return splits between these two sessions predicts its future returns.",
+      "reason": "Lou, Polk and Skouras show that the overnight and intraday components carry opposite clienteles and persist. Stocks bid up overnight by retail attention tend to reverse, and stocks whose gains come during the day tend to keep rising.",
+      "factors": [
+        {"name": "OVERNIGHT_DRIFT60", "expression": "-(ts_mean((returns - ((close - open) / open)), 60))", "mechanism": "Close-to-close minus open-to-close return approximates the overnight return. Stocks with low cumulative overnight gains are not inflated by retail auction demand, so they should outperform."},
+        {"name": "OVN_INTRA_CORR60", "expression": "-(ts_corr((returns - ((close - open) / open)), ((close - open) / open), 60))", "mechanism": "A strongly negative overnight-intraday correlation means daytime traders correct the overnight moves. A low correlation (high factor value) flags stocks where the two clienteles agree, so prices are less noisy."},
+        {"name": "OVN_VOL_SHARE60", "expression": "-((ts_std((returns - ((close - open) / open)), 60) / (ts_std(((close - open) / open), 60) + 1e-06)))", "mechanism": "Measures the overnight share of total volatility. Stocks whose risk is not concentrated in the speculative overnight session should hold better winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price efficiency: stocks whose returns are serially correlated, or whose weekly variance departs from the random-walk benchmark, are slow to absorb information or carry noise-trader overreaction.",
+      "reason": "Negative autocorrelation and a low variance ratio indicate liquidity-driven noise that will keep reverting. Stocks with efficient prices carry less noise and should earn better risk-adjusted forward returns.",
+      "factors": [
+        {"name": "RET_AUTOCORR60", "expression": "-(ts_corr(returns, delay(returns, 1), 60))", "mechanism": "Daily first-order autocorrelation measures how efficient the price is. The predictive sign picks stocks whose moves are information rather than bid-ask or overreaction noise."},
+        {"name": "VARIANCE_RATIO120", "expression": "(ts_std(pct_change(close, 5), 120) / ((ts_std(returns, 120) * 2.236) + 1e-06))", "mechanism": "The ratio of weekly to scaled daily volatility is above 1 for trending prices and below 1 for mean-reverting ones. It separates persistent-information stocks from noise-dominated ones."},
+        {"name": "WEEKLY_AUTOCORR120", "expression": "-(ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 120))", "mechanism": "Autocorrelation of non-overlapping consecutive weekly returns tests reversal or continuation at the holding horizon. The ranking favors stocks whose weekly moves are not followed by systematic reversals."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: the gap between the current price and the volume-weighted cost basis of recent buyers drives disposition-effect selling (when holders have gains) or a supply overhang (when holders are trapped at losses).",
+      "reason": "Grinblatt and Han show that the disposition effect makes stocks with unrealized gains underreact and then drift up, while trapped buyers at high prices create selling pressure on any rebound.",
+      "factors": [
+        {"name": "CGO_VWAP60", "expression": "((close - (ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1))) / close)", "mechanism": "The distance of the close above the 60-day volume-weighted cost basis proxies unrealized gains. Stocks with high gains face disposition-driven underreaction that later resolves upward."},
+        {"name": "TRAPPED_VOLUME_CORR120", "expression": "-(ts_corr(vwap, dollar_volume, 120))", "mechanism": "A strong positive price-volume level correlation means most turnover happened at high prices, leaving trapped holders who sell into rallies. Low correlation means little overhead supply."},
+        {"name": "CGO_MEDIAN_COST120", "expression": "((close / ts_median(vwap, 120)) - 1)", "mechanism": "The position relative to the median traded price over half a year is a robust cost-basis anchor. It captures overhang at a longer horizon than the 60-day volume-weighted basis."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regime shifts: a stock whose recent volatility is high relative to its own long-run level, or whose recent maximum return is extreme relative to its normal risk, is in a temporary speculative regime that tends to unwind.",
+      "reason": "Retail lottery demand concentrates in stocks entering high-volatility regimes and inflates their prices. When the regime normalizes they underperform, while stocks in calming regimes recover.",
+      "factors": [
+        {"name": "VOL_REGIME20_120", "expression": "-((ts_std(returns, 20) / (ts_std(returns, 120) + 1e-06)))", "mechanism": "Short- to long-horizon volatility ratio, which is scale-free so it differs from the volatility level. Stocks whose risk is falling relative to their own history should outperform."},
+        {"name": "VOL_POSITION120", "expression": "-(ts_rank(ts_std(returns, 20), 120))", "mechanism": "The rank of current 20-day volatility within its own 120-day history flags a stock at a local volatility peak. Low-rank stocks are past their speculative episode."},
+        {"name": "SCALED_MAX20", "expression": "-((ts_max(returns, 20) / (ts_std(returns, 120) + 1e-06)))", "mechanism": "The recent maximum return scaled by long-run volatility isolates abnormal lottery-like spikes from normally volatile stocks. Stocks without such spikes avoid the post-lottery reversal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Participation asymmetry across market states: instead of a stock's own return distribution, how its trading activity and range behave on market-down days versus market-up days reveals whether its holders panic-sell with the crowd.",
+      "reason": "Stocks whose traded value and range surge when the market falls have fragile, sentiment-driven holders, and their prices get pushed below value with slow recovery. Stocks traded mainly on up-market days attract buyers rather than panic.",
+      "factors": [
+        {"name": "DOWNMKT_DVOL_SHARE60", "expression": "-((ts_sum(where((mkt_ret < 0), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1)))", "mechanism": "The share of traded value that occurs on market-down days measures panic participation. Stocks with a low share have stable holder bases and should outperform."},
+        {"name": "DOWNMKT_RANGE_SHARE60", "expression": "-((ts_sum(where((mkt_ret < 0), ((high - low) / open), 0), 60) / (ts_sum(((high - low) / open), 60) + 1e-06)))", "mechanism": "The share of intraday range spent on market-down days captures stress-driven volatility. Low values pick stocks whose volatility is not driven by market fear."},
+        {"name": "UPDOWN_MKT_DVOL_RATIO60", "expression": "(ts_mean(where((mkt_ret > 0), dollar_volume, 0), 60) / (ts_mean(where((mkt_ret < 0), dollar_volume, 0), 60) + 1))", "mechanism": "The ratio of traded value on market-up to market-down days measures buyer-driven participation. High ratios mark stocks that attract demand in good markets rather than forced selling in bad ones."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Auction-event recency: instead of volume spikes, the time since a stock's most extreme opening-auction gap or VWAP jump dates its last overnight attention shock, and old shocks have finished their reversal.",
+      "reason": "Overnight gaps beyond the previous range are driven by retail news reaction in the call auction. Recent extreme gaps are still being unwound, while stocks long past their last auction shock have stable prices.",
+      "factors": [
+        {"name": "GAPUP_PEAK_AGE120", "expression": "ts_argmax((open / delay(high, 1)), 120)", "mechanism": "Days since the largest open above the previous day's high. A long time since the gap-up means the retail attention spike has decayed, so no reversal is pending."},
+        {"name": "GAPDOWN_PEAK_AGE120", "expression": "-(ts_argmin((open / delay(low, 1)), 120))", "mechanism": "Days since the largest open below the previous day's low. The predictive sign tells whether a recent capitulation gap precedes a rebound or a continued slide."},
+        {"name": "VWAP_JUMP_AGE120", "expression": "ts_argmax((vwap / delay(vwap, 1)), 120)", "mechanism": "Days since the largest jump in the average traded price, which dates the day most volume repriced upward. It is a volume-weighted event age that differs from close-based return peaks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N23", "second_parent": "",
+      "hypothesis": "Intraday price-discovery dynamics: instead of range-return feedback, whether the session's early direction (open to VWAP) continues into the close and whether afternoon pressure carries into the next day shows informed versus noise trading.",
+      "reason": "When late-session trading confirms early moves, prices reflect information. When it reverses them, or when intraday moves reverse the next day, liquidity noise dominates and prices are less reliable.",
+      "factors": [
+        {"name": "INTRADAY_AUTOCORR60", "expression": "-(ts_corr(((close - open) / open), delay(((close - open) / open), 1), 60))", "mechanism": "Autocorrelation of daily open-to-close returns shows whether intraday flows reverse the next session. The predictive sign favors stocks without noise-driven reversal."},
+        {"name": "EARLY_LATE_CORR60", "expression": "ts_corr(((vwap - open) / open), ((close - vwap) / vwap), 60)", "mechanism": "Correlation between the open-to-VWAP and VWAP-to-close legs measures within-day continuation. High values indicate informed persistent flows that should keep pushing the price."},
+        {"name": "LATE_PRESSURE_CARRY60", "expression": "ts_corr(((vwap - open) / open), delay(((close - vwap) / vwap), 1), 60)", "mechanism": "Tests whether yesterday's late-session pressure carries into today's early trading. Stocks where closing demand is followed through are favored over those where it fades."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N4",
+      "hypothesis": "The shape of idiosyncratic downside risk, not its level: among stocks, those whose idiosyncratic left tail is mild relative to their overall idiosyncratic volatility, and whose downside risk is not rising, are true low-risk winners.",
+      "reason": "Scaling the tail by its own volatility removes the plain low-vol effect already in IVOL60. What remains is crash-proneness and changes in downside risk, which investors underprice.",
+      "factors": [
+        {"name": "SCALED_LEFT_TAIL120", "expression": "(ts_quantile((returns - mkt_ret), 120, 0.05) / (ts_std((returns - mkt_ret), 120) + 1e-06))", "mechanism": "The 5% idio quantile in volatility units measures tail heaviness independent of the risk level. Stocks with thin left tails have lower crash risk and should outperform."},
+        {"name": "DOWNSIDE_IVOL_REGIME20_120", "expression": "-((ts_std(min((returns - mkt_ret), 0), 20) / (ts_std(min((returns - mkt_ret), 0), 120) + 1e-06)))", "mechanism": "Recent versus long-run downside semivolatility isolates stocks whose downside risk is currently abating. These recover as forced selling ends."},
+        {"name": "LOSS_VOLUME_CORR60", "expression": "-(ts_corr(min((returns - mkt_ret), 0), dollar_volume, 60))", "mechanism": "The sign of this correlation shows whether idiosyncratic losses come with heavy traded value (informed selling) or on thin volume (liquidity noise). The ranking favors stocks whose losses are noise that will revert."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N23", "second_parent": "N4",
+      "hypothesis": "Persistence and trend of risk: combining volatility clustering with the low-risk anomaly, stocks whose idiosyncratic risk is not persistent at the weekly scale, and whose range and idiosyncratic vol are trending down, are low-risk winners.",
+      "reason": "Persistent or rising risk keeps lottery investors involved and depresses future returns. Fading, non-clustered risk signals that uncertainty is resolving, which the market rewards with a delay.",
+      "factors": [
+        {"name": "WEEKLY_IVOL_PERSIST120", "expression": "-(ts_corr(ts_std((returns - mkt_ret), 5), delay(ts_std((returns - mkt_ret), 5), 5), 120))", "mechanism": "Correlation of consecutive non-overlapping weekly idio vols measures risk clustering at the holding horizon. Low persistence picks stocks whose shocks fade quickly."},
+        {"name": "RANGE_REGIME20_120", "expression": "-((ts_mean(((high - low) / open), 20) / (ts_mean(((high - low) / open), 120) + 1e-06)))", "mechanism": "The short- to long-run intraday range ratio is scale-free, so it is not the range level. Stocks with compressing ranges are leaving a speculative episode."},
+        {"name": "IVOL_TREND120", "expression": "-(ts_slope(ts_std((returns - mkt_ret), 20), 120))", "mechanism": "The slope of rolling 20-day idio vol over half a year captures the direction of risk. Stocks with declining idiosyncratic risk should outperform those with rising risk."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N46",
+      "hypothesis": "Recency of cross-sectional and flow-weighted events: the time since a stock's peak attention rank, its peak closing-pressure day, or its largest signed money flow dates the last episode of retail interest.",
+      "reason": "Attention episodes inflate prices and then decay. Measuring their age with cross-sectional rank, closing pressure and signed dollar flow gives event clocks that differ from the raw volume and return peaks already in the library.",
+      "factors": [
+        {"name": "ATTN_RANKPEAK_AGE120", "expression": "ts_argmax(rank(dollar_volume), 120)", "mechanism": "Days since the stock's highest cross-sectional traded-value rank, which removes market-wide volume waves. Stocks long past their peak relative attention avoid the post-attention reversal."},
+        {"name": "CLOSE_PREM_PEAK_AGE120", "expression": "ts_argmax(((close - vwap) / vwap), 120)", "mechanism": "Days since the strongest end-of-day markup above VWAP dates the last speculative closing push. Recent pushes tend to reverse, and old ones do not."},
+        {"name": "SIGNED_FLOW_PEAK_AGE120", "expression": "ts_argmax((dollar_volume * (returns - mkt_ret)), 120)", "mechanism": "Days since the largest dollar-weighted idiosyncratic gain combines the volume and return events into one money-flow shock. A stale shock means the buying frenzy has fully unwound."}
+      ]
+    }
+  ]
+}

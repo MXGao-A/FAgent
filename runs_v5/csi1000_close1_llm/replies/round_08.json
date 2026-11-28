@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N61", "note": "Price delay works only as a gap between lagged and same-day index correlation (PRICE_DELAY_GAP120 joined, long bp positive every year); raw lagged-market correlations at daily or weekly scale are noise."},
+    {"node": "N62", "note": "Intraday-minus-overnight mean return over 120 days joined with a stable negative IC; the overnight share was too deep and the overnight-intraday lead correlation is just below threshold."},
+    {"node": "N63", "note": "Age alone is weak but age net of limit-up history joined (IC 0.025-0.036, long bp positive every year); age minus liquidity rank restates DV_LEVEL60."},
+    {"node": "N64", "note": "Stock-specific reversal tendency is consistently negative but just under the 0.015 threshold in all three forms; the branch is weak, prune."},
+    {"node": "N65", "note": "Range sensitivity to absolute index moves joined (IC -0.012 to -0.032, long bp negative in 2020); breadth-based and down-market range shares are sign-unstable."},
+    {"node": "N66", "note": "Where in the range the close and traded value settle (CLV-based money flow) is weak or unstable; close-location measures carry little signal, prune."},
+    {"node": "N67", "note": "Best node of round 7: all three directional volume-expansion factors joined with stable IC and positive long bp in most years; volume-direction counting is productive."},
+    {"node": "N68", "note": "Only the 120-day slope of the range-per-liquidity rank joined (negative long bp in 2019-2020); rank std and short rank-gap versions are unstable."},
+    {"node": "N69", "note": "Abnormal-volume vs relative-return rank correlation joined; price vs abnormal volume is just below threshold and loud-day price position is crowded into TREND_QUALITY60."},
+    {"node": "N70", "note": "Weekly price-level vs range or depth correlations are weak or unstable; the weekly horizon kills the depth signal, prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Style exposure: stocks whose relative returns co-move with the large-cap-minus-equal-weight spread (index_ret - mkt_ret) behave like quality large caps, while stocks loading on breadth rather than mean return are herding-driven.",
+      "reason": "In CSI 1000 the small/speculative style is crowded and mean-reverts; stocks with large-cap-like style exposure are less overpriced by retail flows.",
+      "factors": [
+        {"name": "SIZE_SPREAD_CORR60", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60)", "mechanism": "High correlation of relative return with the index-minus-equal-weight spread marks large-cap-like stocks, which should beat speculative small-style names."},
+        {"name": "WEEKLY_SIZE_SPREAD_CORR120", "expression": "ts_corr(ts_sum((returns - mkt_ret), 5), ts_sum((index_ret - mkt_ret), 5), 120)", "mechanism": "Weekly version of the style loading reduces daily noise; top-ranked stocks track the large-cap style and avoid small-cap speculative reversals."},
+        {"name": "BREADTH_MINUS_MKT_CORR60", "expression": "-((ts_corr(returns, mkt_breadth, 60) - ts_corr(returns, mkt_ret, 60)))", "mechanism": "Stocks that move with the count of rising names more than with the average return are herding-driven; low herding sensitivity ranks top and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery MAX effect (Bali-Cakici-Whitelaw): stocks with extreme recent single-day gains relative to their normal volatility are overpriced by lottery-seeking investors.",
+      "reason": "Retail investors overpay for stocks offering occasional huge daily payoffs, so these stocks underperform; scaling by volatility keeps it apart from the volatility family.",
+      "factors": [
+        {"name": "MAX_IDIO_RET20", "expression": "-(ts_max((returns - mkt_ret), 20))", "mechanism": "The largest market-adjusted daily gain in a month measures lottery appeal; stocks without such spikes rank top and avoid lottery overpricing."},
+        {"name": "MAX_MIN_ASYM20", "expression": "-((ts_max(returns, 20) + ts_min(returns, 20)))", "mechanism": "Positive asymmetry between the best and worst day signals right-tail lottery payoffs; stocks whose worst day outweighs the best rank top as oversold."},
+        {"name": "MAX_TAIL_SCALED60", "expression": "-((ts_quantile(returns, 60, 0.95) / (ts_std(returns, 60) + 1e-06)))", "mechanism": "The upper-tail return in units of volatility isolates lottery shape from volatility level; low scaled tails rank top and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday timing of trading: when the volume-weighted price sits far above the open (morning buying pressure) versus far below the close (late buying), it reveals who trades: retail chase early, institutions accumulate late.",
+      "reason": "Morning chasing by retail reverses while late-session institutional accumulation persists, so the location of vwap within the day predicts returns.",
+      "factors": [
+        {"name": "MORNING_DRIVE20", "expression": "-(ts_mean(log((vwap / open)), 20))", "mechanism": "A vwap persistently above the open means buying concentrated early in the session by retail chasers; stocks without that drive rank top."},
+        {"name": "VWAP_RANGE_POS20", "expression": "-(ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 20))", "mechanism": "Volume settling near the day's high means buyers pay up; stocks whose traded value settles near the low are accumulated cheaply and should outperform."},
+        {"name": "LATE_MINUS_EARLY60", "expression": "(ts_mean(log((close / vwap)), 60) - ts_mean(log((vwap / open)), 60))", "mechanism": "Gains made after the average trade (late) versus before it (early) separate institutional from retail demand; high late-minus-early ranks top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Downside price-limit and crash events: stocks that often hit the down limit, crash by more than 5%, or touch near the up limit but fail to close there are distressed or pump-and-dump targets.",
+      "reason": "Failed limit-up attempts and frequent crashes mark manipulated or distressed names whose prices keep deflating, so avoiding them improves the long side.",
+      "factors": [
+        {"name": "LIMITDOWN_FREQ120", "expression": "-(ts_mean(limit_down, 120))", "mechanism": "Frequent limit-down closes mark distressed or deflating speculative stocks; stocks without them rank top."},
+        {"name": "BROKEN_BOARD_FREQ60", "expression": "-(ts_mean(((high > (delay(close, 1) * 1.09)) * (limit_up < 1)), 60))", "mechanism": "Touching near the up limit without closing there signals failed pumps where speculators unload; stocks without broken boards rank top."},
+        {"name": "CRASH_FREQ60", "expression": "-(ts_mean((returns < -0.05), 60))", "mechanism": "Frequent large daily drops reveal fragile, crash-prone stocks with ongoing selling pressure; stocks that rarely crash should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure intraday excursion asymmetry: how far prices spike above versus dip below the open and body each day, revealing intraday buying support versus speculative spikes.",
+      "reason": "Persistent lower shadows show dip buyers supporting the stock, while upside excursions that fade show speculative spikes being sold into, so the asymmetry predicts returns.",
+      "factors": [
+        {"name": "SEMIRANGE_ASYM60", "expression": "-(ts_mean((log((high / open)) - log((open / low))), 60))", "mechanism": "Upside excursions from the open exceeding downside ones mark speculative spikes; stocks with downside-dominated excursions rank top as oversold intraday."},
+        {"name": "LOWER_SHADOW_SUPPORT60", "expression": "ts_mean(log((min(open, close) / low)), 60)", "mechanism": "Long lower shadows mean intraday dips are bought back, signalling latent demand; high support ranks top."},
+        {"name": "UPPER_SHADOW_DV_CORR60", "expression": "-(ts_corr(log((high / max(open, close))), rank(dollar_volume), 60))", "mechanism": "Upper shadows on heavy-volume days mark distribution by sellers into spikes; stocks without that link rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of the direction of volume changes, measure the shape of the volume distribution itself: bursty, right-skewed trading versus steady, drying-up trading.",
+      "reason": "Bursty volume reflects episodic attention that overprices stocks, while steady or drying volume reflects neglect that is later rewarded.",
+      "factors": [
+        {"name": "DV_SKEW60", "expression": "-(ts_skew(log((dollar_volume + 1)), 60))", "mechanism": "Right-skewed traded value means occasional attention bursts; stocks with low volume skew rank top and avoid attention-driven overpricing."},
+        {"name": "DV_DRYUP20_120", "expression": "-(log(((ts_min(dollar_volume, 20) + 1) / (ts_mean(dollar_volume, 120) + 1))))", "mechanism": "A recent volume floor far below the long-run mean marks neglected stocks whose selling has dried up; they rank top and should rebound."},
+        {"name": "DV_MEDIAN_MEAN60", "expression": "(ts_median(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1))", "mechanism": "A median close to the mean means trading is steady rather than dominated by spikes; steady-volume stocks rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N36", "second_parent": "",
+      "hypothesis": "Instead of range per unit traded value, measure the resilience of liquidity: how quickly a stock's traded value recovers after a liquidity drop and how low it falls relative to its own history.",
+      "reason": "Stocks whose liquidity is fragile (deep, persistent drops) carry a liquidity-risk premium mispriced by retail, and resilient-liquidity stocks attract steady institutional demand.",
+      "factors": [
+        {"name": "DV_PERSIST60", "expression": "ts_corr(dollar_volume, delay(dollar_volume, 5), 60)", "mechanism": "High weekly autocorrelation of traded value means stable, persistent liquidity rather than transient spikes; stable-liquidity stocks rank top."},
+        {"name": "DV_RANK_DRAWDOWN120", "expression": "(ts_mean(rank(dollar_volume), 20) - ts_max(rank(dollar_volume), 120))", "mechanism": "A small fall from the peak liquidity rank means attention has not collapsed after a spike; large drawdowns mark faded hype that keeps deflating."},
+        {"name": "DV_ZSCORE_MEAN20", "expression": "-(ts_mean(ts_zscore(dollar_volume, 60), 20))", "mechanism": "Persistently above-normal traded value over a month marks attention overpricing; stocks trading below their norm rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N42",
+      "hypothesis": "Combine return-volatility co-movement with liquidity-rank dynamics: stocks whose returns rise together with their cross-sectional illiquidity or range rank, or whose liquidity rank jumps after gains, are speculative.",
+      "reason": "Speculative stocks rally as they become more volatile and climb the attention ranking, then reverse; normal stocks show the opposite pattern.",
+      "factors": [
+        {"name": "RET_ILLIQRANK_CORR60", "expression": "-(ts_corr(rank(returns), (rank(log((high / low))) - rank(dollar_volume)), 60))", "mechanism": "Returns co-moving with the range-minus-liquidity rank signal speculative behaviour; negative co-movement ranks top."},
+        {"name": "LAGRET_DVRANK_CHG_CORR60", "expression": "-(ts_corr(delay(returns, 1), delta(rank(dollar_volume), 5), 60))", "mechanism": "Liquidity rank climbing after gains marks attention chasing; stocks whose ranking does not chase returns rank top."},
+        {"name": "WEEKLY_RET_RANGERANK_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), ts_mean(rank(log((high / low))), 5), 120))", "mechanism": "Weekly returns rising together with the cross-sectional range rank is the inverse leverage effect of speculative stocks; normal stocks rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N36", "second_parent": "N42",
+      "hypothesis": "Combine market depth with liquidity-rank dynamics: the trajectory of a stock's cross-sectional depth rank (liquidity rank minus range rank) reveals improving or deteriorating depth.",
+      "reason": "Stocks whose depth is improving relative to the pool are being absorbed by patient capital, while deteriorating depth precedes price weakness.",
+      "factors": [
+        {"name": "DEPTH_RANK_SHIFT10_120", "expression": "(ts_mean((rank(dollar_volume) - rank(log((high / low)))), 10) - ts_mean((rank(dollar_volume) - rank(log((high / low)))), 120))", "mechanism": "A recent rise in depth rank above its long-run level means liquidity improving without range expansion; improving-depth stocks rank top."},
+        {"name": "RANGE_DV_RANKCORR120", "expression": "-(ts_corr(rank(log((high / low))), rank(dollar_volume), 120))", "mechanism": "When range rank and liquidity rank move together, volume comes with price disruption (thin depth); stocks decoupling them rank top."},
+        {"name": "DEPTH_RANK_MIN60", "expression": "ts_min((rank(dollar_volume) - rank(log((high / low)))), 60)", "mechanism": "The worst depth-rank episode in a quarter measures depth fragility; stocks that never became thin rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N67", "second_parent": "N21",
+      "hypothesis": "Combine volume-direction counting with loud-day reversal: relative returns earned on volume-expansion days are attention-driven and reverse, while loud down days mark capitulation that is followed by recovery.",
+      "reason": "Gains on rising volume reflect chasing and losses on loud days reflect forced selling, both of which revert.",
+      "factors": [
+        {"name": "DVUP_DAY_RELRET60", "expression": "-(ts_mean(where((dollar_volume > delay(dollar_volume, 1)), (returns - mkt_ret), 0), 60))", "mechanism": "Relative gains made on volume-expansion days are chased and reverse; stocks with low volume-expansion gains rank top."},
+        {"name": "DVDOWN_MINUS_DVUP_RET60", "expression": "(ts_mean(where((dollar_volume < delay(dollar_volume, 1)), (returns - mkt_ret), 0), 60) - ts_mean(where((dollar_volume > delay(dollar_volume, 1)), (returns - mkt_ret), 0), 60))", "mechanism": "Stocks that gain on contracting volume and not on expanding volume have quiet informed demand; high values rank top."},
+        {"name": "LOUD_DOWN_FREQ60", "expression": "ts_mean(((returns < mkt_ret) * (dollar_volume > ts_quantile(dollar_volume, 60, 0.8))), 60)", "mechanism": "Frequent underperformance on top-quintile volume days marks capitulation selling that overshoots; these stocks rank top for the rebound."}
+      ]
+    }
+  ]
+}
