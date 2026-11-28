@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N281", "note": "Exposure to the index-minus-pool style spread is unstable or weak (|IC| <= 0.012, sign flips); size/style beta inside the pool carries no signal; prune."},
+    {"node": "N282", "note": "Support on market stress days is strong (low rebound IC 0.025-0.035, high fade 0.021-0.031) but crowded into the full DV_LEVEL60 and WEEKLY_MKT_CORR120 families; theme covered."},
+    {"node": "N283", "note": "Tail width and central mass are weak (|IC| <= 0.013); the upper-tail quantile has IC ~0.018 but no long side (short_only); prune."},
+    {"node": "N284", "note": "Breadth exposure flips sign; broad-rally fall frequency is decent (IC ~0.016) but crowded into the full WEEKLY_MKT_CORR120 family; prune."},
+    {"node": "N285", "note": "Behaviour around systemic crashes and rallies is weak or unstable (|IC| <= 0.011); prune."},
+    {"node": "N286", "note": "Open-at-extreme frequencies are weak or unstable (|IC| <= 0.009); prune."},
+    {"node": "N287", "note": "Volume responses to past gains and attention elasticity just miss (0.011-0.0147), and the 2020/2021 IC fades; prune."},
+    {"node": "N288", "note": "Depth-change-conditioned excess returns and frequencies are weak or unstable (|IC| <= 0.010); prune."},
+    {"node": "N289", "note": "ABSORBED_RET20 joined (IC -0.013 to -0.018), but the fragile counterpart and the sign-corr version are noise; only the absorbed short-horizon version works."},
+    {"node": "N290", "note": "Weekly leverage with volume growth and downside volume coupling are weak (|IC| 0.008-0.013); prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital-gains overhang: when price sits well above the volume-weighted cost basis of recent holders, many of them hold unrealised gains and sell (disposition effect). When price sits below the cost basis, trapped holders anchor and selling pressure is low.",
+      "reason": "Disposition-driven selling of winners and reluctance to realise losses create predictable supply that reverses the price gap from the cost basis, especially among retail-heavy small caps.",
+      "factors": [
+        {"name": "CGO_EMA120", "expression": "-(log((close / ema(vwap, 120))))", "mechanism": "Ranks stocks by how far price sits below an exponentially weighted cost basis; top stocks have little unrealised gain to sell, so they face less disposition supply."},
+        {"name": "CGO_DVW60", "expression": "-(((close * ts_sum(volume, 60)) / (ts_sum(dollar_volume, 60) + 1)) - 1)", "mechanism": "Uses the exact 60-day volume-weighted cost (sum of value over sum of volume); stocks trading below the cost of recent buyers rank top because overhang selling is absent."},
+        {"name": "TRAPPED_VOLUME_SHARE120", "expression": "(ts_sum(where((vwap > close), volume, 0), 120) / (ts_sum(volume, 120) + 1))", "mechanism": "Share of the last 120 days' volume traded above today's price; a large trapped share means holders are reluctant to sell at a loss, so the top stocks should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday noise relative to close-to-close movement: stocks whose daily ranges are large compared with their net daily moves are traded by noise and churn, while stocks whose moves are efficient (small range per unit of net move, or persistent direction) carry information.",
+      "reason": "Noise-dominated trading attracts speculative flows that later unwind, while efficient price paths reflect informed trading that is under-reacted to.",
+      "factors": [
+        {"name": "RANGE_NOISE_RATIO60", "expression": "-((ts_mean(((high / low) - 1), 60) / (ts_std(returns, 60) + 0.001)))", "mechanism": "Ratio of average intraday range to close-to-close volatility; top stocks have little intraday churn per unit of real movement, which marks informed rather than noise trading."},
+        {"name": "PATH_EFFICIENCY120", "expression": "ts_mean((abs(ts_sum(returns, 10)) / (ts_sum(abs(returns), 10) + 0.001)), 120)", "mechanism": "Average Kaufman efficiency of 10-day paths; top stocks move in directed steps instead of zig-zags, which marks steady information flow and fewer speculative reversals."},
+        {"name": "INTRADAY_VAR_SHARE60", "expression": "(ts_std(((close / open) - 1), 60) / (ts_std(returns, 60) + 0.001))", "mechanism": "Share of total volatility that happens during trading hours rather than overnight; a high share means price is formed by continuous trading instead of overnight retail order imbalances."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intermediate-horizon momentum that skips the most recent month, and the stock's position against its own linear trend, carry information different from the short-term reversal already in the library.",
+      "reason": "Short-term returns revert because of liquidity, but slow information diffusion over 3-6 months can still persist or revert in a stable way. Removing the recent month separates that effect from reversal.",
+      "factors": [
+        {"name": "MOM120_SKIP20", "expression": "((delay(close, 20) / delay(close, 120)) - 1)", "mechanism": "Return from 120 to 20 days ago, which skips the reversal month; ranks stocks by slow-diffusing information that has not yet been priced."},
+        {"name": "REL_MOM100_SKIP20", "expression": "ts_sum(delay((returns - mkt_ret), 20), 100)", "mechanism": "The same skip-month momentum measured as excess over the pool, which removes market timing so the top names are genuine relative winners."},
+        {"name": "TREND_RESIDUAL120", "expression": "-(ts_resi(log(close), 120))", "mechanism": "Distance of today's log price below its own 120-day linear trend line; stocks that have fallen below their trend tend to revert toward it."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing strength: how often a stock closes at its daily high or low on days that are not limit days shows who controls the close. Habitual closes at the high reflect end-of-day marking and chasing that later unwind; closes at the low reflect forced selling that later rebounds.",
+      "reason": "In A-shares, late-session pushes are often speculative or manipulative and revert, while capitulation closes are liquidity-driven and revert upward.",
+      "factors": [
+        {"name": "CLOSE_AT_HIGH_FREQ60", "expression": "-(ts_mean(((close > (0.995 * high)) * (limit_up < 1)), 60))", "mechanism": "Penalises frequent closes at the high on non-limit days (speculative closing pushes); top stocks do not depend on end-of-day marking and avoid the reversal."},
+        {"name": "CLOSE_AT_LOW_FREQ60", "expression": "ts_mean(((close < (1.005 * low)) * (limit_down < 1)), 60)", "mechanism": "Counts closes at the low on non-limit days, a sign of liquidity-driven selling; these stocks are oversold relative to fundamentals and rebound."},
+        {"name": "CLOSE_POSITION_LOG60", "expression": "-(ts_mean((log((close / low)) - log((high / close))), 60))", "mechanism": "Average log balance between the lower and upper shadow-to-close distance; persistently weak closes rank top because selling pressure at the close reverts."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of single-day crash and limit events, look at statistical overextension relative to the stock's own recent price band: frequent closes above the upper band (+2 std from the 20-day mean) mark speculative overshoots that revert, and closes below the lower band mark oversold states.",
+      "reason": "Band breakouts measured against the stock's own volatility catch overshooting across the whole cross-section, not only at the price limits, and in retail-driven A-shares these overshoots tend to revert.",
+      "factors": [
+        {"name": "BAND_UP_BREAK_FREQ120", "expression": "-(ts_mean((close > (ts_mean(close, 20) + (2 * ts_std(close, 20)))), 120))", "mechanism": "Penalises stocks that often close above their upper volatility band; top stocks are not habitual overshooters and avoid the later mean reversion."},
+        {"name": "BAND_DOWN_BREAK_FREQ120", "expression": "ts_mean((close < (ts_mean(close, 20) - (2 * ts_std(close, 20)))), 120)", "mechanism": "Counts closes below the lower volatility band; frequent oversold stocks have been sold for liquidity reasons and tend to recover."},
+        {"name": "ZSCORE_EXTREME_ASYM120", "expression": "(ts_mean((ts_zscore(close, 20) < -1.5), 120) - ts_mean((ts_zscore(close, 20) > 1.5), 120))", "mechanism": "Net frequency of oversold minus overbought z-score states; top stocks spend more time oversold than overbought, so their reversion premium is positive."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N214", "second_parent": "",
+      "hypothesis": "Instead of overnight gaps, look at multi-day breakouts: intraday pushes above the 20-day high that fail to hold at the close are failed breakouts (exhausted demand), and dips below the 20-day low that recover by the close are failed breakdowns (absorbed supply).",
+      "reason": "Failed breakouts trap late momentum buyers who then sell, and failed breakdowns show strong buyers defending a level. Both effects persist over the following days.",
+      "factors": [
+        {"name": "FALSE_BREAKOUT_FREQ120", "expression": "-(ts_mean(((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(close, 20), 1))), 120))", "mechanism": "Penalises stocks that often poke above their 20-day high and close back inside; top stocks do not trap breakout buyers and so face less overhead supply."},
+        {"name": "FALSE_BREAKDOWN_FREQ120", "expression": "ts_mean(((low < delay(ts_min(low, 20), 1)) * (close > delay(ts_min(close, 20), 1))), 120)", "mechanism": "Counts dips below the 20-day low that are bought back by the close; frequent defence of the low shows strong buyers, so these stocks should outperform."},
+        {"name": "CLOSE_BREAKOUT_FREQ120", "expression": "-(ts_mean((close > delay(ts_max(high, 20), 1)), 120))", "mechanism": "Penalises habitual closing breakouts above the prior 20-day high, which in retail-driven small caps mark chasing that reverts; top stocks avoid the overshoot."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, look at idiosyncratic behaviour on calm market days: stocks that make large moves of their own when the index barely moves are driven by stock-specific speculation, while stocks with large idiosyncratic moves mainly on stormy days are only amplifying market noise.",
+      "reason": "Idiosyncratic moves on calm days attract attention-driven retail flows that later reverse, so the calm-day share of idiosyncratic variance and the calm-day drift should predict returns.",
+      "factors": [
+        {"name": "CALM_STORM_IDIO_RATIO120", "expression": "-((ts_sum(where((abs(index_ret) < 0.005), ((returns - mkt_ret) * (returns - mkt_ret)), 0), 120) / (ts_sum((abs(index_ret) < 0.005), 120) + 1)) / ((ts_sum(where((abs(index_ret) > 0.01), ((returns - mkt_ret) * (returns - mkt_ret)), 0), 120) / (ts_sum((abs(index_ret) > 0.01), 120) + 1)) + 1e-06))", "mechanism": "Ratio of idiosyncratic variance on calm days to that on volatile days; top stocks do not make speculative solo moves when the market is quiet, so they avoid the reversals that follow such moves."},
+        {"name": "CALM_DAY_REL_RET120", "expression": "-((ts_sum(where((abs(index_ret) < 0.005), (returns - mkt_ret), 0), 120) / (ts_sum((abs(index_ret) < 0.005), 120) + 1)))", "mechanism": "Average excess return on calm index days, when moves are stock-specific; names that were bid up on quiet days revert, so low values rank top."},
+        {"name": "CALM_DAY_SURGE_FREQ120", "expression": "-(ts_mean(((abs(index_ret) < 0.005) * ((returns - mkt_ret) > 0.03)), 120))", "mechanism": "Penalises frequent solo surges of more than 3% on calm days, the signature of speculative pumping; top stocks lack this attention premium that later unwinds."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N214",
+      "hypothesis": "The opening after an extreme day shows whether the extreme was absorbed: a gap-up that fades after a crash is a dead-cat bounce, a gap-down after a crash is continued panic, and a gap-down after a surge is a failed follow-through.",
+      "reason": "Reading the next morning's gap conditional on the previous day's extreme move separates exhausted from unresolved order imbalances, which drive subsequent drift.",
+      "factors": [
+        {"name": "POSTCRASH_GAPUP_FADE_FREQ120", "expression": "-(ts_mean((((delay(returns, 1) < -0.05) * (open > (1.01 * delay(close, 1)))) * (close < open)), 120))", "mechanism": "Penalises dead-cat bounces in which a post-crash gap-up is sold during the day; top stocks have no history of unresolved post-crash supply."},
+        {"name": "POSTCRASH_GAPDOWN_FREQ120", "expression": "-(ts_mean(((delay(returns, 1) < -0.05) * (open < (0.98 * delay(close, 1)))), 120))", "mechanism": "Penalises crashes that keep gapping down the next morning, a sign of persistent forced selling; top stocks have crashes that are absorbed."},
+        {"name": "POSTSURGE_GAPDOWN_FREQ120", "expression": "-(ts_mean(((delay(returns, 1) > 0.07) * (open < delay(close, 1))), 120))", "mechanism": "Penalises surges that open lower the next day (failed follow-through, distribution into strength); top stocks hold their surges."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N36",
+      "hypothesis": "The leverage effect read through market depth: in fragile stocks, depth (traded value rank minus range rank) collapses as returns fall or as volatility rises, while in resilient stocks depth holds up under stress.",
+      "reason": "Stocks whose liquidity evaporates in down moves or volatile periods carry hidden crash risk and get sold; stocks with stable depth are favoured by institutions and earn a premium.",
+      "factors": [
+        {"name": "LAGRET_DEPTH_CORR60", "expression": "-(ts_corr(delay(returns, 1), (ts_rank(dollar_volume, 20) - ts_rank((high / low), 20)), 60))", "mechanism": "Correlation of yesterday's return with today's depth; a negative value (depth arriving after declines) means buyers step in after drops, so the flipped factor ranks resilient stocks top."},
+        {"name": "VOL_DEPTH_CORR120", "expression": "-(ts_corr(ts_std(returns, 5), (ts_rank(ts_mean(dollar_volume, 5), 60) - ts_rank(ts_mean((high / low), 5), 60)), 120))", "mechanism": "Weekly volatility against weekly depth; top stocks keep or gain depth when volatility rises, a sign that the book absorbs stress."},
+        {"name": "DOWNSIDE_DEPTH_CORR60", "expression": "-(ts_corr(min((returns - mkt_ret), 0), (ts_rank(dollar_volume, 20) - ts_rank((high / low), 20)), 60))", "mechanism": "Links the size of excess losses to depth on the same day; top stocks see depth rise on their losing days (absorbed selling), which predicts recovery."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N169",
+      "hypothesis": "Large price moves read through price impact: drops made on a thin book (range rank high, traded value rank low) are liquidity events that revert, drops on a deep book are informed and persist, and gains on a thin book are fragile.",
+      "reason": "Separating the impact of extreme days distinguishes liquidity-driven moves (which revert) from information-driven moves (which drift).",
+      "factors": [
+        {"name": "DROP_IMPACT_MEAN120", "expression": "(ts_sum(where((returns < -0.03), (ts_rank((high / low), 20) - ts_rank(dollar_volume, 20)), 0), 120) / (ts_sum((returns < -0.03), 120) + 1))", "mechanism": "Average price impact on drop days; stocks whose drops happen on thin books suffered liquidity shocks rather than news, so they should rebound."},
+        {"name": "GAIN_IMPACT_MEAN120", "expression": "-((ts_sum(where((returns > 0.03), (ts_rank((high / low), 20) - ts_rank(dollar_volume, 20)), 0), 120) / (ts_sum((returns > 0.03), 120) + 1)))", "mechanism": "Penalises stocks whose big gains came with high impact on thin trading; top stocks rallied on deep books, so their gains are backed by real demand."},
+        {"name": "DEEP_DROP_FREQ120", "expression": "-(ts_mean(((returns < -0.04) * (ts_rank(dollar_volume, 20) > ts_rank((high / low), 20))), 120))", "mechanism": "Penalises frequent large drops on deep, heavily traded days, which signal informed selling that persists; top stocks lack such distribution episodes."}
+      ]
+    }
+  ]
+}
