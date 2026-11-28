@@ -110,7 +110,10 @@
   "WEEK_RANGE_EFFICIENCY60": "-(ts_mean(((ts_max(high, 5) - ts_min(low, 5)) / (ts_sum((high - low), 5) + 0.0001)), 60))",
   "DIP_RECOVER_FREQ120": "ts_mean(((low < (0.95 * delay(close, 1))) * (close > delay(close, 1))), 120)",
   "THIN_SPIKE_FREQ120": "-(ts_mean(((high > (1.07 * delay(close, 1))) * (dollar_volume < ts_mean(dollar_volume, 20))), 120))",
-  "DV_NEWHIGH_FREQ120": "-(ts_mean((dollar_volume > ts_max(delay(dollar_volume, 1), 20)), 120))"
+  "DV_NEWHIGH_FREQ120": "-(ts_mean((dollar_volume > ts_max(delay(dollar_volume, 1), 20)), 120))",
+  "CRASH_VOLSPIKE_FREQ120": "-(ts_mean(((returns < -0.03) * (ts_std(returns, 5) > (1.5 * ts_std(returns, 60)))), 120))",
+  "LOUD_INTRADAY_COLLAPSE_FREQ120": "-(ts_mean(((close < (0.95 * open)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))",
+  "VOL_DVRANK_CORR120": "-(ts_corr(ts_std(returns, 5), rank(dollar_volume), 120))"
  },
  "origin": {
   "ROC0": "seed",
@@ -217,7 +220,10 @@
   "WEEK_RANGE_EFFICIENCY60": "round 13",
   "DIP_RECOVER_FREQ120": "round 14",
   "THIN_SPIKE_FREQ120": "round 14",
-  "DV_NEWHIGH_FREQ120": "round 14"
+  "DV_NEWHIGH_FREQ120": "round 14",
+  "CRASH_VOLSPIKE_FREQ120": "round 16",
+  "LOUD_INTRADAY_COLLAPSE_FREQ120": "round 16",
+  "VOL_DVRANK_CORR120": "round 16"
  },
  "family": {
   "ROC0": "ROC0",
@@ -324,7 +330,10 @@
   "WEEK_RANGE_EFFICIENCY60": "WEEK_RANGE_EFFICIENCY60",
   "DIP_RECOVER_FREQ120": "DIP_RECOVER_FREQ120",
   "THIN_SPIKE_FREQ120": "THIN_SPIKE_FREQ120",
-  "DV_NEWHIGH_FREQ120": "DV_NEWHIGH_FREQ120"
+  "DV_NEWHIGH_FREQ120": "DV_NEWHIGH_FREQ120",
+  "CRASH_VOLSPIKE_FREQ120": "CRASH_VOLSPIKE_FREQ120",
+  "LOUD_INTRADAY_COLLAPSE_FREQ120": "LOUD_INTRADAY_COLLAPSE_FREQ120",
+  "VOL_DVRANK_CORR120": "VOL_DVRANK_CORR120"
  },
  "stats": {
   "IVOL20": {
@@ -1431,6 +1440,45 @@
     "v2021": 1.38
    },
    "turnover": 0.01
+  },
+  "CRASH_VOLSPIKE_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.0212,
+    "v2020": 0.0218,
+    "v2021": 0.0202
+   },
+   "long_bp": {
+    "v2019": 3.52,
+    "v2020": 0.95,
+    "v2021": 3.04
+   },
+   "turnover": 0.007
+  },
+  "LOUD_INTRADAY_COLLAPSE_FREQ120": {
+   "rank_ic": {
+    "v2019": 0.0183,
+    "v2020": 0.0212,
+    "v2021": 0.0197
+   },
+   "long_bp": {
+    "v2019": 1.39,
+    "v2020": 1.75,
+    "v2021": 0.14
+   },
+   "turnover": 0.007
+  },
+  "VOL_DVRANK_CORR120": {
+   "rank_ic": {
+    "v2019": 0.0205,
+    "v2020": 0.0251,
+    "v2021": 0.0072
+   },
+   "long_bp": {
+    "v2019": 4.02,
+    "v2020": 3.54,
+    "v2021": 0.61
+   },
+   "turnover": 0.008
   }
  },
  "tree": {
@@ -3553,7 +3601,9 @@
    "hypothesis": "Range compression and expansion bars: stocks that frequently trade inside the previous day's range are in quiet consolidation with balanced supply and demand, while stocks that often print outside bars are dominated by speculative two-way churning.",
    "reason": "Consolidation reflects absence of retail attention and accumulation, which precedes outperformance, whereas frequent range blow-outs reflect overtrading that reverses.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Inside, outside and narrow-range bar frequencies are pure noise (|IC| <= 0.008, sign flips every year); range compression/expansion bars carry no signal, prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3566,7 +3616,9 @@
    "hypothesis": "Unfilled gaps relative to the previous day's full range: opens beyond yesterday's high signal urgent buying that retail chases, while gaps below yesterday's low that recover show strong support.",
    "reason": "Full gap-ups attract attention and overreaction that later reverses, while recovered breakdowns reveal hidden demand; using the prior high/low avoids the crowded close-to-open ratio.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Unfilled gaps versus the prior day's full range are weak (|IC| <= 0.012) or unstable; only breakdown-recover hints at the dip-recover signal already in the library, prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3579,7 +3631,9 @@
    "hypothesis": "Direction persistence of daily returns: stocks whose up days come in runs are being chased by trend-following retail, while stocks whose daily direction alternates are traded by liquidity providers near fair value.",
    "reason": "Runs of up days build extrapolative demand and overpricing that reverses at the 1-2 day horizon and beyond; sign-based measures are robust to the magnitude effects already in the library.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Return-direction runs and sign persistence are weak (|IC| <= 0.007); daily direction persistence has no predictive content, prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3592,7 +3646,9 @@
    "hypothesis": "Euphoria sensitivity: stocks that outperform and attract trading on days of extreme market breadth are the retail favourites of risk-on bursts and are overpriced afterward.",
    "reason": "Broad rallies are driven by retail inflows that concentrate in speculative names; their sensitivity to breadth marks lottery-like demand that mean-reverts.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Euphoria-day relative returns and dollar-volume share are weak or unstable; return correlation with breadth is strong (IC 0.023-0.041) but a 0.80 copy of PRICE_DELAY_GAP120, so the theme is already covered."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3605,7 +3661,9 @@
    "hypothesis": "Instead of close-to-close crash and limit events, measure intraday closing pressure and liquidity droughts: closes far below or above the day's vwap mark late-session dumping or ramping, and frequent volume dry-ups mark neglect.",
    "reason": "Late-session dumps and ramps reveal manipulative or panicked flows that reverse, while neglected stocks with frequent dry-ups earn an attention discount premium.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Closes far from vwap are strong and stable (late ramp IC 0.030-0.038, late dump 0.019-0.027, good long bp) but crowded into the full LIMITUP_FREQ120 and CRASH_FREQ60 families; dry-up frequency flips in 2021."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3618,7 +3676,9 @@
    "hypothesis": "Instead of how volatility co-moves with returns, measure the time-scale structure of volatility: whether weekly variance is smaller than daily variance implies (mean-reverting noise) and whether variance comes intraday or overnight.",
    "reason": "Stocks whose daily moves cancel within the week are liquidity-noise names priced near fair value, while trending variance and intraday-dominated variance indicate speculative trading.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Variance ratios across time scales are weak (|IC| ~0.010), the intraday variance share is a ROC0 structural copy and the monthly version exceeded the look-back; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3631,7 +3691,9 @@
    "hypothesis": "Instead of the direction of volume changes, measure price breakouts against the previous day's extremes: frequent closes above yesterday's high are chased breakouts, and new 20-day highs that fail to hold are false breakouts.",
    "reason": "Retail traders chase technical breakouts, overpricing stocks that break out often; failed breakouts reveal distribution by informed sellers; both predict underperformance.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Breakouts against prior-day extremes are weak or unstable; close-above-prior-high has modest IC but is crowded into UPVOL_DAY_FREQ_GAP60 with negative 2020 long bp; prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3644,7 +3706,9 @@
    "hypothesis": "Returns earned on days when trading expands versus days when it contracts: gains on expanding volume are attention-driven and reverse, gains on shrinking volume are informed and persist.",
    "reason": "Combines the volume-direction signal of N67 with the loud/quiet return reversal of N21 using day-over-day volume change instead of the median split, at lower turnover windows.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Returns on expanding versus contracting volume are very strong (IC 0.033-0.050) but crowded into ROC20 and TREND_QUALITY60 families; open-close based versions are ROC0 copies."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3657,7 +3721,9 @@
    "hypothesis": "The leverage effect on loud days: in speculative stocks, high-volume up days come with wide ranges (frenzy) while in normal stocks wide ranges accompany loud down days.",
    "reason": "Combines return-volatility co-movement (N43) with the attention signal of loud days (N21): frenzied loud rallies mark retail overpricing that reverses.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Loud-day range versions are RANGE structural copies and the weekly return/abnormal-volume correlation is weak (0.010); prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -3670,11 +3736,143 @@
    "hypothesis": "Returns earned while a stock climbs the pool's liquidity ranking are attention-driven and reverse, while returns earned while it stays low in the ranking are informed and persist.",
    "reason": "Combines loud/quiet return reversal (N21) with cross-sectional liquidity-rank dynamics (N42), measuring attention relative to peers rather than the stock's own history.",
    "round": 15,
-   "notes": [],
+   "notes": [
+    "Returns while climbing the liquidity ranking are strong (IC 0.034-0.051) but crowded in ROC20 or 0.75-correlated with VOLPEAK_DAY_RET60; illiquid relative returns are short-only."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0405
+  },
+  "N151": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Co-skewness: stocks whose returns are high when the market makes large moves of either sign offer lottery-like convexity to the market that investors overpay for, while stocks with negative co-skewness earn a premium.",
+   "reason": "Harvey-Siddique co-skewness pricing; in a retail-dominated market the demand for market-convex payoffs should be stronger, and no library family uses the squared market return.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0095
+  },
+  "N152": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Betting against beta and beta instability: high-beta stocks are overpriced by leverage-constrained retail investors, and stocks whose market sensitivity swings around are hard to value and attract speculation.",
+   "reason": "Frazzini-Pedersen low-beta anomaly; the library has correlation-based market exposure but not covariance-scaled beta, beta shifts or beta instability.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01337
+  },
+  "N153": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Where volume trades inside the daily range: a vwap near the top of the range means most of the day's volume was bought at high prices by chasers, while a vwap near the bottom means accumulation at low prices.",
+   "reason": "The vwap position inside the range reveals the price at which the bulk of trading occurred, distinct from close location (which was weak) and open location; chasers who buy high are a retail signal that reverses.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00607
+  },
+  "N154": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Long-horizon price anchoring: intermediate (12-1 month) momentum, the distance from the one-year high and time since that peak capture slow-moving reference-price effects distinct from short-term reversal.",
+   "reason": "52-week-high anchoring and long-term reversal are documented anomalies; the library's momentum families stop at 20-60 days, so the 1-year horizon is untested.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00553
+  },
+  "N155": {
+   "parent": "N74",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of discrete crash and limit events, measure continuous regime shifts: stocks whose short-term volatility, range or trading activity has jumped relative to their own long-run level are in a speculative episode that later unwinds.",
+   "reason": "Regime ratios normalise away the level (which lives in VOLATILITY10 and DV_LEVEL60 families) and capture transitions, a different time-scale structure than counting extreme days.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0272
+  },
+  "N156": {
+   "parent": "N43",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how volatility co-moves with returns, measure the uncertainty of volatility itself: stocks whose return volatility jumps erratically between calm and wild weeks carry volatility-of-volatility risk that speculators chase.",
+   "reason": "Vol-of-vol is priced (Baltussen et al.) and differs from volatility level and leverage correlation; the library only has a range-based vol-of-vol.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01083
+  },
+  "N157": {
+   "parent": "N67",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of counting the direction of volume changes, measure the cost basis of recent volume: the capital-gains overhang of holders (current price versus volume-weighted purchase price) and the share of volume trapped above the current price drive disposition selling.",
+   "reason": "Grinblatt-Han capital-gains overhang; holders with unrealised losses supply stock as prices recover, so the reference price of recent buyers predicts returns.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0284
+  },
+  "N158": {
+   "parent": "N43",
+   "second_parent": "N36",
+   "op": "crossover",
+   "hypothesis": "Leverage effect expressed through liquidity: in speculative stocks rising volatility attracts trading (liquidity rank rises with volatility), and weekly gains come with lower price impact per unit traded, while in normal stocks volatility and drops thin the market.",
+   "reason": "Combines the volatility-return link with market depth at the weekly scale, avoiding the daily lagged forms that proved noisy.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0176
+  },
+  "N159": {
+   "parent": "N74",
+   "second_parent": "N21",
+   "op": "crossover",
+   "hypothesis": "Big moves split by trading intensity: the net direction of large moves on heavy volume is attention-driven and reverses, while large moves on thin volume are information-light and also revert, and loud intraday collapses mark distribution.",
+   "reason": "Combines extreme-event detection with the loud/quiet distinction, measuring net signed returns rather than event frequencies already in the library.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02787
+  },
+  "N160": {
+   "parent": "N74",
+   "second_parent": "N43",
+   "op": "crossover",
+   "hypothesis": "Volatility response to extreme events: in normal stocks volatility subsides after a surge, but in speculative stocks surges are followed by violent follow-through trading, and crashes that coincide with volatility spikes reveal fragile holders.",
+   "reason": "Joins extreme-event detection with the leverage effect by measuring the next-day volatility response rather than event frequencies.",
+   "round": 16,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.03287
   }
  },
  "rounds": [
@@ -4173,6 +4371,39 @@
    "library_size": 105,
    "families": 53,
    "seconds": 47.7
+  },
+  {
+   "round": 16,
+   "expanded": [
+    "N151",
+    "N152",
+    "N153",
+    "N154",
+    "N155",
+    "N156",
+    "N157",
+    "N158",
+    "N159",
+    "N160"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 11,
+    "unstable": 8,
+    "short_only": 2,
+    "correlated": 4,
+    "accepted": 3,
+    "crowded": 2
+   },
+   "accepted": 3,
+   "library_size": 108,
+   "families": 56,
+   "seconds": 84.1
   }
  ],
  "families_ready": true

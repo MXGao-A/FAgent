@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N131", "note": "Overnight drift was weak (|IC| 0.011) and the overnight-intraday tug was a structural copy of ROC0; only the overnight move share of range was accepted (IC 0.033/0.034/0.012, long bp negative in 2021). Gap magnitude relative to range works, signed overnight drift does not."},
+    {"node": "N132", "note": "Capital gains overhang (CGO120) had IC -0.045/-0.002/-0.049 but was 0.74 correlated with TREND_SHARPE60; the vol-adjusted and cost-basis-shift versions flipped sign. Cost-basis gap is trend quality again."},
+    {"node": "N133", "note": "Breadth sensitivity of idio returns and volume was weak or flipped sign (|IC| <= 0.039, unstable). Market-breadth exposure is not priced. Abandon."},
+    {"node": "N134", "note": "VWAP and close location inside the range flipped sign; open-VWAP premium had strong IC but was -0.93 correlated with EXCURSION_ASYM60. Range location is either unstable or already covered."},
+    {"node": "N135", "note": "Hot-day and cold-day idio performance and hot-day volume ratio were unstable or short-only. Market-wide euphoria conditioning adds nothing. Abandon."},
+    {"node": "N136", "note": "Up/down price-impact asymmetry flipped sign at daily and weekly scales; thin-volume upside tail had stable IC (~0.03) but crowded into the full IVOL60 family. Impact asymmetry is unstable."},
+    {"node": "N137", "note": "Volume elasticity to |returns| and its idiosyncratic version flipped sign, and volume decay speed was weak (0.012). Volume elasticity is not priced. Abandon."},
+    {"node": "N138", "note": "Decayed upshock counts were the strongest factors (IC up to 0.064) but crowded into the full IVOL60 and SKEW60 families; recent max rank was short-only. Upside shock frequency is idio volatility/skew in disguise."},
+    {"node": "N139", "note": "Pre-limit-up volume build-up, limit-up dollar-volume share and spike-on-board ratio all had good IC (0.02-0.05) but were 0.72-0.78 correlated with existing limit factors. Limit-up attention is saturated."},
+    {"node": "N140", "note": "Heavy broken-board count and limit-down heavy-volume ratio were accepted (IC 0.009-0.046); the heavy follow-through factor was too deep. Volume-qualified board outcomes work, but the limit vein is now near saturation."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price stickiness: stocks with many near-zero-return days are neglected and illiquid in the Lesmond sense, and earn a neglect premium, while stocks that move every day are retail-crowded.",
+      "reason": "Zero-return frequency measures trading frictions and investor neglect, distinct from return volatility level, and neglected small caps tend to be underpriced.",
+      "factors": [
+        {"name": "FLAT_DAY_FREQ60", "expression": "ts_mean((abs(returns) < 0.003), 60)", "mechanism": "Counts days with almost no price change over 60 days; top-ranked neglected, sticky-priced stocks carry an illiquidity/neglect premium."},
+        {"name": "IDIO_FLAT_FREQ60", "expression": "ts_mean((((returns - mkt_ret) < 0.003) * ((returns - mkt_ret) > -0.003)), 60)", "mechanism": "Counts days where the stock simply tracks the market; top-ranked stocks lack idiosyncratic noise trading and avoid retail speculation losses."},
+        {"name": "FLAT_VOLSCALED_FREQ120", "expression": "ts_mean((abs(returns) < (0.2 * ts_std(returns, 120))), 120)", "mechanism": "Counts days with moves small relative to the stock's own volatility, isolating stickiness from volatility level; top-ranked stocks are quietly traded and less overpriced."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Open-at-extreme candles: sessions that open at the day's high and sell off all day mark distribution by informed sellers, while sessions that open at the low and rise all day mark accumulation.",
+      "reason": "Where the open sits within the daily range reveals who controls the session after the retail-driven call auction, a structure not captured by gap size or close location.",
+      "factors": [
+        {"name": "OPEN_AT_HIGH_FREQ60", "expression": "-(ts_mean((open >= (high * 0.999)), 60))", "mechanism": "Penalises stocks that often open at their high and only fall afterwards; top-ranked stocks are not being distributed into auction buying."},
+        {"name": "OPEN_AT_LOW_FREQ60", "expression": "ts_mean((open <= (low * 1.001)), 60)", "mechanism": "Rewards stocks that often open at the low and rise all session; persistent intraday accumulation predicts continued outperformance."},
+        {"name": "CLOSE_AT_LOW_FREQ60", "expression": "-(ts_mean(((close <= (low * 1.002)) * (1 - limit_down)), 60))", "mechanism": "Penalises stocks that frequently close at the day's low without a limit-down, a sign of persistent late selling; top-ranked stocks lack this supply overhang."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume dry-up: stocks whose volume frequently sinks to multi-week lows have exhausted selling and speculative interest, while a rising volume floor shows durable demand.",
+      "reason": "Low-volume troughs mark seller exhaustion and base building; the floor of activity, not its peaks or spikes, measures steady holder demand.",
+      "factors": [
+        {"name": "VOL_DRYUP_FREQ60", "expression": "ts_mean((volume <= ts_min(volume, 20)), 60)", "mechanism": "Counts days where volume hits a 20-day low; frequent dry-ups mark exhausted selling and quiet bases that precede gains."},
+        {"name": "VOL_FLOOR_RISE120", "expression": "(ts_min(volume, 20) / (ts_min(volume, 120) + 1))", "mechanism": "Compares the recent volume floor with the long floor; a rising floor shows steady new demand rather than one-off spikes."},
+        {"name": "DRYUP_DAY_DRIFT120", "expression": "(ts_sum(where((volume <= ts_min(volume, 20)), (returns - mkt_ret), 0), 120) / (ts_sum((volume <= ts_min(volume, 20)), 120) + 1))", "mechanism": "Average idio return on dry-up days; stocks that hold up or rise when nobody trades have latent demand and outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Weekly volume-price interaction: stocks whose weekly price gains come with weekly volume surges are attention-driven and reverse, while gains on stable volume are information-driven and persist.",
+      "reason": "Daily PV correlation is covered, but at the weekly scale the co-movement of volume growth and price growth captures retail herding episodes rather than microstructure noise.",
+      "factors": [
+        {"name": "WEEKLY_PV_CORR120", "expression": "-(ts_corr(pct_change(close, 5), pct_change(ts_sum(volume, 5), 5), 120))", "mechanism": "Penalises stocks whose weekly returns coincide with weekly volume growth; top-ranked stocks move on information not on attention waves."},
+        {"name": "VOL_LEADS_WEEKLY_RET120", "expression": "-(ts_corr(delay(pct_change(ts_sum(volume, 5), 5), 5), pct_change(close, 5), 120))", "mechanism": "Penalises stocks where a volume surge one week is followed by price gains, i.e. hype that gets chased; top-ranked stocks are not hype-led."},
+        {"name": "MONTHLY_DVOL_RET_CORR200", "expression": "-(ts_corr(pct_change(close, 20), pct_change(ts_sum(dollar_volume, 20), 20), 200))", "mechanism": "Same test at the monthly horizon with traded value; stocks whose monthly rallies are not fuelled by turnover surges keep outperforming."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Intraday whipsaw below the board: large intraday swings that fail (surge then close down) or recover (crash then close up) reveal speculative versus support trading without any price-limit event.",
+      "reason": "Instead of board chains, this uses intraday high/low excursions versus the prior close at sub-limit thresholds, capturing failed speculation and dip-buying support.",
+      "factors": [
+        {"name": "SURGE_FAIL_FREQ120", "expression": "-(ts_mean((((high / delay(close, 1)) > 1.05) * (returns < 0)), 120))", "mechanism": "Penalises stocks that often surge 5% intraday but close down, a mark of failed pump attempts; top-ranked stocks lack trapped speculative buyers."},
+        {"name": "DIP_RECOVER_FREQ120", "expression": "ts_mean((((low / delay(close, 1)) < 0.96) * (returns > 0)), 120)", "mechanism": "Rewards stocks that often fall 4% intraday yet close up, showing strong support buying that predicts future resilience."},
+        {"name": "WHIPSAW_COUNT120", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.04) * ((low / delay(close, 1)) < 0.96)), 120))", "mechanism": "Counts sessions spanning both a 4% rise and a 4% fall; top-ranked stocks avoid chaotic speculative battles that end in losses."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Support and resistance tests: rather than asymmetric return volatility, how stocks react when they break their 20-day low or high (false breakdowns versus real breakdowns, rejected breakouts) reveals latent demand and supply.",
+      "reason": "Price-level events relative to recent extremes use path information (levels) that return moments ignore; false breakdowns trap sellers and rejected breakouts trap buyers.",
+      "factors": [
+        {"name": "BREAKDOWN_FREQ120", "expression": "-(ts_mean((close < delay(ts_min(low, 20), 1)), 120))", "mechanism": "Penalises stocks that frequently close below their prior 20-day low; top-ranked stocks hold their support levels."},
+        {"name": "FALSE_BREAKDOWN120", "expression": "ts_mean(((low < delay(ts_min(low, 20), 1)) * (close > delay(close, 1))), 120)", "mechanism": "Rewards stocks that pierce a 20-day low intraday but close up, showing absorbed selling and strong buyers below."},
+        {"name": "REJECTED_BREAKOUT120", "expression": "-(ts_mean(((high > delay(ts_max(high, 20), 1)) * (close < open)), 120))", "mechanism": "Penalises stocks whose new 20-day highs end in a down candle, revealing overhead supply; top-ranked stocks are not repeatedly rejected."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Attention churn and volume-direction alignment: instead of spike timing, how erratically a stock's attention rank jumps day to day and whether volume rises with idio up-moves reveals noise-trader attention.",
+      "reason": "Day-to-day changes in cross-sectional attention and the sign agreement of volume changes with returns measure retail-style trading without referring to the timing of single spikes.",
+      "factors": [
+        {"name": "VOL_SIGN_ALIGN60", "expression": "-(ts_mean((sign((returns - mkt_ret)) * sign(delta(volume, 1))), 60))", "mechanism": "Penalises stocks where volume rises on idio up days and falls on down days (chasing behaviour); top-ranked stocks are not momentum-chased by retail."},
+        {"name": "ATTN_RANK_CHURN60", "expression": "-(ts_mean(abs(delta(rank(dollar_volume), 1)), 60))", "mechanism": "Penalises stocks whose cross-sectional turnover rank jumps erratically day to day; stable attention signals institutional holders and better returns."},
+        {"name": "QUIET_UPDAY_SHARE60", "expression": "ts_mean(((returns > mkt_ret) * (volume < ts_median(volume, 20))), 60)", "mechanism": "Rewards stocks that outperform on below-median volume days, i.e. steady accumulation without attention, which tends to persist."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N23",
+      "hypothesis": "Volatility on attention days: stocks whose range and idiosyncratic moves concentrate on volume-spike days are driven by attention shocks and reverse, while calm stocks with range spread evenly outperform.",
+      "reason": "Combining volume-spike events (N14) with range feedback (N23) isolates attention-generated volatility, which is the overpriced lottery component.",
+      "factors": [
+        {"name": "SPIKE_RANGE_SHARE120", "expression": "-((ts_sum(where((volume > (2 * ts_median(volume, 60))), ((high / low) - 1), 0), 120) / (ts_sum(((high / low) - 1), 120) + 1e-06)))", "mechanism": "Share of 120-day range earned on volume-spike days; low share means volatility is not attention-driven, and such stocks outperform."},
+        {"name": "SPIKE_DAY_IDIO120", "expression": "-((ts_sum(where((volume > (2 * ts_median(volume, 60))), (returns - mkt_ret), 0), 120) / (ts_sum((volume > (2 * ts_median(volume, 60))), 120) + 1)))", "mechanism": "Average idio return on volume-spike days; stocks bid up on spike days are later reversed, so low values rank highest."},
+        {"name": "SPIKE_DIRECTION_BAL120", "expression": "(ts_sum(((volume > (2 * ts_median(volume, 60))) * (returns < mkt_ret)), 120) - ts_sum(((volume > (2 * ts_median(volume, 60))) * (returns > mkt_ret)), 120))", "mechanism": "Net count of down versus up spike days; capitulation spikes precede rebounds while euphoric spikes precede losses."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N23",
+      "hypothesis": "Asymmetric range feedback after idiosyncratic moves: low-risk winners have ranges that do not blow up after idio up-days (no speculative follow-on) but do absorb idio down-days calmly.",
+      "reason": "Uses directional idio shocks (N30) as the trigger and next-day range (N23) as the response, a lagged feedback not captured by contemporaneous range-return correlations.",
+      "factors": [
+        {"name": "UPSHOCK_RANGE_FEEDBACK60", "expression": "-(ts_corr(delay(max((returns - mkt_ret), 0), 1), (high / low), 60))", "mechanism": "Penalises stocks whose next-day range expands after idio gains, a sign of speculative chasing; top-ranked stocks rise without frenzy."},
+        {"name": "DOWNSHOCK_RANGE_FEEDBACK60", "expression": "-(ts_corr(delay(max((mkt_ret - returns), 0), 1), (high / low), 60))", "mechanism": "Penalises stocks whose range explodes after idio losses (panic feedback); top-ranked stocks absorb bad days calmly."},
+        {"name": "RANGE_FEEDBACK_ASYM60", "expression": "(ts_corr(delay(max((mkt_ret - returns), 0), 1), (high / low), 60) - ts_corr(delay(max((returns - mkt_ret), 0), 1), (high / low), 60))", "mechanism": "Ranks stocks whose range reacts more to down shocks than up shocks; those without upside speculative feedback are less overpriced."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N23", "second_parent": "N46",
+      "hypothesis": "Volatility-squeeze recency: the time since a stock's narrowest-range day and how often it prints narrow-range days measure volatility compression, and compressed calm stocks outperform as the low-risk anomaly predicts.",
+      "reason": "Combines range clustering (N23) with event recency (N46) using ts_argmin and narrow-range counts instead of saturated ts_argmax of spikes.",
+      "factors": [
+        {"name": "SQUEEZE_AGE60", "expression": "ts_argmin((high / low), 60)", "mechanism": "Measures where in the 60-day window the narrowest range occurred; recent squeezes mean volatility is compressing and the stock is calming."},
+        {"name": "NR7_FREQ60", "expression": "ts_mean(((high / low) <= ts_min((high / low), 7)), 60)", "mechanism": "Frequency of narrow-range-7 days; stocks that often contract their range are quiet, stable names that outperform."},
+        {"name": "RANGE_COMPRESSION120", "expression": "-((ts_min((high / low), 10) - 1) / (ts_median((high / low), 120) - 0.999))", "mechanism": "Ratio of the recent minimum range to the long median range; deep compression marks calm accumulation phases that precede gains."}
+      ]
+    }
+  ]
+}

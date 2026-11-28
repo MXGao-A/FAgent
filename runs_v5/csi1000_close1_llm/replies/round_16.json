@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N141", "note": "Inside, outside and narrow-range bar frequencies are pure noise (|IC| <= 0.008, sign flips every year); range compression/expansion bars carry no signal, prune."},
+    {"node": "N142", "note": "Unfilled gaps versus the prior day's full range are weak (|IC| <= 0.012) or unstable; only breakdown-recover hints at the dip-recover signal already in the library, prune."},
+    {"node": "N143", "note": "Return-direction runs and sign persistence are weak (|IC| <= 0.007); daily direction persistence has no predictive content, prune."},
+    {"node": "N144", "note": "Euphoria-day relative returns and dollar-volume share are weak or unstable; return correlation with breadth is strong (IC 0.023-0.041) but a 0.80 copy of PRICE_DELAY_GAP120, so the theme is already covered."},
+    {"node": "N145", "note": "Closes far from vwap are strong and stable (late ramp IC 0.030-0.038, late dump 0.019-0.027, good long bp) but crowded into the full LIMITUP_FREQ120 and CRASH_FREQ60 families; dry-up frequency flips in 2021."},
+    {"node": "N146", "note": "Variance ratios across time scales are weak (|IC| ~0.010), the intraday variance share is a ROC0 structural copy and the monthly version exceeded the look-back; prune."},
+    {"node": "N147", "note": "Breakouts against prior-day extremes are weak or unstable; close-above-prior-high has modest IC but is crowded into UPVOL_DAY_FREQ_GAP60 with negative 2020 long bp; prune."},
+    {"node": "N148", "note": "Returns on expanding versus contracting volume are very strong (IC 0.033-0.050) but crowded into ROC20 and TREND_QUALITY60 families; open-close based versions are ROC0 copies."},
+    {"node": "N149", "note": "Loud-day range versions are RANGE structural copies and the weekly return/abnormal-volume correlation is weak (0.010); prune."},
+    {"node": "N150", "note": "Returns while climbing the liquidity ranking are strong (IC 0.034-0.051) but crowded in ROC20 or 0.75-correlated with VOLPEAK_DAY_RET60; illiquid relative returns are short-only."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Co-skewness: stocks whose returns are high when the market makes large moves of either sign offer lottery-like convexity to the market that investors overpay for, while stocks with negative co-skewness earn a premium.",
+      "reason": "Harvey-Siddique co-skewness pricing; in a retail-dominated market the demand for market-convex payoffs should be stronger, and no library family uses the squared market return.",
+      "factors": [
+        {"name": "COSKEW120", "expression": "-(ts_corr(returns, (mkt_ret * mkt_ret), 120))", "mechanism": "Correlates daily returns with the squared pool return; top-ranked stocks have negative co-skewness, are shunned by convexity seekers and should earn a premium."},
+        {"name": "IDIO_ABSMKT_CORR120", "expression": "-(ts_corr((returns - mkt_ret), abs(index_ret), 120))", "mechanism": "Measures whether the stock outperforms on big benchmark-move days; top-ranked stocks do not get bid up in market excitement and avoid the subsequent reversal."},
+        {"name": "WEEKLY_COSKEW120", "expression": "-(ts_corr(ts_sum(returns, 5), (ts_sum(mkt_ret, 5) * ts_sum(mkt_ret, 5)), 120))", "mechanism": "Weekly-scale co-skewness that is less affected by non-synchronous trading; top-ranked stocks carry the co-skewness premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Betting against beta and beta instability: high-beta stocks are overpriced by leverage-constrained retail investors, and stocks whose market sensitivity swings around are hard to value and attract speculation.",
+      "reason": "Frazzini-Pedersen low-beta anomaly; the library has correlation-based market exposure but not covariance-scaled beta, beta shifts or beta instability.",
+      "factors": [
+        {"name": "BETA120", "expression": "-((ts_cov(returns, mkt_ret, 120) / ((ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120)) + 1e-06)))", "mechanism": "Rolling 120-day beta to the pool, negated; top-ranked low-beta stocks are under-demanded by leverage-seeking investors and earn higher risk-adjusted returns."},
+        {"name": "BETA_SHIFT20_120", "expression": "-(((ts_cov(returns, index_ret, 20) / ((ts_std(index_ret, 20) * ts_std(index_ret, 20)) + 1e-06)) - (ts_cov(returns, index_ret, 120) / ((ts_std(index_ret, 120) * ts_std(index_ret, 120)) + 1e-06))))", "mechanism": "Recent beta minus long-run beta; stocks whose beta has fallen are not being newly traded as market proxies and should outperform."},
+        {"name": "MKT_CORR_INSTABILITY120", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 20), 120))", "mechanism": "Variability of the 20-day market correlation; top-ranked stocks have a stable market relation, a sign of steady institutional ownership rather than episodic speculation."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where volume trades inside the daily range: a vwap near the top of the range means most of the day's volume was bought at high prices by chasers, while a vwap near the bottom means accumulation at low prices.",
+      "reason": "The vwap position inside the range reveals the price at which the bulk of trading occurred, distinct from close location (which was weak) and open location; chasers who buy high are a retail signal that reverses.",
+      "factors": [
+        {"name": "VWAP_RANGE_POS60", "expression": "-(ts_mean((((2 * vwap) - high - low) / ((high - low) + (0.001 * close))), 60))", "mechanism": "Average position of vwap within the daily range; top-ranked stocks trade most of their volume near the day's low, consistent with patient accumulation that is followed by gains."},
+        {"name": "VWAP_TYPICAL_GAP20", "expression": "-(ts_mean(((vwap / ((high + low + close) / 3)) - 1), 20))", "mechanism": "Vwap relative to the typical price; top-ranked stocks have volume concentrated below the typical price, meaning buyers were not chasing."},
+        {"name": "RET_VWAPPOS_CORR60", "expression": "-(ts_corr(returns, (((2 * vwap) - high - low) / ((high - low) + (0.001 * close))), 60))", "mechanism": "Whether up days are days when volume is bought high in the range; top-ranked stocks rise without chasing, so their gains are not attention-driven and persist."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon price anchoring: intermediate (12-1 month) momentum, the distance from the one-year high and time since that peak capture slow-moving reference-price effects distinct from short-term reversal.",
+      "reason": "52-week-high anchoring and long-term reversal are documented anomalies; the library's momentum families stop at 20-60 days, so the 1-year horizon is untested.",
+      "factors": [
+        {"name": "MOM_230_20", "expression": "((delay(close, 20) / delay(close, 230)) - 1)", "mechanism": "Return from about 11 months to 1 month ago, skipping the reversal month; the predictive sign selects either long-run winners (momentum) or long-run losers (overreaction correction)."},
+        {"name": "DRAWDOWN_FROM_HIGH240", "expression": "((close / ts_max(high, 240)) - 1)", "mechanism": "Distance from the one-year high; anchoring makes investors under-react near the high, so the predictive sign picks stocks whose position against the anchor precedes outperformance."},
+        {"name": "DAYS_SINCE_PEAK240", "expression": "ts_argmax(close, 240)", "mechanism": "Days since the one-year closing peak; stocks far from their last peak have lost the attention and overhang of trapped buyers, while recent peaks are still being sold into."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of discrete crash and limit events, measure continuous regime shifts: stocks whose short-term volatility, range or trading activity has jumped relative to their own long-run level are in a speculative episode that later unwinds.",
+      "reason": "Regime ratios normalise away the level (which lives in VOLATILITY10 and DV_LEVEL60 families) and capture transitions, a different time-scale structure than counting extreme days.",
+      "factors": [
+        {"name": "VOL_REGIME10_120", "expression": "-((ts_std(returns, 10) / (ts_std(returns, 120) + 0.0001)))", "mechanism": "Recent 10-day volatility relative to the stock's own 120-day volatility; top-ranked stocks are calm relative to normal and not in a speculative burst."},
+        {"name": "HL_REGIME5_60", "expression": "-((ts_mean((high / low), 5) / ts_mean((high / low), 60)))", "mechanism": "Recent high/low ratio versus its 60-day norm; top-ranked stocks have compressed intraday ranges, avoiding post-burst reversals."},
+        {"name": "DV_REGIME20_240", "expression": "-((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 240) + 1)))", "mechanism": "Recent trading value relative to the one-year norm; top-ranked stocks have not had an attention surge, so they lack the overpricing that follows heavy trading."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure the uncertainty of volatility itself: stocks whose return volatility jumps erratically between calm and wild weeks carry volatility-of-volatility risk that speculators chase.",
+      "reason": "Vol-of-vol is priced (Baltussen et al.) and differs from volatility level and leverage correlation; the library only has a range-based vol-of-vol.",
+      "factors": [
+        {"name": "RET_VOV60", "expression": "-((ts_std(ts_std(returns, 5), 60) / (ts_mean(ts_std(returns, 5), 60) + 0.0001)))", "mechanism": "Coefficient of variation of weekly return volatility; top-ranked stocks have stable volatility and avoid the overpricing of volatility-uncertain names."},
+        {"name": "VOL_PERSIST120", "expression": "-(ts_corr(ts_std(returns, 5), delay(ts_std(returns, 5), 5), 120))", "mechanism": "Persistence of weekly volatility; top-ranked stocks have volatility shocks that die quickly, meaning less clustering of speculative episodes."},
+        {"name": "VOL_SKEW120", "expression": "-(ts_skew(ts_std(returns, 5), 120))", "mechanism": "Skewness of weekly volatility; top-ranked stocks lack occasional volatility explosions that signal lottery-like speculation."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of counting the direction of volume changes, measure the cost basis of recent volume: the capital-gains overhang of holders (current price versus volume-weighted purchase price) and the share of volume trapped above the current price drive disposition selling.",
+      "reason": "Grinblatt-Han capital-gains overhang; holders with unrealised losses supply stock as prices recover, so the reference price of recent buyers predicts returns.",
+      "factors": [
+        {"name": "CGO60", "expression": "((close / (ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1))) - 1)", "mechanism": "Close relative to the 60-day volume-weighted cost basis; the predictive sign picks stocks whose holders' unrealised gain or loss precedes outperformance via disposition flows."},
+        {"name": "TRAPPED_VOL_SHARE60", "expression": "(ts_sum(where((vwap > close), volume, 0), 60) / (ts_sum(volume, 60) + 1))", "mechanism": "Share of recent volume transacted at a vwap above today's close; it measures overhead supply from trapped buyers waiting to break even."},
+        {"name": "CGO120", "expression": "((close / (ts_sum(dollar_volume, 120) / (ts_sum(volume, 120) + 1))) - 1)", "mechanism": "Close relative to the 120-day average cost of traded shares; a longer reference-price window captures slower disposition-driven supply."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N36",
+      "hypothesis": "Leverage effect expressed through liquidity: in speculative stocks rising volatility attracts trading (liquidity rank rises with volatility), and weekly gains come with lower price impact per unit traded, while in normal stocks volatility and drops thin the market.",
+      "reason": "Combines the volatility-return link with market depth at the weekly scale, avoiding the daily lagged forms that proved noisy.",
+      "factors": [
+        {"name": "VOL_DVRANK_CORR120", "expression": "-(ts_corr(ts_std(returns, 5), rank(dollar_volume), 120))", "mechanism": "Whether weekly volatility rises with the stock's liquidity rank; top-ranked stocks do not attract trading when volatile, so they are not speculative favourites."},
+        {"name": "WEEKLY_IMPACT_LEVERAGE120", "expression": "-(ts_corr(ts_sum(returns, 5), (ts_sum(abs(returns), 5) / (ts_sum(dollar_volume, 5) + 1)), 120))", "mechanism": "Correlation of weekly returns with weekly price impact per unit traded; top-ranked stocks show the normal leverage pattern where gains thicken the market."},
+        {"name": "DOWNMOVE_DVRANK_CORR60", "expression": "-(ts_corr(where((returns < 0), abs(returns), 0), rank(dollar_volume), 60))", "mechanism": "Whether down-move size coincides with high liquidity rank (panic selling); top-ranked stocks fall only on thin trading, so selling is not information-driven."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N21",
+      "hypothesis": "Big moves split by trading intensity: the net direction of large moves on heavy volume is attention-driven and reverses, while large moves on thin volume are information-light and also revert, and loud intraday collapses mark distribution.",
+      "reason": "Combines extreme-event detection with the loud/quiet distinction, measuring net signed returns rather than event frequencies already in the library.",
+      "factors": [
+        {"name": "LOUD_BIGMOVE_NET120", "expression": "-(ts_sum(where(((abs(returns) > 0.05) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), returns, 0), 120))", "mechanism": "Net return from big moves on heavy volume; top-ranked stocks had loud selling rather than loud chasing, so they benefit from the reversal of attention-driven moves."},
+        {"name": "QUIET_BIGMOVE_NET120", "expression": "ts_sum(where(((abs(returns) > 0.04) * (dollar_volume < (0.8 * ts_mean(dollar_volume, 20)))), returns, 0), 120)", "mechanism": "Net return of big moves on thin volume; quiet large gains reflect supply scarcity rather than hype, and the predictive sign picks the side that continues."},
+        {"name": "LOUD_INTRADAY_COLLAPSE_FREQ120", "expression": "-(ts_mean(((close < (0.95 * open)) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 120))", "mechanism": "Frequency of open-to-close drops beyond 5% on heavy volume; top-ranked stocks lack distribution days where large holders dump into retail demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N43",
+      "hypothesis": "Volatility response to extreme events: in normal stocks volatility subsides after a surge, but in speculative stocks surges are followed by violent follow-through trading, and crashes that coincide with volatility spikes reveal fragile holders.",
+      "reason": "Joins extreme-event detection with the leverage effect by measuring the next-day volatility response rather than event frequencies.",
+      "factors": [
+        {"name": "POST_SURGE_VOL_RATIO120", "expression": "-((ts_mean(where((delay(returns, 1) > 0.05), abs(returns), 0), 120) / (ts_mean(abs(returns), 120) + 0.0001)))", "mechanism": "Size of moves on days after a surge relative to typical moves; top-ranked stocks calm down after surges and are not speculative vehicles."},
+        {"name": "POST_CRASH_VOL_RATIO120", "expression": "-((ts_mean(where((delay(returns, 1) < -0.05), abs(returns), 0), 120) / (ts_mean(abs(returns), 120) + 0.0001)))", "mechanism": "Size of moves on days after a crash relative to typical moves; top-ranked stocks absorb crashes without aftershocks, indicating stable holders."},
+        {"name": "CRASH_VOLSPIKE_FREQ120", "expression": "-(ts_mean(((returns < -0.03) * (ts_std(returns, 5) > (1.5 * ts_std(returns, 60)))), 120))", "mechanism": "Frequency of drops occurring inside a volatility spike; top-ranked stocks rarely suffer fragile panic episodes and so carry less crash risk."}
+      ]
+    }
+  ]
+}
