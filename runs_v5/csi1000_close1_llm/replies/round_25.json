@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N231", "note": "Size/style spread exposure (cap-weighted minus equal-weighted pool) is noise or flips sign (|IC| <= 0.011); prune."},
+    {"node": "N232", "note": "Risk-adjusted and consistent long-horizon relative strength is weak or unstable (|IC| <= 0.011, sign flips); prune."},
+    {"node": "N233", "note": "COST_BASIS_DISPERSION120 joined (IC 0.022-0.028, positive long bp all years); CGO120 is strong but a 0.75 copy of TREND_QUALITY60 and cost-basis shift is weak; theme covered."},
+    {"node": "N234", "note": "SELLOFF_VOLUME_RESP120 joined (IC 0.015-0.024); relative returns on broad rally or sell-off days are weak or unstable; volume response works, return response does not."},
+    {"node": "N235", "note": "Timing of the worst day, lowest close and volume trough is unstable or just below threshold (|IC| <= 0.0125); prune."},
+    {"node": "N236", "note": "Session sequencing: late-chase frequency is strong (IC ~0.027) but crowded into LIMITUP family; intraday-to-overnight corr is a copy of ROC0, late-push corr is weak; prune."},
+    {"node": "N237", "note": "Activity response to past returns: post-gain volume is strong but crowded into DV_LOGSTD family, disposition corr is just below threshold, post-loss version hit an over-used sub-formula; prune."},
+    {"node": "N238", "note": "Crash-by-impact versions were empty (rank > 0.7 conditions too sparse) or used an over-used sub-formula; untested, do not retry with cross-sectional rank gates."},
+    {"node": "N239", "note": "Gap x next-day volume change: gap-up volume fade is a 0.73 copy of VOLRISE_GAPUP, gap-down dry-up crowded into GAP_TRAP family, net count is noise; prune."},
+    {"node": "N240", "note": "Gap x volatility regime: cascade gap-down is strong but crowded, calm gap-up exceeded look-back, gap-vol-change corr is noise; gap families are saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock's risk splits between the overnight session (information arrival) and the trading session (noise and retail trading) characterises its investor base: stocks whose variance comes mostly from intraday trading and whose intraday range far exceeds their close-to-close moves are noise-driven and mean-reverting.",
+      "reason": "Intraday-dominated, range-heavy volatility signals speculative churning that is later unwound, while information-driven risk is compensated.",
+      "factors": [
+        {"name": "OVN_INTRA_VOL_RATIO60", "expression": "(ts_std((returns - ((close / open) - 1)), 60) / (ts_std(((close / open) - 1), 60) + 0.0001))", "mechanism": "Ratio of overnight-component volatility to intraday volatility; the predictive tail picks stocks whose risk is information-driven rather than intraday noise trading."},
+        {"name": "RANGE_TO_CC_VOL60", "expression": "(ts_mean(((high - low) / open), 60) / (ts_std(returns, 60) + 0.0001))", "mechanism": "Average intraday range per unit of close-to-close volatility measures how much intraday movement is reversed by the close; stocks with low churn relative to net moves should outperform."},
+        {"name": "OVN_INTRA_SIGN_AGREE120", "expression": "ts_mean((((returns - ((close / open) - 1)) * ((close / open) - 1)) > 0), 120)", "mechanism": "Frequency with which overnight and intraday moves share direction; agreement indicates intraday traders confirming overnight information rather than fading it, separating informed from noise-driven stocks."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the close settles inside the daily high-low range (close location value) summarises who wins the end-of-day battle; a consistently high, stable close location and closes that are strong on heavy-volume days indicate persistent buying pressure.",
+      "reason": "Close location captures daily order-imbalance outcomes that are not visible in close-to-close returns and accumulates slowly into prices.",
+      "factors": [
+        {"name": "CLV_MEAN60", "expression": "ts_mean(((close - low) / ((high - low) + (0.001 * close))), 60)", "mechanism": "Average position of the close in the daily range over three months; stocks that habitually close near the high have persistent demand (or, if flipped, retail end-of-day overpush that reverses)."},
+        {"name": "CLV_STD60", "expression": "-(ts_std(((close - low) / ((high - low) + (0.001 * close))), 60))", "mechanism": "Stable close location means orderly, institution-dominated trading, while erratic closing positions signal speculative tug-of-war; the stable names should outperform."},
+        {"name": "CLV_DV_CORR60", "expression": "-(ts_corr(((close - low) / ((high - low) + (0.001 * close))), (dollar_volume / (ts_mean(dollar_volume, 20) + 1)), 60))", "mechanism": "Correlation of close location with abnormal traded value tests whether strong closes come on attention-driven heavy days (chasing, negative) or on normal days (quiet accumulation)."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The stability of a stock's co-movement with the market reveals whether it is held for fundamentals or traded in themes: correlations that swing wildly or keep drifting up reflect episodic theme speculation that is later unwound.",
+      "reason": "Theme-driven stocks with unstable betas attract lottery demand and are overpriced; stocks with steady co-movement are fairly priced and earn the premium.",
+      "factors": [
+        {"name": "CORR_INSTABILITY120", "expression": "-(ts_std(ts_corr(returns, index_ret, 20), 120))", "mechanism": "Variability of the rolling 20-day correlation with the benchmark; low instability marks stocks not subject to episodic theme speculation, which should outperform."},
+        {"name": "CORR_FLOOR120", "expression": "ts_min(ts_corr(returns, mkt_ret, 20), 120)", "mechanism": "The lowest monthly co-movement over half a year captures episodes when the stock decoupled on idiosyncratic hype or news; a high floor marks steadily integrated stocks."},
+        {"name": "CORR_DRIFT120", "expression": "ts_slope(ts_corr(returns, mkt_ret, 20), 120)", "mechanism": "Trend in co-movement over half a year; stocks rejoining the market after an idiosyncratic episode differ in expected return from those drifting away into a theme."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "When a stock's trading happens relative to the market tells who trades it: stocks whose volume concentrates on market down days or big market-move days are traded by reactive, macro-driven retail flow, while stocks traded independently of market state have informed clienteles.",
+      "reason": "Reactive flow creates temporary price pressure and higher noise, so stocks with market-timed volume underperform those with idiosyncratic volume timing.",
+      "factors": [
+        {"name": "DOWNMKT_DV_SHARE120", "expression": "(ts_sum(where((index_ret < 0), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Share of half-year traded value done on benchmark down days; a high share indicates panic-prone holders, so the low-share (or predictive-signed) tail should outperform."},
+        {"name": "BIGMKT_DV_SHARE120", "expression": "(ts_sum(where((abs(mkt_ret) > 0.015), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Share of traded value done on large market-move days measures how macro-reactive the stock's flow is; stocks traded on their own news should outperform."},
+        {"name": "DVRANK_BREADTH_CORR120", "expression": "ts_corr(rank(dollar_volume), mkt_breadth, 120)", "mechanism": "Whether the stock's cross-sectional liquidity rank rises on broad up days tests for herding retail attention; stocks that do not ride breadth waves avoid the subsequent reversal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of how often a stock has its own extreme down days, measure its tail dependence on the market: stocks that crash together with the market carry systematic crash risk, idiosyncratic crashes on up-market days signal bad stock-specific news, and asymmetric upside versus downside co-movement reveals a speculative profile.",
+      "reason": "Downside tail dependence and idiosyncratic bad-news crashes are priced differently by retail investors, producing predictable return differences.",
+      "factors": [
+        {"name": "CO_CRASH_FREQ120", "expression": "-(ts_mean(((returns < ts_quantile(returns, 120, 0.1)) * (mkt_ret < ts_quantile(mkt_ret, 120, 0.1))), 120))", "mechanism": "Frequency of the stock's worst-decile days coinciding with the market's worst-decile days; low joint crash frequency means resilient holders and better forward returns."},
+        {"name": "IDIO_CRASH_UPMKT_FREQ120", "expression": "-(ts_mean((((returns - mkt_ret) < -0.04) * (mkt_ret > 0)), 120))", "mechanism": "Counts large relative drops on days the market rose, isolating stock-specific bad news; stocks without such events avoid underreaction-driven drift."},
+        {"name": "TAIL_DEPENDENCE_GAP120", "expression": "(ts_corr(max(returns, 0), max(mkt_ret, 0), 120) - ts_corr(min(returns, 0), min(mkt_ret, 0), 120))", "mechanism": "Upside minus downside co-movement with the market; stocks that join rallies but decouple from sell-offs (or the reverse) have different crash exposure and forward returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N214", "second_parent": "",
+      "hypothesis": "Instead of the opening gap, look at whether a whole day's trading accepts or rejects the previous day's range: inside days show acceptance and consolidation, outside days show contested two-sided trading, and closes beyond yesterday's extremes show genuine breakouts or breakdowns.",
+      "reason": "Two-day bar structure captures supply and demand balance at prior reference prices; consolidation and clean breakouts precede orderly gains while contested days precede reversals.",
+      "factors": [
+        {"name": "INSIDE_DAY_FREQ120", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 120)", "mechanism": "Frequency of days fully inside the prior day's range measures orderly acceptance of prices; frequently consolidating stocks have less speculative churn and should outperform."},
+        {"name": "OUTSIDE_DAY_FREQ120", "expression": "-(ts_mean(((high > delay(high, 1)) * (low < delay(low, 1))), 120))", "mechanism": "Frequency of days that engulf the prior range indicates contested two-sided speculative trading; fewer such days marks calmer, better-performing stocks."},
+        {"name": "CLOSE_BREAK_NET60", "expression": "(ts_mean((close > delay(high, 1)), 60) - ts_mean((close < delay(low, 1)), 60))", "mechanism": "Net frequency of closes above yesterday's high versus below yesterday's low measures accepted breakouts versus breakdowns, a structural demand signal distinct from return size."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure the directional efficiency of intraday trading: the share of the daily range kept as a net open-to-close move, its stability, and whether up-sessions are more efficient than down-sessions.",
+      "reason": "Efficient, directional sessions reflect informed order flow while choppy sessions with large ranges and little net move reflect noise trading that predicts lower returns.",
+      "factors": [
+        {"name": "INTRADAY_EFFICIENCY60", "expression": "ts_mean((abs((close - open)) / ((high - low) + (0.001 * close))), 60)", "mechanism": "Average body-to-range ratio over three months; stocks whose sessions retain their moves are traded on information and the predictive tail should outperform."},
+        {"name": "EFFICIENCY_STD60", "expression": "-(ts_std((abs((close - open)) / ((high - low) + (0.001 * close))), 60))", "mechanism": "Stable intraday efficiency indicates a consistent investor base; erratic efficiency marks alternating speculative regimes that underperform."},
+        {"name": "UPDOWN_EFFICIENCY_GAP120", "expression": "(ts_mean(where((close > open), ((close - open) / ((high - low) + (0.001 * close))), 0), 120) - ts_mean(where((close < open), ((open - close) / ((high - low) + (0.001 * close))), 0), 120))", "mechanism": "Efficiency of up-sessions minus down-sessions measures whether buying or selling pressure is cleaner; asymmetry reveals which side is informed and predicts drift."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N214",
+      "hypothesis": "Crash and limit events read differently depending on the overnight session around them: crashes followed by gap-up opens show overnight buyers absorbing panic, limit-ups followed by gap-down opens show failed speculative boards, and crashes from a flat open are intraday-driven selling without overnight news.",
+      "reason": "The overnight response to extreme events reveals whether informed capital or retail flow dominates, which predicts subsequent drift.",
+      "factors": [
+        {"name": "CRASH_GAPUP_REBOUND_FREQ120", "expression": "ts_mean((delay((returns < -0.05), 1) * (open > (1.01 * delay(close, 1)))), 120)", "mechanism": "Frequency of crash days followed by a gap-up open counts overnight absorption of panic selling; its predictive tail separates supported from fragile stocks."},
+        {"name": "LIMITUP_GAPDOWN_FREQ120", "expression": "-(ts_mean((delay(limit_up, 1) * (open < delay(close, 1))), 120))", "mechanism": "Counts limit-up closes followed by a lower open, a failed speculative board; stocks without such failures have less lottery overpricing and outperform."},
+        {"name": "FLAT_OPEN_CRASH_FREQ120", "expression": "-(ts_mean((((open > (0.99 * delay(close, 1))) * (open < (1.01 * delay(close, 1)))) * (returns < -0.05)), 120))", "mechanism": "Crashes that start from a flat open are intraday liquidation without overnight news; fewer such events indicates a stable holder base and better forward returns."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N43",
+      "hypothesis": "Combine crash events with the leverage effect by splitting the return-range relation into downside and upside parts: in normal stocks ranges widen mainly on down moves, in speculative stocks on up moves, and disorderly crash days with very wide ranges mark fragile books.",
+      "reason": "The asymmetric volatility response separates fundamentally held stocks from speculative ones, and disorderly crashes indicate liquidity fragility that is priced later.",
+      "factors": [
+        {"name": "DOWNSIDE_RANGE_CORR60", "expression": "-(ts_corr(min(returns, 0), ((high - low) / open), 60))", "mechanism": "Correlation of the downside part of returns with the intraday range measures the normal leverage effect; stocks with a strong downside-volatility response are normal stocks that should outperform speculative ones."},
+        {"name": "UPSIDE_RANGE_CORR60", "expression": "-(ts_corr(max(returns, 0), ((high - low) / open), 60))", "mechanism": "Correlation of the upside part of returns with range captures speculative volatility on rallies; stocks whose ranges explode on up days are lottery-like and underperform."},
+        {"name": "CRASH_DAY_RANGE120", "expression": "(ts_sum(where((returns < -0.03), ((high - low) / open), 0), 120) / (ts_sum((returns < -0.03), 120) + 1))", "mechanism": "Average intraday range on down days of 3% or more measures how disorderly a stock's sell-offs are; orderly declines on deeper books predict better returns."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N214", "second_parent": "N67",
+      "hypothesis": "Combine the direction of the overnight gap, the intraday follow-through and the direction of volume change: gaps that extend intraday on rising volume reflect genuine demand or supply, while gaps faded on rising volume reflect distribution or absorption.",
+      "reason": "Volume expansion confirms who won the session after the gap, separating informed continuation from retail-driven gaps that reverse.",
+      "factors": [
+        {"name": "GAP_AND_GO_LOUD_FREQ120", "expression": "ts_mean((((open > (1.01 * delay(close, 1))) * (close > open)) * (volume > delay(volume, 1))), 120)", "mechanism": "Frequency of up-gaps that extend intraday on rising volume counts confirmed demand days; the predictive tail separates genuine buying from speculative chasing."},
+        {"name": "GAPDOWN_SLIDE_LOUD_FREQ120", "expression": "-(ts_mean((((open < (0.99 * delay(close, 1))) * (close < open)) * (volume > delay(volume, 1))), 120))", "mechanism": "Frequency of down-gaps that keep sliding on rising volume counts confirmed distribution; stocks without such days avoid continued informed selling."},
+        {"name": "GAP_FADE_LOUD_NET120", "expression": "(ts_mean((((open > (1.01 * delay(close, 1))) * (close < open)) * (volume > delay(volume, 1))), 120) - ts_mean((((open < (0.99 * delay(close, 1))) * (close > open)) * (volume > delay(volume, 1))), 120))", "mechanism": "Loud fades of up-gaps (distribution into overnight buyers) minus loud reversals of down-gaps (absorption) measures net informed selling pressure; low values should outperform."}
+      ]
+    }
+  ]
+}
