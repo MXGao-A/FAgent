@@ -329,7 +329,8 @@ class Evaluator:
         self.fields = fields
         self.universe = universe          # bool panel: cross-sectional operators only see members
         self._cache: dict[str, pd.DataFrame] = {}
-        self._cache_size = cache_size
+        frame_bytes = 8 * fields["close"].size                  # intermediate results are float64 frames
+        self._cache_size = max(4, min(cache_size, int(1.0e9 // max(frame_bytes, 1))))   # keep the cache under ~1 GB
 
     def __call__(self, expr: str | Node) -> pd.DataFrame:
         node = parse(expr) if isinstance(expr, str) else expr

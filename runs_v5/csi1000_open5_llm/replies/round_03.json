@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N11", "note": "Only the delay share (DELAY_SHARE60) passed with modest IC ~-0.02 and mixed long side; raw lagged market correlation and the 5d/1d variance ratio were essentially zero, so price delay is a weak, secondary signal."},
+    {"node": "N12", "note": "Age and suspension counts are weak alone (IC <0.015); the age-neglect composite had good IC but is 0.58 correlated with IVOL60, i.e. it mostly re-expresses size/liquidity."},
+    {"node": "N13", "note": "All index_ret-minus-mkt_ret style-tilt measures flipped sign across years; size-style exposure is not a stable stock-picking signal and should be abandoned."},
+    {"node": "N14", "note": "Best round-2 node: all three volume-attention timing factors were accepted (IC 0.02-0.056), but long bp turns negative in 2020 or 2021, so attention timing helps ranking more than winner picking."},
+    {"node": "N15", "note": "Liquidity/volatility commonality with market stress was short-only, unstable or weak; co-movement with market state adds nothing beyond IVOL."},
+    {"node": "N16", "note": "Non-size illiquidity proxies failed: zero-return share is short-only, Roll covariance weak, down-side impact share unstable; stickiness identifies losers not winners."},
+    {"node": "N17", "note": "Capital-gains overhang (CGO120) has strong IC but is -0.74 correlated with TREND_SHARPE60; limit-down count was accepted with stable IC ~0.02; proximity to 120d high is unstable."},
+    {"node": "N18", "note": "Idiosyncratic max scaled by vol is short-only (2020-21 long bp negative), idiosyncratic skew weak, coskewness unstable; lottery-by-extremes is again a short-side effect."},
+    {"node": "N19", "note": "Gap sign consistency is just below the IC bar, intraday efficiency is strongly short-only, gap-intraday correlation unstable; path-quality of gaps did not yield long-side signals."},
+    {"node": "N20", "note": "All quiet-trend-in-illiquid composites flipped sign; mixing trend smoothness with liquidity ranks produces no stable signal."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regime stability: stocks whose own volatility is stable over time (low vol-of-vol, no recent vol expansion) are less exposed to speculative episodes and outperform those whose risk is erratic.",
+      "reason": "Erratic volatility attracts lottery-seeking retail flow and carries uncertainty risk that is overpriced in small caps; vol-of-vol is distinct from vol level, so it can add beyond IVOL60.",
+      "factors": [
+        {"name": "VOLVOL60", "expression": "-(ts_std(ts_std(returns, 5), 60) / (ts_mean(ts_std(returns, 5), 60) + 1e-12))", "mechanism": "Normalised dispersion of rolling 5-day vol over 60 days; top-ranked stocks have the most stable risk and avoid the speculative spikes that later reverse."},
+        {"name": "RANGE_VOLVOL60", "expression": "-(ts_std(log(high / low), 60) / (ts_mean(log(high / low), 60) + 1e-12))", "mechanism": "Coefficient of variation of the daily high-low range; stocks with steady intraday ranges are in a calm regime and should earn the low-uncertainty premium."},
+        {"name": "VOL_TERM10_120", "expression": "-(ts_std(returns, 10) / (ts_std(returns, 120) + 1e-12))", "mechanism": "Short-to-long volatility ratio; top stocks are in volatility contraction relative to their own history, which precedes calmer, positive drift instead of post-spike reversal."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Information discreteness (frog-in-the-pan): gains built from many small consistent excess-return days persist, while gains made of a few large jumps attract attention and reverse.",
+      "reason": "Investors under-react to gradual information flow and over-react to salient jumps; win-rate based measures separate continuous from discrete paths without using the full-family price-level momentum.",
+      "factors": [
+        {"name": "EXCESS_WINRATE60", "expression": "ts_mean((returns > mkt_ret), 60)", "mechanism": "Fraction of days beating the pool over 60 days; high values mean steady relative strength from many small wins, which the frog-in-the-pan effect says continues."},
+        {"name": "FIP_ID60", "expression": "-(sign(ts_sum((returns - mkt_ret), 60)) * (ts_mean((returns < mkt_ret), 60) - ts_mean((returns > mkt_ret), 60)))", "mechanism": "Negative information-discreteness score; top stocks have excess-return paths whose direction is confirmed by the majority of days (continuous information), which is under-reacted to."},
+        {"name": "WINRATE_DIFF20_120", "expression": "ts_mean((returns > mkt_ret), 20) - ts_mean((returns > mkt_ret), 120)", "mechanism": "Recent improvement in daily win rate versus the half-year base; rising consistency of small wins signals gradual accumulation that keeps going."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility feedback and clustering: stocks where range expands on up days rather than down days, and whose idiosyncratic shocks do not cluster, are driven by information rather than panic and outperform.",
+      "reason": "A strong leverage effect (range spikes on down moves) and persistent shock clustering mark fragile, sentiment-driven stocks that carry crash risk; the return-range linkage is a volume-free volatility-regime measure not in the library.",
+      "factors": [
+        {"name": "RET_RANGE_CORR60", "expression": "ts_corr(returns, ((high - low) / delay(close, 1)), 60)", "mechanism": "Correlation of daily return with daily range; top stocks widen their range on up days (buying-driven volatility) instead of panic-driven down-day volatility."},
+        {"name": "VOL_CLUSTER60", "expression": "-(ts_corr(abs((returns - mkt_ret)), delay(abs((returns - mkt_ret)), 1), 60))", "mechanism": "Negative autocorrelation of absolute idiosyncratic returns; top stocks have shocks that do not cascade, i.e. less herding and lower crash risk."},
+        {"name": "LEVERAGE_EFFECT60", "expression": "ts_corr(delay(returns, 1), ((high - low) / delay(close, 1)), 60)", "mechanism": "Correlation of yesterday's return with today's range; top stocks do not become more volatile after losses, so they lack the fragile leverage/panic feedback that precedes underperformance."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional rank dynamics: the average daily cross-sectional rank of returns and its stability capture robust relative strength that is insensitive to a few outlier days.",
+      "reason": "Using daily ranks removes the lottery-day outliers that make price momentum unstable in A-shares, leaving persistent relative strength, a theme flagged as under-represented.",
+      "factors": [
+        {"name": "RANK_MEAN60", "expression": "ts_mean(rank(returns), 60)", "mechanism": "Mean daily cross-sectional return rank over 60 days; top stocks beat peers on typical days rather than via jumps, a robust relative-strength signal."},
+        {"name": "RANK_STD60", "expression": "-(ts_std(rank(returns), 60))", "mechanism": "Low dispersion of daily rank; top stocks move with the middle of the pool every day, a rank-based low-risk measure free of volatility-level scaling."},
+        {"name": "RANK_PERSIST60", "expression": "ts_corr(rank(returns), delay(rank(returns), 1), 60)", "mechanism": "Day-to-day persistence of cross-sectional rank; positive persistence signals slow information diffusion that keeps winners winning over the next week."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Price-extreme recency: the time since a stock set its half-year or yearly high and low (not volume spikes) measures anchoring; stocks that recently made new highs keep drifting, those stuck near distant peaks face overhead supply.",
+      "reason": "Uses price fields and 120-250 day horizons instead of volume and 20-60 days, testing anchoring to salient price extremes rather than attention cycles.",
+      "factors": [
+        {"name": "HIGH_AGE120", "expression": "ts_argmax(high, 120)", "mechanism": "Position of the 120-day high in the window; ranks stocks by how recent their peak is, separating fresh breakouts from stocks with stale overhead supply."},
+        {"name": "LOW_AGE120", "expression": "ts_argmin(low, 120)", "mechanism": "Position of the 120-day low; stocks long past their trough have completed capitulation and are recovering, while those with a fresh low are still being sold."},
+        {"name": "HL_AGE_GAP250", "expression": "ts_argmax(close, 250) - ts_argmin(close, 250)", "mechanism": "Ordering of the yearly high versus yearly low; a high set after the low marks a completed up-cycle, measuring the direction of the long cycle without price-level momentum."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Intraday noise versus net movement: stocks whose intraday range is large relative to their close-to-close volatility are churned by noise traders and day-trading, and underperform stocks whose ranges reflect genuine price moves.",
+      "reason": "Uses high/low intraday structure and volume rather than market-adjusted close returns, so it targets speculative churning, not the level of idiosyncratic risk.",
+      "factors": [
+        {"name": "RANGE_NOISE20", "expression": "-(ts_mean(log(high / low), 20) / (ts_std(returns, 20) + 1e-12))", "mechanism": "Parkinson-style range over close-to-close vol; top stocks have little intraday churning relative to net moves, i.e. less day-trader noise and less overpricing."},
+        {"name": "RANGE_ABSRET60", "expression": "-(ts_mean(log(high / low), 60) / (ts_mean(abs(returns), 60) + 1e-12))", "mechanism": "Average range per unit of absolute daily move over 60 days; low ratio means efficient price discovery, which earns a premium over speculative stocks."},
+        {"name": "RANGE_VOL_CORR60", "expression": "-(ts_corr(log(high / low), log((volume + 1)), 60))", "mechanism": "Negative coupling of range with volume; top stocks' intraday swings are not driven by volume bursts, so they lack the retail-churn signature that reverses."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N2", "second_parent": "",
+      "hypothesis": "Volume-return dynamics (Llorente et al.): whether high-volume returns continue or reverse reveals informed versus liquidity trading; stocks where volume follows informed moves outperform.",
+      "reason": "Tests the information content of volume through return autocorrelation conditional on volume, rather than the level or stability of liquidity.",
+      "factors": [
+        {"name": "LLORENTE60", "expression": "-(ts_corr(returns, delay((returns * (volume / ts_mean(volume, 20))), 1), 60))", "mechanism": "Correlation of today's return with yesterday's volume-scaled return; strong continuation means informed trading in a stock currently being mispriced, sign learned by the screen, top stocks are those where heavy-volume moves are liquidity-driven and revert into gains."},
+        {"name": "VOL_RESPONSE60", "expression": "-(ts_corr(delay(returns, 1), log((volume + 1)), 60))", "mechanism": "How much volume chases the prior day's return; low chasing means less trend-following retail attention, so top stocks avoid the overpricing that feedback traders create."},
+        {"name": "HVOL_AUTOCOV60", "expression": "-(ts_mean(((returns * delay(returns, 1)) * (delay(volume, 1) > ts_mean(volume, 60))), 60))", "mechanism": "Return autocovariance after above-average volume days; negative values mean heavy-volume moves revert (liquidity shocks), and top-ranked stocks earn the liquidity-provision premium."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N2", "second_parent": "N5",
+      "hypothesis": "Attention-fuelled lottery: lottery-like up-moves accompanied by surging traded value are the most overpriced; quiet stocks without such episodes are the winners.",
+      "reason": "Combines the strong lottery IC with the liquidity ingredient that worked (traded-value level and change), aiming for a long side by favouring neglected, non-lottery names.",
+      "factors": [
+        {"name": "ATTN_LOTTERY20", "expression": "-(rank(ts_max(returns, 20)) + rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1))))", "mechanism": "Joint rank of recent max return and traded-value surge; top stocks have neither lottery spikes nor attention inflows, so they avoid the subsequent reversal."},
+        {"name": "LOTTERY_VOLDAYS60", "expression": "-(ts_mean(where((returns > 0.05), (volume / ts_mean(volume, 60)), 0), 60))", "mechanism": "Volume intensity on big up days over 60 days; top stocks have no heavily traded jump days, the retail-lottery signature that is overpriced."},
+        {"name": "ILLIQ_LOTTERY60", "expression": "-((rank(ts_max(returns, 60)) * rank(ts_mean((abs(returns) / (dollar_volume + 1)), 60))))", "mechanism": "Interaction of lottery extremes with Amihud impact; lottery spikes in thin stocks are the most price-pressure driven, so top stocks lack this combination and outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N3",
+      "hypothesis": "Overnight versus intraday risk split: stocks whose risk is concentrated overnight (auction-driven retail demand) relative to intraday trading, or whose intraday moves co-move with the market, behave differently from low-risk quiet names.",
+      "reason": "Combines the stable low-risk effect with the gap-dispersion signal that worked, using ratios and correlations rather than levels to stay away from the full IVOL60 family.",
+      "factors": [
+        {"name": "GAP_INTRA_VOLRATIO60", "expression": "-(ts_std(((open / delay(close, 1)) - 1), 60) / (ts_std(((close / open) - 1), 60) + 1e-12))", "mechanism": "Overnight-to-intraday volatility ratio; top stocks have little auction-driven gap risk relative to normal trading, avoiding retail opening-demand overpricing."},
+        {"name": "INTRA_MKT_CORR60", "expression": "-(ts_corr(((close / open) - 1), mkt_ret, 60))", "mechanism": "Low co-movement of intraday returns with the market; top stocks are driven by stock-specific intraday trading, a low-systematic-risk profile that earns the low-beta premium."},
+        {"name": "GAP_MKT_CORR60", "expression": "-(ts_corr(((open / delay(close, 1)) - 1), mkt_ret, 60))", "mechanism": "Low co-movement of overnight gaps with the market; stocks whose gaps are not market-driven carry less systematic overnight risk and are less exposed to herding at the open."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N5",
+      "hypothesis": "Asymmetric idiosyncratic risk: low-risk winners are stocks whose idiosyncratic volatility is on the downside rather than upside and who do not have failed limit-up attempts, i.e. no lottery-like upper tail.",
+      "reason": "Separates the upper-tail (lottery, overpriced) part of idiosyncratic risk from the total, which IVOL60 lumps together, so it can rank winners differently.",
+      "factors": [
+        {"name": "UP_DOWN_IVOL60", "expression": "ts_std(min((returns - mkt_ret), 0), 60) / (ts_std(max((returns - mkt_ret), 0), 60) + 1e-12)", "mechanism": "Downside-to-upside idiosyncratic semi-volatility; top stocks lack an upside lottery tail, so they are not overpriced by retail skewness preference."},
+        {"name": "BROKEN_LIMIT60", "expression": "-(ts_sum(((high / delay(close, 1)) > 1.095) * (1 - limit_up), 60))", "mechanism": "Count of days touching the 10% limit intraday but failing to close there; top stocks have no failed speculative pushes, which mark distribution by early buyers."},
+        {"name": "ITAIL_ASYM60", "expression": "-(ts_quantile((returns - mkt_ret), 60, 0.9) + ts_quantile((returns - mkt_ret), 60, 0.1))", "mechanism": "Quantile-based idiosyncratic tail asymmetry; top stocks have a fatter lower than upper tail (no lottery payoff), which skewness-seeking investors underprice."}
+      ]
+    }
+  ]
+}

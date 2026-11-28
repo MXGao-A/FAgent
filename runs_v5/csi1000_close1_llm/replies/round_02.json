@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N1", "note": "Negative price-volume correlation works in levels (PV_CORR20, PV_RANKCORR40 accepted) but long side faded in 2021; the return/volume-change variant is absorbed by the short-term reversal family."},
+    {"node": "N2", "note": "Overnight gap level is weak; gap volatility (GAP_ABS_STD20) is strong and stable but sits in the volatility family; gap-minus-intraday collapses into reversal."},
+    {"node": "N3", "note": "Raw Amihud is just below threshold; low dollar-volume level (size/liquidity proxy) is stable on both sides; Amihud change has no long-side edge."},
+    {"node": "N4", "note": "52-week anchoring and 6-12 month reversal are unstable in CSI 1000 for 2019-2021; long-horizon position only helps the short side."},
+    {"node": "N5", "note": "IVOL20 is the strongest factor (IC ~0.05) with positive long bp; beta itself is unstable; low market correlation has strong long bp but is crowded in the volatility family."},
+    {"node": "N6", "note": "Lottery signals have good IC but the long side is weak: MAX_RET correlates with IVOL, limit-up counts are short-only; SKEW60 is a modest stable addition."},
+    {"node": "N7", "note": "Smooth uptrends predict reversal (negative IC) rather than continuation; most trend-quality variants are short-only; only TREND_QUALITY60 has usable long bp."},
+    {"node": "N8", "note": "Close-below-VWAP averaged over 10 days works with moderate turnover; VWAP trend is short-only and VWAP deviation z-score is unstable."},
+    {"node": "N9", "note": "Volatility contraction ratios have solid IC but repeatedly fail the long-side test; downside vol is crowded with IVOL."},
+    {"node": "N10", "note": "Abnormal attention signals rank well overall but the long leg is poor; up-day volume share was accepted; slow volume trends are short-only."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistent intraday shadow structure reveals supply and demand at extremes: repeated long upper shadows mark overhead selling, while long lower shadows mark dip-buying support.",
+      "reason": "Multi-day shadow averages capture order-flow pressure at intraday highs and lows that is separate from close-to-close momentum and from single-day candle shape.",
+      "factors": [
+        {"name": "UPPER_SHADOW_MEAN20", "expression": "-(ts_mean(((high - max(open, close)) / close), 20))", "mechanism": "Stocks with few rejected rallies over 20 days face little overhead supply, so the top-ranked names should drift up more freely."},
+        {"name": "LOWER_SHADOW_MEAN20", "expression": "ts_mean(((min(open, close) - low) / close), 20) / (ts_mean(((high - low) / close), 20) + 1e-06)", "mechanism": "A high share of the daily range made up by lower shadows shows that buyers keep absorbing intraday selling, which supports future prices."},
+        {"name": "CLOSE_LOCATION60", "expression": "ts_mean(((close - low) / ((high - low) + 1e-06)), 60)", "mechanism": "Stocks that close near the day's high over a long window show steady late-session accumulation, and the top-ranked names should keep outperforming."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Liquidity stability: stocks whose traded value is steady and predictable have deep, institutional ownership, while erratic trading value signals speculative episodic flows.",
+      "reason": "The variability of liquidity is priced separately from its level; erratic liquidity carries risk and attracts sentiment-driven trading that later reverses.",
+      "factors": [
+        {"name": "DV_LOGSTD60", "expression": "-(ts_std(log((dollar_volume + 1)), 60))", "mechanism": "Low dispersion of log traded value over 60 days shows stable participation, and such stocks avoid the post-hype drawdowns of erratic names."},
+        {"name": "DV_MEDIAN_MEAN60", "expression": "ts_median(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1)", "mechanism": "A median close to the mean means trading is not driven by a few spike days, so top-ranked stocks lack the speculative bursts that precede underperformance."},
+        {"name": "AMIHUD_STD60", "expression": "-(ts_std((abs(returns) / (dollar_volume + 1)) * 1e8, 60) / (ts_mean((abs(returns) / (dollar_volume + 1)) * 1e8, 60) + 1e-06))", "mechanism": "A stable price impact per unit traded means predictable execution, and stocks with low liquidity risk should earn steadier gains."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Conditional relative strength: stocks that hold up on days when the market falls, rather than those that rally when it rises, have real demand behind them.",
+      "reason": "Down-market resilience reflects informed or institutional support and is distinct from raw momentum and from overall volatility.",
+      "factors": [
+        {"name": "DOWN_MKT_EXCESS60", "expression": "ts_sum(where((mkt_ret < 0), returns - mkt_ret, 0), 60) / (ts_sum((mkt_ret < 0), 60) + 1)", "mechanism": "Average excess return on falling-market days measures defensive demand, and top-ranked resilient stocks should keep outperforming."},
+        {"name": "UPDOWN_CAPTURE60", "expression": "ts_sum(where((mkt_ret < 0), returns - mkt_ret, 0), 60) - ts_sum(where((mkt_ret > 0), returns - mkt_ret, 0), 60)", "mechanism": "Stocks that gain relative ground on down days but lag on up days are under-owned defensives that should beat stocks that only chase rallies."},
+        {"name": "WEAK_BREADTH_RET40", "expression": "ts_mean(where((mkt_breadth < 0.4), returns - mkt_ret, 0), 40)", "mechanism": "Outperformance on days with poor breadth shows stock-specific buying that persists after the market recovers."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Low nominal price and listing seasoning: retail investors overpay for cheap-looking stocks and recent listings, while seasoned stocks with higher prices are fairly priced.",
+      "reason": "In A-shares, price-level and IPO-age effects reflect retail framing biases that cross-sectional size and volatility measures do not fully capture.",
+      "factors": [
+        {"name": "PRICE_LEVEL", "expression": "log(ts_mean(close, 20) + 1)", "mechanism": "Stocks with high nominal prices are less exposed to retail lottery demand, so the top-ranked names should earn better forward returns."},
+        {"name": "AGE_LOG", "expression": "log(age + 1)", "mechanism": "Seasoned stocks have worked off IPO overvaluation, so top-ranked older names should beat recent listings that are still being repriced down."},
+        {"name": "PRICE_VWAP_LEVEL60", "expression": "rank(log(vwap + 1)) - rank(log(ts_mean(dollar_volume, 60) + 1))", "mechanism": "A high price relative to a small trading footprint picks quiet, high-priced names without retail crowding, which should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "The time structure of volume, not its co-movement with price, matters: concentrated, bursty volume reflects transient speculative episodes, while persistent smooth volume reflects steady information flow.",
+      "reason": "Volume burstiness and autocorrelation measure the nature of the trading population independently of price direction.",
+      "factors": [
+        {"name": "VOL_CONCENTRATION20", "expression": "-(ts_max(volume, 20) / (ts_sum(volume, 20) + 1))", "mechanism": "When one day dominates 20-day volume, the stock has had a speculative burst; top-ranked stocks without spikes avoid the reversal that follows."},
+        {"name": "VOL_AUTOCORR20", "expression": "ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 20)", "mechanism": "Highly persistent volume reflects steady institutional execution that keeps pushing prices, so top-ranked stocks should continue to outperform."},
+        {"name": "VOL_SKEW60", "expression": "-(ts_skew(log((volume + 1)), 60))", "mechanism": "Right-skewed volume means occasional attention shocks; stocks with low volume skew have less hype-driven mispricing and better forward returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N5", "second_parent": "",
+      "hypothesis": "Speed of information incorporation: stocks that react to market news with a lag (price delay) and with asymmetric exposure to market moves are mispriced, separately from contemporaneous beta and IVOL.",
+      "reason": "Lagged market response and co-skewness capture slow diffusion and crash-risk preferences, which differ from the level of systematic or idiosyncratic risk.",
+      "factors": [
+        {"name": "LAG_MKT_CORR60", "expression": "ts_corr(returns, delay(mkt_ret, 1), 60)", "mechanism": "Stocks that still respond to yesterday's market move are slowly catching up with market information, so top-ranked laggards earn the delayed adjustment."},
+        {"name": "COSKEW60", "expression": "-(ts_corr(returns, mkt_ret * mkt_ret, 60))", "mechanism": "Stocks that do not rise with large market swings lack lottery-like co-skewness, which investors underprice, so top-ranked names should outperform."},
+        {"name": "DOWN_BETA_GAP60", "expression": "ts_corr(where((index_ret < 0), returns, 0), index_ret, 60) - ts_corr(where((index_ret > 0), returns, 0), index_ret, 60)", "mechanism": "A positive gap means a stock tracks up-markets less than down-markets; ranked the other way it isolates names with favourable asymmetry that the market misprices."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N6", "second_parent": "",
+      "hypothesis": "Distress and neglect rather than lottery chasing: stocks that keep making new lows or are often suspended carry governance and information risk that the market underprices.",
+      "reason": "New-low frequency and trading halts reflect slow-moving bad news and uncertainty, which differ from extreme-return lottery features.",
+      "factors": [
+        {"name": "NEW_LOW_FREQ60", "expression": "-(ts_mean((low <= ts_min(low, 20)), 60))", "mechanism": "Stocks that rarely set fresh 20-day lows are free of persistent selling, so top-ranked names avoid the continued drift of distressed stocks."},
+        {"name": "SUSP_CNT120", "expression": "-(ts_sum(suspended, 120))", "mechanism": "Frequent suspensions signal corporate events and opaque information; stocks that trade continuously should outperform those with halt risk."},
+        {"name": "NEW_HIGH_MINUS_LOW60", "expression": "ts_mean((high >= ts_max(high, 60)), 60) - ts_mean((low <= ts_min(low, 60)), 60)", "mechanism": "A net balance of long-window new highs over new lows marks stocks under steady accumulation, and the top-ranked ones should keep rising."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N6",
+      "hypothesis": "Lottery chasing is most harmful when extreme up-moves come with volume surges: volume-confirmed spikes mark retail frenzy, while extremes on thin volume do not.",
+      "reason": "Combining extreme-return features with volume conditioning separates speculative chasing (which reverses) from information events.",
+      "factors": [
+        {"name": "SPIKE_VOLUME20", "expression": "-(ts_mean(where((returns > 0.05), volume / (ts_mean(volume, 20) + 1), 0), 20))", "mechanism": "Stocks without big up-days on abnormal volume have not attracted retail frenzy, so top-ranked names avoid the subsequent reversal."},
+        {"name": "ABSRET_VOL_CORR40", "expression": "-(ts_corr(abs(returns), log((volume + 1)), 40))", "mechanism": "Weak links between large moves and volume show the stock is not traded on attention, and such stocks outperform attention-driven ones."},
+        {"name": "VOLWEIGHTED_SKEW60", "expression": "-(ts_skew(returns * (volume / (ts_mean(volume, 60) + 1)), 60))", "mechanism": "Negative skew of volume-scaled returns means up-moves are not chased with heavy volume, so top-ranked names lack overpriced lottery features."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N2", "second_parent": "N7",
+      "hypothesis": "How consistent the intraday and overnight return components are shows who drives the price: steady intraday gains point to institutional buying, while steady overnight gains point to retail opening demand.",
+      "reason": "Combining the overnight/intraday split with trend quality (consistency and smoothness) isolates the persistent order-flow channel.",
+      "factors": [
+        {"name": "INTRADAY_WINRATE20", "expression": "ts_mean((close > open), 20) - ts_mean((open > delay(close, 1)), 20)", "mechanism": "Stocks that rise often during the session but rarely gap up are bought by daytime institutions rather than overnight retail, so they should outperform."},
+        {"name": "GAP_INTRA_VOL_RATIO20", "expression": "ts_std((close / open) - 1, 20) / (ts_std((open / delay(close, 1)) - 1, 20) + 1e-06)", "mechanism": "Volatility that comes from the session rather than from overnight gaps reflects continuous price discovery, with fewer overnight surprises for top-ranked names."},
+        {"name": "INTRADAY_TREND_R2", "expression": "ts_corr(ts_sum((close / open) - 1, 20), ts_sum((open / delay(close, 1)) - 1, 20), 40)", "mechanism": "When cumulative intraday and overnight paths move together, both investor groups agree, so top-ranked stocks have coherent demand that persists."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N5", "second_parent": "N7",
+      "hypothesis": "Idiosyncratic trend quality: stock-specific moves that are steady relative to idiosyncratic noise reflect gradual information diffusion, while noisy idiosyncratic moves are retail-driven.",
+      "reason": "Scaling the idiosyncratic drift by idiosyncratic volatility combines the IVOL anomaly with trend-quality persistence.",
+      "factors": [
+        {"name": "IDIO_IR60", "expression": "ts_mean(returns - mkt_ret, 60) / (ts_std(returns - mkt_ret, 60) + 1e-06)", "mechanism": "A high ratio of excess return to idiosyncratic volatility means smooth stock-specific gains, which keep spreading to the top-ranked names."},
+        {"name": "IDIO_WINRATE60", "expression": "ts_mean((returns > mkt_ret), 60) - 0.5 * ts_std(returns - mkt_ret, 60) * 10", "mechanism": "Beating the market often with small idiosyncratic swings marks steady relative strength without lottery risk, and such stocks should outperform."},
+        {"name": "LOWVOL_TREND120", "expression": "ts_slope(log(close), 120) / (ts_std(returns - mkt_ret, 120) + 1e-06)", "mechanism": "A long-run slope scaled by idiosyncratic noise rewards quiet, steadily rising stocks, which avoid the reversal of noisy winners."}
+      ]
+    }
+  ]
+}
