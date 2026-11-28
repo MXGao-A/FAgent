@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N1", "note": "Only the 20-day price-level/volume correlation (PV_CORR20) worked, with IC decaying to 0.008 and long side failing in 2021; return-volume correlations at 10d and abs-return/volume were unstable or weak, so the signal lives in price-level co-movement, not daily return-volume links."},
+    {"node": "N2", "note": "Strong: low traded value (LOG_DVOL60) and unstable traded value (DVOL_INSTAB20) both accepted; Amihud was 0.82 correlated with size-liquidity, so further work should use non-size liquidity proxies (price stickiness, spread estimators)."},
+    {"node": "N3", "note": "Gap volatility (GAP_STD20) gave stable IC ~0.05 but weak long side; mean gap was unstable and intraday-minus-gap was short-only, so the level of overnight returns is not reliably priced but its dispersion and consistency may be."},
+    {"node": "N4", "note": "Best node: IVOL60 has stable IC ~0.06 with positive long bp in all years and MKT_CORR60 adds a strong long side; beta alone was unstable, so idiosyncratic risk rather than systematic exposure drives the effect."},
+    {"node": "N5", "note": "Lottery signals have strong IC (MAX20 0.05, limit-up count 0.055 with large long bp) but MAX20 is short-only and limit-up count is 0.74 correlated with IVOL60; skew alone is weak and long side flips in 2020."},
+    {"node": "N6", "note": "Long-horizon reversal at 120-250 days flips sign across years in all three forms; avoid plain long-window price levels."},
+    {"node": "N7", "note": "Short-window trend smoothness (R2, path efficiency) is short-only with 2020 long side strongly negative; only the 60-day risk-adjusted slope passed, with mixed-sign long bp."},
+    {"node": "N8", "note": "Close location value and upper shadow averages were unstable or weak; VWAP deviation was absorbed by the full ROC5 family, so intraday location mostly restates short-term reversal."},
+    {"node": "N9", "note": "Volume-weighted return and down-volume share have high IC (up to 0.076) but are all short-only with negative long bp in 2020-2021; flow signals identify losers, not winners."},
+    {"node": "N10", "note": "Conditional up/down-day excess returns and short/long vol regime were unstable or short-only; market-state conditioning on mkt_ret sign adds little beyond IVOL."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price delay: stocks that incorporate market-wide information slowly (lagged response to the market, mean-reverting multi-day variance) are neglected and earn a premium for slow information diffusion.",
+      "reason": "Hou-Moskowitz price delay is a priced neglect/friction characteristic distinct from volatility level and from short-horizon momentum.",
+      "factors": [
+        {"name": "MKT_LAG_CORR60", "expression": "ts_corr(returns, delay(mkt_ret, 1), 60)", "mechanism": "Measures how strongly today's stock return follows yesterday's market return; high-delay stocks are neglected and should earn a diffusion premium."},
+        {"name": "DELAY_SHARE60", "expression": "abs(ts_corr(returns, delay(mkt_ret, 1), 60)) / (abs(ts_corr(returns, delay(mkt_ret, 1), 60)) + abs(ts_corr(returns, mkt_ret, 60)) + 1e-06)", "mechanism": "Share of market response that arrives with a one-day lag, normalising out contemporaneous co-movement so it is not a re-statement of MKT_CORR60; top stocks are slow-adjusting neglected names."},
+        {"name": "VARRATIO5_60", "expression": "-(ts_std(pct_change(close, 5), 60) / (ts_std(returns, 60) * 2.236 + 1e-12))", "mechanism": "Variance ratio below one indicates daily noise that mean-reverts within a week; stocks with low ratio (noisy, reverting) are temporarily mispriced and the long side buys those whose price is noise-dominated rather than trending."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing maturity and neglect: newly listed A-shares are overpriced by retail speculation and decay, while seasoned, lightly traded stocks are neglected and outperform.",
+      "reason": "IPO overpricing and long-run underperformance of new listings is well documented in China; age is an unused field.",
+      "factors": [
+        {"name": "AGE_LOG", "expression": "log(age + 1)", "mechanism": "Ranks stocks by trading history length; older stocks are past the speculative post-IPO phase and should beat recently listed names."},
+        {"name": "SUSP_CNT120", "expression": "-(ts_sum(suspended, 120))", "mechanism": "Frequent suspensions signal corporate events and information risk that resolve badly on average, so stocks with continuous trading rank on top."},
+        {"name": "AGE_NEGLECT60", "expression": "rank(log(age + 1)) - rank(ts_mean(dollar_volume, 60) / (ts_mean(dollar_volume, 250) + 1))", "mechanism": "Seasoned stocks whose recent trading value is low versus their own yearly norm are falling out of attention and earn a neglect premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Size-style exposure: the CSI 1000 cap-weighted index minus the equal-weighted pool captures a larger-vs-smaller style factor; stocks that co-move with the larger-cap side and with market breadth behave differently from micro-cap lottery names.",
+      "reason": "index_ret minus mkt_ret is a daily style spread; exposure to it measures quality/size tilt within the pool without using size directly.",
+      "factors": [
+        {"name": "STYLE_TILT_CORR60", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60)", "mechanism": "Stocks whose excess returns co-move with the cap-weighted-over-equal-weighted spread behave like larger, institution-held names, which should outperform retail-driven names."},
+        {"name": "BREADTH_EXCESS_CORR60", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 60))", "mechanism": "Stocks that outperform the pool when breadth is narrow are defensive and not swept up in broad retail rallies; ranking high on this picks steady winners."},
+        {"name": "STYLE_TILT_EXCESS20", "expression": "ts_mean(((returns - mkt_ret) * sign((index_ret - mkt_ret))), 20)", "mechanism": "Average excess return signed by the style spread measures recent alignment with the larger-cap side; persistent alignment indicates institutional buying that continues."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Attention shock timing: the recency and persistence of volume spikes reveals retail attention cycles; stocks long past their last attention spike with non-persistent volume are no longer crowded.",
+      "reason": "Retail attention pushes prices up at the spike and the subsequent decay is gradual; the timing dimension is not covered by volume-ratio families.",
+      "factors": [
+        {"name": "VMAX_AGE60", "expression": "ts_argmax(volume, 60)", "mechanism": "Position of the highest-volume day within 60 days dates the last attention spike; ranks separate stocks with recent spikes (still crowded) from those whose spike is old."},
+        {"name": "VOL_AUTOCORR60", "expression": "-(ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 60))", "mechanism": "Highly persistent volume indicates sustained speculative trading; low persistence stocks with transient volume are not crowded and should outperform."},
+        {"name": "VMAX_RET_SIGN20", "expression": "-(ts_mean(where((volume >= ts_max(volume, 20)), returns, 0), 20))", "mechanism": "Return on the day volume hit its 20-day high captures the direction of the attention shock; stocks spiked up on attention reverse, those sold on volume rebound."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Liquidity and volatility commonality: stocks whose trading activity and idiosyncratic moves surge when the market is stressed carry systematic liquidity risk demanded by panicking retail, while stocks with independent activity are safer and outperform at a 5-day horizon.",
+      "reason": "Uses volume and absolute market moves rather than return co-movement, targeting liquidity-risk exposure instead of return beta.",
+      "factors": [
+        {"name": "VOL_MKTSTRESS_CORR60", "expression": "-(ts_corr(log((volume + 1)), abs(mkt_ret), 60))", "mechanism": "Correlation of stock volume with absolute market moves measures trading commonality; stocks whose volume does not chase market swings are less crowded and rank on top."},
+        {"name": "DVOL_BREADTH_CORR60", "expression": "-(ts_corr(log((dollar_volume + 1)), mkt_breadth, 60))", "mechanism": "Stocks whose traded value spikes in broad rallies are momentum-retail vehicles; low co-movement with breadth picks stocks traded on their own news."},
+        {"name": "IDIO_STRESS_CORR60", "expression": "-(ts_corr(abs((returns - mkt_ret)), abs(mkt_ret), 60))", "mechanism": "Idiosyncratic moves that widen on market stress days indicate fragile names; stocks whose idiosyncratic risk is independent of market stress outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N2", "second_parent": "",
+      "hypothesis": "Non-size illiquidity: price stickiness (zero-return days), effective bid-ask bounce (Roll) and asymmetric down-side price impact measure trading frictions independent of traded value and earn a premium.",
+      "reason": "Avoids dollar_volume level, which made Amihud collinear with LOG_DVOL60, using return-pattern-based friction measures.",
+      "factors": [
+        {"name": "ZERO_RET60", "expression": "ts_mean((abs(returns) < 0.002), 60)", "mechanism": "Lesmond-style share of near-zero return days measures price stickiness from trading costs; sticky stocks earn an illiquidity premium."},
+        {"name": "ROLL60", "expression": "-(ts_cov(returns, delay(returns, 1), 60))", "mechanism": "Negative first-order return autocovariance captures bid-ask bounce (Roll spread); higher implied spreads earn compensation and also signal short-term reversal opportunities."},
+        {"name": "DOWN_IMPACT_SHARE60", "expression": "-(ts_mean(where((returns < 0), (abs(returns) / (dollar_volume + 1)), 0), 60) / (ts_mean((abs(returns) / (dollar_volume + 1)), 60) + 1e-12))", "mechanism": "Share of price impact concentrated on down days indicates thin buy-side depth; stocks with balanced impact have supportive demand and outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N5", "second_parent": "",
+      "hypothesis": "Anchoring and capital-gains overhang: investors anchor on their volume-weighted cost basis and recent highs; stocks trading near their highs with modest overhang have less selling pressure from disposition-driven loss realisation, while panic limit-downs mark capitulation.",
+      "reason": "Uses vwap-weighted cost basis and limit_down events at 60-120 day scale rather than extreme up-moves and skew.",
+      "factors": [
+        {"name": "CGO120", "expression": "-((close / ((ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1e-12)) + 1e-12)) - 1)", "mechanism": "Capital gains overhang versus the 120-day volume-weighted cost basis; in A-shares large unrealised gains invite profit taking, so low-overhang stocks rank on top."},
+        {"name": "HIGH_PROX120", "expression": "close / ts_max(high, 120)", "mechanism": "George-Hwang proximity to the 120-day high: investors under-react to good news near anchors, so stocks near their highs continue to outperform."},
+        {"name": "LIMITDOWN_CNT60", "expression": "-(ts_sum(limit_down, 60))", "mechanism": "Repeated limit-down closes reflect unresolved distress and forced selling that continues, so stocks without limit-downs outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N5",
+      "hypothesis": "Idiosyncratic lottery: the lottery effect is strongest in market-adjusted extremes scaled by each stock's own idiosyncratic risk, and in co-skewness with the market.",
+      "reason": "Combines the working IVOL ingredient (market-adjusted returns) with lottery features (max, skew) to get a long side that pure MAX20 lacked.",
+      "factors": [
+        {"name": "IMAX_STD20_60", "expression": "-(ts_max((returns - mkt_ret), 20) / (ts_std((returns - mkt_ret), 60) + 1e-12))", "mechanism": "Recent maximum excess return relative to the stock's own idiosyncratic volatility isolates unusual lottery-like jumps; stocks without such jumps are less overpriced."},
+        {"name": "ISKEW120", "expression": "-(ts_skew((returns - mkt_ret), 120))", "mechanism": "Skewness of market-adjusted returns over 120 days measures idiosyncratic lottery appeal over a longer horizon; low idio-skew stocks avoid retail overpricing."},
+        {"name": "COSKEW60", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 60))", "mechanism": "Stocks whose excess returns rise with squared market moves have positive co-skewness that investors overpay for; low co-skew stocks should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N3", "second_parent": "N7",
+      "hypothesis": "Quality of the overnight and intraday paths: consistent overnight gaps reflect persistent retail auction demand that reverses, while efficient intraday drift reflects informed accumulation during the session.",
+      "reason": "Applies trend-quality (consistency, efficiency) to the gap and intraday components separately, where gap dispersion already showed stable IC.",
+      "factors": [
+        {"name": "GAP_SIGN_CONSIST20", "expression": "-(ts_mean(sign(((open / delay(close, 1)) - 1)), 20))", "mechanism": "Fraction of days opening up minus down measures persistent overnight buying pressure from retail; stocks with consistent up-gaps are overpriced and reverse."},
+        {"name": "INTRA_EFF20", "expression": "ts_sum(((close / open) - 1), 20) / (ts_sum(abs(((close / open) - 1)), 20) + 1e-12)", "mechanism": "Efficiency of the open-to-close path shows steady in-session accumulation by informed traders; efficient intraday gainers continue to outperform."},
+        {"name": "GAP_INTRA_CORR60", "expression": "-(ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 60))", "mechanism": "Negative correlation between gaps and the following session means overnight moves get corrected (noise-driven); stocks where the session confirms the gap have informative prices and rank higher."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N2", "second_parent": "N7",
+      "hypothesis": "Quiet trends in illiquid stocks: smooth price paths in thinly traded stocks reflect slow informed accumulation and persist, whereas trends confirmed by surging traded value are crowded.",
+      "reason": "Illiquidity has a reliable long side and trend quality alone failed in 2020; conditioning trend quality on liquidity may separate informed from crowded trends.",
+      "factors": [
+        {"name": "ILLIQ_SMOOTH60", "expression": "rank(ts_rsquare(log(close), 60) * sign(ts_slope(log(close), 60))) - rank(log((ts_mean(dollar_volume, 60) + 1)))", "mechanism": "Rewards smooth upward 60-day paths in low-liquidity stocks, where slow informed buying drives persistent drift without crowding."},
+        {"name": "DVOL_TREND_DIV60", "expression": "rank(ts_slope(log(close), 60)) - rank(ts_slope(log((dollar_volume + 1)), 60))", "mechanism": "Price uptrends accompanied by falling traded value indicate quiet accumulation, while trends on swelling volume are crowded; the divergence picks sustainable winners."},
+        {"name": "QUIET_SHARPE20", "expression": "rank((ts_mean(returns, 20) / (ts_std(returns, 20) + 1e-12))) - rank(ts_std(log((dollar_volume + 1)), 60))", "mechanism": "Combines a high 20-day risk-adjusted return with stable trading activity, picking stocks rising steadily without speculative volume bursts."}
+      ]
+    }
+  ]
+}
