@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N91", "note": "Price-level location of trading activity worked: close-dvol correlation (IC 0.037/0.033/0.006, long bp negative in 2021) and 20d price-rank vs dvol correlation at 120d (IC ~0.02 steady, positive long bp every year) were accepted; the drawdown-dvol correlation was weak."},
+    {"node": "N92", "note": "Underwater area was accepted, driven mostly by 2020 (IC 0.048, long bp 35.8) with near-zero 2021; deep-drawdown day count copied it (0.88) and volatility-scaled max drawdown crowded into IVOL60. Drawdown depth works only unscaled."},
+    {"node": "N93", "note": "Opening location in the range was short-only, its dispersion weak and the open-at-high frequency unstable. Open location inside the daily range carries no long-side signal. Abandon."},
+    {"node": "N94", "note": "Volume-weighted reversal had strong IC (up to 0.077) but was short-only, and the peak-volume-day return crowded into the SKEW60 family. Heavy-day return reversal picks losers only."},
+    {"node": "N95", "note": "Weekly up-tail (scaled max weekly idio return) and upshock clustering were accepted (IC 0.018-0.048); weekly idio semivol asymmetry was 0.72 correlated with the weekly up-tail. Upside tail at weekly scale is the working ingredient."},
+    {"node": "N96", "note": "Frequency of above-mean attention days was accepted (IC -0.033/-0.009/-0.047, long bp negative in 2020); gain-chasing flipped sign in 2021 and attention trend R-squared was just below threshold."},
+    {"node": "N97", "note": "Vol-of-vol (positive long bp every year, IC fading to 0.003 in 2021) and systematic vol sync (IC 0.016-0.039, long bp 5-9 every year) were accepted; skew of weekly vol was weak."},
+    {"node": "N98", "note": "Peak weekly-vol age and down-day range peak age were accepted (IC ~-0.02 to -0.03); calm-week age was unstable. Recency of turbulence works, recency of calm does not."},
+    {"node": "N99", "note": "Risk-adjusted attention peak age was accepted (positive long bp every year); spike-day absolute move copied ATTN_SPIKE_COUNT120 (0.80) and cross-sectional attention-move coupling flipped sign."},
+    {"node": "N100", "note": "Best idio week age and upside-dominance peak age were accepted (IC ~-0.02 to -0.03); worst idio week age was unstable, again showing upside-event recency works while downside does not."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing-price noise: when a stock's close-to-close returns are much noisier than its VWAP-to-VWAP returns, the closing print is being pushed around by thin end-of-day trading or manipulation, and such stocks underperform; stocks whose close tracks the session's volume-weighted consensus are cleanly priced.",
+      "reason": "Closing-auction pressure in small caps reverts and attracts noise traders; a low close-noise ratio marks stocks priced by consensus flow, which avoids subsequent reversals.",
+      "factors": [
+        {"name": "CLOSE_NOISE_RATIO60", "expression": "-(ts_std(returns, 60) / (ts_std(pct_change(vwap, 1), 60) + 1e-06))", "mechanism": "Ratio of close-to-close to VWAP-to-VWAP volatility over 60 days; low values (top-ranked after negation) mean the close carries little extra noise beyond the volume-weighted path, so no closing-pressure reversal is expected."},
+        {"name": "CLOSE_VWAP_RET_CORR60", "expression": "ts_corr(returns, pct_change(vwap, 1), 60)", "mechanism": "High correlation between daily close returns and VWAP returns means price changes are confirmed by the bulk of traded volume, so top stocks have consensus-driven moves that persist."},
+        {"name": "CLOSE_VWAP_DIVERGENCE60", "expression": "-(ts_mean(abs((returns - pct_change(vwap, 1))), 60) / (ts_mean(abs(returns), 60) + 1e-06))", "mechanism": "Average share of each day's close return not explained by the VWAP move; stocks with small divergence have closes anchored to traded value and avoid the reversal of closing-print noise."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tail thickness relative to dispersion: stocks whose return distribution is fat-tailed (a few huge moves dominate their volatility) are lottery-like and overpriced, while stocks with thin tails relative to their volatility have diffuse, information-driven moves.",
+      "reason": "Retail investors overpay for jump-prone stocks; kurtosis-like shape is distinct from the level of volatility and from skewness, which are already covered.",
+      "factors": [
+        {"name": "TAIL_WIDTH_RATIO120", "expression": "((ts_quantile(returns, 120, 0.95) - ts_quantile(returns, 120, 0.05)) / (ts_std(returns, 120) + 1e-06))", "mechanism": "The 5-95% quantile spread relative to standard deviation is high when volatility is diffuse and low when a few extreme days inflate the std; top stocks have thin tails and are not lottery-priced."},
+        {"name": "IQR_STD_RATIO60", "expression": "((ts_quantile(returns, 60, 0.75) - ts_quantile(returns, 60, 0.25)) / (ts_std(returns, 60) + 1e-06))", "mechanism": "A high interquartile range relative to std means typical days carry the volatility rather than rare jumps, so top-ranked stocks lack jump-driven overpricing."},
+        {"name": "RANGE_PEAK_TO_MEDIAN120", "expression": "-(ts_max(((high - low) / vwap), 120) / (ts_median(((high - low) / vwap), 120) + 1e-06))", "mechanism": "Ratio of the largest intraday range to the median range over 120 days measures range tail fatness; stocks with no extreme range outliers (top after negation) avoid the post-jump reversal."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Breakout behaviour near long-run highs: stocks trading close to their 250-day high and that frequently set new short-term closing highs are in orderly uptrends that investors anchoring on the old high under-react to.",
+      "reason": "Anchoring on the 52-week high causes slow incorporation of good news (George-Hwang), and repeated breakouts signal persistent demand rather than one-off spikes.",
+      "factors": [
+        {"name": "HIGH250_PROXIMITY", "expression": "(close / ts_max(high, 250))", "mechanism": "Closeness of price to its 250-day high; top stocks sit near their annual high where anchoring delays the price response to positive information."},
+        {"name": "NEW_HIGH_FREQ120", "expression": "ts_mean((close >= ts_max(close, 20)), 120)", "mechanism": "Fraction of the last 120 days on which the close set a 20-day high; frequent orderly breakouts mark steady accumulation that continues."},
+        {"name": "HIGH250_PROX_VOLADJ", "expression": "(((close / ts_max(high, 250)) - 1) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Distance below the annual high measured in units of the stock's volatility; top stocks are close to their high relative to how much they normally move, an anchoring under-reaction rather than a noisy drift."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon liquidity trend: a stock whose traded value is steadily rising relative to its own one-year norm is attracting speculative capital and becomes overpriced, while stocks with stable or declining liquidity are neglected and cheap.",
+      "reason": "Rising turnover in small caps reflects retail inflows that push prices above value; the trend over months is distinct from short-term volume ratios and spike timing.",
+      "factors": [
+        {"name": "DVOL_SLOPE120", "expression": "-(ts_slope(dollar_volume, 120) / (ts_mean(dollar_volume, 120) + 1))", "mechanism": "Normalised 120-day trend of traded value; stocks without an inflow trend (top after negation) are not inflated by accumulating speculative demand."},
+        {"name": "DVOL_LEVEL_SHIFT20_250", "expression": "-(ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 250) + 1))", "mechanism": "Recent month's traded value relative to its annual average; neglected stocks trading below their norm are cheap and outperform once attention returns."},
+        {"name": "VOLUME_FLOOR20_120", "expression": "(ts_min(volume, 20) / (ts_mean(volume, 120) + 1))", "mechanism": "The quietest day in the last month relative to the 120-day average volume; a high floor means a stable base of holders trading every day rather than episodic bursts, which marks steady demand."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Asymmetric participation instead of asymmetric return volatility: stocks where selling days come with heavy volume relative to buying days are under distribution pressure, while stocks that fall on light volume and rise on heavy volume are being accumulated.",
+      "reason": "Volume on down versus up days reveals whether informed holders are exiting; this uses traded value rather than the return distribution, so it should be orthogonal to semivolatility factors.",
+      "factors": [
+        {"name": "DOWN_UP_DVOL_RATIO60", "expression": "-(ts_mean(where((returns < mkt_ret), dollar_volume, 0), 60) / (ts_mean(where((returns > mkt_ret), dollar_volume, 0), 60) + 1))", "mechanism": "Traded value on underperforming days relative to outperforming days; low ratios (top after negation) mean declines are on light volume, signalling accumulation rather than distribution."},
+        {"name": "DOWN_VOL_PEAK_RATIO60", "expression": "-(ts_max(where((returns < 0), volume, 0), 60) / (ts_mean(volume, 60) + 1))", "mechanism": "Size of the largest down-day volume burst relative to normal volume; stocks without capitulation-style selling bursts carry no overhang of forced sellers."},
+        {"name": "PANIC_VOLUME_CORR60", "expression": "ts_corr(min(returns, 0), volume, 60)", "mechanism": "Positive correlation means larger declines come with lower volume (since min(returns,0) is more negative on bigger drops); top stocks fall without panic volume, so their declines are noise and revert up."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Slow attention migration in the cross-section: rather than the timing of single volume spikes, the months-long drift of a stock's liquidity rank tells whether speculative interest is rotating into or out of it.",
+      "reason": "Stocks gradually climbing the turnover ranking become crowded and overpriced, while those drifting down the ranking become neglected; rank-based measures remove market-wide volume swings.",
+      "factors": [
+        {"name": "ATTN_RANK_SLOPE120", "expression": "-(ts_slope(rank(dollar_volume), 120))", "mechanism": "Slope of the cross-sectional traded-value rank over 120 days; stocks losing attention share (top after negation) are neglected and cheap."},
+        {"name": "ATTN_RANK_GAP20_250", "expression": "-((ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 250)))", "mechanism": "Recent attention rank minus its one-year average; stocks currently below their usual attention share are under-owned by speculators and outperform."},
+        {"name": "ATTN_RANK_RET_LEAD120", "expression": "-(ts_corr(delta(rank(dollar_volume), 5), delay(pct_change(close, 5), 5), 120))", "mechanism": "Correlation between weekly gains in attention rank and the previous week's return measures whether attention chases performance; stocks whose interest does not chase returns avoid momentum-crowding reversals."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N23", "second_parent": "",
+      "hypothesis": "Performance across market-volatility regimes: instead of a stock's own range-return feedback, whether its idiosyncratic return is higher when the market itself is turbulent identifies defensive stocks that investors under-price in calm periods.",
+      "reason": "Stocks that hold up during market stress command a hedging role and earn steady excess returns; this uses market fields over a one-year window rather than daily own-range dynamics.",
+      "factors": [
+        {"name": "MKT_VOL_REGIME_PERF250", "expression": "ts_corr((returns - mkt_ret), ts_std(mkt_ret, 20), 250)", "mechanism": "Correlation of daily idio return with the trailing market volatility; top stocks outperform when the market is turbulent, a defensive quality that is under-priced."},
+        {"name": "INDEX_DROP_RESILIENCE250", "expression": "ts_sum(where((index_ret < -0.015), (returns - mkt_ret), 0), 250) / (ts_sum((index_ret < -0.015), 250) + 1)", "mechanism": "Average idio return on days the benchmark falls more than 1.5%; stocks that hold up on index sell-offs have resilient holders and keep outperforming."},
+        {"name": "WEEKLY_MKTVOL_PERF250", "expression": "ts_corr((pct_change(close, 5) - ts_sum(mkt_ret, 5)), ts_std(mkt_ret, 5), 250)", "mechanism": "At weekly scale, correlation of idio weekly return with that week's market volatility; top stocks gain relative to the pool in stressful weeks, marking defensive demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N23",
+      "hypothesis": "Asymmetric volatility feedback: low-risk winners are stocks whose intraday range expands on idiosyncratic up days rather than down days, and whose downside shocks do not cluster.",
+      "reason": "Range expansion on gains reflects buying interest while expansion on losses reflects forced selling; clustered downside shocks signal a deteriorating information flow.",
+      "factors": [
+        {"name": "UP_DOWN_RANGE_RATIO60", "expression": "(ts_mean(where((returns > mkt_ret), ((high - low) / vwap), 0), 60) / (ts_mean(where((returns < mkt_ret), ((high - low) / vwap), 0), 60) + 1e-06))", "mechanism": "Average range on outperforming days relative to underperforming days; high values mean volatility comes with buying, so top stocks are in demand-driven regimes."},
+        {"name": "DOWNSHOCK_CLUSTER120", "expression": "-(ts_corr(max((mkt_ret - returns), 0), delay(max((mkt_ret - returns), 0), 1), 120))", "mechanism": "Autocorrelation of idiosyncratic downside shocks; stocks whose losses do not cluster (top after negation) lack persistent negative news flow."},
+        {"name": "UPSIDE_RANGE_COUPLING120", "expression": "ts_corr(max((returns - mkt_ret), 0), ((high - low) / vwap), 120)", "mechanism": "How strongly daily range tracks idio upside moves; top stocks have volatility concentrated in up moves, indicating constructive rather than distress volatility."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N4",
+      "hypothesis": "Attention events and systematic risk: the recency of a stock's peak co-movement with the market and the coupling of its attention with risk show whether retail interest arrives with turbulence; low-risk winners attract volume without volatility and are long past their high-beta episodes.",
+      "reason": "Combining the working event-recency ingredient of N14 with the low-risk ingredient of N4: stocks whose market-coupling peak is old and whose attention is not tied to volatility have stable holder bases.",
+      "factors": [
+        {"name": "MKT_COUPLING_PEAK_AGE120", "expression": "ts_argmax(ts_corr(returns, mkt_ret, 20), 120)", "mechanism": "Days since the 20-day market correlation peaked; per the event-recency pattern (negative IC), recent peaks mark speculative herding episodes, so the model flips it to favour stocks whose herding has faded."},
+        {"name": "ATTN_RISK_COUPLING120", "expression": "-(ts_corr(dollar_volume, ts_std(returns, 5), 120))", "mechanism": "Correlation of traded value with weekly volatility; stocks whose attention is not driven by turbulence (top after negation) are held by steady investors and avoid speculative reversals."},
+        {"name": "ATTN_LEADS_IVOL120", "expression": "-(ts_corr(delay((dollar_volume / ts_mean(dollar_volume, 20)), 5), ts_std((returns - mkt_ret), 5), 120))", "mechanism": "Whether abnormal traded value is followed by higher idio volatility the next week; stocks where attention does not create turbulence are low-risk winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N23", "second_parent": "N4",
+      "hypothesis": "Stability of systematic exposure: low-risk winners have stable market coupling and do not see their market correlation trending up, whereas stocks with erratic or rising beta are being pulled into speculative flows.",
+      "reason": "Combining volatility feedback (N23) with the low-risk anomaly (N4): unstable or rising market co-movement is a form of risk that investors under-penalise, and stable stocks outperform.",
+      "factors": [
+        {"name": "MKT_CORR_INSTAB120", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 20), 120))", "mechanism": "Variability of the rolling 20-day market correlation over 120 days; stocks with stable systematic exposure (top after negation) are lower-risk and outperform."},
+        {"name": "MKT_CORR_TREND120", "expression": "-(ts_slope(ts_corr(returns, mkt_ret, 20), 120))", "mechanism": "Trend in rolling market correlation; stocks not being pulled into market-wide speculative flows (top after negation) keep idiosyncratic value."},
+        {"name": "VWAP_RANGE_LEVERAGE60", "expression": "-(ts_corr(delay(((high - low) / vwap), 1), (returns - mkt_ret), 60))", "mechanism": "Correlation of yesterday's range with today's idio return; negative-feedback stocks where turbulence precedes gains are overreaction reversers, while top stocks after negation do not rely on turbulence-driven moves and have calm, persistent returns."}
+      ]
+    }
+  ]
+}

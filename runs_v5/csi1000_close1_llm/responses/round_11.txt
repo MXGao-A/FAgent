@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N91", "note": "Coskewness with squared market return or breadth extremity is pure noise (|IC| <= 0.004, sign flips); systematic skewness carries no signal in CSI 1000, prune."},
+    {"node": "N92", "note": "Same-window-last-year relative return works in 2019-2020 (IC ~0.016) but vanishes in 2021; return seasonality is not stable, prune."},
+    {"node": "N93", "note": "Overnight versus intraday variance composition is consistently negative but decays to ~0.004 in 2021 and the range version is a RANGE copy; prune."},
+    {"node": "N94", "note": "Signed information discreteness has stable IC (~0.02) but is crowded into the full TREND_QUALITY60 family; unsigned or small-move versions are weak."},
+    {"node": "N95", "note": "Only the volume blowout frequency joined (IC 0.015-0.025, long bp positive every year); dry-up and new-low liquidity counts flip sign in 2021."},
+    {"node": "N96", "note": "Volume-volatility elasticity is weak in every form (best 0.014 for the gain/loss response gap); prune."},
+    {"node": "N97", "note": "Up-day range-expansion gap joined (IC 0.015-0.022, thin long bp in 2020); absorption days and breakout counts are noise."},
+    {"node": "N98", "note": "Illiquidity changes on rallies are weak (|IC| <= 0.01) and the triple-condition version came out empty; prune."},
+    {"node": "N99", "note": "Loud-day leverage effects sit just below threshold (0.013-0.014) with a weak 2020; the RANGE-based version was a structural copy."},
+    {"node": "N100", "note": "Depth-conditioned extremes either restate DV_LEVEL60 (corr -0.80) or are weak; triple-boolean products came out empty, so keep conditions to two terms."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-term reversal (De Bondt-Thaler): stocks that rallied strongly over the past year, skipping the last month, have been bid up by extrapolating retail investors and subsequently underperform, while long-run losers recover.",
+      "reason": "The library has no horizon beyond 20-120 days of price trend; a 1-year skip-month return captures slow overreaction that is well documented in A-shares.",
+      "factors": [
+        {"name": "LT_REV250", "expression": "-((delay(close, 20) / delay(close, 250)) - 1)", "mechanism": "Negative of the 11-month return ending one month ago, so long-run losers rank top and should rebound as overreaction corrects."},
+        {"name": "LT_RELRET_REV220", "expression": "-(delay(ts_sum((returns - mkt_ret), 200), 20))", "mechanism": "Negative cumulative market-relative return over months 2-11 removes the market move, so idiosyncratic long-run losers rank top and should mean-revert upward."},
+        {"name": "LT_WINRATE_REV250", "expression": "-(ts_mean(delay((returns > mkt_ret), 20), 230))", "mechanism": "Low long-run frequency of beating the market marks persistently neglected stocks, which rank top and should recover as extrapolative pessimism unwinds."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring to the 52-week high (George-Hwang): investors use the yearly extreme as a reference point, so a stock's distance from its yearly high and low and the age of that high shape under- or over-reaction.",
+      "reason": "Yearly price anchors are a reference-point mechanism no library factor uses; RSV factors look at 5-10 days only.",
+      "factors": [
+        {"name": "HIGH52_PROX", "expression": "close / ts_max(high, 250)", "mechanism": "Ratio of close to the yearly high; stocks near the anchor have news under-reacted to by anchoring investors and rank top to drift further."},
+        {"name": "HIGH52_AGE", "expression": "ts_argmax(high, 250)", "mechanism": "Position of the yearly high in the window tells how stale the anchor is, separating fresh breakouts from long-faded peaks whose holders sell into rallies."},
+        {"name": "YEAR_AMPLITUDE250", "expression": "-(ts_max(close, 250) / ts_min(close, 250))", "mechanism": "Small yearly max-to-min price amplitude marks stocks without speculative boom-bust history, which rank top and avoid the post-bubble drift of lottery stocks."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Betting against beta: leverage-constrained and lottery-seeking investors overpay for high-beta stocks, so low-beta stocks earn higher risk-adjusted and, in a long-only top-50, higher raw returns.",
+      "reason": "The library has market correlations but no beta (covariance scaled by market variance) and no beta drift; beta mixes correlation and relative volatility in a new way.",
+      "factors": [
+        {"name": "BETA_MKT250", "expression": "-(ts_cov(returns, mkt_ret, 250) / ((ts_std(mkt_ret, 250) * ts_std(mkt_ret, 250)) + 1e-08))", "mechanism": "Negative one-year beta to the equal-weighted pool, so low-beta stocks that constrained investors under-demand rank top and should outperform."},
+        {"name": "BETA_INDEX120", "expression": "-(ts_cov(returns, index_ret, 120) / ((ts_std(index_ret, 120) * ts_std(index_ret, 120)) + 1e-08))", "mechanism": "Negative half-year beta to the benchmark index ranks defensive stocks top, which are under-priced by beta-chasing demand."},
+        {"name": "BETA_DRIFT60_250", "expression": "-((ts_cov(returns, mkt_ret, 60) / ((ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) + 1e-08)) - (ts_cov(returns, mkt_ret, 250) / ((ts_std(mkt_ret, 250) * ts_std(mkt_ret, 250)) + 1e-08)))", "mechanism": "Stocks whose recent beta has fallen below their long-run beta rank top, because a rising beta signals they have become speculative market-proxy vehicles that get overpriced."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang (Grinblatt-Han): with disposition-prone retail holders, the gap between price and the volume-weighted cost basis of holders predicts returns because holders sitting on gains sell early and holders at losses refuse to sell.",
+      "reason": "A volume-weighted cost basis over a year is a holder-level reference price that differs from plain momentum and from the short-window vwap gaps in the library.",
+      "factors": [
+        {"name": "CGO250", "expression": "(close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1", "mechanism": "Close relative to the one-year volume-weighted cost basis; disposition selling depresses stocks with large unrealised gains, so the sign identifies which side of the overhang is mispriced and the top side should drift as the overhang resolves."},
+        {"name": "PROFIT_SHARE120", "expression": "ts_sum(((vwap < close) * volume), 120) / (ts_sum(volume, 120) + 1)", "mechanism": "Share of half-year volume traded below today's close approximates the fraction of holders in profit, measuring disposition supply that should predict the next days' returns."},
+        {"name": "COSTBASIS_SHIFT20_250", "expression": "(ts_sum((vwap * volume), 20) / (ts_sum(volume, 20) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1)) - 1", "mechanism": "Recent buyers' cost basis relative to long-run holders' basis shows whether new money entered above or below old holders, revealing fragile recent chasing versus patient accumulation."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of counting daily extreme events, measure monthly-scale speculative episodes over the past year: stocks that went through big month-long run-ups or deep drawdowns carry bubble history and stay overpriced by lottery-seeking investors.",
+      "reason": "A 20-day horizon inside a 1-year window is a different time scale from the daily limit and crash counts, so the factors should not correlate strongly with the parent.",
+      "factors": [
+        {"name": "MAX_MONTH_RET250", "expression": "-(ts_max(ts_sum(returns, 20), 230))", "mechanism": "Negative largest 20-day return in the past year ranks stocks without speculative run-ups top, which avoid the overpricing that follows hype episodes."},
+        {"name": "RUNUP_FREQ250", "expression": "-(ts_mean((ts_sum(returns, 20) > 0.3), 230))", "mechanism": "Low frequency of days sitting inside a 30% monthly rally marks stocks that were never in a speculative episode, which rank top and outperform former bubble names."},
+        {"name": "DEEP_DD_FREQ250", "expression": "-(ts_mean((close < (0.7 * ts_max(close, 60))), 190))", "mechanism": "Low frequency of trading more than 30% below the recent peak ranks stocks without boom-bust cycles top, as crash-prone names keep disappointing."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure the dynamics of volatility regimes at a monthly scale: how unstable a stock's own monthly volatility is and whether its volatility regime follows the market's or its own attention cycles.",
+      "reason": "Uses monthly return volatility series rather than daily range, and links them to market volatility and liquidity rank, a different mechanism from the leverage effect.",
+      "factors": [
+        {"name": "RVOL_VOV120", "expression": "-(ts_std(ts_std(returns, 20), 120) / (ts_mean(ts_std(returns, 20), 120) + 1e-06))", "mechanism": "Low variability of monthly realised volatility ranks stocks with stable risk regimes top, as stocks that cycle between calm and frenzy are speculative and overpriced."},
+        {"name": "VOL_MKTVOL_CORR120", "expression": "-(ts_corr(ts_std(returns, 20), ts_std(mkt_ret, 20), 120))", "mechanism": "Stocks whose volatility regime is driven by their own news rather than market turbulence rank top, since information-driven volatility carries a premium while market-tracking volatility marks noise-trader exposure."},
+        {"name": "VOL_ATTENTION_CORR120", "expression": "-(ts_corr(ts_std(returns, 10), ts_mean(rank(dollar_volume), 10), 120))", "mechanism": "Stocks whose volatility does not rise with their share of the pool's trading rank top, since attention-driven volatility episodes come with overpricing that later reverses."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of counting the direction of volume changes, count where trading happens relative to the day's average traded price: closes above vwap, opens above vwap and vwap above the prior close reveal whether buyers pay up early or late in the day.",
+      "reason": "Uses vwap/open/close intraday structure counts instead of volume changes, an under-represented intraday theme in the library.",
+      "factors": [
+        {"name": "CLOSE_ABOVE_VWAP_FREQ60", "expression": "-(ts_mean((close > vwap), 60))", "mechanism": "Low frequency of closing above the average traded price marks stocks without late-day retail chasing, which rank top as end-of-day markups reverse."},
+        {"name": "VWAP_WIN_GAP60", "expression": "ts_mean((vwap > delay(close, 1)), 60) - ts_mean((close > delay(close, 1)), 60)", "mechanism": "How often the average traded price beats yesterday's close beyond how often the close does measures whether gains are earned through the session or only at the close, separating durable buying from closing-price noise."},
+        {"name": "OPEN_ABOVE_VWAP_FREQ60", "expression": "ts_mean((open > vwap), 60)", "mechanism": "Frequency of opening above the day's average price counts faded openings driven by overnight sentiment, which should predict next-days returns as that sentiment corrects."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N67",
+      "hypothesis": "Extreme price events mean different things depending on the direction of volume: crashes on shrinking volume show no buyers, new lows on volume blowouts show capitulation, and big intraday fades on heavy volume show distribution.",
+      "reason": "Combines extreme-event counting with volume-expansion conditions using only two-term conditions, avoiding the empty triple products of the last round.",
+      "factors": [
+        {"name": "CAPITULATION_FREQ120", "expression": "ts_mean(((close < ts_min(delay(close, 1), 60)) * (dollar_volume > (2 * ts_mean(dollar_volume, 20)))), 120)", "mechanism": "Counts new 60-day lows on doubled trading value, i.e. capitulation selling that exhausts supply, so frequent capitulators rank top for a rebound."},
+        {"name": "QUIET_CRASH_FREQ120", "expression": "-(ts_mean(((returns < -0.05) * (dollar_volume < delay(dollar_volume, 1))), 120))", "mechanism": "Few crashes on falling volume marks stocks that do not slide for lack of buyers, which rank top versus names with persistent buyer absence."},
+        {"name": "LOUD_FADE_FREQ120", "expression": "-(ts_mean((((high - close) > (0.05 * delay(close, 1))) * (dollar_volume > (2 * ts_mean(dollar_volume, 20)))), 120))", "mechanism": "Few heavy-volume days that close more than 5% below the high marks stocks without distribution into retail spikes, which rank top and avoid the post-pump drift."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N21",
+      "hypothesis": "The leverage-effect inversion depends on the kind of day: on quiet days returns reflect information and should lower volatility, while loud-day gains bring next-day turbulence that marks speculative stocks.",
+      "reason": "Splits the return-volatility link by volume state with high/low ratio (not over-used) and relative returns, a direction not covered by the loud-only versions tried before.",
+      "factors": [
+        {"name": "QUIET_RET_HL_CORR60", "expression": "-(ts_corr(where((dollar_volume < ts_median(dollar_volume, 20)), returns, 0), (high / low), 60))", "mechanism": "Stocks whose quiet-day gains come with narrow ranges rank top, since information-driven quiet gains without volatility signal informed accumulation."},
+        {"name": "LOUD_RELRET_NEXTABS_CORR120", "expression": "-(ts_corr(delay(where((dollar_volume > ts_mean(dollar_volume, 20)), (returns - mkt_ret), 0), 1), abs((returns - mkt_ret)), 120))", "mechanism": "Stocks whose loud-day relative gains are not followed by large idiosyncratic moves rank top, since speculative stocks show turbulence after attention-driven gains."},
+        {"name": "LOUD_RET_HLCHG_CORR60", "expression": "-(ts_corr(where((dollar_volume > ts_mean(dollar_volume, 20)), returns, 0), delta((high / low), 1), 60))", "mechanism": "Stocks whose loud-day gains do not come with range expansion rank top, since gains with rising volatility on heavy volume are the inverted leverage effect of speculative names."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N67", "second_parent": "N21",
+      "hypothesis": "Count what happens the day after loud and quiet gains: loud relative gains that reverse next day mark attention-driven trading, while quiet gains that continue mark informed buying.",
+      "reason": "Combines direction counting with the loud/quiet distinction as a two-day sequence pattern, rather than the same-day returns on loud days that are crowded into TREND_QUALITY60.",
+      "factors": [
+        {"name": "LOUD_GAIN_REVERSAL_FREQ120", "expression": "ts_mean((delay(((returns > mkt_ret) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 20)))), 1) * (returns < mkt_ret)), 120)", "mechanism": "Counts loud relative gains reversed the next day; the frequency measures how attention-driven a stock's rallies are, which predicts its next-day returns after flipping to the predictive sign."},
+        {"name": "QUIET_GAIN_FOLLOW_FREQ120", "expression": "ts_mean((delay(((returns > mkt_ret) * (dollar_volume < ts_median(dollar_volume, 20))), 1) * (returns > mkt_ret)), 120)", "mechanism": "Counts quiet relative gains that continue the next day, a sign of informed buying that drifts in, so frequent followers rank top."},
+        {"name": "LOUD_UP_SHARE60", "expression": "-(ts_sum(((returns > mkt_ret) * (dollar_volume > ts_mean(dollar_volume, 20))), 60) / (ts_sum((returns > mkt_ret), 60) + 1))", "mechanism": "A low share of outperforming days that occur on above-average trading value marks gains earned quietly, which rank top because loud gains revert."}
+      ]
+    }
+  ]
+}
