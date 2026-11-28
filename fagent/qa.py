@@ -174,7 +174,7 @@ def linear_predict(ws, lib: dict[str, str], model: str, segments=("valid", "test
     G = (x.T @ x).astype(np.float64) / n - np.outer(mu, mu)
     b = (x.T @ y) / n - mu * y.mean()
     del x
-    blocks = {s: _block(ws, exprs, ws.segment[s], False) for s in segments}
+    xv, rv = _block(ws, exprs, ws.segment["valid"], False)       # only the validation block while scanning
     grid = RIDGE_GRID if model == "ridge" else LASSO_GRID
     scan, best, w_prev = {}, None, None
     for a in grid:
@@ -183,13 +183,15 @@ def linear_predict(ws, lib: dict[str, str], model: str, segments=("valid", "test
         else:
             w = w_prev = _lasso_cd(G, b, a, w_prev)
         pred = np.full(len(ws.day), np.nan)
-        xv, rv = blocks["valid"]
         pred[rv] = (xv - mu.astype(np.float32)) @ w.astype(np.float32)
         scan[str(a)] = float(ws.ic(pred, "valid")["RankIC"])
         if best is None or scan[str(a)] > scan[str(best[0])]:
             best = (a, w)
+    del xv
     a, w = best
     pred = np.full(len(ws.day), np.nan)
-    for s, (xs, rs) in blocks.items():
+    for s in segments:
+        xs, rs = _block(ws, exprs, ws.segment[s], False)
         pred[rs] = (xs - mu.astype(np.float32)) @ w.astype(np.float32)
+        del xs
     return pred, {"penalty": a, "scan": scan, "nonzero": int((np.abs(w) > 0).sum())}
