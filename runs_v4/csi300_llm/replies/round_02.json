@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N1", "note": "Raw price-volume correlations were negative in Y1-Y2 but vanished in 2021 (CORR_CLOSE_LOGVOL20 0.0 in Y3); signal is real but weak and regime-dependent, so it is better used conditioned on return extremes or volume surprises than as a plain 20d correlation."},
+    {"node": "N2", "note": "Only the 12-1 month window worked (MOM_250_20 accepted, IC weak in 2021, long bp negative in Y3); 6-1 momentum and Sharpe momentum were weak/unstable, so price-only momentum is near exhausted and other sources of slow drift (overnight returns, holder cost basis) should be tried."},
+    {"node": "N3", "note": "Low long-window volatility had the right sign every year (RET_VOL60, DOWNSIDE_VOL60) but magnitude ~0.01; volatility level is largely covered by the RANGE family, so a different risk notion (market beta/co-movement) is the more promising next step."},
+    {"node": "N4", "note": "Gap means and gap volatility flipped sign; only overnight-minus-intraday kept a consistent sign but with weak 2020-21 IC, suggesting overnight returns need a longer horizon to carry clientele information."},
+    {"node": "N5", "note": "Turnover trend had very stable negative IC (-0.015 to -0.018) but no long side; Amihud and dollar-volume level were weak/unstable; liquidity information sits on the short side, so pair it with a long-side driver such as momentum."},
+    {"node": "N6", "note": "Month-averaged bar-structure measures (CLV, shadows, close-vwap) were consistently negative but weak (~0.01), likely subsumed by the full ROC0 family; little room left here."},
+    {"node": "N7", "note": "R-squared and slope-times-R2 trend quality were unstable; residual z-score weak; linear-fit trend quality does not add to momentum in CSI 300, path efficiency/variance ratio may be a cleaner test."},
+    {"node": "N8", "note": "MAXRET20 had right sign all three years and hit exactly 0.015 mean, but Y2 was near zero; skew and tail asymmetry were useless; lottery effect is present but needs a volume/attention conditioner to strengthen."},
+    {"node": "N9", "note": "Best node by IC: volume-weighted return and volume z-score had stable negative IC (up to -0.032) but were short_only or correlated with ROC20; volume shocks mark losers, so the next step must isolate the long side or orthogonalise from plain returns."},
+    {"node": "N10", "note": "52-week anchoring measures had positive IC driven by 2020 and decayed or flipped in 2021; anchoring to price extremes is unstable, volume-weighted cost-basis anchors may be more robust."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Low market beta / low co-movement with the index is underpriced (betting-against-beta), because leverage-constrained and retail investors bid up high-beta stocks in China A-shares.",
+      "reason": "Beta is a distinct risk dimension from total volatility and no library factor references the cross-sectional market return; low-beta stocks have historically earned higher risk-adjusted returns and should populate the winners in down or choppy markets.",
+      "factors": [
+        {"name": "MKT_CORR60", "expression": "-(ts_corr(returns, (returns - demean(returns)), 60))", "mechanism": "returns minus demean(returns) is the equal-weighted index return, so the formula ranks stocks by low 60-day correlation with the market, and idiosyncratic, low-co-movement names should outperform crowded high-beta names."},
+        {"name": "BETA120", "expression": "-(ts_cov(returns, (returns - demean(returns)), 120) / (ts_cov((returns - demean(returns)), (returns - demean(returns)), 120) + 1e-12))", "mechanism": "Estimates the 120-day market beta as cov/var against the index return and ranks low-beta stocks on top, testing the betting-against-beta premium."},
+        {"name": "DOWN_BETA_CORR60", "expression": "-(ts_corr(returns, min((returns - demean(returns)), 0), 60))", "mechanism": "Correlates the stock with only the down-market component of the index return, so top-ranked stocks are those that hold up when the market falls, which investors underprice as defensive."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-path efficiency (variance ratio and return autocorrelation) separates stocks whose prices move in persistent information-driven steps from those dominated by noisy back-and-forth trading.",
+      "reason": "Variance ratios and autocorrelation measure the speed of price discovery rather than return level, so they are structurally different from momentum and volatility levels; efficient, low-noise names should carry less mispricing risk and drift more steadily.",
+      "factors": [
+        {"name": "VARRATIO5_60", "expression": "ts_std(pct_change(close, 5), 60) / ((ts_std(returns, 60) * 2.236) + 1e-12)", "mechanism": "Ratio of 5-day return volatility to scaled daily volatility over 60 days; values above 1 indicate trending (positively autocorrelated) prices, and the sign learned will show whether trend-prone stocks lead."},
+        {"name": "EFFICIENCY20", "expression": "abs(delta(close, 20)) / (ts_sum(abs(delta(close, 1)), 20) + 1e-12)", "mechanism": "Kaufman efficiency ratio: net 20-day move divided by total path length, ranking stocks whose price moved with little noise, independent of direction, so it is not a momentum copy."},
+        {"name": "AUTOCORR60", "expression": "-(ts_corr(returns, delay(returns, 1), 60))", "mechanism": "Ranks stocks with negative daily return autocorrelation (liquidity-provision reversal) on top; such stocks are noise-dominated and their recent losses tend to revert into next-period gains."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The ratio of intraday range to close-to-close volatility measures intraday noise and disagreement that does not translate into price change; high intraday churn relative to net movement indicates speculative trading that is later punished.",
+      "reason": "This normalises the range by realised volatility, removing the level effect captured by the RANGE family and isolating the noise component tied to retail day-trading.",
+      "factors": [
+        {"name": "RANGE_TO_VOL20", "expression": "-(ts_mean(log(high / low), 20) / (ts_std(returns, 20) + 1e-12))", "mechanism": "Low intraday range relative to close-to-close volatility means price moves happen in clean steps rather than intraday churn, so those stocks should be the cleaner winners."},
+        {"name": "RANGE_RET_CORR60", "expression": "-(ts_corr(log(high / low), abs(returns), 60))", "mechanism": "Ranks stocks whose wide-range days do not coincide with large net moves on top, i.e. days of heavy intraday disagreement that resolves nowhere, which mark a stable investor base."},
+        {"name": "OPEN_CLOSE_RANGE_SHARE60", "expression": "ts_mean(abs(close - open) / ((high - low) + 1e-12), 60)", "mechanism": "Long-window average share of the range captured by the open-to-close body; stocks with decisive bodies trade on information rather than noise and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Consistency of cross-sectional outperformance (how often and how steadily a stock beats its peers) captures persistent fundamental demand better than cumulative return, which is driven by a few jump days.",
+      "reason": "Frequency-based relative strength is robust to single lottery days, so it can carry long-side information that the ROC/momentum families miss while being less correlated with them.",
+      "factors": [
+        {"name": "XS_WINRATE60", "expression": "ts_mean((demean(returns) > 0), 60)", "mechanism": "Fraction of the last 60 days on which the stock beat the cross-sectional average, so top-ranked stocks are steady outperformers rather than jump-driven ones."},
+        {"name": "XS_RANK_STABILITY60", "expression": "-(ts_std(rank(returns), 60))", "mechanism": "Low dispersion of the daily cross-sectional return rank marks stocks with stable, predictable relative performance that institutions prefer to hold."},
+        {"name": "XS_RANK_TREND120", "expression": "ts_mean(rank(returns), 120) - ts_mean(rank(returns), 20)", "mechanism": "Long-run average daily rank minus the recent month's average, ranking structurally strong stocks that have had a temporarily weak month, combining persistence with short-term reversal."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N2", "second_parent": "",
+      "hypothesis": "Slow information diffusion is carried by the overnight component of returns: institutional and informed orders cluster at the open, so a long-horizon accumulation of overnight returns signals persistent demand, unlike total-price momentum.",
+      "reason": "Overnight and intraday returns have different clienteles (Lou, Polk and Skouras); the split uses open prices and a 60-120 day horizon, making it structurally and empirically different from close-to-close momentum.",
+      "factors": [
+        {"name": "OVN_MOM120", "expression": "ts_sum(log(open / delay(close, 1)), 120)", "mechanism": "Cumulative 120-day overnight return; stocks with persistent overnight buying pressure reflect informed demand that keeps pushing prices up."},
+        {"name": "INTRA_MOM120_NEG", "expression": "-(ts_sum(log(close / open), 120))", "mechanism": "Cumulative 120-day intraday return taken negative: stocks repeatedly sold down during the trading day by short-term traders are temporarily depressed and should rebound."},
+        {"name": "OVN_RANK_MEAN60", "expression": "ts_mean(rank(open / delay(close, 1)), 60)", "mechanism": "Average cross-sectional rank of the overnight gap over 60 days, a robust measure of sustained overnight demand that downweights single large gaps."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "The direction of volume, not its level, matters: stocks where trading volume concentrates on up days are being accumulated, while volume concentrated on down days reflects distribution, over a 60-day horizon.",
+      "reason": "N9 showed volume shocks identify losers; splitting volume by return sign over a longer window tests an accumulation/distribution mechanism that targets the long side and is less tied to the return path itself.",
+      "factors": [
+        {"name": "UPVOL_SHARE60", "expression": "ts_sum(where(returns > 0, volume, 0), 60) / (ts_sum(volume, 60) + 1)", "mechanism": "Share of 60-day volume traded on up days; high shares indicate buyer-initiated accumulation and should lead to further gains."},
+        {"name": "DOWNVOL_INTENSITY20_120", "expression": "-(ts_mean(where(returns < 0, volume, 0), 20) / (ts_mean(volume, 120) + 1))", "mechanism": "Recent down-day volume relative to the long-run volume norm, taken negative, so top-ranked stocks are those without heavy recent selling pressure."},
+        {"name": "VOL_SKEW60", "expression": "-(ts_skew(log(volume + 1), 60))", "mechanism": "Negative skew of log volume ranks stocks with no attention spikes on top, i.e. stocks not subject to episodic speculative crowding that is later reversed."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N5", "second_parent": "",
+      "hypothesis": "Capital-gains overhang: investors anchor to their volume-weighted purchase price, and the disposition effect makes stocks trading above their holders' cost basis underreact and keep drifting up.",
+      "reason": "Instead of liquidity level, it uses volume as weights to estimate the reference price of current holders (Grinblatt-Han), a behavioural mechanism distinct from both liquidity premia and plain price momentum.",
+      "factors": [
+        {"name": "CGO60", "expression": "close / (ts_sum(vwap * volume, 60) / (ts_sum(volume, 60) + 1)) - 1", "mechanism": "Close relative to the 60-day volume-weighted average cost; stocks with large unrealised gains face less disposition selling going forward and outperform."},
+        {"name": "CGO_DECAY120", "expression": "close / (decay_linear(vwap * volume, 120) / (decay_linear(volume, 120) + 1)) - 1", "mechanism": "Same overhang with recency-weighted cost basis over 120 days, mimicking holder turnover so that recent buyers count more."},
+        {"name": "COST_DISPERSION60", "expression": "-(ts_std(vwap, 60) / (ts_mean(vwap, 60) + 1e-12))", "mechanism": "Low dispersion of recent trading prices means holders share a tight cost basis and less overhang-driven supply, favouring stable outperformance."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N2", "second_parent": "N5",
+      "hypothesis": "Long-horizon momentum is strongest when it is accompanied by low or falling attention: winners that are not crowded (no turnover surge) continue, while momentum driven by turnover spikes reverses.",
+      "reason": "N2 supplied a long-side signal (12-1 momentum) and N5 a stable short-side signal (rising turnover); combining them should keep the momentum winners while filtering the crowded ones.",
+      "factors": [
+        {"name": "MOM_LOWATTN", "expression": "rank(delay(close, 20) / delay(close, 250)) - rank(log(ts_mean(volume, 20) / (ts_mean(volume, 120) + 1)))", "mechanism": "Ranks stocks high on 12-1 momentum and low on turnover trend, isolating quiet winners whose drift is not attention-driven."},
+        {"name": "MOM_PER_TURNOVER120", "expression": "(delay(close, 20) / delay(close, 120) - 1) / (log(ts_mean(dollar_volume, 120) + 1) + 1e-12)", "mechanism": "6-1 momentum scaled by trading activity so that price gains achieved with little trading (slow information diffusion in neglected stocks) rank highest."},
+        {"name": "MOM_X_ILLIQ250", "expression": "(delay(close, 20) / delay(close, 250) - 1) * rank(ts_mean(abs(returns) / (dollar_volume + 1), 60))", "mechanism": "Amplifies 12-1 momentum among illiquid, high-price-impact stocks where information diffuses slowest, so the top bucket holds neglected long-term winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N8", "second_parent": "N1",
+      "hypothesis": "Lottery overpricing is concentrated where extreme up-moves are accompanied by speculative volume; extreme returns on high volume mark retail crowding that reverses, while stocks without such episodes win.",
+      "reason": "N8's MAXRET20 had a consistent sign but weak 2020, and N1 showed price-volume co-movement carries negative information; conditioning extremes on volume should sharpen the lottery signal.",
+      "factors": [
+        {"name": "MAX_VOLWEIGHTED_RET20", "expression": "-(ts_max(returns * volume / (ts_mean(volume, 20) + 1), 20))", "mechanism": "The largest volume-scaled daily return over 20 days, taken negative, so stocks without high-volume lottery jumps rank on top."},
+        {"name": "UPRET_VOL_CORR60", "expression": "-(ts_corr(max(returns, 0), log(volume + 1), 60))", "mechanism": "Low correlation between up-moves and volume means rallies are not fuelled by speculative trading bursts, identifying non-lottery winners."},
+        {"name": "VOLW_SKEW60", "expression": "-(ts_skew(returns * volume / (ts_mean(volume, 60) + 1), 60))", "mechanism": "Skewness of volume-weighted returns, taken negative, so stocks whose positive tail is not driven by heavy-volume days rank highest."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N9", "second_parent": "N1",
+      "hypothesis": "The interaction of volume surprises with subsequent price direction separates informed from liquidity trading: returns on high-volume days relative to quiet days, and whether volume shocks predict continuation, reveal informed accumulation.",
+      "reason": "N9 had the strongest ICs but collided with ROC20 and lacked a long side; contrasting high- versus low-volume returns and using lagged volume-return correlation removes the plain return level while keeping the volume-price information of N1.",
+      "factors": [
+        {"name": "HIGHVOL_MINUS_LOWVOL_RET20", "expression": "ts_sum(where(volume > ts_mean(volume, 20), returns, -returns), 20)", "mechanism": "High-volume-day returns minus quiet-day returns over 20 days, which cancels much of the total return; the learned sign tests whether volume-confirmed moves continue."},
+        {"name": "LAGVOL_RET_CORR60", "expression": "ts_corr(returns, delay(volume / (ts_mean(volume, 20) + 1), 1), 60)", "mechanism": "Llorente-Wang style test of whether yesterday's abnormal volume is followed by positive returns; stocks where volume leads gains are traded by informed buyers."},
+        {"name": "XS_RET_VOL_RANKCORR20", "expression": "ts_corr(rank(returns), rank(volume / (ts_mean(volume, 20) + 1)), 20)", "mechanism": "Correlation of cross-sectional return rank with abnormal-volume rank, market-neutral by construction, measuring whether a stock's relative gains come with relative volume surges."}
+      ]
+    }
+  ]
+}
