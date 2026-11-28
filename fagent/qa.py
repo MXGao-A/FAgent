@@ -72,31 +72,38 @@ def qa_predict(ws, lib: dict[str, str], segments=("valid", "test"), params: dict
     """Train on 2016-2020, early-stop on 2021, predict ``segments``. Returns (prediction per sample row, best iteration)."""
     import lightgbm as lgb
     day = ws.day
-    tr, va = ws.segment["train"], ws.segment["valid"]
-    out = np.logical_or.reduce([ws.segment[s] for s in segments])
-    rows = np.flatnonzero(tr | va | out)
-    pos = np.full(len(day), -1)
-    pos[rows] = np.arange(len(rows))
     lab = ws.label.astype(np.float64)
     ok = np.isfinite(lab)
-    learn = ((tr | va) & ok)[rows]           # Qlib's learn processors re-rank train / valid rows after DropnaLabel
-    x = np.empty((len(rows), len(lib)), dtype=np.float32)
-    for j, e in enumerate(lib.values()):
-        f = qa_feature(np.asarray(ws.column(e))[rows], day[rows])
-        f[learn] = cs_rank_norm(f[learn], day[rows][learn])
-        x[:, j] = f
-    y = np.full(len(day), np.nan, dtype=np.float32)
-    for seg in (tr, va):                                     # DropnaLabel, then CSRankNorm within each day
-        m = seg & ok
-        y[m] = cs_rank_norm(lab[m], day[m])
+    exprs = list(lib.values())
+
+    def block(mask: np.ndarray, learn: bool) -> tuple[np.ndarray, np.ndarray]:
+        """Features of one segment (segments are disjoint date ranges, so daily ranks are unaffected by building them
+        separately). Learn blocks: Qlib's DropnaLabel, then the learn processors re-rank the kept rows each day."""
+        rows = np.flatnonzero(mask)
+        keep = ok[rows] if learn else np.ones(len(rows), bool)
+        x = np.empty((int(keep.sum()), len(exprs)), dtype=np.float32)
+        for j, e in enumerate(exprs):
+            f = qa_feature(np.asarray(ws.column(e))[rows], day[rows])
+            if learn:
+                f = cs_rank_norm(f[keep], day[rows][keep])
+            x[:, j] = f
+        return x, rows[keep]
+
     p = dict(QA_LGB, num_threads=ws.threads, **(params or {}))
-    dtr = lgb.Dataset(x[pos[tr & ok]], y[tr & ok])
-    dva = lgb.Dataset(x[pos[va & ok]], y[va & ok], reference=dtr)
+    x, r = block(ws.segment["train"], True)
+    dtr = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), params=p, free_raw_data=True).construct()   # params: same binning as lgb.train
+    del x
+    x, r = block(ws.segment["valid"], True)
+    dva = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), reference=dtr, params=p, free_raw_data=True).construct()
+    del x
     booster = lgb.train(p, dtr, num_boost_round=QA_ROUNDS, valid_sets=[dtr, dva], valid_names=["train", "valid"],
                         callbacks=[lgb.early_stopping(QA_EARLY_STOP, verbose=False)])
+    del dtr, dva
     pred = np.full(len(day), np.nan)
-    idx = np.flatnonzero(out)
-    pred[idx] = booster.predict(x[pos[idx]], num_iteration=booster.best_iteration)
+    for s in segments:                                  # inference: infer processors only, every row of the day
+        x, r = block(ws.segment[s], False)
+        pred[r] = booster.predict(x, num_iteration=booster.best_iteration)
+        del x
     return pred, int(booster.best_iteration)
 
 
