@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N101", "note": "Close-vs-VWAP noise ratio and close/VWAP return correlation flipped sign and the divergence measure was weak (|IC| 0.012); closing-price noise is not priced. Abandon."},
+    {"node": "N102", "note": "Tail-width ratio had a consistent sign but was short-only (long bp negative in 2020-2021); IQR/std was weak and range peak-to-median flipped in 2021. Tail thickness gives no long-side edge. Abandon."},
+    {"node": "N103", "note": "250d-high proximity, new-high frequency and vol-adjusted proximity all flipped sign (positive in 2020, negative in 2019/2021); breakout behaviour is regime-dependent. Abandon."},
+    {"node": "N104", "note": "Long-horizon liquidity trend has real IC (0.02-0.05) but the slope copies IVOL_TREND120 (0.74) and the 20/250 level shift is short-only; volume floor was unstable. Liquidity trend is already covered."},
+    {"node": "N105", "note": "Down/up dollar-volume ratio was strong but crowded into the full TREND_SHARPE60 family (0.63); down-volume peak and panic-volume correlation flipped sign. Participation asymmetry is trend quality again."},
+    {"node": "N106", "note": "Cross-sectional attention-rank slope over 120d was accepted (IC 0.022-0.047, long bp weak in 2020); the 20/250 rank gap was short-only and rank-change lead flipped. Slow attention drift works only as a slope."},
+    {"node": "N107", "note": "Two of three factors were invalid by look-back (nested windows over 252) and index-drop resilience was weak (0.015); market-volatility regime performance not established. Watch nested window lengths."},
+    {"node": "N108", "note": "Up/down range ratio was strong but crowded into TREND_SHARPE60 (0.65); downshock clustering weak and upside range coupling flipped. Directional range asymmetry is trend quality."},
+    {"node": "N109", "note": "Attention-risk coupling and attention-leads-idio-vol were both accepted (IC 0.007-0.032); peak market-coupling age was weak. Coupling of attention with risk adds signal, systematic-coupling recency does not."},
+    {"node": "N110", "note": "Market-correlation instability and trend were both accepted (trend has positive long bp every year, 5-21 bp); VWAP range leverage flipped. Dynamics of systematic exposure are a productive vein."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Limit-up board dynamics: in A-shares, chains of consecutive limit-ups and limit-ups that are not followed through reveal speculative board-chasing whose prices later revert, while limit-ups with positive next-day continuation reflect genuine information.",
+      "reason": "Price limits delay price discovery and attract retail momentum traders; stocks with heavy speculative limit-up history are overpriced and subsequently underperform, which the long book can avoid.",
+      "factors": [
+        {"name": "LIMITUP_FOLLOWTHRU250", "expression": "(ts_sum(where((delay(limit_up, 1) > 0.5), (returns - mkt_ret), 0), 250) / (ts_sum(delay(limit_up, 1), 250) + 1))", "mechanism": "Average idiosyncratic return on days after a limit-up close measures whether limit moves are informational (continuation) or speculative (reversal); stocks with genuine continuation keep drifting up."},
+        {"name": "CONSEC_LIMITUP250", "expression": "-(ts_sum((limit_up * delay(limit_up, 1)), 250))", "mechanism": "Counts back-to-back limit-up days, the hallmark of board-chasing speculation; stocks with few such chains are less overpriced and rank top."},
+        {"name": "LIMITUP_RECENT_SHARE", "expression": "-((ts_sum(limit_up, 20) / (ts_sum(limit_up, 250) + 1)))", "mechanism": "Share of the year's limit-ups that happened in the last month captures a fresh speculative episode that tends to fade; stocks without recent limit-up clustering rank top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Systematic higher moments and style exposure: stocks whose idiosyncratic returns co-move with squared or cubed market moves (coskewness) or with the cap-weighted-vs-equal-weighted index spread carry priced exposures beyond plain beta.",
+      "reason": "Investors pay up for positive coskewness (lottery-like payoff in market extremes) and A-share small caps rotate against index heavyweights; negative coskewness and the right style exposure earn a premium.",
+      "factors": [
+        {"name": "IDIO_COSKEW120", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 120))", "mechanism": "Correlation of idiosyncratic return with squared market return is coskewness; stocks with negative coskewness are shunned and earn a compensating premium, so they rank top."},
+        {"name": "INDEX_STYLE_EXPOSURE120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Measures how a stock's excess return tracks the cap-weighted minus equal-weighted index spread (a within-universe size/quality style); persistent style exposures earn a persistent premium."},
+        {"name": "IDIO_COKURT120", "expression": "-(ts_corr((returns - mkt_ret), ((mkt_ret * mkt_ret) * mkt_ret), 120))", "mechanism": "Correlation with cubed market return isolates exposure to market tail days beyond linear beta; stocks that do not amplify market extremes are safer winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing seasoning and governance events: young listings in A-shares are overpriced and drift down, shares approaching the one-year lock-up expiry face supply overhang, and frequent trading suspensions signal governance risk.",
+      "reason": "IPO underpricing is followed by long-run underperformance in China, lock-up expiries add selling pressure, and suspensions precede negative news; seasoned, rarely suspended stocks away from expiry should outperform.",
+      "factors": [
+        {"name": "LISTING_AGE_LOG", "expression": "log((age + 1))", "mechanism": "Older listings have finished post-IPO speculative mispricing; ranking by log age places seasoned stocks on top."},
+        {"name": "LOCKUP_PROXIMITY250", "expression": "-(max((1 - (abs((age - 250)) / 60)), 0))", "mechanism": "Triangular proximity to the one-year anniversary of listing proxies lock-up expiry supply; stocks far from it avoid the overhang and rank top."},
+        {"name": "SUSPENSION_CNT250", "expression": "-(ts_sum(suspended, 250))", "mechanism": "Counts suspended days over a year as a governance and event-risk marker; stocks that trade continuously are less exposed to post-resumption crashes."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring on the prior close: how often a stock's whole trading range stays above or below yesterday's close, or straddles it, reveals whether traders treat the prior close as a reference point for two-way trade or one-sided pressure.",
+      "reason": "Days that never revisit the prior close reflect one-sided retail pressure that later reverses, while stocks that keep trading around the prior close have balanced order flow and less mispricing.",
+      "factors": [
+        {"name": "HOLD_ABOVE_PREVCLOSE60", "expression": "-(ts_mean((low > delay(close, 1)), 60))", "mechanism": "Frequency of days whose low stays above the prior close measures one-sided buying pressure that tends to be overpriced; stocks with few such days rank top."},
+        {"name": "FAIL_REACH_PREVCLOSE60", "expression": "ts_mean((high < delay(close, 1)), 60)", "mechanism": "Frequency of days whose high never reaches the prior close measures one-sided selling; heavily sold stocks are oversold and rebound."},
+        {"name": "PREVCLOSE_STRADDLE60", "expression": "ts_mean(((low < delay(close, 1)) * (high > delay(close, 1))), 60)", "mechanism": "Share of days that trade on both sides of the prior close captures anchored, two-way liquidity; balanced stocks have less speculative mispricing and outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Asymmetric systematic exposure instead of asymmetric idiosyncratic volatility: stocks that follow the market down more than they follow it up (high downside correlation / semi-beta) bear crash risk that is priced differently from plain beta.",
+      "reason": "Downside beta is a distinct risk that investors dislike; in a low-risk-anomaly market stocks with weak downside coupling are safer and outperform on a risk-adjusted and raw basis over 5-day holds.",
+      "factors": [
+        {"name": "DOWN_UP_CORR_GAP120", "expression": "(ts_corr(returns, max(mkt_ret, 0), 120) - ts_corr(returns, min(mkt_ret, 0), 120))", "mechanism": "Difference between up-market and down-market correlation; stocks that participate in rallies more than in sell-offs have convex payoffs and rank top."},
+        {"name": "DOWNSIDE_SEMIBETA120", "expression": "-((ts_cov(returns, min(mkt_ret, 0), 120) / ((ts_std(min(mkt_ret, 0), 120) * ts_std(min(mkt_ret, 0), 120)) + 1e-08)))", "mechanism": "Regression slope of stock returns on negative market returns is downside semi-beta; low downside beta stocks avoid crash losses and rank top."},
+        {"name": "UPDOWN_CAPTURE120", "expression": "(ts_sum(where((mkt_ret > 0), returns, 0), 120) + ts_sum(where((mkt_ret < 0), returns, 0), 120))", "mechanism": "Sum of up-capture and (negative) down-capture returns rewards stocks that gain on up days and lose little on down days, a resilience measure favouring winners."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N14", "second_parent": "",
+      "hypothesis": "Volume at price extremes instead of volume-spike timing: heavy trading when the price hits a 20-day low marks capitulation and a bottom, while heavy trading at 20-day highs or when the price is stretched from its mean marks exhausted buying.",
+      "reason": "Capitulation volume transfers shares from forced sellers to patient buyers and precedes rebounds; volume concentrated at stretched prices reflects retail chasing that reverses.",
+      "factors": [
+        {"name": "CAPITULATION_VOL_SHARE120", "expression": "(ts_mean(where((close <= ts_min(close, 20)), volume, 0), 120) / (ts_mean(volume, 120) + 1))", "mechanism": "Share of volume traded on 20-day-low closes measures how much selling has been absorbed at lows; stocks with heavy capitulation have cleared supply and rank top."},
+        {"name": "BREAKOUT_VOL_SHARE120", "expression": "-((ts_mean(where((close >= ts_max(close, 20)), volume, 0), 120) / (ts_mean(volume, 120) + 1)))", "mechanism": "Share of volume traded on 20-day-high closes captures crowded breakout chasing; stocks with little chasing volume are less overpriced and rank top."},
+        {"name": "STRETCH_VOL_CORR120", "expression": "-(ts_corr(volume, abs(((close / ts_mean(close, 20)) - 1)), 120))", "mechanism": "Correlation of volume with the distance of price from its 20-day mean shows whether trading surges when prices are stretched; stocks without such stretch-chasing rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N23", "second_parent": "",
+      "hypothesis": "Path efficiency instead of range-return feedback: stocks whose price path is smooth and directional (high efficiency, low choppiness) are driven by informed trading, while choppy paths that cover much range for little net move reflect noise trading.",
+      "reason": "Choppy, back-and-forth prices indicate disagreement and retail noise that leaves stocks mispriced; efficient paths indicate gradual information diffusion that keeps going.",
+      "factors": [
+        {"name": "EFFICIENCY_RATIO20", "expression": "(abs(delta(close, 20)) / (ts_sum(abs(delta(close, 1)), 20) + 1e-06))", "mechanism": "Kaufman efficiency ratio of net to total price movement over a month; directional, efficient stocks rank by information content rather than noise."},
+        {"name": "WEEKLY_EFFICIENCY120", "expression": "ts_mean((abs(delta(close, 5)) / (ts_sum(abs(delta(close, 1)), 5) + 1e-06)), 120)", "mechanism": "Average weekly path efficiency over six months measures persistent smoothness of the price path, separating informed from noise-driven stocks."},
+        {"name": "CHOPPINESS20", "expression": "-((ts_sum((high - low), 20) / ((ts_max(high, 20) - ts_min(low, 20)) + 1e-06)))", "mechanism": "Choppiness index: sum of daily ranges relative to the monthly range is high when prices oscillate inside a box; low-choppiness stocks rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N46",
+      "hypothesis": "Recency of lottery-like episodes: the time since a stock's return distribution was most right-skewed or most upside-asymmetric tells whether lottery demand is fresh (overpriced) or long faded.",
+      "reason": "Upside-event recency works and asymmetry works; combining them, stocks whose peak lottery-like month is recent still carry overpricing that reverses, while those long past it are cleaner.",
+      "factors": [
+        {"name": "SKEW_PEAK_AGE120", "expression": "ts_argmax(ts_skew(returns, 20), 120)", "mechanism": "Days since the most right-skewed month; a long elapsed time means lottery demand has faded, so those stocks rank top."},
+        {"name": "TAIL_ASYM_PEAK_AGE120", "expression": "ts_argmax((ts_quantile((returns - mkt_ret), 20, 0.9) + ts_quantile((returns - mkt_ret), 20, 0.1)), 120)", "mechanism": "Days since the idiosyncratic upper tail most dominated the lower tail; recent upside asymmetry flags overpricing, so long-ago peaks rank top."},
+        {"name": "SCALED_MAX_PEAK_AGE120", "expression": "ts_argmax((ts_max(returns, 20) / (ts_std(returns, 20) + 1e-06)), 120)", "mechanism": "Days since the month whose biggest jump was largest relative to its volatility, a lottery spike measure; stocks long past such a spike rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N46", "second_parent": "N4",
+      "hypothesis": "Recency of risk peaks combined with low risk: stocks whose idiosyncratic volatility or beta peaked long ago and that are currently calm are stable low-risk winners.",
+      "reason": "The low-risk anomaly works at 60 days and event recency works at 120 days; timing the last risk peak adds a decay dimension that pure risk levels miss.",
+      "factors": [
+        {"name": "IVOL_PEAK_AGE120", "expression": "ts_argmax(ts_std((returns - mkt_ret), 20), 120)", "mechanism": "Days since the most turbulent idiosyncratic month; a long-past risk peak means the stock has settled, so it ranks top."},
+        {"name": "LOWRISK_RECENCY_BLEND", "expression": "(rank(ts_argmax((returns - mkt_ret), 120)) - rank(ts_std((returns - mkt_ret), 60)))", "mechanism": "Ranks stocks that are both currently low-idio-vol and long past their biggest idiosyncratic jump, combining the low-risk and event-recency premia."},
+        {"name": "BETA_PEAK_AGE120", "expression": "ts_argmax((ts_cov(returns, mkt_ret, 20) / ((ts_std(mkt_ret, 20) * ts_std(mkt_ret, 20)) + 1e-08)), 120)", "mechanism": "Days since the stock's highest one-month beta; stocks whose systematic risk peak is far behind are in a stable low-beta regime and rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N14", "second_parent": "N46",
+      "hypothesis": "Order of attention and price events: whether a stock's attention peak came before or after its biggest idiosyncratic move, and the recency of jumps without attention or attention without news, separates informed from retail-driven episodes.",
+      "reason": "Volume that precedes the price event suggests informed accumulation, volume after it suggests retail chasing; quiet jumps reflect information that diffuses slowly, while heavy trading without moves is noise.",
+      "factors": [
+        {"name": "ATTN_PRICE_LAG120", "expression": "(ts_argmax(dollar_volume, 120) - ts_argmax((returns - mkt_ret), 120))", "mechanism": "Positive values mean the attention peak preceded the biggest idio return (accumulation before news); such stocks rank top, while attention after the jump flags chasing."},
+        {"name": "QUIET_JUMP_AGE120", "expression": "ts_argmax(where((dollar_volume < ts_median(dollar_volume, 20)), (returns - mkt_ret), -1), 120)", "mechanism": "Days since the largest idiosyncratic gain on a below-median-volume day; recent quiet jumps signal under-noticed information that keeps drifting, so the sign is learned on the young end."},
+        {"name": "NEWSLESS_ATTN_AGE120", "expression": "ts_argmax((rank(dollar_volume) - rank(abs(returns))), 120)", "mechanism": "Days since the heaviest trading day relative to its price move (noise trading without news); stocks long past such noise episodes rank top."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N101", "note": "Long-term reversal in all three forms (skip-month price ratio, relative-return sum, win rate) flips sign in 2021 with |IC| <= 0.019; De Bondt-Thaler reversal is not stable in CSI 1000, prune."},
+    {"node": "N102", "note": "52-week-high proximity and age are sign-unstable; only the yearly amplitude had stable IC (0.023-0.030) but is crowded into the full LIMITUP_FREQ120 family, so anchoring adds nothing new, prune."},
+    {"node": "N103", "note": "Beta at 120/250 days and beta drift are weak (|IC| <= 0.008); betting-against-beta carries no signal inside CSI 1000, prune."},
+    {"node": "N104", "note": "Capital-gains overhang is consistently negative but weak (0.0125) and profit share / cost-basis shift flip sign; disposition-effect proxies from vwap are too noisy, prune."},
+    {"node": "N105", "note": "Monthly-scale speculative episodes are productive: max 20-day return and deep drawdown frequency joined (IC 0.024-0.029); the run-up count was a 0.85 copy of the max month return."},
+    {"node": "N106", "note": "Monthly volatility-regime dynamics (vol of vol, vol-market vol correlation, vol-attention correlation) are weak or unstable; prune."},
+    {"node": "N107", "note": "Only open-above-vwap frequency joined (IC 0.014-0.018, positive long bp every year); close-vs-vwap counts are pure noise, so the opening auction relative to the day's price carries the information."},
+    {"node": "N108", "note": "Volume-direction-conditioned extremes work: quiet crash and loud fade frequencies joined with IC 0.022-0.033 and positive long bp every year; capitulation to new lows on volume is noise."},
+    {"node": "N109", "note": "Quiet/loud leverage-effect variants sit just below threshold or correlate 0.71 with RET_RANGE_CORR60; the leverage direction is saturated, prune."},
+    {"node": "N110", "note": "Next-day behaviour after loud gains is productive: loud-gain reversal frequency and loud up-day share joined (IC 0.018-0.036), though 2021 long bp is thin for the reversal count; the quiet follow-through count is weak."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing seasoning: young (sub-new) A-shares are dominated by retail speculation and lockup-expiry supply, so they underperform seasoned stocks, especially when they still attract heavy trading relative to their age.",
+      "reason": "IPO underperformance and lockup-expiry selling are well documented in China, and age is a field no library factor uses.",
+      "factors": [
+        {"name": "AGE_LOG", "expression": "log((age + 1))", "mechanism": "Ranks stocks by listing age so the long side holds seasoned names that are past IPO speculation and lockup-expiry supply."},
+        {"name": "YOUNG_ATTENTION_PENALTY", "expression": "-((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1)) / log((age + 2)))", "mechanism": "Penalises young stocks whose recent trading surges above their own norm, so the top ranks are seasoned stocks without an attention spike."},
+        {"name": "AGE_VOL_ADJ", "expression": "(log((age + 1)) - (20 * ts_std(returns, 60)))", "mechanism": "Combines seasoning with calmness so the long side holds old, stable stocks rather than young volatile sub-new speculation."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Close location within the daily range: stocks that habitually close near the day's high are being chased into the close by retail buyers and mean-revert, while stocks closing near the low are temporarily pressured.",
+      "reason": "Close location value is an intraday-structure measure of end-of-day order imbalance that the multi-day RSV family does not capture at the daily level.",
+      "factors": [
+        {"name": "CLV_MEAN20", "expression": "-(ts_mean(((close - low) / ((high - low) + 0.0001)), 20))", "mechanism": "Averages where the close sits inside each day's range and favours stocks closing near the lows, which have temporary selling pressure that reverses."},
+        {"name": "CLV_STD60", "expression": "-(ts_std(((close - low) / ((high - low) + 0.0001)), 60))", "mechanism": "Favours stocks whose close location is stable, i.e. orderly end-of-day trading without erratic closing-auction games."},
+        {"name": "CLV_DVRANK_CORR60", "expression": "-(ts_corr(((close - low) / ((high - low) + 0.0001)), rank(dollar_volume), 60))", "mechanism": "Favours stocks whose strong closes do not coincide with high trading-share days, avoiding names where loud buying chases the close."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Path efficiency (Kaufman efficiency ratio): stocks whose prices zig-zag a lot for little net displacement are dominated by noise traders and mean-reverting liquidity shocks, while the ratio of close-to-close volatility to intraday range measures how much intraday noise survives to the close.",
+      "reason": "Noise-dominated paths signal speculative churning, which is followed by lower returns for the most efficient-trend lottery names and better returns for choppy, liquidity-provision names.",
+      "factors": [
+        {"name": "EFFICIENCY_RATIO20", "expression": "-((abs(delta(close, 20)) / (ts_sum(abs(delta(close, 1)), 20) + 1e-06)))", "mechanism": "Divides net 20-day displacement by total path length and favours choppy stocks over directional runs that tend to exhaust."},
+        {"name": "EFFICIENCY_RATIO60", "expression": "-((abs(delta(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + 1e-06)))", "mechanism": "Same unsigned path efficiency at a quarterly scale, favouring stocks without a persistent one-way trend that attracts momentum speculation."},
+        {"name": "RET_TO_RANGE_RATIO20", "expression": "-((ts_std(returns, 20) / (ts_mean(((high - low) / open), 20) + 1e-06)))", "mechanism": "Favours stocks whose intraday ranges largely net out by the close (low close-to-close vol per unit range), indicating liquidity-provision rather than informed or speculative directional flow."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Opening auction versus yesterday's average cost: when the opening price repeatedly sits above the previous day's vwap, overnight buyers pay up over the prior session's consensus and are subsequently disappointed.",
+      "reason": "OPEN_ABOVE_VWAP_FREQ60 showed the opening auction carries information; anchoring the open to the prior day's vwap tests overnight overpayment with a different reference.",
+      "factors": [
+        {"name": "OPEN_PREV_VWAP_GAP20", "expression": "-(ts_mean(((open / delay(vwap, 1)) - 1), 20))", "mechanism": "Favours stocks that open below yesterday's average trading price, where overnight sellers have overshot and the session tends to recover."},
+        {"name": "OPEN_PREV_VWAP_FREQ60", "expression": "-(ts_mean((open > delay(vwap, 1)), 60))", "mechanism": "Counts how often the auction prices above the prior session's cost and favours stocks without persistent overnight chasing."},
+        {"name": "OPEN_PREV_VWAP_STD60", "expression": "-(ts_std((open / delay(vwap, 1)), 60))", "mechanism": "Favours stocks with stable opening prices relative to prior-day cost, i.e. low overnight speculative repricing."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of extreme close-to-close events, count failed intraday events: gap-up traps that close below the open, churning days with a wide range but no net move, and limit-up days followed by a down day.",
+      "reason": "Failed intraday moves reveal speculative supply meeting retail demand; frequent traps mark distribution and predict underperformance, while clean stocks outperform.",
+      "factors": [
+        {"name": "GAP_TRAP_FREQ120", "expression": "-(ts_mean(((open > (1.03 * delay(close, 1))) * (close < open)), 120))", "mechanism": "Counts strong gap-ups that are sold during the day and favours stocks without repeated bull traps."},
+        {"name": "CHURN_DAY_FREQ120", "expression": "-(ts_mean(((high > (1.06 * low)) * (abs(returns) < 0.01)), 120))", "mechanism": "Counts wide-range days with no net close move (two-sided speculative churning) and favours stocks that trade calmly."},
+        {"name": "LIMITUP_NEXT_FAIL120", "expression": "-(ts_mean((delay(limit_up, 1) * (returns < 0)), 120))", "mechanism": "Counts limit-up days immediately followed by losses, marking pump-and-dump supply, and favours stocks without such failed boards."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of how volatility co-moves with returns, measure the composition of realized variance: the share coming from down moves (realized semivariance) and the fat-tailedness of daily returns.",
+      "reason": "Bollerslev-style signed semivariance predicts returns: stocks whose variance comes from up moves are lottery-like and overpriced, while high downside share reflects realized risk premia that are rewarded.",
+      "factors": [
+        {"name": "DOWN_SEMIVAR_SHARE60", "expression": "(ts_sum((min(returns, 0) * min(returns, 0)), 60) / (ts_sum((returns * returns), 60) + 1e-08))", "mechanism": "Favours stocks whose variance comes from down moves rather than lottery-like up spikes."},
+        {"name": "REL_DOWN_SEMIVAR_SHARE120", "expression": "(ts_sum((min((returns - mkt_ret), 0) * min((returns - mkt_ret), 0)), 120) / (ts_sum(((returns - mkt_ret) * (returns - mkt_ret)), 120) + 1e-08))", "mechanism": "Same composition on market-relative returns at 120 days, favouring stocks without idiosyncratic upside spikes."},
+        {"name": "RET_KURT_PROXY60", "expression": "-((ts_mean((returns * returns) * (returns * returns), 60) / ((ts_mean((returns * returns), 60) * ts_mean((returns * returns), 60)) + 1e-12)))", "mechanism": "Penalises fat-tailed return distributions (jumpy, event-driven speculation) and favours stocks with smooth diffuse returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of counting daily volume direction against close-to-close returns, count it against the overnight gap direction and at the weekly scale: volume rising behind gap-ups or weekly rallies on shrinking volume.",
+      "reason": "Gap-driven volume expansion reflects overnight retail chasing, while weekly rallies on falling volume show price rising without new demand; both describe flow that later reverses, using different timing than the parent.",
+      "factors": [
+        {"name": "GAPUP_VOL_EXPAND_GAP60", "expression": "-((ts_mean(((open > delay(close, 1)) * (dollar_volume > delay(dollar_volume, 1))), 60) - ts_mean(((open < delay(close, 1)) * (dollar_volume > delay(dollar_volume, 1))), 60)))", "mechanism": "Favours stocks where volume expands on gap-downs rather than gap-ups, avoiding names chased overnight."},
+        {"name": "WEEKLY_QUIET_RALLY_FREQ120", "expression": "ts_mean(((ts_sum(returns, 5) > 0) * (ts_sum(dollar_volume, 5) < delay(ts_sum(dollar_volume, 5), 5))), 120)", "mechanism": "Counts weeks that rise on shrinking traded value, a sign of patient accumulation without attention, and favours those stocks."},
+        {"name": "LOUD_WEAK_CLOSE_FREQ60", "expression": "ts_mean(((close < vwap) * (dollar_volume > ts_mean(dollar_volume, 20))), 60)", "mechanism": "Counts loud days that close below the day's average price, i.e. over-reaction selling into heavy volume that tends to rebound, and favours those stocks."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N36",
+      "hypothesis": "Extreme events and market depth: the asymmetry of price impact between down and up days, and big moves that happen on days when the stock is among the thinnest in the pool, separate transient liquidity shocks from informed moves.",
+      "reason": "Using cross-sectional depth ranks and impact asymmetry (not level) avoids restating DV_LEVEL60 while keeping the productive extreme-event counting; impact-driven crashes reverse, impact-driven surges fade.",
+      "factors": [
+        {"name": "ILLIQ_DOWN_UP_ASYM60", "expression": "-((ts_sum(where((returns < 0), -(returns), 0), 60) / (ts_sum(where((returns < 0), dollar_volume, 0), 60) + 1)) / ((ts_sum(where((returns > 0), returns, 0), 60) / (ts_sum(where((returns > 0), dollar_volume, 0), 60) + 1)) + 1e-12))", "mechanism": "Compares price impact per unit traded value on down days versus up days and favours stocks where buying moves the price more easily than selling, i.e. resilient demand."},
+        {"name": "THIN_SURGE_FREQ120", "expression": "-(ts_mean(((returns > 0.05) * (rank(dollar_volume) < 0.3)), 120))", "mechanism": "Counts big gains made while the stock is among the pool's thinnest names (impact-driven pumps) and favours stocks without them."},
+        {"name": "THIN_CRASH_FREQ120", "expression": "ts_mean(((returns < -0.05) * (rank(dollar_volume) < 0.3)), 120)", "mechanism": "Counts large drops on thin cross-sectional depth, which are transient impact shocks that recover, and favours those stocks."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N36", "second_parent": "N21",
+      "hypothesis": "Market depth on loud versus quiet days: when price moves are as large on quiet days as on loud days, price changes are impact-driven and transient; when moves concentrate on loud days, information is being priced and returns persist.",
+      "reason": "Combining the depth notion (price move per unit of trading) with the loud/quiet split gives an impact-concentration measure that neither the level of liquidity nor the signed loud-day returns capture.",
+      "factors": [
+        {"name": "QUIET_LOUD_IMPACT_RATIO60", "expression": "-((ts_mean(where((dollar_volume < ts_median(dollar_volume, 20)), abs(returns), 0), 60) / (ts_mean(where((dollar_volume >= ts_median(dollar_volume, 20)), abs(returns), 0), 60) + 1e-06)))", "mechanism": "Favours stocks whose big moves happen only on loud days, i.e. deep markets where quiet days do not move the price."},
+        {"name": "ABSRET_ABDV_CORR60", "expression": "ts_corr(abs(returns), (dollar_volume / (ts_mean(dollar_volume, 20) + 1)), 60)", "mechanism": "Favours stocks whose move size tracks abnormal volume, meaning prices move on information rather than on thin-market impact."},
+        {"name": "QUIET_RELRET_SUM60", "expression": "ts_sum(where((dollar_volume < ts_median(dollar_volume, 20)), (returns - mkt_ret), 0), 60)", "mechanism": "Sums market-relative returns earned on quiet days, which reflect non-attention demand that persists, and favours stocks with quiet gains."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N36",
+      "hypothesis": "Leverage effect on market depth: in speculative stocks gains are followed by thinner markets (higher price impact per unit traded value), while in healthy stocks liquidity improves after gains.",
+      "reason": "Measuring the return response of Amihud impact rather than range or volume uses a different field combination than the full leverage family and links the speculative inversion to depth.",
+      "factors": [
+        {"name": "LAGRET_IMPACT_RANK_CORR60", "expression": "-(ts_corr(delay(returns, 1), rank((abs(returns) / (dollar_volume + 1))), 60))", "mechanism": "Favours stocks whose cross-sectional impact rank does not rise after gains, i.e. rallies that are not followed by thinning depth."},
+        {"name": "WEEKLY_RET_IMPACT_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), ts_mean(rank((abs(returns) / (dollar_volume + 1))), 5), 120))", "mechanism": "Weekly-scale version that favours stocks where weekly gains coincide with improving rather than deteriorating depth."},
+        {"name": "DOWN_IMPACT_RESPONSE60", "expression": "ts_corr(min(delay(returns, 1), 0), rank((abs(returns) / (dollar_volume + 1))), 60)", "mechanism": "Favours stocks whose depth stays intact after losses (impact rank does not rise when yesterday was down), showing committed liquidity providers."}
+      ]
+    }
+  ]
+}
