@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N141", "note": "Price stickiness had decent IC, but raw flat-day frequency was short-only, the idio version crowded into the full IVOL60 family (corr 0.64), and the vol-scaled version was weak. Flat days are low-vol in disguise. Abandon."},
+    {"node": "N142", "note": "Open-at-high, open-at-low and close-at-low frequencies were weak or flipped sign (|IC| <= 0.025). Open-at-extreme candles carry no stable signal. Abandon."},
+    {"node": "N143", "note": "Volume dry-up frequency flipped sign, volume-floor rise was short-only and dry-up-day drift was weak. Volume lows are not informative. Abandon."},
+    {"node": "N144", "note": "Weekly and monthly volume-price correlations and volume-leads-return were all weak or unstable (|IC| <= 0.023). Correlating weekly volume with returns adds nothing. Abandon."},
+    {"node": "N145", "note": "All three whipsaw factors were accepted with steady IC (0.03-0.045 every year): surge-fail, dip-recover and whipsaw count. Long bp is often nan because of ties in the counts. Productive vein; try other time scales."},
+    {"node": "N146", "note": "Breakdown, false-breakdown and rejected-breakout frequencies all flipped sign. Support and resistance tests are regime-dependent. Abandon."},
+    {"node": "N147", "note": "Quiet up-day share was accepted (IC 0.034/0.021/0.017, long bp flat in 2021). Volume-sign alignment crowded into SKEW60 and attention-rank churn was weak."},
+    {"node": "N148", "note": "Spike-day idio return and spike direction balance were accepted (IC 0.012-0.032). Spike range share was 0.87 correlated with ATTN_SPIKE_COUNT120. Conditioning on volume spikes works when it uses signed idio returns."},
+    {"node": "N149", "note": "Upshock-to-range feedback was accepted with positive long bp every year (10-20 bp). Downshock feedback flipped and the asymmetry copied the upshock factor. Only the upside feedback works."},
+    {"node": "N150", "note": "Squeeze age was weak, NR7 frequency flipped and range compression was short-only. Volatility-squeeze recency is not priced. Abandon."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume-weighted versus equal-weighted returns: when a stock's gains come on its heaviest-volume days, the move is driven by attention and crowding and later reverses. When gains come on light days, the move reflects steady, uncrowded accumulation.",
+      "reason": "This volume-price interaction is about where returns fall within the volume distribution, not about volume level or spike counts, so it should be new relative to the attention families. Crowded, attention-driven gains in small caps tend to reverse over the following week.",
+      "factors": [
+        {"name": "VOLW_RET_GAP20", "expression": "-(((ts_sum((returns * volume), 20) / (ts_sum(volume, 20) + 1)) - ts_mean(returns, 20)))", "mechanism": "Measures how far the 20-day volume-weighted mean return sits above the simple mean return. A large gap means gains came on heavy days, so ranking it negatively favours stocks whose gains came on quiet days."},
+        {"name": "DVOLW_RET_GAP60", "expression": "-(((ts_sum((returns * dollar_volume), 60) / (ts_sum(dollar_volume, 60) + 1)) - ts_mean(returns, 60)))", "mechanism": "The same gap at a 60-day scale and weighted by traded value. Top-ranked stocks earned their returns away from value-heavy, crowded sessions and should not suffer the reversal that follows attention-driven buying."},
+        {"name": "UPDVOL_SHARE20", "expression": "-((ts_sum(where((returns > mkt_ret), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1)))", "mechanism": "The share of 20-day traded value done on days the stock beat the market. A high share means buying pressure was chased loudly, so the factor favours names whose outperforming days were thinly traded."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend linearity and deviation from trend: stocks whose prices move along very linear paths attract trend-following retail flow and become overextended. A price sitting far above its own fitted trend line is a temporary deviation that mean-reverts.",
+      "reason": "R-squared of the price path and residual distance from the trend line measure how linear the path is and where the price sits on it, not slope or return volatility. The 20-day efficiency ratio already showed that smooth paths underperform.",
+      "factors": [
+        {"name": "TREND_RSQ120", "expression": "-(ts_rsquare(log(close), 120))", "mechanism": "Uses the R-squared of 120-day log price on time. Highly linear paths, up or down, attract herding, so the top-ranked stocks are those with noisy, non-trending paths that are not crowded."},
+        {"name": "TREND_RESID_Z60", "expression": "-((ts_resi(log(close), 60) / (ts_std(returns, 60) + 1e-06)))", "mechanism": "Takes today's residual from the 60-day log-price trend line, scaled by volatility. Stocks trading far below their own trend are favoured because they are expected to revert back to the line."},
+        {"name": "TRENDINESS_FREQ120", "expression": "-(ts_mean(ts_rsquare(log(close), 20), 120))", "mechanism": "Averages the 20-day trend R-squared over six months, measuring how often the stock runs in clean monthly trends. Persistent trenders are momentum-chased and overpriced, so low values rank highest."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Yearly price anchors: investors anchor on the 52-week high and low. Stocks near their yearly high are underreacted-to winners that keep drifting up, while stocks far above their yearly low after speculative run-ups give back gains.",
+      "reason": "The 52-week-high anchor (George-Hwang) works on a 252-day horizon and with range extremes that no library factor uses. UNDERWATER_AREA120 already shows that nearness to recent highs is positively priced.",
+      "factors": [
+        {"name": "HIGH252_GAP", "expression": "((close / ts_max(high, 252)) - 1)", "mechanism": "Measures how far the close is below the 252-day high. Stocks closest to their yearly high rank top, because anchoring makes investors underreact to good news near the high."},
+        {"name": "LOW252_RUNUP", "expression": "-(log((close / ts_min(low, 252))))", "mechanism": "Measures the log distance above the yearly low. Stocks that have run far above their low are favoured least, because speculative run-ups from the low are prone to give back gains."},
+        {"name": "HIGH252_GAP_VOLADJ", "expression": "(((close / ts_max(high, 252)) - 1) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Expresses the gap to the yearly high in units of daily volatility, so a stock that is close to its high in volatility terms ranks top. This separates genuine nearness to the high from simply being a low-volatility name."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Session (open-to-close) return structure: stocks that persistently rise during the continuous session are bid by intraday retail flow and later reverse. Stocks that drift down intraday while holding up close-to-close are being quietly accumulated.",
+      "reason": "Gap-fade frequency showed that intraday selling is followed by outperformance. This node tests that pattern on open-to-close returns directly, through their frequency, Sharpe ratio and variance share, without using the over-used gap ingredients.",
+      "factors": [
+        {"name": "WHITE_CANDLE_FREQ60", "expression": "-(ts_mean((close > open), 60))", "mechanism": "Measures the fraction of the last 60 sessions that closed above the open. Stocks with fewer up-sessions rank top, because persistent intraday bidding reflects retail chasing that reverses."},
+        {"name": "INTRADAY_SHARPE60", "expression": "-((ts_mean(((close / open) - 1), 60) / (ts_std(((close / open) - 1), 60) + 1e-06)))", "mechanism": "Computes a risk-adjusted mean open-to-close return over 60 days. Names with consistently weak sessions but no collapse are favoured as quietly accumulated, while intraday darlings are penalised."},
+        {"name": "INTRADAY_VAR_SHARE60", "expression": "(ts_sum((((close / open) - 1) * ((close / open) - 1)), 60) / (ts_sum((returns * returns), 60) + 1e-06))", "mechanism": "Measures the share of total return variance realised inside the session rather than overnight. Overnight-dominated moves are retail-auction driven and underperform, so a high intraday share ranks top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N111", "second_parent": "",
+      "hypothesis": "Instead of limit boards, this node tests the weekly aftermath of large non-limit idiosyncratic shocks: big idio drops that are followed by a weekly rebound mark resilient demand. Big idio jumps that keep running for the next week mark speculative chasing that later fails.",
+      "reason": "Using return thresholds and five-day windows instead of limit flags and the next day separates this from both the limit families and SPIKE_FADE120. The aftermath reveals whether shocks are overreaction or information.",
+      "factors": [
+        {"name": "POST_DOWNSHOCK_WEEK240", "expression": "(ts_sum(where(((delay(returns, 5) - delay(mkt_ret, 5)) < -0.05), (pct_change(close, 5) - ts_sum(mkt_ret, 5)), 0), 240) / (ts_sum(((delay(returns, 5) - delay(mkt_ret, 5)) < -0.05), 240) + 1))", "mechanism": "Averages the market-adjusted return in the week after each idio drop worse than -5%. Stocks that historically rebound after shocks rank top, because their selling has been overreaction met by resilient buyers."},
+        {"name": "POST_UPSHOCK_WEEK240", "expression": "-((ts_sum(where(((delay(returns, 5) - delay(mkt_ret, 5)) > 0.05), (pct_change(close, 5) - ts_sum(mkt_ret, 5)), 0), 240) / (ts_sum(((delay(returns, 5) - delay(mkt_ret, 5)) > 0.05), 240) + 1)))", "mechanism": "Averages the market-adjusted return in the week after each idio jump above +5%, negated. Stocks whose jumps keep running attract chasing that later fails, so names whose jumps do not extend rank top."},
+        {"name": "UPSHOCK_NEXT_SESSION120", "expression": "-((ts_sum(where(((delay(returns, 1) - delay(mkt_ret, 1)) > 0.05), ((close / open) - 1), 0), 120) / (ts_sum(((delay(returns, 1) - delay(mkt_ret, 1)) > 0.05), 120) + 1)))", "mechanism": "Averages the open-to-close return in the session after each idio jump, negated. Intraday follow-through after jumps reveals speculative chasing, so stocks whose next sessions fade rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of asymmetric daily idio risk, this node tests monthly-scale return dynamics: stocks whose monthly idio returns alternate (reversal-prone) are dominated by retail overreaction. Stocks whose weekly moves line up with the prior month trend show slow, continuing information flow.",
+      "reason": "This moves to monthly and weekly horizons and to the serial structure of returns, a different mechanism from the shape of the daily volatility distribution. Daily and weekly autocorrelation failed (N121), but monthly reversal in A-shares is a known effect whose strength varies by stock.",
+      "factors": [
+        {"name": "MONTHLY_AUTOCORR200", "expression": "-(ts_corr(pct_change(close, 20), delay(pct_change(close, 20), 20), 200))", "mechanism": "Measures the correlation of each 20-day return with the previous non-overlapping 20-day return over about 10 months. Stocks with persistent monthly trends rank top over chronic reversers, whose prices are dominated by noise trading."},
+        {"name": "WEEK_VS_MONTH_CORR120", "expression": "-(ts_corr(pct_change(close, 5), delay(pct_change(close, 20), 5), 120))", "mechanism": "Measures whether weekly returns continue or undo the prior month's move. Stocks whose weeks tend to undo the prior month rank top, because they are being bought back after overreactions and avoid momentum crashes."},
+        {"name": "MONTHLY_IDIO_REVERSAL_FREQ200", "expression": "ts_mean((((pct_change(close, 20) - ts_sum(mkt_ret, 20)) * delay((pct_change(close, 20) - ts_sum(mkt_ret, 20)), 20)) < 0), 200)", "mechanism": "Counts how often consecutive monthly idio returns flip sign. Frequent flippers are mean-reverting names whose current dips get bought, so high values should predict a rebound in the next window."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "This node moves the whipsaw idea from daily to weekly swings: stocks that surge more than 10% within a week but end the week lower, or that probe well above their closing highs, are hit by failed speculative rallies. Stocks that recover from deep intraweek dips show absorption by patient buyers.",
+      "reason": "Weekly high/low windows capture multi-day pump-and-fade episodes that daily whipsaw counts miss, and use a different time scale and thresholds, so their correlation with the accepted daily factors should be moderate.",
+      "factors": [
+        {"name": "WEEKLY_SURGE_FAIL120", "expression": "-(ts_mean((((ts_max(high, 5) / delay(close, 5)) > 1.1) * (pct_change(close, 5) < 0)), 120))", "mechanism": "Measures how often the stock's 5-day high exceeded the prior week's close by 10% yet the week closed lower. Stocks with few failed weekly rallies rank top, because they are not targets of pump-and-dump speculation."},
+        {"name": "WEEKLY_DIP_RECOVER120", "expression": "-(ts_mean((((ts_min(low, 5) / delay(close, 5)) < 0.9) * (pct_change(close, 5) > 0)), 120))", "mechanism": "Measures how often a deep intraweek crash below -10% was fully recovered by the week's end. Frequent violent round trips mark speculative churn, so stocks with few of them rank top."},
+        {"name": "WEEKLY_PROBE_EXCESS120", "expression": "-(ts_mean(((ts_max(high, 5) / ts_max(close, 5)) - 1), 120))", "mechanism": "Measures the average excess of the weekly intraday high over the best weekly close. This captures intraday spikes that never hold into the close, so stocks without failed probes rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N14",
+      "hypothesis": "Low-risk winners have upside idiosyncratic moves that do not depend on attention spikes and downside moves that happen quietly rather than in panic. Upside that only comes with volume spikes is lottery-like and attention-driven.",
+      "reason": "This combines asymmetric idio returns (N30) with conditioning on volume regimes (N14), splitting idio upside and downside by whether volume was heavy or quiet. The accepted SPIKE_DAY_IDIO and QUIET_UPDAY factors show that this kind of conditioning works.",
+      "factors": [
+        {"name": "SPIKE_UPSIDE_SHARE120", "expression": "-((ts_sum(where((volume > (2 * ts_median(volume, 60))), max((returns - mkt_ret), 0), 0), 120) / (ts_sum(max((returns - mkt_ret), 0), 120) + 1e-06)))", "mechanism": "Measures the share of six-month idio upside that came on volume-spike days. Stocks whose gains do not need attention bursts rank top, because their gains reflect fundamentals rather than lottery demand."},
+        {"name": "QUIET_DOWNSIDE_SHARE60", "expression": "(ts_std(where((volume < ts_median(volume, 20)), max((mkt_ret - returns), 0), 0), 60) / (ts_std(max((mkt_ret - returns), 0), 60) + 1e-06))", "mechanism": "Measures the share of downside idio volatility that occurred on below-median-volume days. Quiet declines reflect a lack of buyers rather than panic or informed selling, so they revert, and high values rank top."},
+        {"name": "QUIET_UPTAIL120", "expression": "-(ts_quantile(where((volume < ts_median(volume, 20)), (returns - mkt_ret), 0), 120, 0.95))", "mechanism": "Measures the 95th percentile of idio returns on quiet days. Large jumps on thin volume signal easily pushed, manipulable prices, so stocks without a thin-volume upside tail rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N130",
+      "hypothesis": "The context of a limit-up board shows whether it is news or speculation. Boards in previously neglected stocks or on down-market days are idiosyncratic information. A board followed by shrinking volume means holders refuse to sell.",
+      "reason": "Existing limit factors count boards or condition them on the stock's own volume level. These factors condition boards on cross-sectional attention rank, market direction and the next-day volume change, which should separate informative boards from hot-money ones.",
+      "factors": [
+        {"name": "NEGLECTED_LIMITUP_SHARE250", "expression": "(ts_sum((limit_up * (delay(rank(dollar_volume), 1) < 0.3)), 250) / (ts_sum(limit_up, 250) + 1))", "mechanism": "Measures the fraction of a stock's limit-ups that hit when it was in the bottom 30% of attention the day before. Boards from neglected names are information-driven and continue, so high shares rank top."},
+        {"name": "WEAKMKT_LIMITUP_SHARE250", "expression": "(ts_sum((limit_up * (index_ret < 0)), 250) / (ts_sum(limit_up, 250) + 1))", "mechanism": "Measures the fraction of limit-ups achieved while the benchmark fell. Boards against the tape are idiosyncratic news rather than hot-money rotation, so these stocks should outperform."},
+        {"name": "POST_BOARD_VOL_SHRINK250", "expression": "(ts_sum(where((delay(limit_up, 1) > 0.5), (volume < delay(volume, 1)), 0), 250) / (ts_sum(delay(limit_up, 1), 250) + 1))", "mechanism": "Measures how often the day after a limit-up traded less volume than the board day. Shrinking volume shows holders are not distributing, a sign of genuine demand, so high values rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N111", "second_parent": "N30",
+      "hypothesis": "Limit events shape the asymmetric risk profile. Stocks that give back heavily in the week after a limit-up, or whose downside variance comes from limit-down crashes, are speculative. Downside risk that dominates non-board upside marks overreaction-prone, beaten-down quality.",
+      "reason": "This combines limit flags (N111) with downside and upside semi-deviation (N30), using max(mkt_ret - returns, 0) instead of the over-used min form. It targets the post-board giveback and limit-down share of downside, which LIMIT_VAR_SHARE120 does not separate.",
+      "factors": [
+        {"name": "POST_BOARD_GIVEBACK240", "expression": "-((ts_sum(where((ts_max(delay(limit_up, 1), 5) > 0.5), max((mkt_ret - returns), 0), 0), 240) / (ts_sum(ts_max(delay(limit_up, 1), 5), 240) + 1)))", "mechanism": "Measures the average idio loss on days within a week after a limit-up. Stocks whose boards are not followed by heavy givebacks have real demand behind them and rank top."},
+        {"name": "LIMITDOWN_DOWNSIDE_SHARE250", "expression": "-((ts_sum((limit_down * max((mkt_ret - returns), 0)), 250) / (ts_sum(max((mkt_ret - returns), 0), 250) + 1e-06)))", "mechanism": "Measures the share of yearly idio downside that came from limit-down days. Stocks whose losses come from crashes have jump risk and forced selling, so low shares rank top."},
+        {"name": "NONBOARD_SEMI_RATIO120", "expression": "(ts_std(max((mkt_ret - returns), 0), 120) / (ts_std(where((limit_up < 0.5), max((returns - mkt_ret), 0), 0), 120) + 1e-06))", "mechanism": "Divides downside idio semi-deviation by upside semi-deviation on non-board days. Stocks whose risk is mainly downside, without lottery-like upside, are the low-risk winners and rank top."}
+      ]
+    }
+  ]
+}

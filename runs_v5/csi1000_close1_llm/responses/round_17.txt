@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N151", "note": "Co-skewness with squared or absolute market moves is weak at daily and weekly scales (|IC| <= 0.013, decaying to near 0 in 2021); prune."},
+    {"node": "N152", "note": "Beta level and beta shifts are weak (|IC| < 0.01); beta instability has 0.023 in 2019 but decays to 0.006 by 2021; prune."},
+    {"node": "N153", "note": "Where vwap sits inside the daily range is pure noise (|IC| <= 0.012, sign flips); prune."},
+    {"node": "N154", "note": "Long-horizon anchoring (12-1 momentum, distance from the annual high, days since the peak) flips sign every year; prune."},
+    {"node": "N155", "note": "Volatility and range regime ratios have strong stable IC (0.021-0.035) but no long side, and the dollar-volume regime is a 0.82 copy of YOUNG_ATTENTION_PENALTY; short-only theme."},
+    {"node": "N156", "note": "Vol-of-vol, vol persistence and vol skew are weak or unstable (|IC| <= 0.016, fading); prune."},
+    {"node": "N157", "note": "Capital-gains overhang is strong but 0.75-0.76 correlated with ROC20 and TREND_QUALITY60; the trapped-volume share is noise."},
+    {"node": "N158", "note": "Volatility vs liquidity-rank correlation joined (IC 0.007-0.025, weak 2021); weekly impact and down-move versions flip sign."},
+    {"node": "N159", "note": "Loud intraday collapse frequency joined with stable IC around 0.02 but thin long bp; loud big-move net is a 0.72 copy of LOUD_SURGE_FREQ120 and the quiet version is weak."},
+    {"node": "N160", "note": "Crash plus volatility-spike frequency joined (IC 0.020-0.022); post-event volatility ratios are very strong but crowded into the full LIMITUP_FREQ120 and CRASH_FREQ60 families."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return seasonality: stocks tend to repeat their relative performance at the same point of the weekly and annual cycle (same weekday, same period of the reporting calendar a year ago).",
+      "reason": "Recurring flows (reporting dates, dividend seasons, weekday-specific retail and fund flows) recur at fixed calendar lags, so past returns at those lags forecast the next return.",
+      "factors": [
+        {"name": "WEEKDAY_SEASON_RET", "expression": "((delay(returns, 3) + delay(returns, 8)) + (delay(returns, 13) + delay(returns, 18))) - (4 * ts_mean(returns, 20))", "mechanism": "Averages the stock's returns on the same weekday as the target day over the last four weeks, net of its average day, so the top names are those that systematically gain on that weekday."},
+        {"name": "ANNUAL_SEASON_RET10", "expression": "delay(ts_sum((returns - mkt_ret), 10), 238)", "mechanism": "The stock's relative return in the 10-day window a year ago that lines up with the coming days; names that outperformed then should repeat it if calendar-driven flows recur."},
+        {"name": "ANNUAL_SEASON_GAP", "expression": "delay(ts_mean((returns - mkt_ret), 10), 238) - delay(ts_mean((returns - mkt_ret), 60), 200)", "mechanism": "Compares the year-ago aligned window with the surrounding year-ago quarter, isolating the seasonal bump; top-ranked names had a specific relative gain at this time of year."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing-price noise: stocks whose close deviates erratically from the day's vwap are subject to end-of-day marking and thin closing liquidity, so their closes are noisy and partially reverse.",
+      "reason": "A stable close-to-vwap relation indicates an orderly, institutionally traded stock, which earns better forward returns than names whose closes are pushed around.",
+      "factors": [
+        {"name": "CLOSE_VWAP_STD60", "expression": "-(ts_std(((close / vwap) - 1), 60))", "mechanism": "Low dispersion of the close's distance from vwap means orderly closes; flipping the sign ranks the most orderly names on top."},
+        {"name": "CLOSE_VWAP_ABS_MEAN40", "expression": "-(ts_mean(abs(log((close / vwap))), 40))", "mechanism": "Average absolute close-to-vwap gap measures how often the close is marked away from where volume traded; low values mean the price is fair and less prone to reversal."},
+        {"name": "CLOSE_VWAP_AUTOCORR60", "expression": "-(ts_corr((close / vwap), delay((close / vwap), 1), 60))", "mechanism": "Persistent close-vs-vwap pressure indicates repeated end-of-day pushes; stocks without such persistent marking are favoured."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price path efficiency: stocks whose net move over a month is small relative to the total distance travelled are dominated by noise traders, while efficient paths reflect information.",
+      "reason": "Choppy paths with large gross movement but little net progress are speculative churn and underperform; the efficiency ratio is about path shape rather than direction or volatility level.",
+      "factors": [
+        {"name": "PATH_EFFICIENCY20_MEAN120", "expression": "ts_mean((abs(delta(close, 20)) / (ts_sum(abs(delta(close, 1)), 20) + 0.0001)), 120)", "mechanism": "Kaufman efficiency ratio averaged over six months; stocks with consistently efficient paths are less noise-driven and should outperform."},
+        {"name": "CHOP_RATIO60", "expression": "-(ts_sum(abs(returns), 60) / (abs(ts_sum(returns, 60)) + ts_std(returns, 60) + 0.01))", "mechanism": "Gross absolute movement relative to net movement over 60 days; low chop means trending not churning, and the sign flip puts calm efficient names on top."},
+        {"name": "SIGNFLIP_FREQ60", "expression": "-(ts_mean(((returns * delay(returns, 1)) < 0), 60))", "mechanism": "Frequency of day-to-day return sign reversals measures zig-zag noise trading; fewer flips imply information-driven trading and better forward returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Timing of the recent high and low: whether a stock's 40-day low came after or before its high tells whether it is in a fresh decline or a recovery, independent of the size of the move.",
+      "reason": "Recovery from a recent low with an old high signals bottoming and absorbed selling, while a fresh low after a high signals ongoing distribution.",
+      "factors": [
+        {"name": "HIGH_LOW_ORDER40", "expression": "ts_argmax(high, 40) - ts_argmin(low, 40)", "mechanism": "Positive when the low is more recent than the high (bars since high exceed bars since low), meaning a fresh bottom; tests whether post-low recoveries outperform."},
+        {"name": "LOW_AGE_RANK60", "expression": "rank(ts_argmin(low, 60)) - rank(ts_argmax(high, 60))", "mechanism": "Cross-sectional version comparing how long ago each stock bottomed versus peaked; names with an old low and recent high are in orderly uptrends."},
+        {"name": "LOW_TIME_SHARE120", "expression": "ts_mean((low <= ts_min(low, 20)), 120)", "mechanism": "Frequency of setting new 20-day lows over six months captures persistent selling pressure; its sign determines whether chronic new-low stocks lag."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N74", "second_parent": "",
+      "hypothesis": "Instead of rare extreme moves, measure the frequency of small steady gains: stocks that rise often by modest amounts are being accumulated quietly, unlike lottery stocks that jump.",
+      "reason": "Steady small up days reflect patient institutional buying and information diffusion, which continue, whereas extreme events reflect retail speculation.",
+      "factors": [
+        {"name": "SMALL_GAIN_FREQ60", "expression": "ts_mean(((returns > 0.002) * (returns < 0.02)), 60)", "mechanism": "Counts modest up days; high counts indicate gradual accumulation and should rank winners on top."},
+        {"name": "SMALL_GAIN_MINUS_LOSS60", "expression": "ts_mean(((returns > 0.002) * (returns < 0.02)), 60) - ts_mean(((returns < -0.002) * (returns > -0.02)), 60)", "mechanism": "Net balance of modest gains over modest losses, a direction measure that ignores the extreme tails driving the parent family."},
+        {"name": "SMALL_REL_GAIN_FREQ120", "expression": "ts_mean((((returns - mkt_ret) > 0) * ((returns - mkt_ret) < 0.015)), 120)", "mechanism": "Frequency of small market-beating days over six months; quiet persistent outperformance should continue."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N43", "second_parent": "",
+      "hypothesis": "Instead of volatility co-moving with returns, measure the horizon structure of reversal: whether multi-day moves are followed by opposite multi-day moves (overreaction at the 2-5 day scale).",
+      "reason": "Stocks with strong multi-day reversal are dominated by liquidity provision to noise traders, while those with mild continuation process information; the sign is testable.",
+      "factors": [
+        {"name": "TWO_DAY_AUTOCORR120", "expression": "-(ts_corr(ts_sum(returns, 2), delay(ts_sum(returns, 2), 2), 120))", "mechanism": "Autocorrelation of non-overlapping 2-day returns; negative-ranked (reversing) names are flipped to show whether overreaction-prone stocks win."},
+        {"name": "WEEKLY_REL_AUTOCORR120", "expression": "-(ts_corr(ts_mean((returns - mkt_ret), 5), delay(ts_mean((returns - mkt_ret), 5), 5), 120))", "mechanism": "Relative weekly return autocorrelation measures weekly overreaction against the pool; low continuation stocks are more efficiently priced."},
+        {"name": "RET_VWAPCHG_CORR60", "expression": "-(ts_corr(returns, delay((close / vwap), 1), 60))", "mechanism": "Tests whether yesterday's close above vwap (late buying) is followed by gains or reversals for each stock; names where late pressure does not reverse are favoured."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N67", "second_parent": "",
+      "hypothesis": "Instead of counting volume-direction days, measure whether trading value was concentrated at high or low prices over the month: volume-weighted average price versus simple average price.",
+      "reason": "Heavy volume at high prices is distribution to latecomers and leaves overhead supply; heavy volume at low prices is accumulation and supports future gains.",
+      "factors": [
+        {"name": "VW_VS_EW_PRICE20", "expression": "-((ts_sum(dollar_volume, 20) / (ts_sum(volume, 20) + 1)) / ts_mean(vwap, 20) - 1)", "mechanism": "Volume-weighted price above the equal-weighted price means volume traded at highs; the sign flip ranks accumulation-at-lows names on top."},
+        {"name": "VOL_PRICE_RANKCOV60", "expression": "-(ts_cov(ts_rank(vwap, 60), ts_rank(volume, 60), 60))", "mechanism": "Covariance of time-series ranks of price and volume over 60 days; negative covariance means volume came on cheap days, i.e. accumulation."},
+        {"name": "HIGHPRICE_VOL_SHARE60", "expression": "-(ts_sum(where((vwap > ts_mean(vwap, 60)), volume, 0), 60) / (ts_sum(volume, 60) + 1))", "mechanism": "Share of 60-day volume traded above the 60-day average price; low share means buyers loaded at low prices and supply overhead is small."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N43", "second_parent": "N36",
+      "hypothesis": "Leverage effect through market depth: in normal stocks price impact rises after declines (liquidity dries up when prices fall), while in speculative stocks impact rises after gains as buyers chase thin books.",
+      "reason": "Stocks whose depth deteriorates on rallies are being pushed by chasing retail and reverse; stocks whose depth holds on rallies are healthier.",
+      "factors": [
+        {"name": "RET_IMPACT_CHG_CORR120", "expression": "-(ts_corr(ts_sum(returns, 5), delta(ts_mean((high / low), 5) / (ts_mean(dollar_volume, 5) + 1), 5), 120))", "mechanism": "Correlates weekly returns with the change in range-per-value (impact); high positive correlation flags chasing on thin books, so flipped ranks favour stable-depth names."},
+        {"name": "UPDAY_IMPACT_GAP60", "expression": "-(ts_mean(where((returns > 0), (abs(returns) / sqrt(dollar_volume + 1)), 0), 60) / (ts_mean(where((returns < 0), (abs(returns) / sqrt(dollar_volume + 1)), 0), 60) + 1e-08))", "mechanism": "Ratio of square-root price impact on up days versus down days; high up-day impact means rallies happen on thin books and fade."},
+        {"name": "VOL_DEPTHRANK_CORR120", "expression": "-(ts_corr(ts_std(returns, 10), rank(volume / (ts_mean(volume, 120) + 1)), 120))", "mechanism": "Correlation between volatility and relative abnormal volume ranking; stocks whose trading spikes with volatility are speculative and underperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N36", "second_parent": "N21",
+      "hypothesis": "Returns made when price impact is high (thin book) are fragile and reverse, while returns made at low impact (deep book) reflect informed trading and persist.",
+      "reason": "Splitting returns by how much the price moved per unit of value traded separates liquidity-driven from information-driven moves.",
+      "factors": [
+        {"name": "THIN_THICK_RET_GAP20", "expression": "-(ts_sum(where((ts_rank(sqrt(dollar_volume), 20) < 0.4), (returns - mkt_ret), 0), 20) - ts_sum(where((ts_rank(sqrt(dollar_volume), 20) > 0.6), (returns - mkt_ret), 0), 20))", "mechanism": "Relative return on the stock's thinnest days minus on its deepest days over a month; gains made on thin days reverse, so negative-gap names are ranked top."},
+        {"name": "DEEP_REL_RET60", "expression": "ts_mean(where((volume > ts_quantile(volume, 60, 0.7)), (returns - mkt_ret), 0), 60) / (ts_std(returns, 60) + 0.001)", "mechanism": "Risk-scaled relative return earned on the deepest-trading days, a test of whether heavy-volume informed buying continues."},
+        {"name": "LOWIMPACT_UP_FREQ120", "expression": "ts_mean(((returns > mkt_ret) * ((high / low) < ts_median((high / low), 60))), 120)", "mechanism": "Frequency of market-beating days achieved with a narrower than usual range, i.e. low-impact gains; such orderly outperformance should continue."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N74", "second_parent": "N43",
+      "hypothesis": "Extreme events judged by the volatility regime in which they occur: a crash in a calm stock is an information shock that drifts, while a crash amid already high volatility is noise; surges in calm stocks are fresh attention.",
+      "reason": "Conditioning extreme-move counts on the prior volatility regime separates informative shocks from noise and gives a signal distinct from raw event frequencies.",
+      "factors": [
+        {"name": "CALM_SURGE_FREQ120", "expression": "-(ts_mean(((returns > 0.05) * (delay(ts_std(returns, 20), 1) < 0.02)), 120))", "mechanism": "Counts surges out of calm regimes, which attract new retail attention and subsequently reverse; few such events ranks top."},
+        {"name": "STORM_CRASH_SHARE120", "expression": "ts_mean(((returns < -0.04) * (delay(ts_std(returns, 20), 1) > 0.035)), 120) - ts_mean(((returns < -0.04) * (delay(ts_std(returns, 20), 1) < 0.02)), 120)", "mechanism": "Crashes in high-vol regimes (noise) minus crashes in calm regimes (information shocks that drift); names whose drops are noise rather than news should rebound."},
+        {"name": "EVENT_VOL_DECAY60", "expression": "-(ts_corr(abs(delay(returns, 1)), ts_std(returns, 5) - delay(ts_std(returns, 5), 1), 60))", "mechanism": "Measures whether large moves are followed by rising rather than decaying short-term volatility; persistent volatility escalation marks speculative names, so low values are favoured."}
+      ]
+    }
+  ]
+}
