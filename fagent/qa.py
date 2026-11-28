@@ -103,6 +103,14 @@ def qa_predict(ws, lib: dict[str, str], segments=("valid", "test"), params: dict
 def qa_evaluate(ws, pred: np.ndarray, segment: str = "test", deal: str = "open") -> dict:
     ws.unlocked.add(segment)
     m = ws.ic(pred, segment)
+    # QuantaAlpha's custom-factor path rank-normalises the label before the signal analysis, so the IC it reports for
+    # mined factors is the Pearson correlation with the CSRankNorm'ed label; report that too, for a like-for-like row.
+    seg = ws.segment[segment] & np.isfinite(ws.label) & np.isfinite(pred)
+    rl = np.full(len(ws.day), np.nan)
+    rl[seg] = cs_rank_norm(ws.label[seg].astype(float), ws.day[seg])
+    from .pipeline import _corr_by_day
+    d = _corr_by_day(pred[seg].astype(float), rl[seg], ws.day[seg], ws.dates)
+    m["IC_ranklabel"], m["ICIR_ranklabel"] = float(d.mean()), float(d.mean() / d.std())
     rep = topk_dropout(ws.to_frame(pred, segment), ws.panel, topk=50, n_drop=5, deal=deal)
     m |= summarize(rep)
     d = ws.daily_ic(pred, segment, rank=True)

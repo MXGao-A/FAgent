@@ -30,6 +30,7 @@ def main(argv=None) -> None:
     ap.add_argument("--libs", nargs="*", default=None)
     ap.add_argument("--deal", default="open")
     ap.add_argument("--out", default="results_qa")
+    ap.add_argument("--seeds", nargs="*", type=int, default=[42])
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -43,15 +44,16 @@ def main(argv=None) -> None:
     for name, lib in all_libraries().items():
         if args.libs and name not in args.libs:
             continue
-        key = f"{args.tag}|{name}|{args.deal}"
-        if key in res:
-            continue
-        pred, it = qa_predict(ws, lib)
-        m = qa_evaluate(ws, pred, "test", args.deal)
-        res[key] = {"n_factors": len(lib), "best_iteration": it, "valid": ws.ic(pred, "valid"), "test": m}
-        (out / "results.json").write_text(json.dumps(res, indent=1, default=float))
-        print(key, len(lib), "iter", it, "test IC %.4f RankIC %.4f ARR %.4f IR %.3f MDD %.3f" %
-              (m["IC"], m["RankIC"], m["ARR"], m["IR"], m["MDD"]), flush=True)
+        for seed in args.seeds:
+            key = f"{args.tag}|{name}|{args.deal}" + ("" if seed == 42 else f"|seed{seed}")
+            if key in res and "IC_ranklabel" in res[key]["test"]:
+                continue
+            pred, it = qa_predict(ws, lib, params=dict(seed=seed))
+            m = qa_evaluate(ws, pred, "test", args.deal)
+            res[key] = {"n_factors": len(lib), "best_iteration": it, "valid": ws.ic(pred, "valid"), "test": m}
+            (out / "results.json").write_text(json.dumps(res, indent=1, default=float))
+            print(key, len(lib), "iter", it, "test IC %.4f RankIC %.4f ARR %.4f IR %.3f MDD %.3f" %
+                  (m["IC"], m["RankIC"], m["ARR"], m["IR"], m["MDD"]), flush=True)
 
 
 if __name__ == "__main__":
