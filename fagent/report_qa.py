@@ -33,6 +33,24 @@ def all_libraries() -> dict[str, dict[str, str]]:
         libs["v4 LLM (round 11)"] = st["library"]
         mined = {n: e for n, e in st["library"].items() if st["origin"][n] != "seed"}
         libs["Alpha158 + v4 LLM (round 11)"] = a158 | {n: e for n, e in mined.items() if n not in a158}
+    # v5: CSI 1000 (LLM 30 rounds x 30; GP 100 rounds x 200, also cut at 5 rounds = 1,000 candidates)
+    for lab in ("close1", "open5"):
+        for k, run in ((f"v5 LLM {lab}", f"runs_v5/csi1000_{lab}_llm"), (f"v5 GP {lab}", f"runs_v5/csi1000_{lab}_big_gp")):
+            p = Path(run) / "state.json"
+            if not p.exists():
+                continue
+            st = json.loads(p.read_text())
+            lib = st["library"]
+            libs[k] = lib
+            libs[f"Alpha158 + {k}"] = a158 | {n: e for n, e in lib.items() if st["origin"][n] != "seed" and n not in a158}
+            if "GP" in k:
+                early = {n: e for n, e in lib.items() if st["origin"][n] == "seed" or int(st["origin"][n].split()[-1]) <= 5}
+                libs[f"{k} (1000 cand.)"] = early
+                libs[f"Alpha158 + {k} (1000 cand.)"] = a158 | {n: e for n, e in early.items() if st["origin"][n] != "seed" and n not in a158}
+            snap = Path(run) / "state_round11.json"
+            if snap.exists():
+                st11 = json.loads(snap.read_text())
+                libs[f"{k} (round 11)"] = st11["library"]
     return libs
 
 
@@ -46,6 +64,7 @@ def main(argv=None) -> None:
     ap.add_argument("--out", default="results_qa")
     ap.add_argument("--seeds", nargs="*", type=int, default=[42])
     ap.add_argument("--pool", default="csi300")
+    ap.add_argument("--start", default="2005-01-01")
     ap.add_argument("--label", default="close", help="close: close t+1 -> close t+1+h; open: open t+1 -> close t+h")
     ap.add_argument("--horizon", type=int, default=1)
     ap.add_argument("--every", type=int, default=1, help="rebalance every k days")
@@ -58,7 +77,7 @@ def main(argv=None) -> None:
     last = (root / "calendars" / "day.txt").read_text().split()[-1]
     splits = {k: v for k, v in SPLITS_V3.items() if v[0] <= last}
     splits = {k: (a, min(b, last)) for k, (a, b) in splits.items()}
-    ws = Workspace(data.load_qlib(root, args.pool), splits, cache_dir=args.cache or f".cache/qa_{args.tag}_{args.pool}",
+    ws = Workspace(data.load_qlib(root, args.pool, start=args.start), splits, cache_dir=args.cache or f".cache/qa_{args.tag}_{args.pool}",
                    threads=2, horizon=args.horizon, locked=LOCKED_V3, label=args.label)
     setting = "" if (args.pool, args.label, args.horizon, args.every, args.ndrop) == ("csi300", "close", 1, 1, 5) else \
         f"|{args.pool}|{args.label}{args.horizon}|every{args.every}|drop{args.ndrop}"
