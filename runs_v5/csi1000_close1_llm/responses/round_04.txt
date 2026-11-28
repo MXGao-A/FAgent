@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N21", "note": "Most productive node of round 3: loud-day relative returns (LOUD_DAY_RET40) is strong and stable on both sides (IC 0.03-0.045, long bp positive every year) and VWRET_GAP20 also joined; quiet-day returns carry little signal, so the edge sits in reversal of high-volume moves."},
+    {"node": "N22", "note": "Gap resolution (fade rate, gap-intraday correlation, gap-down recovery) is weak or sign-unstable; how gaps resolve within the session adds nothing in CSI 1000."},
+    {"node": "N23", "note": "Cross-sectional return-rank dispersion is strong (IC ~0.035) but just restates IVOL20 and is blocked by the full volatility family; rank autocorrelation and rank-minus-volume-surge are weak."},
+    {"node": "N24", "note": "Open-vs-VWAP premium has strong IC but is 0.73 correlated with ROC20; VWAP range location and VWAP-close trend gap are weak, so VWAP location mostly re-expresses momentum."},
+    {"node": "N25", "note": "Sensitivity of trading activity to market sentiment (breadth, |mkt_ret|, market momentum) is weak or unstable; this branch looks unproductive."},
+    {"node": "N26", "note": "Age of the 60-day volume peak was accepted (IC -0.02 to -0.03) with thin long bp in 2020-2021; volume-vs-price peak lag is unstable and dollar-volume trough age is weak."},
+    {"node": "N27", "note": "Exposure to the small-cap style spread carries no signal (all |IC| < 0.01, unstable); prune this branch."},
+    {"node": "N28", "note": "Tail asymmetry scaled by own volatility works only at 60 days (TAIL_QUANTILE_ASYM60 accepted); 20-day max/extreme versions are crowded into the ROC20 family and have negative long bp in 2020-2021."},
+    {"node": "N29", "note": "Gap-volume interaction is marginal: only the gap vs volume-change correlation joined with modest IC (~0.015); gap size and volume-weighted gap variants are weak or unstable."},
+    {"node": "N30", "note": "Relative returns on volume-peak days (VOLPEAK_DAY_RET60) were accepted with stable IC and positive long bp, confirming the loud-day reversal of N21; volume share on max-return days is just below threshold and the concentration x max-return product is a structural copy."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price efficiency: stocks whose returns show serial dependence (positive autocorrelation or variance ratios away from one) are dominated by noise traders and slow arbitrage, and are mispriced relative to efficiently priced stocks.",
+      "reason": "Return autocorrelation and variance ratios measure how far the price departs from a random walk; in small caps, strong short-term overreaction-reversal patterns mark speculative names that then underperform, while efficient names earn the normal premium.",
+      "factors": [
+        {"name": "VARIANCE_RATIO5_120", "expression": "-(ts_std(delta(log(close), 5), 120) / ((ts_std(returns, 120) * 2.236) + 1e-06))", "mechanism": "A 5-day variance ratio above one means trending (momentum-chasing) price paths that later reverse, so low-ratio stocks rank on top and should outperform."},
+        {"name": "RET_AUTOCORR60", "expression": "-(ts_corr(returns, delay(returns, 1), 60))", "mechanism": "Positive first-order daily return autocorrelation signals herding and slow, speculative price formation, so stocks with low or negative autocorrelation (more efficient) are ranked top."},
+        {"name": "WEEKLY_AUTOCORR120", "expression": "-(ts_corr(delta(log(close), 5), delay(delta(log(close), 5), 5), 120))", "mechanism": "Weekly-return persistence over half a year captures slow trend-chasing distinct from daily noise; stocks without such persistence are less overbought and should beat the pool."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price stickiness: the frequency of near-zero price changes measures trading frictions and neglect (Lesmond zero-return measure), a liquidity dimension different from traded value levels or their stability.",
+      "reason": "Stocks whose prices rarely move despite trading carry a friction/illiquidity premium and are not targets of speculative retail flows, so they should earn higher subsequent returns.",
+      "factors": [
+        {"name": "ZERO_RET_FREQ60", "expression": "ts_mean((abs(returns) < 0.003), 60)", "mechanism": "A high share of near-zero close-to-close returns marks frictional, neglected stocks that earn a liquidity premium, so they rank top."},
+        {"name": "FLAT_BODY_FREQ60", "expression": "ts_mean((abs((close - open)) < (0.002 * open)), 60)", "mechanism": "Frequent days where the close equals the open indicate absence of directional intraday pressure from speculators, so these calm, neglected names should outperform."},
+        {"name": "STICKY_VS_RANGE60", "expression": "ts_mean((abs(returns) < 0.003), 60) - ts_mean((((high - low) / close) < 0.015), 60)", "mechanism": "Zero-return frequency net of narrow-range frequency isolates price stickiness that is not simply low volatility, rewarding stocks whose prices settle back despite intraday movement."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: the gap between price and the volume-weighted average cost basis of holders drives disposition-effect selling and loss-averse holding, creating predictable pressure.",
+      "reason": "When most holders sit on gains they sell into strength (suppressing price and creating later drift), while large unrealised losses create overhead supply; the cost-basis reference is a slow, volume-weighted anchor distinct from simple momentum windows.",
+      "factors": [
+        {"name": "CGO_VWCOST120", "expression": "(close / ((ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1)) + 1e-06)) - 1", "mechanism": "Price relative to the 120-day volume-weighted cost basis measures unrealised gains of the holder base; the sign the data favour identifies whether disposition selling or overhead supply dominates, and the top names benefit from the weaker pressure."},
+        {"name": "CGO_DVCOST250", "expression": "(close / ((ts_sum((vwap * dollar_volume), 250) / (ts_sum(dollar_volume, 250) + 1)) + 1e-06)) - 1", "mechanism": "A one-year traded-value-weighted cost basis captures the slow overhang of long-term holders, a horizon far from the 5-20 day momentum families."},
+        {"name": "LOUD_COST_GAP60", "expression": "(close / (ts_sum(where((volume > ts_quantile(volume, 60, 0.8)), vwap, 0), 60) / (ts_sum((volume > ts_quantile(volume, 60, 0.8)), 60) + 1e-06) + 1e-06)) - 1", "mechanism": "Price against the average VWAP of the heaviest-volume days measures whether the crowd that bought in attention episodes is trapped above the price (overhead supply) or in profit, so the favoured side avoids that supply."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing-pressure persistence: stocks that repeatedly close at the day's high (without hitting the limit) attract end-of-day speculative or window-dressing buying that later reverses, while stocks repeatedly closing near the low carry temporary selling pressure that rebounds.",
+      "reason": "Repeated closes at intraday extremes reflect non-fundamental end-of-day order imbalance; this frequency-based measure differs from candle-body and shadow magnitudes that are already in the library.",
+      "factors": [
+        {"name": "CLOSE_AT_HIGH_FREQ40", "expression": "-(ts_mean(((close >= (high * 0.998)) * (1 - limit_up)), 40))", "mechanism": "Frequent non-limit closes at the high reveal persistent closing buy pressure that tends to reverse, so stocks with few such closes rank top."},
+        {"name": "CLOSE_AT_LOW_FREQ40", "expression": "ts_mean(((close <= (low * 1.002)) * (1 - limit_down)), 40)", "mechanism": "Frequent closes at the low mark transient, liquidity-driven selling pressure that is later absorbed, so such stocks rebound and rank top."},
+        {"name": "LOUD_DAY_CLOSE_LOC40", "expression": "-(ts_mean(where((volume > ts_quantile(volume, 40, 0.8)), ((close - low) / ((high - low) + (0.001 * close))), 0.5), 40))", "mechanism": "Close location within the range on heavy-volume days shows whether attention episodes end in chasing at the high; stocks whose loud days close weak have been washed out and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N21", "second_parent": "",
+      "hypothesis": "Instead of conditioning on the stock's own volume, condition on the market state: relative returns earned on calm market days reflect stock-specific information and persist, while relative returns earned on turbulent or one-sided market days reflect beta-chasing and herding and reverse.",
+      "reason": "On extreme breadth or large market-move days, cross-sectional moves are driven by flows (style rotation, panic, chasing), so the stocks that outperform on those days are overbought; calm-day outperformance is information.",
+      "factors": [
+        {"name": "CALM_MKT_RELRET60", "expression": "ts_mean(where((abs(mkt_ret) < ts_median(abs(mkt_ret), 60)), (returns - mkt_ret), 0), 60)", "mechanism": "Average outperformance on below-median market-move days captures idiosyncratic informed drift, so stocks with high calm-day relative returns continue to outperform."},
+        {"name": "EUPHORIA_DAY_RELRET60", "expression": "-(ts_mean(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 60))", "mechanism": "Stocks that beat the pool on euphoric high-breadth days are the targets of herding flows that later reverse, so low euphoria-day relative return ranks top."},
+        {"name": "PANIC_DAY_RELRET60", "expression": "ts_mean(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 60)", "mechanism": "Holding up on panic days (low breadth) indicates committed holders and real demand rather than flow-driven prices, so resilient stocks rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of price-level and volume co-movement, measure market depth: how much the trading range expands per unit of traded value (range-volume elasticity) reveals whether flows move the price, which identifies fragile, impact-prone stocks.",
+      "reason": "Stocks where each burst of trading moves the range a lot have thin order books and are prone to flow-driven overpricing; deep stocks absorb flow without price impact and earn a cleaner premium.",
+      "factors": [
+        {"name": "RANGE_DV_CORR40", "expression": "-(ts_corr(((high - low) / vwap), log((dollar_volume + 1)), 40))", "mechanism": "A high correlation between daily range and traded value means trading pushes prices around (shallow depth), so low-correlation (deep) stocks rank top."},
+        {"name": "RANGE_PER_DV_SLOPE60", "expression": "-(ts_cov(((high - low) / vwap), rank(dollar_volume), 60) / (ts_std(rank(dollar_volume), 60) + 1e-06))", "mechanism": "The covariance of range with the stock's cross-sectional liquidity rank approximates price impact of liquidity shocks; stocks with small impact are less exposed to flow-driven mispricing."},
+        {"name": "ABSRET_DVSHOCK_CORR60", "expression": "-(ts_corr(abs((returns - mkt_ret)), (dollar_volume / (ts_mean(dollar_volume, 60) + 1)), 60))", "mechanism": "When idiosyncratic moves only happen together with traded-value shocks, the price is flow-driven; stocks whose moves are decoupled from liquidity shocks rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N15", "second_parent": "",
+      "hypothesis": "The time structure of returns rather than volume matters: information arriving in many small, same-signed moves (continuous information, frog-in-the-pan) is underreacted to, while the same cumulative move made in a few big jumps is noticed and overreacted to.",
+      "reason": "Investors pay limited attention to gradual information, so stocks with continuous good news keep drifting, while discrete jump-driven winners attract attention and reverse.",
+      "factors": [
+        {"name": "INFO_DISCRETENESS60", "expression": "-(sign(ts_sum(returns, 60)) * (ts_mean((returns < 0), 60) - ts_mean((returns > 0), 60)))", "mechanism": "Information discreteness: for winners, a high share of up days means continuous information that is underreacted to, so stocks with continuous rather than jumpy paths rank top."},
+        {"name": "SIGN_PERSIST40", "expression": "ts_mean(((returns * delay(returns, 1)) > 0), 40)", "mechanism": "The frequency of same-signed consecutive days measures the run structure of returns; frequent runs signal gradual diffusion and drift, ranking those stocks top."},
+        {"name": "JUMP_SHARE60", "expression": "-(ts_sum(where((abs(returns) > (2 * ts_std(returns, 60))), abs(returns), 0), 60) / (ts_sum(abs(returns), 60) + 1e-06))", "mechanism": "The share of absolute return coming from 2-sigma jumps measures how discrete price discovery is; jump-dominated stocks attract attention and reverse, so low jump share ranks top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N15", "second_parent": "N2",
+      "hypothesis": "Overnight moves that are concentrated in a few bursts reflect transient news- or rumour-driven speculation at the open, while steadily distributed overnight moves reflect normal information flow; bursty overnight activity predicts underperformance.",
+      "reason": "The concentration idea that worked for volume (VOL_CONCENTRATION20) is applied to overnight price moves, which capture retail opening-auction demand; normalised concentration is less tied to plain gap volatility.",
+      "factors": [
+        {"name": "GAP_CONCENTRATION20", "expression": "-(ts_max(abs((log(open) - delay(log(close), 1))), 20) / (ts_sum(abs((log(open) - delay(log(close), 1))), 20) + 1e-06))", "mechanism": "A single dominant overnight gap within 20 days marks an episodic speculative opening event that reverses, so stocks with evenly spread gaps rank top."},
+        {"name": "GAP_SHARE_OF_MOVE40", "expression": "-(ts_sum(abs((log(open) - delay(log(close), 1))), 40) / (ts_sum(abs(log((close / delay(close, 1)))), 40) + 1e-06))", "mechanism": "A high share of total price movement happening overnight indicates opening-auction (retail) price setting rather than continuous intraday discovery, so stocks with low overnight share rank top."},
+        {"name": "LOUD_DAY_GAP40", "expression": "-(ts_mean(where((volume > ts_quantile(volume, 20, 0.8)), (log(open) - delay(log(close), 1)), 0), 40))", "mechanism": "Overnight gains taken on volume-burst days are attention-driven opening demand that fades, so stocks with low loud-day gaps rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N15", "second_parent": "N5",
+      "hypothesis": "Idiosyncratic risk that arrives in concentrated bursts (jumpy idiosyncratic moves) is a lottery-like, attention-driven risk distinct from its level; stocks whose idiosyncratic variance is spread evenly over time are better priced.",
+      "reason": "Combines the volume-concentration mechanism with idiosyncratic volatility, normalising away the volatility level that crowds the volatility family so the signal measures the time structure of idiosyncratic risk.",
+      "factors": [
+        {"name": "IDIO_CONCENTRATION20", "expression": "-(ts_max(abs((returns - mkt_ret)), 20) / (ts_sum(abs((returns - mkt_ret)), 20) + 1e-06))", "mechanism": "When one day dominates a stock's idiosyncratic movement, the price was shaped by a single attention event that tends to reverse, so evenly moving stocks rank top."},
+        {"name": "IDIO_VAR_TREND", "expression": "-(ts_std((returns - mkt_ret), 10) / (ts_std((returns - mkt_ret), 120) + 1e-06))", "mechanism": "A recent burst of idiosyncratic variance relative to its half-year baseline marks a transient speculative episode, so stocks with calm recent idiosyncratic risk relative to their own norm rank top."},
+        {"name": "IDIO_VOLBURST_CORR40", "expression": "-(ts_corr(abs((returns - mkt_ret)), (volume / (ts_mean(volume, 20) + 1)), 40))", "mechanism": "If idiosyncratic moves line up with volume bursts the stock is driven by attention trading; stocks whose idiosyncratic moves are not volume-driven rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N6", "second_parent": "N2",
+      "hypothesis": "Lottery demand expresses itself at the open: retail investors bid up lottery-like stocks overnight, so extreme overnight gains and right-skewed overnight returns mark overpriced stocks, while extreme intraday gains are more informed.",
+      "reason": "Combines lottery preference (MAX, skew) with the overnight/intraday split, locating the lottery premium in the component dominated by retail opening orders.",
+      "factors": [
+        {"name": "MAX_GAP_ZSCORE20", "expression": "-(ts_max((log(open) - delay(log(close), 1)), 20) / (ts_std(returns, 20) + 1e-06))", "mechanism": "The largest overnight gain scaled by total volatility measures lottery bidding at the open independent of volatility level, so stocks without such gaps rank top."},
+        {"name": "BIGDAY_OVERNIGHT_SHARE60", "expression": "-(ts_mean(where((returns > ts_quantile(returns, 60, 0.9)), ((log(open) - delay(log(close), 1)) / (abs(returns) + 0.001)), 0), 60))", "mechanism": "When a stock's best days are made mostly overnight, the gains come from retail opening demand rather than intraday informed buying, so stocks whose big days are made intraday rank top."},
+        {"name": "INTRADAY_SKEW60", "expression": "-(ts_skew((log(close) - log(open)), 60))", "mechanism": "Right-skewed intraday returns are the lottery feature that attracts speculative demand during the session, so stocks with low intraday skew rank top."}
+      ]
+    }
+  ]
+}

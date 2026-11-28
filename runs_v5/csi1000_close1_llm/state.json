@@ -47,7 +47,11 @@
   "VWRET_GAP20": "-(((ts_sum((returns * volume), 20) / (ts_sum(volume, 20) + 1)) - ts_mean(returns, 20)))",
   "VOL_PEAK_AGE60": "ts_argmax(volume, 60)",
   "TAIL_QUANTILE_ASYM60": "-(((ts_quantile(returns, 60, 0.95) + ts_quantile(returns, 60, 0.05)) / (ts_std(returns, 60) + 1e-06)))",
-  "GAP_VOLCHG_CORR40": "-(ts_corr(((open / delay(close, 1)) - 1), delta(log((volume + 1)), 1), 40))"
+  "GAP_VOLCHG_CORR40": "-(ts_corr(((open / delay(close, 1)) - 1), delta(log((volume + 1)), 1), 40))",
+  "RANGE_PER_DV_SLOPE60": "-((ts_cov(((high - low) / vwap), rank(dollar_volume), 60) / (ts_std(rank(dollar_volume), 60) + 1e-06)))",
+  "JUMP_SHARE60": "-((ts_sum(where((abs(returns) > (2 * ts_std(returns, 60))), abs(returns), 0), 60) / (ts_sum(abs(returns), 60) + 1e-06)))",
+  "ZERO_RET_FREQ60": "ts_mean((abs(returns) < 0.003), 60)",
+  "RANGE_DV_CORR40": "-(ts_corr(((high - low) / vwap), log((dollar_volume + 1)), 40))"
  },
  "origin": {
   "ROC0": "seed",
@@ -91,7 +95,11 @@
   "VWRET_GAP20": "round 3",
   "VOL_PEAK_AGE60": "round 3",
   "TAIL_QUANTILE_ASYM60": "round 3",
-  "GAP_VOLCHG_CORR40": "round 3"
+  "GAP_VOLCHG_CORR40": "round 3",
+  "RANGE_PER_DV_SLOPE60": "round 4",
+  "JUMP_SHARE60": "round 4",
+  "ZERO_RET_FREQ60": "round 4",
+  "RANGE_DV_CORR40": "round 4"
  },
  "family": {
   "ROC0": "ROC0",
@@ -135,7 +143,11 @@
   "VWRET_GAP20": "ROC20",
   "VOL_PEAK_AGE60": "VOL_PEAK_AGE60",
   "TAIL_QUANTILE_ASYM60": "TREND_QUALITY60",
-  "GAP_VOLCHG_CORR40": "GAP_VOLCHG_CORR40"
+  "GAP_VOLCHG_CORR40": "GAP_VOLCHG_CORR40",
+  "RANGE_PER_DV_SLOPE60": "DV_LOGSTD60",
+  "JUMP_SHARE60": "JUMP_SHARE60",
+  "ZERO_RET_FREQ60": "ZERO_RET_FREQ60",
+  "RANGE_DV_CORR40": "RANGE_DV_CORR40"
  },
  "stats": {
   "IVOL20": {
@@ -423,6 +435,58 @@
     "v2021": 1.35
    },
    "turnover": 0.028
+  },
+  "RANGE_PER_DV_SLOPE60": {
+   "rank_ic": {
+    "v2019": 0.0449,
+    "v2020": 0.0469,
+    "v2021": 0.0337
+   },
+   "long_bp": {
+    "v2019": 4.13,
+    "v2020": 4.64,
+    "v2021": 3.64
+   },
+   "turnover": 0.012
+  },
+  "JUMP_SHARE60": {
+   "rank_ic": {
+    "v2019": 0.0236,
+    "v2020": 0.0245,
+    "v2021": 0.0165
+   },
+   "long_bp": {
+    "v2019": 1.34,
+    "v2020": 1.33,
+    "v2021": 1.33
+   },
+   "turnover": 0.016
+  },
+  "ZERO_RET_FREQ60": {
+   "rank_ic": {
+    "v2019": 0.0171,
+    "v2020": 0.0202,
+    "v2021": 0.0259
+   },
+   "long_bp": {
+    "v2019": 0.07,
+    "v2020": -0.14,
+    "v2021": 1.1
+   },
+   "turnover": 0.009
+  },
+  "RANGE_DV_CORR40": {
+   "rank_ic": {
+    "v2019": 0.029,
+    "v2020": 0.019,
+    "v2021": 0.0087
+   },
+   "long_bp": {
+    "v2019": 6.22,
+    "v2020": 1.25,
+    "v2021": 1.89
+   },
+   "turnover": 0.031
   }
  },
  "tree": {
@@ -745,7 +809,9 @@
    "hypothesis": "Returns made on high-volume days are attention-driven and reverse, while returns made on quiet days reflect gradual informed trading and persist.",
    "reason": "Splitting returns by their volume regime separates noise trading from information flow, which neither the raw reversal nor the price-volume correlation families do directly.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Most productive node of round 3: loud-day relative returns (LOUD_DAY_RET40) is strong and stable on both sides (IC 0.03-0.045, long bp positive every year) and VWRET_GAP20 also joined; quiet-day returns carry little signal, so the edge sits in reversal of high-volume moves."
+   ],
    "n": 3,
    "n_screened": 2,
    "n_accepted": 2,
@@ -758,7 +824,9 @@
    "hypothesis": "How gaps resolve during the session reveals who wins the open-auction fight: gap-ups that get sold off show distribution by informed holders, while gaps that hold show real demand.",
    "reason": "Gap absorption is a conditional intraday pattern, different from gap volatility and from the candle body, and it measures persistent supply/demand imbalance.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Gap resolution (fade rate, gap-intraday correlation, gap-down recovery) is weak or sign-unstable; how gaps resolve within the session adds nothing in CSI 1000."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -771,7 +839,9 @@
    "hypothesis": "A stock's daily cross-sectional return rank, unlike its raw return, shows relative-strength persistence and consistency that is unaffected by market swings and return magnitude.",
    "reason": "Rank-based daily relative performance removes volatility scale and market timing, so it can differ from ROC and volatility families while capturing steady relative winners.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Cross-sectional return-rank dispersion is strong (IC ~0.035) but just restates IVOL20 and is blocked by the full volatility family; rank autocorrelation and rank-minus-volume-surge are weak."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -784,7 +854,9 @@
    "hypothesis": "Where volume trades within the day's range (VWAP location) and how the open is priced against VWAP reveal hidden accumulation or retail overpricing at the open.",
    "reason": "VWAP placement inside the high-low range and open-vs-VWAP premium are intraday-structure measures that differ from close-vs-VWAP and candle shape.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Open-vs-VWAP premium has strong IC but is 0.73 correlated with ROC20; VWAP range location and VWAP-close trend gap are weak, so VWAP location mostly re-expresses momentum."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -797,7 +869,9 @@
    "hypothesis": "Instead of the stock's own price-volume co-movement, the sensitivity of its trading activity to market-wide sentiment (breadth, market moves) marks retail-attention stocks that are overpriced in hot markets.",
    "reason": "Stocks whose turnover swells when the whole market is euphoric are held by sentiment traders and get overpriced; this uses market fields and liquidity, not the stock's own price path.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Sensitivity of trading activity to market sentiment (breadth, |mkt_ret|, market momentum) is weak or unstable; this branch looks unproductive."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -810,7 +884,9 @@
    "hypothesis": "The timing of volume and price peaks, rather than their concentration, matters: a long-past volume peak means attention has faded, and volume peaks that came before price peaks signal accumulation.",
    "reason": "Recency of extremes (argmax/argmin) measures the phase of an attention cycle, a time-ordering feature not captured by concentration or autocorrelation.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Age of the 60-day volume peak was accepted (IC -0.02 to -0.03) with thin long bp in 2020-2021; volume-vs-price peak lag is unstable and dollar-volume trough age is weak."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -823,7 +899,9 @@
    "hypothesis": "Exposure to the small-cap style spread (equal-weighted pool return minus benchmark return), not market beta, prices crowded style bets that reverse.",
    "reason": "mkt_ret - index_ret is a daily size/style factor return; loading on it is a different risk dimension from beta and IVOL and captures crowding in style rotations.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Exposure to the small-cap style spread carries no signal (all |IC| < 0.01, unstable); prune this branch."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -836,7 +914,9 @@
    "hypothesis": "Lottery features measured relative to a stock's own idiosyncratic volatility (tail shape rather than tail size) are overpriced, and this effect is not just the IVOL puzzle.",
    "reason": "Normalising extreme returns by volatility removes the IVOL component that made earlier lottery signals crowded, while keeping the skewed-payoff preference.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Tail asymmetry scaled by own volatility works only at 60 days (TAIL_QUANTILE_ASYM60 accepted); 20-day max/extreme versions are crowded into the ROC20 family and have negative long bp in 2020-2021."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -849,7 +929,9 @@
    "hypothesis": "Overnight gaps that coincide with volume surges are attention-driven and reverse, while gaps on normal volume reflect information; volume structure conditions the overnight return.",
    "reason": "Combining overnight return decomposition with volume bursts separates retail attention gaps from information gaps, which neither gap volatility nor volume concentration captures alone.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Gap-volume interaction is marginal: only the gap vs volume-change correlation joined with modest IC (~0.015); gap size and volume-weighted gap variants are weak or unstable."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -862,11 +944,143 @@
    "hypothesis": "Lottery-type spikes are most mispriced when they coincide with the stock's volume peak, because concentrated speculative volume on the best day marks a retail frenzy that unwinds.",
    "reason": "Linking volume concentration to the timing of extreme returns isolates speculative episodes while relying less on volatility than raw spike-volume measures.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Relative returns on volume-peak days (VOLPEAK_DAY_RET60) were accepted with stable IC and positive long bp, confirming the loud-day reversal of N21; volume share on max-return days is just below threshold and the concentration x max-return product is a structural copy."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
    "best_score": 0.02977
+  },
+  "N31": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Price efficiency: stocks whose returns show serial dependence (positive autocorrelation or variance ratios away from one) are dominated by noise traders and slow arbitrage, and are mispriced relative to efficiently priced stocks.",
+   "reason": "Return autocorrelation and variance ratios measure how far the price departs from a random walk; in small caps, strong short-term overreaction-reversal patterns mark speculative names that then underperform, while efficient names earn the normal premium.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00887
+  },
+  "N32": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Price stickiness: the frequency of near-zero price changes measures trading frictions and neglect (Lesmond zero-return measure), a liquidity dimension different from traded value levels or their stability.",
+   "reason": "Stocks whose prices rarely move despite trading carry a friction/illiquidity premium and are not targets of speculative retail flows, so they should earn higher subsequent returns.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02107
+  },
+  "N33": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Capital gains overhang: the gap between price and the volume-weighted average cost basis of holders drives disposition-effect selling and loss-averse holding, creating predictable pressure.",
+   "reason": "When most holders sit on gains they sell into strength (suppressing price and creating later drift), while large unrealised losses create overhead supply; the cost-basis reference is a slow, volume-weighted anchor distinct from simple momentum windows.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.022
+  },
+  "N34": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Closing-pressure persistence: stocks that repeatedly close at the day's high (without hitting the limit) attract end-of-day speculative or window-dressing buying that later reverses, while stocks repeatedly closing near the low carry temporary selling pressure that rebounds.",
+   "reason": "Repeated closes at intraday extremes reflect non-fundamental end-of-day order imbalance; this frequency-based measure differs from candle-body and shadow magnitudes that are already in the library.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01463
+  },
+  "N35": {
+   "parent": "N21",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of conditioning on the stock's own volume, condition on the market state: relative returns earned on calm market days reflect stock-specific information and persist, while relative returns earned on turbulent or one-sided market days reflect beta-chasing and herding and reverse.",
+   "reason": "On extreme breadth or large market-move days, cross-sectional moves are driven by flows (style rotation, panic, chasing), so the stocks that outperform on those days are overbought; calm-day outperformance is information.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0118
+  },
+  "N36": {
+   "parent": "N1",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of price-level and volume co-movement, measure market depth: how much the trading range expands per unit of traded value (range-volume elasticity) reveals whether flows move the price, which identifies fragile, impact-prone stocks.",
+   "reason": "Stocks where each burst of trading moves the range a lot have thin order books and are prone to flow-driven overpricing; deep stocks absorb flow without price impact and earn a cleaner premium.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 2,
+   "n_accepted": 2,
+   "best_score": 0.04183
+  },
+  "N37": {
+   "parent": "N15",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "The time structure of returns rather than volume matters: information arriving in many small, same-signed moves (continuous information, frog-in-the-pan) is underreacted to, while the same cumulative move made in a few big jumps is noticed and overreacted to.",
+   "reason": "Investors pay limited attention to gradual information, so stocks with continuous good news keep drifting, while discrete jump-driven winners attract attention and reverse.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02153
+  },
+  "N38": {
+   "parent": "N15",
+   "second_parent": "N2",
+   "op": "crossover",
+   "hypothesis": "Overnight moves that are concentrated in a few bursts reflect transient news- or rumour-driven speculation at the open, while steadily distributed overnight moves reflect normal information flow; bursty overnight activity predicts underperformance.",
+   "reason": "The concentration idea that worked for volume (VOL_CONCENTRATION20) is applied to overnight price moves, which capture retail opening-auction demand; normalised concentration is less tied to plain gap volatility.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00107
+  },
+  "N39": {
+   "parent": "N15",
+   "second_parent": "N5",
+   "op": "crossover",
+   "hypothesis": "Idiosyncratic risk that arrives in concentrated bursts (jumpy idiosyncratic moves) is a lottery-like, attention-driven risk distinct from its level; stocks whose idiosyncratic variance is spread evenly over time are better priced.",
+   "reason": "Combines the volume-concentration mechanism with idiosyncratic volatility, normalising away the volatility level that crowds the volatility family so the signal measures the time structure of idiosyncratic risk.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0343
+  },
+  "N40": {
+   "parent": "N6",
+   "second_parent": "N2",
+   "op": "crossover",
+   "hypothesis": "Lottery demand expresses itself at the open: retail investors bid up lottery-like stocks overnight, so extreme overnight gains and right-skewed overnight returns mark overpriced stocks, while extreme intraday gains are more informed.",
+   "reason": "Combines lottery preference (MAX, skew) with the overnight/intraday split, locating the lottery premium in the component dominated by retail opening orders.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01367
   }
  },
  "rounds": [
@@ -966,6 +1180,39 @@
    "library_size": 42,
    "families": 21,
    "seconds": 69.5
+  },
+  {
+   "round": 4,
+   "expanded": [
+    "N31",
+    "N32",
+    "N33",
+    "N34",
+    "N35",
+    "N36",
+    "N37",
+    "N38",
+    "N39",
+    "N40"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 18,
+    "accepted": 4,
+    "unstable": 3,
+    "correlated": 1,
+    "too_complex": 3,
+    "crowded": 1
+   },
+   "accepted": 4,
+   "library_size": 46,
+   "families": 24,
+   "seconds": 50.6
   }
  ],
  "families_ready": true
