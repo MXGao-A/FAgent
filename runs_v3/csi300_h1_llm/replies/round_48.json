@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N461", "note": "Idiosyncratic volatility share is a structural repeat of IVOL_DEMEAN20; the absolute idio-move shift collapses in Y2 (-0.0005) and idio-market correlation is weak (0.012). Idiosyncratic share adds nothing new. Drop."},
+    {"node": "N462", "note": "Down/up semi-volatility ratio and down-square share are weak (<= 0.010); upside semi-vol ts_rank has a stable negative sign but fades in Y3 (0.0135). Only the upside part carries any signal, too weakly."},
+    {"node": "N463", "note": "Upper-shadow fraction flips sign, the up-day range share is 0.93 with UPDOWN_VOL_SHARE20 and the shadow shift is weak (0.009). Upper shadows carry no new signal. Drop."},
+    {"node": "N464", "note": "Relative win-rate 5-vs-60 shift and 10-day ts_rank were both accepted (~-0.02 all years); the 20-day level is a repeat. Relative win rate works only as a change versus own history; the sub-formula is now over-used."},
+    {"node": "N465", "note": "Median-2x high/prior-close flips in Y3, the active-3 gain-2 q80 is 0.72 with a relvol factor and median-2x vwap/prior-high just misses (0.0147). Volume-gated q80 fields remain saturated or unstable."},
+    {"node": "N466", "note": "Upstreak-2 close/vwap3 q80 was accepted (weak Y3); sigma-2 MA20 reference is 0.80 with a relvol factor and big-up low/prior-high-20 is 0.96 with its close version. Moving-average references collapse; streak gates work."},
+    {"node": "N467", "note": "Vol-shift and volume-CV q90 fields are weak (0.011, 0.005) and the range shift is too complex. Non-price risk/activity fields under q90-minus-median lack signal."},
+    {"node": "N468", "note": "All three short-base relative-volume gates were accepted (base10 1.5x cv3, record-5 gain2, floor 3x gain7) with strong Y1-Y2. Short-base and floor-relative volume gates remain productive."},
+    {"node": "N469", "note": "Heavy-80 sign-sum-20 was accepted (weak Y3); the 30-day gain under heavy-80 is 0.76 with a heavy-120 mean factor and the q85 MA10 field is too deep. Non-gain fields under mid-window heavy gates still work."},
+    {"node": "N470", "note": "Floor-activity 3v60 gain-7 accepted strongly (-0.029/-0.025/-0.021); off-low-5 field just misses (0.0148) and mean-7 under 5-day floor is 0.70 with a q90 factor. Floor (ts_min volume) gates work with gain fields."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's co-movement with the index (beta and market correlation) and recent changes in it reflect how much its price is driven by flows into the whole market versus stock-specific news.",
+      "reason": "High-beta stocks attract lottery-like leveraged demand in A-shares and underperform, and a sudden rise in market correlation marks crowded index-flow trading that reverts.",
+      "factors": [
+        {"name": "MKTBETA60", "expression": "(ts_cov(returns, (returns - demean(returns)), 60) / ((ts_std((returns - demean(returns)), 60) * ts_std((returns - demean(returns)), 60)) + 1e-06))", "mechanism": "Regresses the stock return on the cross-sectional mean return over 60 days to measure market beta."},
+        {"name": "MKTCORR_SHIFT20_120", "expression": "(ts_corr(returns, (returns - demean(returns)), 20) - ts_corr(returns, (returns - demean(returns)), 120))", "mechanism": "Measures the recent rise in correlation with the market return relative to its long-run level."},
+        {"name": "UPMKT_BETA_SHARE60", "expression": "(ts_sum(where(((returns - demean(returns)) > 0), returns, 0), 60) / (ts_sum(abs(returns), 60) + 0.001))", "mechanism": "Share of the stock's total absolute movement earned on days the market rose, a proxy for upside beta."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Daily return autocorrelation measures whether a stock's price follows through or reverses day to day; a recent change in this serial dependence reveals shifting trader composition.",
+      "reason": "Strongly negative autocorrelation signals liquidity-provision noise that continues to revert, while rising positive autocorrelation signals momentum chasing that later unwinds.",
+      "factors": [
+        {"name": "AUTOCORR1_60", "expression": "ts_corr(returns, delay(returns, 1), 60)", "mechanism": "Lag-1 autocorrelation of daily returns over 60 days measures persistent follow-through versus reversal."},
+        {"name": "AUTOCORR1_SHIFT20_120", "expression": "(ts_corr(returns, delay(returns, 1), 20) - ts_corr(returns, delay(returns, 1), 120))", "mechanism": "Recent change in serial dependence relative to the stock's long-run autocorrelation."},
+        {"name": "XSAUTOCORR1_40", "expression": "ts_corr(demean(returns), delay(demean(returns), 1), 40)", "mechanism": "Autocorrelation of market-adjusted returns isolates stock-specific follow-through from index momentum."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The upper-tail shift worked on close-to-close returns; intraday excursions (how far the high reached above the prior close, and the intraday open-to-close tail) carry a similar lottery signal measured on a different price path.",
+      "reason": "A recent fattening of intraday spikes attracts attention-driven buying that overprices the stock and reverses next days.",
+      "factors": [
+        {"name": "HIGHEXC_TAIL_SHIFT20_120", "expression": "(ts_quantile((high / delay(close, 1)), 20, 0.9) - ts_quantile((high / delay(close, 1)), 120, 0.9))", "mechanism": "Compares the 90th percentile of intraday high excursion over 20 days with its 120-day level."},
+        {"name": "INTRA_UPTAIL_SHIFT20_120", "expression": "(ts_quantile((close / open), 20, 0.9) - ts_quantile((close / open), 120, 0.9))", "mechanism": "Recent fattening of the upper tail of open-to-close moves relative to own history."},
+        {"name": "LOWEXC_TAIL_SHIFT20_120", "expression": "(ts_quantile((low / delay(close, 1)), 20, 0.1) - ts_quantile((low / delay(close, 1)), 120, 0.1))", "mechanism": "Tests whether the intraday downside excursion tail has shrunk or widened versus own history."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape and persistence of the volume series itself (skew, day-to-day persistence, and whether volume leads returns) separates sporadic speculative bursts from steady institutional trading.",
+      "reason": "Skewed, non-persistent volume marks episodic retail speculation that is followed by reversal, while volume that leads price indicates informed flow.",
+      "factors": [
+        {"name": "VOLSKEW20", "expression": "ts_skew(volume, 20)", "mechanism": "Skewness of daily volume over 20 days captures burst-like speculative activity."},
+        {"name": "VOLPERSIST40", "expression": "ts_corr(volume, delay(volume, 1), 40)", "mechanism": "Lag-1 autocorrelation of volume measures how persistent trading activity is."},
+        {"name": "VOLLEAD_RET_CORR20", "expression": "ts_corr(delay(volume, 1), returns, 20)", "mechanism": "Correlation of prior-day volume with today's return tests whether volume leads price direction."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N278", "second_parent": "",
+      "hypothesis": "The short rank-space q80 against a long median works, but volume gates collapse onto existing factors; replace the gate with short price-breakout and gap-hold events, which N455 showed still work, on compact fields.",
+      "reason": "Price-breakout events attract momentum traders; when the post-event field is extreme relative to own history the overreaction reverses.",
+      "factors": [
+        {"name": "RANKQ80_10_HIGHBRK5_GAIN2_MINUS_MED150", "expression": "(ts_quantile(rank(where((high > delay(ts_max(high, 5), 1)), pct_change(close, 2), 0)), 10, 0.8) - ts_median(rank(pct_change(close, 2)), 150))", "mechanism": "Short q80 of ranked 2-day gains on 5-day high-breakout days against the long median of the same rank."},
+        {"name": "RANKQ80_10_GAPHOLD_RET_MINUS_MED150", "expression": "(ts_quantile(rank(where((low > delay(high, 1)), returns, 0)), 10, 0.8) - ts_median(rank(returns), 150))", "mechanism": "Short q80 of ranked returns on unfilled gap-up days relative to the stock's long median return rank."},
+        {"name": "RANKQ80_10_CLOSEBRK20_CLV_MINUS_MED150", "expression": "(ts_quantile(rank(where((close > delay(ts_max(close, 20), 1)), ((close - low) / ((high - low) + 0.001)), 0.5)), 10, 0.8) - ts_median(rank(((close - low) / ((high - low) + 0.001))), 150))", "mechanism": "Short q80 of close location on 20-day close-breakout days against its long median."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N437", "second_parent": "",
+      "hypothesis": "Prior-vwap reference fields are saturated under big-move gates; the weakest step is the gate, so replace big-move gates with session-structure gates (range expansion, gap-and-go, whole-session above prior close).",
+      "reason": "Session-structure events identify aggressive buying that is not captured by return magnitude, and stretched closes above prior cost on those days revert.",
+      "factors": [
+        {"name": "RANKQ80_10_RANGEEXP_CPV_MINUS_MED180", "expression": "(ts_quantile(rank(where(((high - low) > (1.5 * ts_mean((high - low), 20))), (close / delay(vwap, 1)), 1)), 10, 0.8) - ts_median(rank((close / delay(vwap, 1))), 180))", "mechanism": "Short q80 of close/prior-vwap on range-expansion days against the long median."},
+        {"name": "RANKQ80_10_GAPGO_CPV_MINUS_MED150", "expression": "(ts_quantile(rank(where(((close > open) * (open > delay(close, 1))), (close / delay(vwap, 1)), 1)), 10, 0.8) - ts_median(rank((close / delay(vwap, 1))), 150))", "mechanism": "Short q80 of close/prior-vwap on gap-up days that closed above the open against the long median."},
+        {"name": "RANKQ80_10_ABOVEPC_CPV_MINUS_MED150", "expression": "(ts_quantile(rank(where((low > delay(close, 1)), (close / delay(vwap, 1)), 1)), 10, 0.8) - ts_median(rank((close / delay(vwap, 1))), 150))", "mechanism": "Short q80 of close/prior-vwap on days trading entirely above the prior close against the long median."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N275", "second_parent": "",
+      "hypothesis": "Rank-space q90-minus-median works, but price-position fields collapse and risk/activity fields are weak; rewrite the field to return-shape fields (risk-standardised return, timing of the recent peak, return skew).",
+      "reason": "Extremes of standardised returns and recent peaks relative to own history mark attention spikes that revert, without being a price-position measure.",
+      "factors": [
+        {"name": "RANKQ90_STDRET20_MINUS_MED120", "expression": "(ts_quantile(rank((returns / (ts_std(returns, 20) + 0.001))), 20, 0.9) - ts_median(rank((returns / (ts_std(returns, 20) + 0.001))), 120))", "mechanism": "q90 of the ranked volatility-standardised return over 20 days minus its 120-day median."},
+        {"name": "RANKQ90_PEAKAGE20_MINUS_MED120", "expression": "(ts_quantile(rank(ts_argmax(close, 20)), 20, 0.9) - ts_median(rank(ts_argmax(close, 20)), 120))", "mechanism": "q90 of the ranked days-since-20-day-peak minus its long median, capturing recency of highs relative to own history."},
+        {"name": "RANKQ90_SKEW20_MINUS_MED120", "expression": "(ts_quantile(rank(ts_skew(returns, 20)), 20, 0.9) - ts_median(rank(ts_skew(returns, 20)), 120))", "mechanism": "q90 of the ranked 20-day return skew minus its long median isolates bursts of lottery-like skew."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N468",
+      "hypothesis": "Combine the rank-space MAX normalised against own history with short-base relative-volume gates, using new compact fields (open-reference gains, distance from a short high, 4-day gains).",
+      "reason": "Short-base volume surges mark fresh attention; extreme excess moves on those days relative to own history overshoot and revert.",
+      "factors": [
+        {"name": "SHORTBASE3_2X_XSCO2_RANKMAX10_MINUS_MED150", "expression": "(ts_max(rank(where((volume > (2 * ts_mean(delay(volume, 1), 3))), demean((close / delay(open, 2))), 0)), 10) - ts_median(rank((close / delay(open, 2))), 150))", "mechanism": "Rank max of excess close/open-2-days-ago on 2x-of-3-day-base volume days against its long median."},
+        {"name": "MEDBASE5_15X_XSGAIN4_RANKMAX20_MINUS_MED120", "expression": "(ts_max(rank(where((volume > (1.5 * ts_median(volume, 5))), demean(pct_change(close, 4)), 0)), 20) - ts_median(rank(pct_change(close, 4)), 120))", "mechanism": "Rank max of excess 4-day gains on days with volume 1.5x the 5-day median against the long median."},
+        {"name": "VOLJUMP2X_XSHIGH5_RANKMAX10_MINUS_MED150", "expression": "(ts_max(rank(where((volume > (2 * delay(volume, 1))), demean((close / ts_max(high, 5))), 0)), 10) - ts_median(rank((close / ts_max(high, 5))), 150))", "mechanism": "Rank max of excess closeness to the 5-day high on day-over-day volume-doubling days against the long median."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N368",
+      "hypothesis": "Combine rank-space MAX normalisation with volume gates defined by own-history standardisation (ts_rank, ts_zscore) or joint volume-and-price conditions, which are structurally different from quantile and mean-ratio gates.",
+      "reason": "Standardised volume surges flag unusual attention independent of level; excess gains on those days overshoot and revert.",
+      "factors": [
+        {"name": "TSRANKV60_XSGAIN4_RANKMAX20_MINUS_MED150", "expression": "(ts_max(rank(where((ts_rank(volume, 60) > 0.9), demean(pct_change(close, 4)), 0)), 20) - ts_median(rank(pct_change(close, 4)), 150))", "mechanism": "Rank max of excess 4-day gains on days where volume ranks in its own 60-day top decile against the long median."},
+        {"name": "VOLZ2_XSGAIN6_RANKMAX20_MINUS_MED150", "expression": "(ts_max(rank(where((ts_zscore(volume, 40) > 2), demean(pct_change(close, 6)), 0)), 20) - ts_median(rank(pct_change(close, 6)), 150))", "mechanism": "Rank max of excess 6-day gains on volume z-score > 2 days against the long median."},
+        {"name": "ACTIVEUP_XSCV2_RANKMAX10_MINUS_MED150", "expression": "(ts_max(rank(where(((volume > ts_median(volume, 20)) * (returns > 0.02)), demean((close / delay(vwap, 2))), 0)), 10) - ts_median(rank((close / delay(vwap, 2))), 150))", "mechanism": "Rank max of excess close/vwap-2-days-ago on above-median-volume up days against the long median."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N206", "second_parent": "N339",
+      "hypothesis": "Heavy-volume gains at weekly-to-monthly horizons are saturated; keep the mid-window heavy gate and the rank-space own-history normalisation but use non-gain fields (60-day drawdown, price trend slope, up-tail).",
+      "reason": "Heavy-volume days that push location, trend or tail measures to own-history extremes mark crowded buying that later reverts.",
+      "factors": [
+        {"name": "HEAVY60_XSDD60_RANKMAX20_MINUS_MED150", "expression": "(ts_max(rank(where((volume > ts_quantile(volume, 60, 0.9)), demean((close / ts_max(high, 60))), 0)), 20) - ts_median(rank((close / ts_max(high, 60))), 150))", "mechanism": "Rank max of excess closeness to the 60-day high on heavy-60 days against the long median."},
+        {"name": "HEAVY80_XSTREND20_RANKMAX20_MINUS_MED150", "expression": "(ts_max(rank(where((volume > ts_quantile(volume, 80, 0.9)), demean((ts_slope(close, 20) / close)), 0)), 20) - ts_median(rank((ts_slope(close, 20) / close)), 150))", "mechanism": "Rank max of excess normalised 20-day price slope on heavy-80 days against the long median."},
+        {"name": "HEAVY60_XSUPTAIL20_RANKMAX20_MINUS_MED150", "expression": "(ts_max(rank(where((volume > ts_quantile(volume, 60, 0.9)), demean(ts_quantile(returns, 20, 0.9)), 0)), 20) - ts_median(rank(ts_quantile(returns, 20, 0.9)), 150))", "mechanism": "Rank max of the excess 20-day upper return tail on heavy-60 days against its long median."}
+      ]
+    }
+  ]
+}
