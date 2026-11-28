@@ -155,7 +155,10 @@
   "BOARD_LATE_SEAL250": "-((ts_sum(where((limit_up > 0.5), ((close - vwap) / vwap), 0), 250) / (ts_sum(limit_up, 250) + 1)))",
   "DIP_REBOUND_FREQ120": "ts_mean((((delay(returns, 1) - delay(mkt_ret, 1)) < -0.03) * ((returns - mkt_ret) > 0.03)), 120)",
   "SELLOFF_LIQUIDITY120": "(ts_sum(where((mkt_breadth < 0.3), (dollar_volume / ts_mean(dollar_volume, 20)), 0), 120) / (ts_sum((mkt_breadth < 0.3), 120) + 1))",
-  "VOL_CONFIRMED_REVERSAL5": "-((pct_change(close, 5) * ((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)) - 1)))"
+  "VOL_CONFIRMED_REVERSAL5": "-((pct_change(close, 5) * ((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)) - 1)))",
+  "SURGE_UP_FREQ60": "-(ts_mean(((returns > mkt_ret) * (volume > (1.5 * delay(volume, 1)))), 60))",
+  "FILLED_GAPDOWN_FREQ120": "ts_mean((delay((open < delay(low, 1)), 5) * (ts_max(high, 5) > delay(low, 6))), 120)",
+  "POST_SPIKE_DRIFT120": "(ts_sum(where((delay(volume, 1) > (2 * delay(ts_median(volume, 60), 1))), (returns - mkt_ret), 0), 120) / (ts_sum((delay(volume, 1) > (2 * delay(ts_median(volume, 60), 1))), 120) + 1))"
  },
  "origin": {
   "ROC0": "seed",
@@ -307,7 +310,10 @@
   "BOARD_LATE_SEAL250": "round 19",
   "DIP_REBOUND_FREQ120": "round 19",
   "SELLOFF_LIQUIDITY120": "round 19",
-  "VOL_CONFIRMED_REVERSAL5": "round 19"
+  "VOL_CONFIRMED_REVERSAL5": "round 19",
+  "SURGE_UP_FREQ60": "round 21",
+  "FILLED_GAPDOWN_FREQ120": "round 21",
+  "POST_SPIKE_DRIFT120": "round 21"
  },
  "family": {
   "ROC0": "ROC0",
@@ -459,7 +465,10 @@
   "BOARD_LATE_SEAL250": "BOARD_LATE_SEAL250",
   "DIP_REBOUND_FREQ120": "DIP_REBOUND_FREQ120",
   "SELLOFF_LIQUIDITY120": "SELLOFF_LIQUIDITY120",
-  "VOL_CONFIRMED_REVERSAL5": "VOL_CONFIRMED_REVERSAL5"
+  "VOL_CONFIRMED_REVERSAL5": "VOL_CONFIRMED_REVERSAL5",
+  "SURGE_UP_FREQ60": "SURGE_UP_FREQ60",
+  "FILLED_GAPDOWN_FREQ120": "OPEN_ABOVE_HIGH60",
+  "POST_SPIKE_DRIFT120": "POST_SPIKE_DRIFT120"
  },
  "stats": {
   "IVOL60": {
@@ -2151,6 +2160,45 @@
     "v2021": 9.07
    },
    "turnover": 0.334
+  },
+  "SURGE_UP_FREQ60": {
+   "rank_ic": {
+    "v2019": 0.042,
+    "v2020": 0.0226,
+    "v2021": 0.0303
+   },
+   "long_bp": {
+    "v2019": 11.33,
+    "v2020": 1.47,
+    "v2021": 0.56
+   },
+   "turnover": 0.02
+  },
+  "FILLED_GAPDOWN_FREQ120": {
+   "rank_ic": {
+    "v2019": -0.0248,
+    "v2020": -0.0277,
+    "v2021": -0.0103
+   },
+   "long_bp": {
+    "v2019": 7.88,
+    "v2020": 9.14,
+    "v2021": -3.45
+   },
+   "turnover": 0.006
+  },
+  "POST_SPIKE_DRIFT120": {
+   "rank_ic": {
+    "v2019": -0.0237,
+    "v2020": -0.0038,
+    "v2021": -0.0268
+   },
+   "long_bp": {
+    "v2019": 7.63,
+    "v2020": -4.04,
+    "v2021": 10.94
+   },
+   "turnover": 0.016
   }
  },
  "tree": {
@@ -5023,7 +5071,9 @@
    "hypothesis": "Cost basis and the chip distribution: when the current price sits far above the volume-weighted average cost of recent holders, many holders are sitting on gains and the disposition effect creates supply.",
    "reason": "A-share retail investors sell winners early (capital-gains overhang), so stocks with a large unrealised-profit share face selling pressure, while stocks trading near or below their holders' cost do not.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "CGO60 had strong IC in 2019/2021 (0.059/0.042) but was short-only (2020 long bp -20.8); chip-ratio and cost-basis drift flipped sign. Cost basis finds losers, not winners. Abandon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5036,7 +5086,9 @@
    "hypothesis": "Coskewness: stocks whose idiosyncratic returns are high on extreme market days (squared market moves) act as hedges against market tail events, so investors accept lower expected returns for them.",
    "reason": "Harvey-Siddique coskewness pricing means stocks with negative coskewness earn a premium; the library has no factor using squared market moves or extreme breadth.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "All three coskewness variants had |IC| < 0.015 and changed sign. Coskewness is not priced in CSI 1000. Abandon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5049,7 +5101,9 @@
    "hypothesis": "Price stickiness: stocks that often close flat, print doji candles or move exactly with the market are neglected by speculators, and neglected stocks earn higher subsequent returns than attention-heavy ones.",
    "reason": "The Lesmond zero-return measure captures how actively a stock is traded; in a retail-driven market, low speculative interest goes with less overpricing.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "Zero-return and flat-idio frequencies had stable IC (up to 0.045) but were short-only; doji frequency was weak. Price stickiness only identifies losers. Abandon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5062,7 +5116,9 @@
    "hypothesis": "Asymmetric and unstable price impact: when selling moves the price more per yuan traded than buying, or when illiquidity is erratic and rises in volatile markets, the stock carries liquidity risk and fragile demand.",
    "reason": "Liquidity-risk pricing (Acharya-Pedersen) and order-flow asymmetry are not in the library, which holds only an illiquidity-level change factor.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "Impact asymmetry flipped sign and illiquidity instability was weak; the illiquidity-market beta was good (long bp ~14 every year) but crowded into the full IVOL60 family. Price impact is vol in disguise."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5075,7 +5131,9 @@
    "hypothesis": "Instead of limit boards, this node tests non-limit candle extremes: closes exactly at the day's high (chased into the close), closes at the low and opens at the low reveal end-of-day order-flow imbalance that reverses over the next week.",
    "reason": "Closing-auction and late-session retail chasing push prices to intraday extremes, which then mean-revert; these frequencies use the open/high/low/close positions rather than limit flags.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "Close-at-high frequency was short-only (long bp negative every year); close-at-low and open-at-low were unstable. Non-limit candle extremes do not pick winners. Abandon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5088,7 +5146,9 @@
    "hypothesis": "Instead of the asymmetry of idio return volatility, this node tests the asymmetry of traded volume: where volume is concentrated on idio-down days, selling has been absorbed, while volume on up days marks retail chasing.",
    "reason": "Signed-volume imbalance (OBV-style) captures who is trading, not how much prices move; in A-shares chased up-volume reverses and capitulation volume precedes rebounds.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "Down-day volume share had IC 0.050/0.022/0.044 but crowded into TREND_SHARPE60; signed volume balance was short-only and attention ratio weak. Volume asymmetry repeats trend/idio vol."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5101,7 +5161,9 @@
    "hypothesis": "Instead of single-day whipsaws against the previous close, this node tests two-bar range patterns: inside days and narrow-range days mark consolidation and quiet supply, while outside (engulfing) days mark contested, speculative trading.",
    "reason": "Bar-pattern frequencies use high/low versus the previous high/low, which no library factor uses, and they capture volatility compression versus expansion regimes.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "Inside, outside and NR7 frequencies were all weak or unstable (|IC| < 0.014). Two-bar range patterns are not priced. Abandon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5114,7 +5176,9 @@
    "hypothesis": "Asymmetric idio risk measured with ranges: low-risk winners have their wide ranges on idio-down days and no explosive range bursts on idio-up days, and their range does not expand after idio gains.",
    "reason": "It combines N30's upside-versus-downside idio split with N23's range-based volatility feedback; upside range bursts are lottery features that are overpriced.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "All three factors were rejected as structural copies of RANGE because they used (high - low) / open. Any range must avoid that sub-tree; use high / low instead."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5127,7 +5191,9 @@
    "hypothesis": "Range around limit events: wide, contested ranges on the day after a limit-up show distribution, wide ranges before a board show a speculative run-up, and active two-sided ranges after a limit-down show absorption.",
    "reason": "It combines N111's limit events with N23's range feedback, using the range on days next to the board rather than on the board day, which the library already covers.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "All three were structural copies of RANGE due to (high - low) / open; the idea itself is untested. Retry only with a high / low range."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -5140,11 +5206,143 @@
    "hypothesis": "Attention spikes and range feedback: volume spikes that come with wide ranges, range shocks without volume, and spikes that are followed by persistently wide ranges each mark speculative volatility that is overpriced.",
    "reason": "It combines N14's volume-spike timing with N23's range-based volatility feedback, asking whether attention begets volatility rather than measuring either alone.",
    "round": 20,
-   "notes": [],
+   "notes": [
+    "Same failure: (high - low) / open made all three unoriginal. Never use that range form again."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0
+  },
+  "N201": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Typical-day relative strength: the median idiosyncratic day and the average cross-sectional daily rank measure steady outperformance that is not driven by a few lottery jumps.",
+   "reason": "Mean returns in A-shares are dominated by jumps that later reverse; steady day-by-day outperformance reflects persistent buying by informed holders and should continue.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0085
+  },
+  "N202": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Trend linearity and anchoring: how well log price fits a straight line, where it sits versus its 52-week high and how far it has drifted from its own trend line.",
+   "reason": "Highly linear trends attract trend-chasers and are crowded, while anchoring to the 52-week high and deviations from the trend line produce predictable mean reversion or continuation.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01843
+  },
+  "N203": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Breakout quality: new 20-day highs on light volume and 20-day lows on heavy volume, and whether breakouts hold over the following week.",
+   "reason": "Breakouts without volume show no supply overhead, heavy-volume breakdowns show capitulating holders, and breakouts that hold reveal genuine demand.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0049
+  },
+  "N204": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Liquidity droughts and the shape of the traded-value distribution: stocks with frequent very thin days or a wide gap between their quiet and busy days have unstable holder bases.",
+   "reason": "Liquidity droughts raise the cost of exiting and attract episodic speculation; a compact traded-value distribution marks a stable, institutionally held name.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0353
+  },
+  "N205": {
+   "parent": "N111",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of limit boards, test day-over-day volume dynamics on relative down days: pullbacks on shrinking volume signal absent sellers, down days on surging volume signal distribution.",
+   "reason": "Seller exhaustion on shrinking volume precedes recoveries, while expanding volume on weak days shows informed selling that continues.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.03163
+  },
+  "N206": {
+   "parent": "N30",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the asymmetry of idio return volatility, test two-bar close breakouts: how often the close clears yesterday's high or breaks yesterday's low.",
+   "reason": "Closes outside the prior range reflect end-of-day conviction; persistent closes above prior highs show sustained demand, closes below prior lows show capitulation.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02683
+  },
+  "N207": {
+   "parent": "N145",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of single-session whipsaws, test multi-day gap persistence: breakaway gaps above yesterday's high that stay unfilled for a week versus gaps that are quickly filled.",
+   "reason": "Unfilled gaps reveal information-driven repricing that continues, while filled gaps and unfilled gap-downs reveal noise trading or persistent selling.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02093
+  },
+  "N208": {
+   "parent": "N14",
+   "second_parent": "N130",
+   "op": "crossover",
+   "hypothesis": "Attention spikes timed around limit-ups: spikes that come the day after a board are retail chasing, and the volume decay in the week after a board shows whether attention persists.",
+   "reason": "Attention that piles in after boards marks a speculative top, while boards whose attention fades quickly were news-driven and less prone to reversal.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0377
+  },
+  "N209": {
+   "parent": "N30",
+   "second_parent": "N130",
+   "op": "crossover",
+   "hypothesis": "Upside lottery risk outside limit days and the share of downside concentrated on attention days: low-risk winners have no non-board upside tail and take their losses on heavy capitulation days.",
+   "reason": "Non-board upside tails are lottery features that are overpriced; downside realised on heavy volume is capitulation that clears sellers.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0321
+  },
+  "N210": {
+   "parent": "N130",
+   "second_parent": "N23",
+   "op": "crossover",
+   "hypothesis": "Range feedback around boards and near-boards measured with high / low: range expansion after a board shows contested distribution, and wide ranges concentrated on near-board surges show speculative volatility.",
+   "reason": "Volatility that expands on up-moves and after boards reflects retail speculation and overpricing, which reverses.",
+   "round": 21,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0428
   }
  },
  "rounds": [
@@ -5816,6 +6014,41 @@
    "library_size": 150,
    "families": 93,
    "seconds": 45.8
+  },
+  {
+   "round": 21,
+   "expanded": [
+    "N201",
+    "N202",
+    "N203",
+    "N204",
+    "N205",
+    "N206",
+    "N207",
+    "N208",
+    "N209",
+    "N210"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 13,
+    "empty": 1,
+    "correlated": 5,
+    "weak": 2,
+    "short_only": 1,
+    "accepted": 3,
+    "crowded": 2,
+    "too_complex": 3
+   },
+   "accepted": 3,
+   "library_size": 153,
+   "families": 95,
+   "seconds": 81.7
   }
  ],
  "families_ready": true
