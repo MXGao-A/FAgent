@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N281", "note": "Quiet-volume idio reversal was weak (0.007-0.011) and the attention-scaled version was a ROC5 copy (-0.97); quiet-day short-term reversal adds nothing beyond ROC5."},
+    {"node": "N282", "note": "Idio skew and semideviation asymmetry kept sign but were weak (0.010-0.012); tail asymmetry flipped in 2020; idiosyncratic skewness is under the bar."},
+    {"node": "N283", "note": "Return-rank std flipped (zero 2020 IC), rank extremity correlated 0.72 with IDIO_MEDIAN_MOM120, and rank mean-minus-std was short-only; erratic rank adds nothing long-side."},
+    {"node": "N284", "note": "All lower-shadow forms flipped sign across years with |IC| < 0.02; recurring lower shadows carry no stable signal."},
+    {"node": "N285", "note": "CMF and median CLV flipped; the CLV long-minus-short difference kept sign but was weak (0.014, only 2020 strong); close location / money flow is a dead end."},
+    {"node": "N286", "note": "52-week-high proximity net of momentum and high250/high20 were weak (0.008-0.012); the vol-adjusted version exceeded the look-back limit; 52-week-high anchoring is not priced here."},
+    {"node": "N287", "note": "Record-range idio returns kept a consistent negative sign but stayed just under the bar (0.0116-0.0147); range-spike CLV was zero; record-range reaction is weak."},
+    {"node": "N288", "note": "Lagged Q50/midhinge idio momentum plus volume commonality reached 0.020-0.024 IC but correlated 0.74 with existing volume-commonality combos; the quiet-day version was weak (0.0137)."},
+    {"node": "N289", "note": "Lagged robust idio momentum with DV-stability legs was strong (0.026-0.029, positive long bp) but every version fell into the full IDIO_MEDIAN_MOM120 or DVOL_STABILITY60 families."},
+    {"node": "N290", "note": "Robust idio momentum with DV peak/evenness legs was strong (0.022-0.029) but correlated 0.77-0.78 with VOLPEAK_AGE_SMOOTH_MOM or Q50_IDIO_MOM90_PLUS_DVRANGE20; this combination space is saturated."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Illiquidity premium: stocks whose price moves a lot per unit of trading value (high Amihud illiquidity) or that trade little in absolute terms require a liquidity premium and earn higher future returns within CSI 300.",
+      "reason": "Investors demand compensation for price impact and trading cost; the Amihud measure uses price-impact per yuan, which no library family directly measures.",
+      "factors": [
+        {"name": "AMIHUD_ILLIQ120", "expression": "log(ts_mean((abs(returns) / dollar_volume), 120))", "mechanism": "Averages absolute return per yuan traded over 120 days; top-ranked illiquid stocks should earn a liquidity premium."},
+        {"name": "IDIO_AMIHUD_MED60", "expression": "log(ts_median((abs(demean(returns)) / dollar_volume), 60))", "mechanism": "Uses the median idiosyncratic price impact per yuan, robust to spikes, so top stocks are genuinely costly to trade and compensated for it."},
+        {"name": "NEG_LOG_DV120", "expression": "-(log(ts_mean(dollar_volume, 120)))", "mechanism": "Ranks stocks by low average trading value; less-traded index members are less crowded and should carry a liquidity premium."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume persistence: when a stock's trading activity is strongly autocorrelated, it is driven by steady institutional order flow; noisy, non-persistent volume reflects speculative bursts that precede poor returns.",
+      "reason": "Persistent volume indicates slow, informed accumulation spread over many days, whereas random volume bursts come from retail attention shocks that reverse.",
+      "factors": [
+        {"name": "LOGVOL_AUTOCORR60", "expression": "ts_corr(log(volume), delay(log(volume), 1), 60)", "mechanism": "Measures day-to-day persistence of log volume; top stocks have steady order flow from patient institutions and should drift up."},
+        {"name": "DVRANK_AUTOCORR5_120", "expression": "ts_corr(rank(dollar_volume), delay(rank(dollar_volume), 5), 120)", "mechanism": "Correlation of a stock's cross-sectional trading-value rank with its rank a week earlier; stable relative attention marks institutional holding."},
+        {"name": "NEG_LOGVOL_RESI_ABS60", "expression": "-(ts_mean(abs(ts_resi(log(volume), 20)), 60))", "mechanism": "Average absolute deviation of log volume from its local 20-day trend; stocks with predictable volume paths are free of speculative bursts."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Idiosyncratic volatility-of-volatility: stocks whose idiosyncratic risk arrives in erratic bursts (high vol-of-vol, heavy tails) are dominated by news and speculation and are overpriced, while stocks with smooth diffusive risk are underpriced.",
+      "reason": "Uncertainty about volatility itself is a priced risk that lottery-seeking retail investors overpay for; smooth-risk stocks are neglected.",
+      "factors": [
+        {"name": "NEG_IDIO_VOLVOL60", "expression": "-((ts_std(abs(demean(returns)), 60) / ts_mean(abs(demean(returns)), 60)))", "mechanism": "Coefficient of variation of absolute idio returns; top stocks have evenly spread risk and avoid the overpricing of bursty stocks."},
+        {"name": "NEG_IDIO_TAILRATIO120", "expression": "-((ts_quantile(abs(demean(returns)), 120, 0.9) / ts_median(abs(demean(returns)), 120)))", "mechanism": "Ratio of the 90th percentile to the median absolute idio move; low ratios mean thin tails and no jump-driven speculation."},
+        {"name": "NEG_IDIOVOL5_CV120", "expression": "-((ts_std(ts_std(demean(returns), 5), 120) / ts_mean(ts_std(demean(returns), 5), 120)))", "mechanism": "Stability of weekly idio volatility over half a year; stocks in a steady risk regime should outperform erratic ones."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday noise versus close-to-close risk: when daily ranges are wide relative to close-to-close volatility, intraday moves are absorbed by liquidity provision and mean-revert, signalling deep two-sided markets; when ranges are narrow relative to close-to-close moves, prices trend on information.",
+      "reason": "The ratio of Parkinson-type range to close-to-close volatility separates transient intraday noise from persistent information-driven moves, a dimension not covered by the RANGE family which measures level only.",
+      "factors": [
+        {"name": "RANGE_TO_CCVOL60", "expression": "(ts_mean(((high - low) / vwap), 60) / ts_std(returns, 60))", "mechanism": "Average daily range divided by close-to-close volatility; ranking reveals whether intraday noise or persistent moves dominate and the predictive sign picks the favoured side."},
+        {"name": "ABSRET_TO_RANGE60", "expression": "(ts_sum(abs(returns), 60) / ts_sum(((high - low) / vwap), 60))", "mechanism": "Share of the daily range that survives into the close-to-close move; it tests whether efficient information-driven moves predict continuation."},
+        {"name": "RANGE_MINUS_CCVOL_RANK120", "expression": "(rank(ts_mean(((high - low) / vwap), 120)) - rank(ts_std(returns, 120)))", "mechanism": "Cross-sectional gap between range level and close-to-close vol over 120 days, isolating intraday noise from overall risk."}
+      ]},
+    {"op": "mutate", "parent": "N210", "second_parent": "",
+      "hypothesis": "Instead of liquidity commonality, the stock's own price-volume feedback matters: when weekly returns and weekly volume changes are strongly positively correlated, price moves are driven by attention-chasing flows that later reverse.",
+      "reason": "Positive return-volume feedback is a signature of momentum traders and retail herding; stocks where price moves without volume confirmation are driven by information and are underpriced.",
+      "factors": [
+        {"name": "NEG_WEEKLY_PV_CORR120", "expression": "-(ts_corr(pct_change(close, 5), pct_change(volume, 5), 120))", "mechanism": "Low correlation between weekly returns and weekly volume changes marks stocks free of attention-chasing feedback, which should outperform."},
+        {"name": "NEG_RET_LOGVOLCHG_CORR120", "expression": "-(ts_corr(returns, delta(log(volume), 1), 120))", "mechanism": "Daily return versus daily volume change correlation; top stocks do not rally on volume surges and avoid subsequent reversals."},
+        {"name": "NEG_IDIO5_DV5CHG_CORR120", "expression": "-(ts_corr(ts_sum(demean(returns), 5), pct_change(dollar_volume, 5), 120))", "mechanism": "Correlation of weekly idiosyncratic returns with weekly trading-value changes; low feedback means idio gains are not attention-driven."}
+      ]},
+    {"op": "mutate", "parent": "N138", "second_parent": "",
+      "hypothesis": "Instead of lagged idiosyncratic momentum, the spot-volatility relation matters: stocks whose volatility rises as their price rises (speculative, call-like behaviour) are overpriced, while stocks whose volatility declines into rallies are steady compounders.",
+      "reason": "A positive price-vol correlation signals speculative bubbles and lottery demand; the normal leverage effect (vol falls when price rises) characterises institutionally held stocks.",
+      "factors": [
+        {"name": "NEG_SPOT_VOL_CORR120", "expression": "-(ts_corr(ts_std(returns, 10), log(close), 120))", "mechanism": "Correlation of 10-day volatility with price level over 120 days; top stocks calm down as they rise and should continue outperforming."},
+        {"name": "NEG_VOL20_SLOPE120", "expression": "-((ts_slope(ts_std(returns, 20), 120) / ts_mean(ts_std(returns, 20), 120)))", "mechanism": "Normalised trend in monthly volatility; stocks whose risk is steadily falling are leaving a stress regime and get re-rated."},
+        {"name": "NEG_IDIO_LEVERAGE_CORR120", "expression": "-(ts_corr(demean(returns), ts_std(demean(returns), 5), 120))", "mechanism": "Correlation between idio returns and contemporaneous weekly idio vol; top stocks do not gain through volatile speculative bursts."}
+      ]},
+    {"op": "mutate", "parent": "N118", "second_parent": "",
+      "hypothesis": "Instead of liquidity smoothness, price stickiness matters: stocks that frequently have near-zero idiosyncratic moves are neglected by speculators and slowly incorporate good news, earning a neglect premium.",
+      "reason": "Days with tiny idiosyncratic moves indicate low speculative attention; neglected large caps are underpriced relative to attention-heavy peers.",
+      "factors": [
+        {"name": "QUIET_IDIO_DAY_FREQ60", "expression": "ts_mean(where((abs(demean(returns)) < 0.005), 1, 0), 60)", "mechanism": "Fraction of the last 60 days with idio moves under 0.5%; top stocks are calm and neglected and should outperform."},
+        {"name": "NEG_IDIO_ABSQ25_120", "expression": "-(ts_quantile(abs(demean(returns)), 120, 0.25))", "mechanism": "Lower-quartile absolute idio move measures baseline noise on ordinary days; low baseline noise marks neglected, stable stocks."},
+        {"name": "QUIET_FREQ120_MINUS_VOL120", "expression": "(rank(ts_mean(where((abs(demean(returns)) < 0.005), 1, 0), 120)) - rank(ts_std(returns, 120)))", "mechanism": "Combines frequent quiet days with low total volatility so top stocks are both neglected and low-risk."}
+      ]},
+    {"op": "crossover", "parent": "N210", "second_parent": "N138",
+      "hypothesis": "Long-horizon trading-value changes that co-move with market liquidity identify broad institutional ownership, and such stocks' far-lagged robust idiosyncratic gains resume after short pullbacks.",
+      "reason": "Using quarterly-scale DV changes and longer lags than existing members shifts the factor away from saturated monthly commonality while keeping the working momentum-pullback core.",
+      "factors": [
+        {"name": "DV40CHG_COMMON200_Q60_LAG60_PULLBACK", "expression": "((rank(ts_corr(pct_change(dollar_volume, 40), (pct_change(dollar_volume, 40) - demean(pct_change(dollar_volume, 40))), 200)) + rank(delay(ts_quantile(demean(returns), 150, 0.6), 60))) - rank(ts_quantile(demean(returns), 15, 0.5)))", "mechanism": "Adds quarterly DV-change commonality to lag-60 Q60 idio momentum minus a 15-day median pullback; top stocks are broadly held winners on a temporary dip."},
+        {"name": "DV5CHG_COMMON60_TRIM25_LAG40_PULLBACK", "expression": "((rank(ts_corr(pct_change(dollar_volume, 5), (pct_change(dollar_volume, 5) - demean(pct_change(dollar_volume, 5))), 60)) + rank(delay(ts_mean(clip(demean(returns), -0.025, 0.025), 120), 40))) - rank(ts_mean(clip(demean(returns), -0.025, 0.025), 10)))", "mechanism": "Weekly DV-change commonality plus lagged clipped idio momentum minus a 10-day clipped pullback; picks institutionally traded winners that just paused."},
+        {"name": "DV20CHG_COMMON60_PLUS_Q40_LAG100", "expression": "(rank(ts_corr(pct_change(dollar_volume, 20), (pct_change(dollar_volume, 20) - demean(pct_change(dollar_volume, 20))), 60)) + rank(delay(ts_quantile(demean(returns), 100, 0.4), 100)))", "mechanism": "Short-window monthly DV commonality plus a far-lagged lower-quantile idio momentum, rewarding stocks whose typical idio day was positive long ago and that are broadly held."}
+      ]},
+    {"op": "crossover", "parent": "N118", "second_parent": "N27",
+      "hypothesis": "Stocks whose trading value is currently smooth and whose volume level co-moves with market-wide volume are held by steady institutional money and outperform, without needing a momentum leg.",
+      "reason": "Combining liquidity smoothness and liquidity commonality, two working liquidity ingredients, without the saturated idio momentum leg should avoid the crowded momentum families.",
+      "factors": [
+        {"name": "DVMED_MAX60_PLUS_LOGDV_COMMON120", "expression": "(rank((ts_median(dollar_volume, 60) / ts_max(dollar_volume, 60))) + rank(ts_corr(log(dollar_volume), (log(dollar_volume) - demean(log(dollar_volume))), 120)))", "mechanism": "Even trading value (median near max) plus co-movement of log DV with market DV; top stocks have smooth, institutionally driven liquidity."},
+        {"name": "VOLMIN_MED20_PLUS_LOGVOL_COMMON60", "expression": "(rank((ts_min(volume, 20) / ts_median(volume, 20))) + rank(ts_corr(log(volume), (log(volume) - demean(log(volume))), 60)))", "mechanism": "No volume droughts in the last month plus volume commonality; top stocks are continuously traded by broad market participants."},
+        {"name": "LOGDV_COMMON200_MINUS_ABS_DVCHG60", "expression": "(rank(ts_corr(log(dollar_volume), (log(dollar_volume) - demean(log(dollar_volume))), 200)) - rank(ts_mean(abs(pct_change(dollar_volume, 1)), 60)))", "mechanism": "Long-window DV commonality minus average daily DV churn; top stocks move with market liquidity and have calm day-to-day trading."}
+      ]},
+    {"op": "crossover", "parent": "N210", "second_parent": "N22",
+      "hypothesis": "Stocks whose longer-horizon trading-value changes track market liquidity and whose liquidity level is stable are held by index and institutional money and outperform.",
+      "reason": "Both commonality and stability point to institutional ownership; using 40-60 day DV changes and different stability measures avoids the saturated monthly-commonality forms.",
+      "factors": [
+        {"name": "DV40CHG_COMMON200_MINUS_DVCV120", "expression": "(rank(ts_corr(pct_change(dollar_volume, 40), (pct_change(dollar_volume, 40) - demean(pct_change(dollar_volume, 40))), 200)) - rank((ts_std(dollar_volume, 120) / ts_mean(dollar_volume, 120))))", "mechanism": "Quarterly DV-change commonality minus DV coefficient of variation; top stocks share market liquidity cycles and trade steadily."},
+        {"name": "DV60CHG_COMMON180_MINUS_LOGDV_STD60", "expression": "(rank(ts_corr(pct_change(dollar_volume, 60), (pct_change(dollar_volume, 60) - demean(pct_change(dollar_volume, 60))), 180)) - rank(ts_std(log(dollar_volume), 60)))", "mechanism": "Three-month DV-change commonality minus recent log-DV volatility; picks institutionally held, stably traded stocks."},
+        {"name": "VOL5CHG_COMMON120_PLUS_VOLMIN_MAX60", "expression": "(rank(ts_corr(pct_change(volume, 5), (pct_change(volume, 5) - demean(pct_change(volume, 5))), 120)) + rank((ts_min(volume, 60) / ts_max(volume, 60))))", "mechanism": "Weekly volume-change commonality plus a narrow volume range over 60 days; top stocks follow market flows without spikes or droughts."}
+      ]}
+  ]
+}
