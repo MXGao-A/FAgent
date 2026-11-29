@@ -1,5 +1,5 @@
 import json, re, numpy as np, sys
-r = json.load(open('results_qa/results.json'))
+r = json.load(open('results/lightgbm/results.json'))
 groups = {}
 for k, v in r.items():
     parts = k.split('|'); tag, lib = parts[0], parts[1]

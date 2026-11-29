@@ -1,5 +1,5 @@
 """How well do validation-year (2021) portfolio metrics predict the test period (2022-2025), and which portfolio
-size k would a robust rule pick from validation alone?  Reads results_qa/quantiles/summary.json.
+size k would a robust rule pick from validation alone?  Reads results/lightgbm/quantiles/summary.json.
 
 Selection rule (fixed before looking at the test numbers):
   score(k) = mean over seeds of the validation information ratio, smoothed over neighbouring k in the grid
@@ -7,7 +7,7 @@ Selection rule (fixed before looking at the test numbers):
   The k with the highest score is chosen, per library and also once per setting for all libraries together.
   Smoothing and the seed penalty favour sizes that are good across neighbours and seeds, not one lucky cell.
 
-    python -m fagent.select_k [--summary results_qa/quantiles/summary.json] [--md results_qa/quantiles/selection.md]
+    python -m fagent.select_k [--summary results/lightgbm/quantiles/summary.json] [--md results/lightgbm/quantiles/selection.md]
 """
 from __future__ import annotations
 
@@ -65,8 +65,8 @@ def corr(a, b) -> tuple[float, float]:
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--summary", default="results_qa/quantiles/summary.json")
-    ap.add_argument("--md", default="results_qa/quantiles/selection.md")
+    ap.add_argument("--summary", default="results/lightgbm/quantiles/summary.json")
+    ap.add_argument("--md", default="results/lightgbm/quantiles/selection.md")
     ap.add_argument("--min-k", type=int, default=1)
     args = ap.parse_args(argv)
     df = table(json.loads(Path(args.summary).read_text()))

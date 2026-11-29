@@ -1,6 +1,6 @@
 """v2 final evaluation, exactly as pre-registered in PREREGISTRATION.md. Opens the gate, test and clean windows.
 
-    python -m fagent.report_v2 --out results_v2
+    python -m fagent.report_v2 --out archive/v2/results
 """
 from __future__ import annotations
 
@@ -123,7 +123,7 @@ def evaluate(ws, pred: np.ndarray, size: np.ndarray, horizon: int) -> tuple[dict
 
 # --------------------------------------------------------------------------- main
 def libraries(h: int) -> dict[str, dict[str, str]]:
-    arms = {k: Arm.open(f"runs_v2/csi300_h{h}_{a}") for k, a in (("+ LLM", "llm"), ("+ Random", "random"), ("+ GP", "gp"))}
+    arms = {k: Arm.open(f"archive/v2/runs/csi300_h{h}_{a}") for k, a in (("+ LLM", "llm"), ("+ Random", "random"), ("+ GP", "gp"))}
     base = {n: e for n, e in arms["+ LLM"].state["library"].items() if arms["+ LLM"].state["origin"][n] == "Alpha158"}
     libs = {"Alpha158": base}
     for k, a in arms.items():
@@ -134,7 +134,7 @@ def libraries(h: int) -> dict[str, dict[str, str]]:
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default="results_v2")
+    ap.add_argument("--out", default="archive/v2/results")
     ap.add_argument("--data", default="~/.qlib/qlib_data/cn_data_recent")
     ap.add_argument("--cache", default=".cache/factors_v2")
     ap.add_argument("--horizons", nargs="*", type=int, default=[1, 5])

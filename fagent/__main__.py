@@ -38,13 +38,13 @@ def _show(trial: dict) -> None:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="fagent")
     ap.add_argument("command", choices=["download", "baselines", "prompt", "respond", "auto", "random", "report", "demo"])
-    ap.add_argument("--run", default="runs/llm")
-    ap.add_argument("--runs", nargs="*", default=["runs/llm", "runs/random"])
+    ap.add_argument("--run", default="archive/v1/runs/llm")
+    ap.add_argument("--runs", nargs="*", default=["archive/v1/runs/llm", "archive/v1/runs/random"])
     ap.add_argument("--file")
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--data", default="~/.qlib/qlib_data/cn_data")
     ap.add_argument("--cache", default=".cache/factors")
-    ap.add_argument("--out", default="results")
+    ap.add_argument("--out", default="archive/v1/results")
     args = ap.parse_args(argv)
 
     if args.command == "download":

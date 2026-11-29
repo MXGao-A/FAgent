@@ -47,12 +47,12 @@ for name, e in a.items():
 worst.sort()
 print("features compared", len(worst), " mean agreement", round(np.mean([w[0] for w in worst]), 5))
 for w in worst[:15]: print("  %-8s agree %.4f  median rel diff %.2e  n=%d  qlib-coverage %.4f  ours-only %.4f" % (w[1], w[0], w[2], w[3], w[4], w[5]))
-import json; json.dump([dict(name=w[1], agree=w[0], coverage=w[4], ours_only=w[5]) for w in worst], open(Path(__file__).resolve().parents[1] / "results" / "qlib_crosscheck_features.json", "w"), indent=1)
+import json; json.dump([dict(name=w[1], agree=w[0], coverage=w[4], ours_only=w[5]) for w in worst], open(Path(__file__).resolve().parents[1] / "archive" / "v1" / "results" / "qlib_crosscheck_features.json", "w"), indent=1)
 
 qex = q["return"] - q["bench"] - q["cost"]
 bt = {"fagent": ours_s, "qlib": {"ARR": round(float(risk(qex)["annualized_return"]), 4), "IR": round(float(risk(qex)["information_ratio"]), 4),
       "MDD": round(float(risk(qex)["max_drawdown"]), 4), "turnover": round(float(q["turnover"].mean()), 4)},
       "daily_return_corr": round(float(j["return"].corr(j["return_q"])), 5),
       "features": {"compared": len(worst), "agree_99pct": int(sum(w[0] >= 0.99 for w in worst))}}
-json.dump(bt, open(Path(__file__).resolve().parents[1] / "results" / "qlib_crosscheck.json", "w"), indent=1)
+json.dump(bt, open(Path(__file__).resolve().parents[1] / "archive" / "v1" / "results" / "qlib_crosscheck.json", "w"), indent=1)
 print(bt)

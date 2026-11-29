@@ -10,7 +10,7 @@ Combiners:
 Portfolio: top-50 / drop-5 daily, 5 / 15 bp, executed at the close of t+1 (main) and, for comparison with
 QuantaAlpha, at the open of t+1.
 
-    python -m fagent.report_v3 --out results_v3
+    python -m fagent.report_v3 --out archive/v3/results
 """
 from __future__ import annotations
 
@@ -146,7 +146,7 @@ def libraries() -> dict[str, dict[str, str]]:
     libs = {"Alpha20": alpha20(), "Alpha158": alpha158_full()}
     a158 = alpha158_full()
     for k, a in (("FAgent (LLM)", "llm"), ("Random", "random"), ("GP", "gp")):
-        p = Path(f"runs_v3/csi300_h1_{a}/state.json")
+        p = Path(f"archive/v3/runs/csi300_h1_{a}/state.json")
         if p.exists():
             st = json.loads(p.read_text())
             libs[k] = st["library"]
@@ -158,7 +158,7 @@ def libraries() -> dict[str, dict[str, str]]:
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default="results_v3")
+    ap.add_argument("--out", default="archive/v3/results")
     ap.add_argument("--data", default="~/.qlib/qlib_data/cn_data_recent")
     ap.add_argument("--cache", default=".cache/factors_v3")
     ap.add_argument("--combiners", nargs="*", default=["lgb_qlib", "lgb_tuned", "rolling", "ridge"])

@@ -1,4 +1,4 @@
-"""Portfolios of different sizes and quantile groups from saved test predictions (results_qa/preds/*.npz).
+"""Portfolios of different sizes and quantile groups from saved test predictions (results/lightgbm/preds/*.npz).
 
 For every saved prediction that matches the setting it reports, over the test period:
 
@@ -69,7 +69,7 @@ def topn_returns(score: pd.DataFrame, label: pd.DataFrame, ns, step: int = 1) ->
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
-    ap.add_argument("--out", default="results_qa")
+    ap.add_argument("--out", default="results/lightgbm")
     ap.add_argument("--pool", default="csi300")
     ap.add_argument("--start", default="2005-01-01")
     ap.add_argument("--label", default="close")

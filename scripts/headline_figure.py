@@ -1,6 +1,6 @@
 """Headline figure: test-period excess return of Alpha158 and Alpha158 + mined factors (LightGBM, 5 seeds).
 
-    python scripts/headline_figure.py   ->  results_qa/figures/headline.png
+    python scripts/headline_figure.py   ->  results/figures/headline.png
 """
 import json
 import re
@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-r = json.load(open("results_qa/results.json"))
+r = json.load(open("results/lightgbm/results.json"))
 
 
 def stats(name, setting):
@@ -49,5 +49,5 @@ for ax, (title, s, names) in zip(axes, panels):
 fig.suptitle("Test 2022-01 .. 2025-12: LightGBM on each library, top-50 TopkDropout, mean ± s.d. of 5 seeds",
              fontsize=10)
 fig.tight_layout()
-fig.savefig("results_qa/figures/headline.png", dpi=160)
+fig.savefig("results/figures/headline.png", dpi=160)
 print("saved")

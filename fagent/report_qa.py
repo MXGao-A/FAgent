@@ -1,4 +1,4 @@
-"""Evaluate factor libraries with QuantaAlpha's protocol (fagent.qa) and write results_qa/results.json.
+"""Evaluate factor libraries with QuantaAlpha's protocol (fagent.qa) and write results/lightgbm/results.json (results/linear/ for Ridge and Lasso).
 
     python -m fagent.report_qa --data ~/.qlib/qlib_data/cn_data_recent --tag ours --libs "QA Alpha158(20)" Alpha158
 """
@@ -21,18 +21,21 @@ from .report_v3 import libraries
 from .v3 import LOCKED_V3, SPLITS_V3
 
 
+HORIZON = {"close1": "1d", "open5": "5d"}          # v5 label name -> runs/csi1000_<horizon>/
+
+
 def all_libraries() -> dict[str, dict[str, str]]:
     libs = {"QA Alpha158(20)": QA_ALPHA20}
     libs.update(libraries())
     a158 = alpha158_full()
     for k, a in (("v4 LLM", "llm"), ("v4 Random", "random"), ("v4 GP", "gp")):
-        p = Path(f"runs_v4/csi300_{a}/state.json")
+        p = Path(f"runs/csi300_1d/{a}/state.json")
         if p.exists():
             st = json.loads(p.read_text())
             libs[k] = st["library"]                                   # Alpha158(20) seeds + mined (QuantaAlpha's set-up)
             mined = {n: e for n, e in st["library"].items() if st["origin"][n] != "seed"}
             libs[f"Alpha158 + {k}"] = a158 | {n: e for n, e in mined.items() if n not in a158}
-    snap = Path("runs_v4/csi300_llm/state_round11.json")              # QuantaAlpha-equal budget: 11 rounds x 30
+    snap = Path("runs/csi300_1d/llm/state_round11.json")              # QuantaAlpha-equal budget: 11 rounds x 30
     if snap.exists():
         st = json.loads(snap.read_text())
         libs["v4 LLM (round 11)"] = st["library"]
@@ -40,7 +43,7 @@ def all_libraries() -> dict[str, dict[str, str]]:
         libs["Alpha158 + v4 LLM (round 11)"] = a158 | {n: e for n, e in mined.items() if n not in a158}
     # v5: CSI 1000 (LLM 30 rounds x 30; GP 100 rounds x 200, also cut at 5 rounds = 1,000 candidates)
     for lab in ("close1", "open5"):
-        for k, run in ((f"v5 LLM {lab}", f"runs_v5/csi1000_{lab}_llm"), (f"v5 GP {lab}", f"runs_v5/csi1000_{lab}_big_gp")):
+        for k, run in ((f"v5 LLM {lab}", f"runs/csi1000_{HORIZON[lab]}/llm"), (f"v5 GP {lab}", f"runs/csi1000_{HORIZON[lab]}/gp")):
             p = Path(run) / "state.json"
             if not p.exists():
                 continue
@@ -88,7 +91,7 @@ def main(argv=None) -> None:
     ap.add_argument("--cache", default=None)
     ap.add_argument("--libs", nargs="*", default=None)
     ap.add_argument("--deal", default="open")
-    ap.add_argument("--out", default="results_qa")
+    ap.add_argument("--out", default="results/lightgbm")
     ap.add_argument("--seeds", nargs="*", type=int, default=[42])
     ap.add_argument("--pool", default="csi300")
     ap.add_argument("--start", default="2005-01-01")
