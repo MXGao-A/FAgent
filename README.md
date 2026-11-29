@@ -94,14 +94,26 @@ Alpha158 + LLM factors is best in all six cells. Rank IC rises from 0.034 (Alpha
   stocks trail the index by about 40% a year, while the top 10% beat it by only 8–14%. Most of the predictive power
   is in avoiding losers, which a long-only portfolio cannot fully use.
 
-### 5. Portfolio size (in progress)
+### 5. Portfolio size: chosen on validation, it does not beat the default
 
-`python -m fagent.quantiles` re-runs the backtest for top-k portfolios (k = 1 … 200) and score deciles from saved
-predictions, and `python -m fagent.select_k` measures how well 2021 (validation) metrics predict the test period and
-picks k from validation only (seed-averaged IR, smoothed across neighbouring k, penalised by seed spread). A first,
-single-seed look on CSI 1000 (1-day label) put Alpha158 with 20 holdings at 19.4% a year (IR 1.77) and GP factors
-with 30 at 18.1%, but holdings of 1–5 stocks swing from −68% to +21%. These numbers were read off the test period,
-so they are not a strategy result; the validation-based selection is being run now and will replace this paragraph.
+`python -m fagent.quantiles` re-runs the backtest for top-k portfolios (k = 1 … 200) and score deciles on both the
+2021 validation year and the test period, from saved predictions of every library and seed;
+`python -m fagent.select_k` ([output](results_qa/quantiles/selection.md)) measures how well validation predicts test
+and picks k from validation only, with a rule fixed in advance: seed-averaged validation IR, smoothed across
+neighbouring k, minus 0.5 × its spread across seeds.
+
+| CSI 1000 | Spearman of validation vs test IR (all cells) | same, within one k ≤ 30 | k chosen on validation (all libraries) | test excess / yr at that k | at k = 50 |
+|---|---:|---:|---:|---:|---:|
+| 1-day label | 0.38 | −0.28 … −0.01 | 30 | 14.7% (IR 1.48) | 14.2% (IR 1.53) |
+| 5-day label | 0.34 | −0.18 … 0.09 | 200 | 10.6% (IR 1.29) | 12.4% (IR 1.23) |
+
+Validation only says "do not hold very few stocks": among portfolios of the same size up to 30 names, a good 2021
+says nothing about 2022–2025. The k it picks is no better than the default 50, and the "about 20% with 20
+holdings" seen when browsing the test period is not something validation would have chosen. FAgent therefore keeps
+the fixed top-50 portfolio and does not tune k.
+
+Compounding instead of summing the daily excess returns changes little: Alpha158 + LLM factors on CSI 1000 (1-day)
+earns 16.0% a year compounded vs 15.3% summed, 82% over the four test years; the ranking of libraries is unchanged.
 
 ## How it works
 
