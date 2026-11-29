@@ -1,215 +1,209 @@
 <h1 align="center">FAgent</h1>
 
-<p align="center"><b>An LLM research agent that mines formulaic alpha factors for China A-shares, evaluated without look-ahead against Qlib's Alpha158 and a random-search control.</b></p>
+<p align="center"><b>An LLM research agent that mines formulaic alpha factors for China A-shares, evaluated on a locked
+2022–2025 test period against Alpha158, random search and genetic programming at equal budget.</b></p>
 
 <p align="center">
   <a href="https://github.com/MXGao-A/FAgent/actions/workflows/tests.yml"><img src="https://github.com/MXGao-A/FAgent/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <img src="https://img.shields.io/badge/python-3.12-blue" alt="python">
-  <img src="https://img.shields.io/badge/data-Qlib%20CN%20daily%2C%20CSI%20300-informational" alt="data">
+  <img src="https://img.shields.io/badge/data-A--share%20daily%202014--2026%2C%20CSI%20300%20%2F%20CSI%201000-informational" alt="data">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="license">
 </p>
 
-<p align="center"><img src="results/figures/test_excess_return.png" width="760" alt="Cumulative test-period excess return of four factor libraries"></p>
+<p align="center"><img src="results_qa/figures/headline.png" width="900" alt="Test-period excess return of Alpha158 and Alpha158 plus mined factors"></p>
 
-FAgent runs the research loop of Microsoft's [RD-Agent](https://github.com/microsoft/RD-Agent) factor scenario
-(hypothesis → factors → backtest → feedback → factor library). It uses the same data, universe, label, model and
-portfolio settings, but has no framework underneath: about 1,500 lines of plain Python (NumPy, pandas, LightGBM).
-From [FinCon](https://arxiv.org/abs/2407.06567) it keeps two ideas: the agent writes explicit feedback on its
-previous experiment, and it carries a short list of *research notes* from round to round and revises them as
-evidence comes in.
+FAgent is an LLM factor-mining loop in plain Python (NumPy, pandas, LightGBM, no Qlib at run time). Each round the
+model plans research directions, writes factors in a small expression language that cannot look ahead, and gets
+back screening results computed on 2019–2021 only. Accepted factors join a library; the library is then evaluated
+once, with [QuantaAlpha](https://arxiv.org/abs/2602.07085)'s protocol, on a test period the agent never saw.
 
-The question this repository answers honestly: **does an LLM proposing factors beat a random search of the same
-size, and does the improvement survive a test period the agent never saw?**
+The question it answers: **do factors proposed by an LLM add information that cheaper search methods do not find,
+and does that survive out of sample?** The answer below depends on the market, and the repository reports both
+sides.
 
 ## At a glance
 
 | | |
 |---|---|
-| Data | Qlib's public China A-share daily dataset (the one RD-Agent downloads), read directly from its binary files |
-| Universe | CSI 300 members on each day (point-in-time membership, no survivorship bias) |
-| Label | close(t+2) / close(t+1) − 1: decide after the close of t, trade at the close of t+1 |
-| Model | LightGBM with RD-Agent's / Qlib's fixed hyper-parameters, early stopping on validation |
-| Portfolio | Top 50, at most 5 replaced per day; 5 bp buy / 15 bp sell, min 5 yuan; no trading when suspended or at the price limit |
-| Periods | train 2008–2014 · validation 2015–2016 · **test 2017-01 to 2020-07 (locked during the search)** |
-| Search | 20 rounds × up to 3 factors, LLM agent vs random expressions from the same grammar, same acceptance rule |
-| LLM | Claude Opus 5.5, one stateless call per round; every prompt and reply saved in [`runs/llm/`](runs/llm) |
-| Check against Qlib | 127 of 157 Alpha158 features match Qlib value-for-value; backtest daily returns correlate 0.9998 with Qlib's |
+| Data | China A-share daily bars 2014–2026 ([chenditc/investment_data](https://github.com/chenditc/investment_data), Qlib binary format), point-in-time index membership |
+| Universes | CSI 300 (large caps) and CSI 1000 (small caps) |
+| Labels | **1-day:** close(t+2)/close(t+1) − 1, rebalance daily · **5-day:** close(t+5)/open(t+1) − 1, rebalance every 5 days |
+| Search | LLM: 30 rounds × 30 candidates (900) per market and label · controls: random search and GP with 900 candidates on CSI 300, GP with 200 per generation (1,000 so far) on CSI 1000 · screening on 2019–2021 only |
+| Evaluation | QuantaAlpha's protocol, re-implemented and checked: CSRankNorm features, LightGBM (Qlib benchmark parameters), train 2016–2020, valid 2021, **test 2022-01 to 2025-12** |
+| Portfolio | TopkDropout top 50 (5 swaps per day, or 10 per 5-day rebalance), trade at the next open, 5 / 15 bp costs, no trade at the price limit, excess return over the index |
+| Models | LightGBM (5 seeds), Ridge and Lasso (penalty chosen on 2021) on the same features |
+| Audit trail | Every prompt and model reply in `runs_v4/`, `runs_v5/`; every number in `results_qa*/results.json` |
 
 ## Results
 
-All numbers are on the **test period**: averages over 5 LightGBM seeds (± one standard deviation). ARR is the
-annualised excess return over the CSI 300 index after costs, IR its information ratio, and MDD the maximum drawdown
-of the excess return. Produced by `python -m fagent report`; raw numbers are in [`results/`](results).
+### 1. Replicating QuantaAlpha
 
-| Factor library | # factors | IC | Rank IC | Rank ICIR | ARR | IR | MDD |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Alpha20 (starting library) | 20 | 0.0310 ± 0.0008 | 0.0324 | 0.267 | 3.3% ± 1.2% | 0.38 | −13.1% |
-| Random search (+9 factors) | 29 | 0.0301 ± 0.0012 | 0.0315 | 0.258 | 3.6% ± 1.9% | 0.39 | −14.0% |
-| **FAgent LLM agent (+6 factors)** | 26 | **0.0342 ± 0.0018** | **0.0374** | **0.310** | **4.8% ± 1.8%** | **0.54** | −16.1% |
-| Alpha158 (Qlib, hand-designed) | 157 | 0.0485 ± 0.0016 | 0.0489 | 0.409 | 10.8% ± 2.3% | 1.24 | −9.6% |
+QuantaAlpha (arXiv 2602.07085) reports, on CSI 300 with 2022–2025 as test, IC 0.047, Rank IC 0.046, 4.68% annual
+excess return and IR 0.65 for its mined library. FAgent's library under the same protocol on local data:
 
-What this shows:
+| | IC (vs rank-normalised label) | Rank IC | Excess return / yr | IR |
+|---|---:|---:|---:|---:|
+| QuantaAlpha, as reported | 0.047 | 0.046 | 4.68% | 0.65 |
+| FAgent: Alpha158 + LLM factors (5 seeds) | 0.051 | 0.049 | 5.9% | 0.80 |
+| FAgent at QuantaAlpha's budget (11 rounds) | 0.046 | 0.044 | 5.2% | 0.76 |
 
-- **The agent's factors are better than random ones, and the gap shows up on unseen data.** Out of 34 factors the
-  LLM proposed, 85% kept the sign of their single-factor Rank IC from training to test, against 68% of 50 random
-  expressions. 18% had a test |Rank IC| above 0.02, against 8%. Starting from the same Alpha20 library, the agent's
-  library raised test IC from 0.031 to 0.034 and Rank ICIR from 0.27 to 0.31. The random library did not move.
-- **The excess-return gain is small and not robust.** +1.5 pp a year over Alpha20 is about one seed standard
-  deviation, and the 5-seed ensemble (figure above) ends level with random search.
-- **It does not reach Alpha158.** 157 hand-designed features remain clearly better than 20 + 6. Mining on top of
-  the full Alpha158, as RD-Agent's "Alpha158 Plus" setting does, is the obvious next experiment (see below).
-- **Validation gains mostly did not carry over.** The agent's library made +20% a year on validation but +4.8% on
-  test. Only 2 of 20 rounds were accepted, both in the first two rounds (short-term reversal / lottery-type, and
-  abnormal volume / low volatility). Later rounds often raised validation IC but not validation return, so they were
-  rejected. Selecting on a two-year validation window overfits, and the test lock is what makes this visible.
+QuantaAlpha's custom-factor path correlates predictions with the rank-normalised label, so that is the IC shown
+here; the IC against the raw label is lower (0.020) and is also in `results_qa/results.json`.
 
-<p align="center"><img src="results/figures/search_progress.png" width="720" alt="Best validation IC and excess return by round"></p>
+### 2. CSI 300: the LLM is clearly better than equal-budget search
 
-The accepted factors, all written by the agent in round 1 and 2:
+Annual excess return over CSI 300 on the test period, after costs (LightGBM: mean of 5 seeds).
 
-| Factor | Expression | Rank IC train / valid / test |
-|---|---|---|
-| REV5 | `-ts_sum(returns, 5)` | 0.052 / 0.052 / 0.028 |
-| VREV5 | `-ts_sum(returns * volume / (ts_mean(volume, 20) + 1e-12), 5)` | 0.044 / 0.052 / 0.027 |
-| MAXRET20 | `-ts_max(returns, 20)` | 0.010 / 0.034 / 0.011 |
-| DVOLZ20 | `-ts_zscore(log(dollar_volume + 1), 20)` | 0.023 / 0.026 / 0.017 |
-| ABVOL5 | `-log((ts_mean(volume, 5) + 1) / (ts_mean(volume, 60) + 1))` | 0.015 / 0.030 / 0.013 |
-| LOWVOL20 | `-ts_std(returns, 20)` | 0.007 / 0.028 / 0.010 |
+| Library | 1-day LightGBM | 1-day Ridge | 1-day Lasso | 5-day LightGBM | 5-day Ridge | 5-day Lasso |
+|---|---:|---:|---:|---:|---:|---:|
+| Alpha158 | 2.5% | 0.2% | −2.9% | 2.1% | 4.3% | 4.3% |
+| LLM factors alone | 3.8% | 5.3% | 4.7% | 4.5% | 5.2% | 5.9% |
+| Random search alone | 2.1% | | | 0.6% | | |
+| Genetic programming alone | 0.1% | | | 0.7% | | |
+| **Alpha158 + LLM factors** | **5.9%** | **5.7%** | **6.5%** | **5.3%** | **8.0%** | **7.8%** |
+| Alpha158 + random-search factors | 4.3% | 4.0% | 4.2% | 2.4% | 6.8% | 7.5% |
+| Alpha158 + GP factors | 1.7% | 2.5% | −4.5% | 1.8% | 2.6% | 4.9% |
 
-Every factor proposed, with its status and single-factor ICs, is in
-[`results/candidate_factors.csv`](results/candidate_factors.csv).
+Alpha158 + LLM factors is best in all six cells. Rank IC rises from 0.034 (Alpha158) to 0.049; random search reaches
+0.036 and GP 0.033. With 900 candidates, GP finds almost nothing that survives the 2022–2025 period in large caps.
+
+### 3. CSI 1000: much more alpha, and cheap search is about as good
+
+| Library | 1-day LightGBM | 1-day Ridge | 1-day Lasso | 5-day LightGBM | 5-day Ridge | 5-day Lasso |
+|---|---:|---:|---:|---:|---:|---:|
+| QuantaAlpha's Alpha158(20) seeds | 10.9% | 3.8% | 3.3% | 10.9% | 3.9% | 7.5% |
+| Alpha158 | 13.9% | 9.8% | 7.7% | 12.1% | 7.6% | 6.9% |
+| LLM factors alone | 12.3% | 7.0% | 6.3% | 11.8% | 5.3% | 7.8% |
+| GP factors alone (1,000 candidates) | 14.9% | 10.1% | 11.7% | 12.0% | 9.5% | 7.8% |
+| Alpha158 + LLM factors | **15.3%** | 7.5% | 7.7% | 12.6% | 11.1% | 11.9% |
+| Alpha158 + GP factors | 14.9% | **13.1%** | **12.1%** | **13.4%** | **11.2%** | **14.4%** |
+
+- The LLM library has the highest Rank IC throughout (0.065 vs 0.062 for GP on the 1-day label, 0.072 vs 0.064 on
+  the 5-day label), but this does not turn into more return: GP wins 5 of the 6 cells.
+- On the 5-day label, libraries containing LLM factors have larger drawdowns (about −18% vs −12%), which suggests
+  exposure to volatile small caps that the screening does not control.
+- LightGBM beats the linear combiners by 3–6 points here; on CSI 300 the gap is small.
+
+### 4. What this means
+
+- **Where signals are scarce (large caps), the LLM's economic priors matter**: it is the only method that adds
+  information to Alpha158 out of sample.
+- **Where signals are plentiful (small caps), brute-force search is enough**, and the LLM's factors need risk
+  control. A long-only CSI 1000 portfolio makes 12–15% a year over the index after costs here, not 20%.
+- **Decile analysis explains why long-only returns lag the IC.** On CSI 1000 (1-day label) the lowest-scored 10% of
+  stocks trail the index by about 40% a year, while the top 10% beat it by only 8–14%. Most of the predictive power
+  is in avoiding losers, which a long-only portfolio cannot fully use.
+
+### 5. Portfolio size (in progress)
+
+`python -m fagent.quantiles` re-runs the backtest for top-k portfolios (k = 1 … 200) and score deciles from saved
+predictions, and `python -m fagent.select_k` measures how well 2021 (validation) metrics predict the test period and
+picks k from validation only (seed-averaged IR, smoothed across neighbouring k, penalised by seed spread). A first,
+single-seed look on CSI 1000 (1-day label) put Alpha158 with 20 holdings at 19.4% a year (IR 1.77) and GP factors
+with 30 at 18.1%, but holdings of 1–5 stocks swing from −68% to +21%. These numbers were read off the test period,
+so they are not a strategy result; the validation-based selection is being run now and will replace this paragraph.
 
 ## How it works
 
 ```
-             ┌──────────── prompt: setting, expression language, library, history, notes ───────────┐
-             │                                                                                       ▼
-  ┌──────────┴──────────┐   ┌────────────────────────┐   ┌───────────────────────┐   ┌──────────────────────┐
-  │ factor library      │   │ LLM (one stateless     │   │ implement + check     │   │ evaluate (validation)│
-  │ (Alpha20 at start)  │◀──│ call): feedback, notes,│──▶│ parse, no look-ahead, │──▶│ LightGBM × 4 seeds,  │
-  │ + accepted factors  │   │ hypothesis, 1-3 factors│   │ dedup (corr ≥ 0.99)   │   │ top-50 backtest      │
-  └─────────────────────┘   └────────────────────────┘   └───────────────────────┘   └──────────┬───────────┘
-             ▲                     accept only if validation IC and ARR both improve            │
-             └──────────────────────────────────────────────────────────────────────────────────┘
+ round 1: diversified planning (10 directions)        later rounds: explore 4 · mutate 3 · crossover 3
+          │                                                        │
+          ▼                                                        ▼
+ ┌──────────────────────┐   ┌──────────────────────────┐   ┌───────────────────────────────────────────────┐
+ │ LLM: hypothesis +    │──▶│ parse in a whitelisted   │──▶│ screen on 2019-2021: |IC| ≥ 0.015, same sign  │
+ │ 3 factors per        │   │ expression language      │   │ each year, top-quintile (long-side) excess > 0│
+ │ direction            │   │ (no look-ahead possible) │   │ max |corr| with library < 0.7, family cap 4   │
+ └──────────▲───────────┘   └──────────────────────────┘   └──────────────────────┬────────────────────────┘
+            │       family table of the library + every number the screen used    │
+            └──────────────────────────────────────────────────────────────────────┘
 ```
 
-1. **Expression language** ([`fagent/dsl.py`](fagent/dsl.py)). Factors are formulas such as
-   `rank(ts_mean(returns, 5)) - rank(ts_std(returns, 60))`. They are parsed with Python's `ast` against a whitelist:
-   8 fields, 35 named operators plus arithmetic and comparisons, and windows that must be positive integer literals. A factor therefore cannot see the
-   future, and a test checks this by scrambling all data after day *t* and confirming nothing up to *t* changes.
-   Rolling windows skip suspended days, as Qlib's do. Cross-sectional operators only see index members.
-2. **Evaluation** ([`fagent/experiment.py`](fagent/experiment.py)).
-   - Each new factor gets its training and validation Rank IC and its correlation with the library.
-   - Library plus new factors is retrained with 4 seeds and backtested on validation.
-   - Acceptance needs validation IC **and** excess return to both improve. RD-Agent accepts any gain in annualised
-     return, which is looser.
-3. **Agent** ([`fagent/agent.py`](fagent/agent.py)). The prompt holds:
-   - the fixed setting;
-   - the language reference;
-   - the library and the best result so far;
-   - the agent's notes;
-   - the full history: hypotheses, factors, statuses and metrics;
-   - the previous round in detail.
-
-   The reply is JSON: feedback, notes (at most 8), hypothesis, reason and factors. The random arm uses the same
-   evaluation, with expressions sampled from the same grammar.
-4. **Final report** ([`fagent/report.py`](fagent/report.py)) is the only code allowed to unlock the test period.
-   `Workspace` raises an error if anything else asks for test data.
-
-### Rigour notes
-
-- **Same setting as RD-Agent, written from scratch.** [`scripts/qlib_reference_run.py`](scripts/qlib_reference_run.py)
-  runs the same Alpha158 + LightGBM + TopkDropout setup inside Qlib, and
-  [`scripts/crosscheck_qlib.py`](scripts/crosscheck_qlib.py) compares the two (results in
-  [`results/qlib_crosscheck.json`](results/qlib_crosscheck.json)).
-  - **Backtest:** fed Qlib's predictions, FAgent's simulator gives 8.37% excess return a year vs Qlib's 8.54%, with
-    identical max drawdown and a 0.99984 correlation of daily returns.
-  - **Features:** 127/157 Alpha158 features agree within 0.1% on at least 99% of samples. The other 30 (`CNT*`,
-    `IMAX/IMIN/IMXD`) differ because Qlib treats a comparison with a missing value as `False`, and its `IdxMax` uses
-    `np.argmax`, which returns the position of the first NaN. FAgent ignores missing values instead.
-  - **Scope:** Qlib is needed only for this optional check, never by FAgent itself.
-- **Stricter feedback than RD-Agent's default.** In RD-Agent's Qlib templates the IC and backtest shown to the LLM are
-  computed on the 2017–2020 segment that is also reported as the result
-  ([`conf_baseline.yaml`](https://github.com/microsoft/RD-Agent/blob/main/rdagent/scenarios/qlib/experiment/factor_template/conf_baseline.yaml):
-  the backtest starts at `test_start`). Here the agent only ever sees 2008–2016. A unit test checks that the prompt
-  contains no test-period year.
-- **Audit trail.** `runs/llm/prompts/round_XX.md` and `runs/llm/responses/round_XX.txt` are the exact text sent to
-  and returned by the model. `runs/*/state.json` holds every trial. The whole search can be replayed from these files
-  without calling a model.
+- **Expression language** ([`fagent/dsl.py`](fagent/dsl.py)): price-volume fields plus derived context fields
+  (board-specific limit-up/limit-down flags, suspension, listing age, market return and breadth, index return),
+  named time-series and cross-sectional operators, integer windows only. A test scrambles all data after day *t*
+  and checks that nothing up to *t* changes.
+- **Loop** ([`fagent/v4.py`](fagent/v4.py)), following QuantaAlpha's diversified planning and orthogonal mutation,
+  with three additions that came from diagnosing earlier versions: factor *families* (|corr| ≥ 0.5 with a family's
+  first member, at most 4 per family) so one template cannot flood the library; a *long-side* check, because a
+  long-only top-50 portfolio needs factors that pick winners, not only losers; and a compact family table as memory.
+- **Controls at equal budget**: random expressions from the same grammar, and genetic programming
+  (tournament selection, subtree crossover and mutation, 200 candidates per generation, gplearn-sized), screened by
+  the same rules.
+- **Evaluation** ([`fagent/qa.py`](fagent/qa.py), [`fagent/report_qa.py`](fagent/report_qa.py)): QuantaAlpha's
+  processors (Fillna → ProcessInf → CSRankNorm, labels re-ranked within each day on learn segments), LightGBM with
+  their parameters and early stopping on 2021, and their TopkDropout backtest. Ridge and Lasso use the same features.
+  `Workspace` refuses to return test-period data to anything except the final report.
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 38 tests, a few seconds
-python -m fagent demo               # offline end-to-end run on synthetic data (~5 s)
+python -m pytest -q                 # 47 tests
+python -m fagent demo               # offline end-to-end run on synthetic data
 ```
 
-Real data and the full pipeline:
+With data in `~/.qlib/qlib_data/cn_data_recent` (see `fagent/data.py` for the download link):
 
 ```bash
-python -m fagent download           # ~200 MB Qlib CN dataset -> ~/.qlib/qlib_data/cn_data
-python -m fagent baselines          # Alpha20 and Alpha158 on validation
-python -m fagent random --run runs/random --rounds 20
+# mining (LLM arm: write the prompt, get a reply from any chat model, evaluate it)
+python -m fagent.v4 init    --run runs_v5/csi1000_close1_llm --pool csi1000 --start 2014-01-01
+python -m fagent.v4 prompt  --run runs_v5/csi1000_close1_llm
+python -m fagent.v4 respond --run runs_v5/csi1000_close1_llm --file reply.json
+python -m fagent.v4 gp      --run runs_v5/csi1000_close1_big_gp --pool csi1000 --start 2014-01-01 \
+    --per-round 200 --all-fields --rounds 5
 
-# LLM agent, either fully automatic with an API key (ANTHROPIC_API_KEY or OPENAI_API_KEY; see fagent/llm.py) ...
-python -m fagent auto --run runs/llm --rounds 20
-# ... or by hand / with any chat model: write the prompt, paste the reply into a file, evaluate it
-python -m fagent prompt  --run runs/llm
-python -m fagent respond --run runs/llm --file reply.json
-
-python -m fagent report --runs runs/llm runs/random   # unlocks the test period: run it once, at the end
+# final evaluation (unlocks the test period)
+python -m fagent.report_qa --data ~/.qlib/qlib_data/cn_data_recent --tag ours --pool csi1000 --start 2014-01-01 \
+    --seeds 42 0 1 2 3 --libs Alpha158 "Alpha158 + v5 LLM close1"
+python -m fagent.report_qa ... --model ridge --out results_qa_linear      # linear combiners
+python scripts/qa_summary.py                                               # tables
 ```
-
-A round takes 0.5–6 minutes on 2 CPU cores, mostly LightGBM. Factor columns are cached in `.cache/`.
 
 ## Repository layout
 
 ```
 fagent/
-  data.py        reader for the Qlib binary files + synthetic market for tests
-  dsl.py         expression language: parser, whitelist, vectorised operators
-  alpha158.py    Alpha158 / Alpha20 written in the expression language
-  pipeline.py    sample table, robust z-score, LightGBM, IC, test-period lock
-  backtest.py    top-k / dropout simulation with A-share frictions (re-implements Qlib's)
-  experiment.py  one experiment: implement, dedup, evaluate, accept/reject
-  agent.py       prompts, reply parsing, LLM and random-search rounds
-  report.py      the single test-period evaluation, tables and figures
-  llm.py         tiny HTTP client for `auto` (Anthropic or OpenAI-compatible)
-runs/            the shipped search: state, prompts, verbatim model replies
-results/         test metrics, candidate factors, Qlib cross-check, figures
-scripts/         optional Qlib reference run and cross-check
-tests/           look-ahead, operator, backtest and agent-protocol tests
+  data.py, dsl.py          data reader, context fields, expression language
+  v4.py                    mining loop (LLM, random and GP arms); v2.py / v3.py: earlier loops it builds on
+  qa.py, report_qa.py      QuantaAlpha evaluation protocol, LightGBM / Ridge / Lasso, final report
+  quantiles.py, select_k.py  top-k and decile analysis; validation-vs-test correlation and choice of k
+  backtest.py, pipeline.py TopkDropout simulator with A-share frictions; sample table and test-period lock
+runs_v4/, runs_v5/         CSI 300 / CSI 1000 searches: state, ledgers, prompts, verbatim model replies
+results_qa/, results_qa_linear/   all evaluation results (LightGBM; Ridge and Lasso), figures, quantile analysis
+results/, results_v2/, results_v3/, runs/, runs_v2/, runs_v3/   earlier versions (see below)
 ```
+
+## Earlier versions
+
+- **v1** (`runs/`, `results/`): RD-Agent-style loop on the public Qlib dataset (test 2017–2020). LLM factors beat
+  random search at the factor level (85% vs 68% kept their IC sign out of sample) but the library stayed below
+  Alpha158. The FAgent backtest was checked against Qlib itself: daily returns correlate 0.9998.
+- **v2 / v3** (`runs_v2/`, `runs_v3/`, `PREREGISTRATION_V3.md`): moved to 2016–2026 data and QuantaAlpha's test
+  window, added GP and random controls and a pre-registered evaluation plan. Diagnosing v3 (one template filling the
+  library, factors with signal only on the short side) led to the v4 design above.
 
 ## Status and limitations
 
-- **One run of one model.** 20 rounds with Claude Opus 5.5, one random-search run, one data split. The difference
-  between the LLM and random libraries on test return is within seed noise; the difference in factor quality is
-  clearer but rests on 34 vs 50 factors.
-- **How the model was called.** The shipped run came from stateless calls made inside a Claude session. Each call
-  could read only that round's prompt file and was told not to browse. No API was used; `fagent/llm.py` is there
-  for anyone who wants to rerun it through an API.
-- **Training-data contamination cannot be ruled out.** The model's training data covers 2017–2020, so general
-  knowledge of what worked in A-shares then may leak in, even though no test data is ever shown. This applies to
-  every LLM factor-mining study on historical data, including RD-Agent's.
-- **Data.** The public Qlib dataset ends in September 2020 and is community-collected. `vwap` is approximated by
-  (high + low + close) / 3.
-- **Not modelled:** slippage, market impact and borrow (the portfolio is long-only).
-- **The test period has now been used once.** Any further design change judged on it would no longer be
-  out-of-sample. A natural next step is to start the agent from the full Alpha158 library.
-- **History.** Earlier versions of this repository held an unfinished, never-run FinCon reproduction that relied on
-  licensed news, filings and audio data and used placeholder random text in their place. It was replaced by this
-  project in November 2026 and remains in the git history. The rebuild was done with Claude (Anthropic) as a coding
-  assistant.
+- **One search per arm and market.** Seed variation covers the model, not the search. GP has been run to 1,000 of a
+  planned 20,000 candidates per label; the full run is pending and may change the CSI 1000 comparison.
+- **The test period has been used.** It was locked during every search, but these results have now been read, so any
+  design change judged on them is no longer out of sample. A clean window from 2026 onward is kept for that.
+- **Training-data contamination cannot be ruled out**: the model's training data overlaps 2022–2025. No test data is
+  ever shown, but general knowledge of what worked may leak in. This affects every LLM factor-mining study on
+  historical data.
+- **Backtest simplifications** (as in QuantaAlpha / Qlib): one ±9.5% price-limit rule for all boards, no slippage or
+  market impact, excess return without hedging cost, annualised by summing daily excess returns × 238.
+- **Data** is community-collected; `vwap` is approximated where missing.
+- **How the model was called.** Replies came from stateless calls to Claude (Anthropic) made inside a Claude session,
+  one per round, each seeing only that round's prompt. The code was written with Claude as a coding assistant.
 
 ## References
 
-- Microsoft RD-Agent, <https://github.com/microsoft/RD-Agent>; *R&D-Agent-Quant: A Multi-Agent Framework for Data-Centric Factors and Model Joint Optimization*, arXiv:2505.15155 (2025)
-- Yu et al., *FinCon: A Synthesized LLM Multi-Agent System with Conceptual Verbal Reinforcement*, NeurIPS 2024, arXiv:2407.06567
+- QuantaAlpha, arXiv:2602.07085, <https://github.com/QuantaAlpha/QuantaAlpha> (protocol and Alpha158(20) seeds re-implemented in `fagent/qa.py`)
+- Microsoft RD-Agent, <https://github.com/microsoft/RD-Agent>; R&D-Agent-Quant, arXiv:2505.15155 (2025)
 - *AlphaAgent: LLM-Driven Alpha Mining with Regularized Exploration*, arXiv:2502.16789 (2025)
-- *Alpha-GPT: Human-AI Interactive Alpha Mining*, arXiv:2308.00016 (2023)
-- Yang et al., *Qlib: An AI-oriented Quantitative Investment Platform*, arXiv:2009.11189 (2020); dataset via `qlib.run.get_data`
+- Yang et al., *Qlib: An AI-oriented Quantitative Investment Platform*, arXiv:2009.11189 (2020)
+- gplearn, <https://github.com/trevorstephens/gplearn>
 
 ## License
 
