@@ -75,6 +75,9 @@ def libraries(pool: str, horizon: str, runs: Path = Path("runs")) -> dict[str, d
         add("Random", _arm_library(base / "random"))
         add("GP", _arm_library(base / "gp"))
         add("LLM (round 11)", _arm_library(base / "llm", snapshot="state_round11.json"))
+        for arm in ("LLM", "Random", "GP"):                 # marginal-value rule (fagent.marginal)
+            add(f"{arm} (marginal)", _arm_library(base / arm.lower(), snapshot="state_marginal.json"))
+            add(f"{arm} (marginal, strict)", _arm_library(base / arm.lower(), snapshot="state_marginal_strict.json"))
     else:
         for h in config.HORIZONS:
             base = runs / f"{pool}_{h}"
@@ -83,6 +86,9 @@ def libraries(pool: str, horizon: str, runs: Path = Path("runs")) -> dict[str, d
             add(f"GP{tag}", _arm_library(base / "gp", max_round=5))
             if h == horizon:
                 add("LLM (round 11)", _arm_library(base / "llm", snapshot="state_round11.json"))
+                for arm in ("LLM", "GP"):                   # marginal-value rule; GP already cut at 5 rounds
+                    add(f"{arm} (marginal)", _arm_library(base / arm.lower(), snapshot="state_marginal.json"))
+                    add(f"{arm} (marginal, strict)", _arm_library(base / arm.lower(), snapshot="state_marginal_strict.json"))
     return libs
 
 
