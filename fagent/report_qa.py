@@ -59,14 +59,15 @@ def all_libraries() -> dict[str, dict[str, str]]:
     return libs
 
 
-def pred_path(out: Path, key: str) -> Path:
-    """Test-period predictions of one result key: <out>/preds/<md5 of key>.npz (the key is stored inside)."""
-    return out / "preds" / (hashlib.md5(key.encode()).hexdigest()[:16] + ".npz")
+def pred_path(out: Path, key: str, segment: str = "test") -> Path:
+    """Predictions of one result key: <out>/preds/<md5 of key>.npz for the test period, <md5>_valid.npz for the
+    validation year (the key is stored inside)."""
+    return out / "preds" / (hashlib.md5(key.encode()).hexdigest()[:16] + ("" if segment == "test" else f"_{segment}") + ".npz")
 
 
 def save_pred(out: Path, key: str, ws, pred: np.ndarray, segment: str = "test") -> Path:
     f = ws.to_frame(pred, segment)
-    p = pred_path(out, key)
+    p = pred_path(out, key, segment)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.parent / f"{p.stem}.{os.getpid()}.tmp.npz"
     np.savez_compressed(tmp, key=key, score=f.to_numpy(np.float32),
@@ -97,7 +98,7 @@ def main(argv=None) -> None:
     ap.add_argument("--ndrop", type=int, default=5)
     ap.add_argument("--model", default="lgb", choices=["lgb", "ridge", "lasso"])
     ap.add_argument("--backfill-preds", action="store_true",
-                    help="re-predict finished results whose saved test prediction is missing")
+                    help="re-predict finished results whose saved test or validation prediction is missing")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -117,7 +118,7 @@ def main(argv=None) -> None:
             key = f"{args.tag}|{name}|{args.deal}" + setting + ("" if seed == 42 else f"|seed{seed}") + \
                 ("" if args.model == "lgb" else f"|{args.model}")
             done = key in res and "IC_ranklabel" in res[key]["test"]
-            if done and (not args.backfill_preds or pred_path(out, key).exists()):
+            if done and (not args.backfill_preds or (pred_path(out, key).exists() and pred_path(out, key, "valid").exists())):
                 continue
             if args.model == "lgb":
                 pred, it = qa_predict(ws, lib, params=dict(seed=seed))
@@ -125,6 +126,7 @@ def main(argv=None) -> None:
                 pred, it = linear_predict(ws, lib, args.model)
             ws.unlocked.add("test")                      # this is the final report: the test period is read here
             save_pred(out, key, ws, pred)
+            save_pred(out, key, ws, pred, "valid")
             if done:                                     # backfill of the predictions only; the metrics are unchanged
                 print(key, "prediction saved", flush=True)
                 continue

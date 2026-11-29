@@ -11,7 +11,7 @@ For every saved prediction that matches the setting it reports, over the test pe
     python -m fagent.quantiles --data ~/.qlib/qlib_data/cn_data_recent --pool csi1000 --start 2014-01-01 \
         --label close --horizon 1 --every 1 --ndrop 5 --match "Alpha158 + v5"
 
-Writes <out>/quantiles/summary.json (merged), and per prediction a CSV of daily excess returns after costs per k.
+Writes <out>/quantiles/summary.json (merged; {key: {"valid": ..., "test": ...}}), and per prediction a CSV of daily excess returns after costs per k.
 """
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def main(argv=None) -> None:
 
     preds = []
     for p in sorted((out / "preds").glob("*.npz")):
-        if ".tmp." in p.name:
+        if ".tmp." in p.name or p.stem.endswith("_valid"):
             continue
         key = str(np.load(p)["key"])
         base = re.sub(r"(\|seed\d+)?(\|ridge|\|lasso)?$", "", key)
@@ -105,40 +105,52 @@ def main(argv=None) -> None:
     ws = Workspace(data.load_qlib(root, args.pool, start=args.start), splits, cache_dir=f".cache/quantiles_{args.pool}",
                    threads=2, horizon=args.horizon, locked=LOCKED_V3, label=args.label)
     ws.unlocked.add("test")
-    label = ws.to_frame(ws.label, "test")
+    labels = {seg: ws.to_frame(ws.label, seg) for seg in ("valid", "test")}
 
     qdir = out / "quantiles"
     qdir.mkdir(parents=True, exist_ok=True)
     summary_path = qdir / "summary.json"
     for p in preds:
-        key, score = load_pred(p)
-        score = score.reindex(columns=ws.panel.stocks)
-        res = {"topk": {}, "topn_nocost": {}, "groups": {}}
-        daily = {}
-        for k in args.topk:
-            nd = max(1, round(k * args.ndrop / 50))
-            rep = topk_dropout(score, ws.panel, topk=k, n_drop=nd, deal=args.deal, every=args.every)
-            ex = rep["return"] - rep["bench"] - rep["cost"]
-            daily[f"top{k}"] = ex
-            r = risk(ex)
-            res["topk"][k] = {"n_drop": nd, "ARR": r["annualized_return"], "IR": r["information_ratio"],
-                              "MDD": r["max_drawdown"], "ARR_no_cost": risk(rep["return"] - rep["bench"])["annualized_return"],
-                              "turnover": float(rep["turnover"].mean())}
-        ann = DAYS_PER_YEAR / args.horizon
-        tn = topn_returns(score, label, args.topk, step=args.horizon)
-        res["topn_nocost"] = {int(n): float(tn[n].mean() * ann) for n in tn.columns}
-        g = group_returns(score, label, step=args.horizon)
-        res["groups"] = {c: float(g[c].mean() * ann) for c in g.columns}
-        res["groups"]["G10-G1"] = res["groups"]["G10"] - res["groups"]["G1"]
-        pd.DataFrame(daily).to_csv(qdir / f"{p.stem}_daily.csv", float_format="%.6g")
+        entry = {}
+        for seg in ("valid", "test"):
+            sp = p if seg == "test" else p.with_name(p.stem + "_valid.npz")
+            if not sp.exists():
+                continue
+            key, score = load_pred(sp)
+            entry[seg] = analyse(score.reindex(columns=ws.panel.stocks), labels[seg], ws.panel, args,
+                                 daily_csv=qdir / f"{p.stem}{'' if seg == 'test' else '_valid'}_daily.csv")
         cur = json.loads(summary_path.read_text()) if summary_path.exists() else {}
-        cur[key] = res
+        cur[key] = entry
         tmp = qdir / f"summary.json.{os.getpid()}"
         tmp.write_text(json.dumps(cur, indent=1, default=float))
         os.replace(tmp, summary_path)
         print(key)
-        print("  TopkDropout ARR:", "  ".join(f"top{k} {v['ARR']:.1%}" for k, v in res["topk"].items()))
-        print("  groups (excess, no cost):", "  ".join(f"{c} {v:.1%}" for c, v in res["groups"].items()), flush=True)
+        for seg, res in entry.items():
+            print(f"  {seg:5s} TopkDropout ARR:", "  ".join(f"top{k} {v['ARR']:.1%}" for k, v in res["topk"].items()),
+                  flush=True)
+
+
+def analyse(score: pd.DataFrame, label: pd.DataFrame, panel, args, daily_csv: Path | None = None) -> dict:
+    res = {"topk": {}, "topn_nocost": {}, "groups": {}}
+    daily = {}
+    for k in args.topk:
+        nd = max(1, round(k * args.ndrop / 50))
+        rep = topk_dropout(score, panel, topk=k, n_drop=nd, deal=args.deal, every=args.every)
+        ex = rep["return"] - rep["bench"] - rep["cost"]
+        daily[f"top{k}"] = ex
+        r = risk(ex)
+        res["topk"][k] = {"n_drop": nd, "ARR": r["annualized_return"], "IR": r["information_ratio"],
+                          "MDD": r["max_drawdown"], "ARR_no_cost": risk(rep["return"] - rep["bench"])["annualized_return"],
+                          "turnover": float(rep["turnover"].mean())}
+    ann = DAYS_PER_YEAR / args.horizon
+    tn = topn_returns(score, label, args.topk, step=args.horizon)
+    res["topn_nocost"] = {int(n): float(tn[n].mean() * ann) for n in tn.columns}
+    g = group_returns(score, label, step=args.horizon)
+    res["groups"] = {c: float(g[c].mean() * ann) for c in g.columns}
+    res["groups"]["G10-G1"] = res["groups"]["G10"] - res["groups"]["G1"]
+    if daily_csv is not None:
+        pd.DataFrame(daily).to_csv(daily_csv, float_format="%.6g")
+    return res
 
 
 if __name__ == "__main__":
