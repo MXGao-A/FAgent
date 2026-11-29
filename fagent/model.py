@@ -45,6 +45,12 @@ def feature(col: np.ndarray, day: np.ndarray) -> np.ndarray:
 
 def lgb_predict(ws, lib: dict[str, str], segments=("valid", "test"), params: dict | None = None) -> tuple[np.ndarray, int]:
     """Train on 2016-2020, early-stop on 2021, predict ``segments``. Returns (prediction per sample row, best iteration)."""
+    return lgb_fit_predict(ws, lib, ws.segment["train"], ws.segment["valid"], [ws.segment[s] for s in segments], params)
+
+
+def lgb_fit_predict(ws, lib: dict[str, str], train: np.ndarray, valid: np.ndarray, predict: list[np.ndarray],
+                    params: dict | None = None) -> tuple[np.ndarray, int]:
+    """Fit LightGBM on the ``train`` rows, early-stop on the ``valid`` rows, predict the rows in each ``predict`` mask."""
     import lightgbm as lgb
     day = ws.day
     lab = ws.label.astype(np.float64)
@@ -65,21 +71,56 @@ def lgb_predict(ws, lib: dict[str, str], segments=("valid", "test"), params: dic
         return x, rows[keep]
 
     p = dict(LGB_PARAMS, num_threads=ws.threads, **(params or {}))
-    x, r = block(ws.segment["train"], True)
+    x, r = block(train, True)
     dtr = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), params=p, free_raw_data=True).construct()   # params: same binning as lgb.train
     del x
-    x, r = block(ws.segment["valid"], True)
+    x, r = block(valid, True)
     dva = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), reference=dtr, params=p, free_raw_data=True).construct()
     del x
     booster = lgb.train(p, dtr, num_boost_round=LGB_ROUNDS, valid_sets=[dtr, dva], valid_names=["train", "valid"],
                         callbacks=[lgb.early_stopping(LGB_EARLY_STOP, verbose=False)])
     del dtr, dva
     pred = np.full(len(day), np.nan)
-    for s in segments:                                  # inference: infer processors only, every row of the day
-        x, r = block(ws.segment[s], False)
+    for m in predict:                                   # inference: infer processors only, every row of the day
+        x, r = block(m, False)
         pred[r] = booster.predict(x, num_iteration=booster.best_iteration)
         del x
     return pred, int(booster.best_iteration)
+
+
+def rolling_masks(ws, embargo: int, first_train: str = "2016-01-01") -> list[tuple[int, np.ndarray, np.ndarray, np.ndarray]]:
+    """Walk-forward plan over the test period: for each test year Y, train on [first_train, end of Y-2], early-stop on
+    year Y-1, predict year Y. The last ``embargo`` trading days of the training and of the validation block are
+    dropped, so no label used for fitting reaches into the next block."""
+    dates = ws.dates[ws.day]
+    test = ws.segment["test"]
+    years = sorted(set(dates[test].year))
+    tdays = ws.dates
+
+    def upto(end: pd.Timestamp) -> pd.Timestamp:          # the trading day `embargo` days before the first day after `end`
+        i = tdays.searchsorted(end, "right") - embargo
+        return tdays[max(i - 1, 0)]
+
+    plan = []
+    for y in years:
+        tr_end, va_end = pd.Timestamp(f"{y - 2}-12-31"), pd.Timestamp(f"{y - 1}-12-31")
+        train = (dates >= pd.Timestamp(first_train)) & (dates <= upto(tr_end))
+        valid = (dates >= pd.Timestamp(f"{y - 1}-01-01")) & (dates <= upto(va_end))
+        pred = test & (dates.year == y)
+        plan.append((y, np.asarray(train), np.asarray(valid), np.asarray(pred)))
+    return plan
+
+
+def lgb_rolling_predict(ws, lib: dict[str, str], embargo: int, params: dict | None = None) -> tuple[np.ndarray, dict]:
+    """Walk-forward LightGBM: one model per test year (see ``rolling_masks``). Returns the stitched test prediction and
+    the best iteration of each yearly model."""
+    pred = np.full(len(ws.day), np.nan)
+    iters = {}
+    for y, train, valid, test in rolling_masks(ws, embargo):
+        p, it = lgb_fit_predict(ws, lib, train, valid, [test], params)
+        pred[test] = p[test]
+        iters[y] = it
+    return pred, iters
 
 
 def evaluate_prediction(ws, pred: np.ndarray, segment: str = "test", deal: str = "open", every: int = 1, n_drop: int = 5) -> dict:

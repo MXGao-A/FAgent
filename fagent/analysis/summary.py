@@ -47,7 +47,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="python -m fagent summary")
     ap.add_argument("--pool", choices=sorted(config.POOL_START))
     ap.add_argument("--horizon", choices=sorted(config.HORIZONS))
-    ap.add_argument("--model", default=None, choices=["lgb", "ridge", "lasso"])
+    ap.add_argument("--model", default=None, choices=["lgb", "lgb_rolling", "ridge", "lasso"])
     ap.add_argument("--data", default="local")
     args = ap.parse_args(argv)
     df = table(load_metrics(), args.data)

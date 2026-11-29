@@ -9,6 +9,7 @@ portfolio analyses (fagent.analysis) never need to retrain.
 
     python -m fagent evaluate --pool csi1000 --horizon 1d --libs Alpha158 "Alpha158 + LLM" --seeds 42 0 1 2 3
     python -m fagent evaluate --pool csi300 --horizon 5d --model ridge
+    python -m fagent evaluate --pool csi1000 --horizon 1d --model lgb_rolling --libs "Alpha158 + LLM"   # walk-forward
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ import pandas as pd
 
 from . import config
 from .factor_sets import ALPHA158_20, alpha158_full
-from .model import evaluate_prediction, lgb_predict, linear_predict
+from .model import evaluate_prediction, lgb_predict, lgb_rolling_predict, linear_predict
 from .workspace import make_workspace
 
 RESULTS = Path("results")
@@ -87,7 +88,7 @@ def libraries(pool: str, horizon: str, runs: Path = Path("runs")) -> dict[str, d
 
 # --------------------------------------------------------------------------- keys and stored predictions
 def result_key(data: str, pool: str, horizon: str, library: str, model: str, seed: int | None = None) -> str:
-    return f"{data}|{pool}|{horizon}|{library}|{model}" + (f"|seed{seed}" if model == "lgb" else "")
+    return f"{data}|{pool}|{horizon}|{library}|{model}" + (f"|seed{seed}" if model.startswith("lgb") else "")
 
 
 def parse_key(key: str) -> dict:
@@ -134,13 +135,18 @@ def store_metrics(key: str, value: dict, path: Path = METRICS) -> None:
 # --------------------------------------------------------------------------- one evaluation
 def evaluate_library(ws, lib: dict[str, str], horizon: config.Horizon, model: str = "lgb", seed: int = 42) -> tuple[np.ndarray, dict]:
     """Fit, predict validation and test, and compute the test metrics (unlocks the test period)."""
-    if model == "lgb":
-        pred, it = lgb_predict(ws, lib, params=dict(seed=seed))
-    else:
-        pred, it = linear_predict(ws, lib, model)
     ws.unlock("test")
+    if model == "lgb_rolling":                  # walk-forward: one model per test year, embargo between blocks
+        pred, it = lgb_rolling_predict(ws, lib, embargo=horizon.days + 1, params=dict(seed=seed))
+        valid = None
+    else:
+        if model == "lgb":
+            pred, it = lgb_predict(ws, lib, params=dict(seed=seed))
+        else:
+            pred, it = linear_predict(ws, lib, model)
+        valid = ws.ic(pred, "valid")
     m = evaluate_prediction(ws, pred, "test", "open", every=horizon.every, n_drop=horizon.n_drop)
-    return pred, {"n_factors": len(lib), "best_iteration": it, "valid": ws.ic(pred, "valid"), "test": m}
+    return pred, {"n_factors": len(lib), "best_iteration": it, "valid": valid, "test": m}
 
 
 def main(argv=None) -> None:
@@ -148,7 +154,7 @@ def main(argv=None) -> None:
     ap.add_argument("--pool", default="csi300", choices=sorted(config.POOL_START))
     ap.add_argument("--horizon", default="1d", choices=sorted(config.HORIZONS))
     ap.add_argument("--libs", nargs="*", default=None, help="default: every library")
-    ap.add_argument("--model", default="lgb", choices=["lgb", "ridge", "lasso"])
+    ap.add_argument("--model", default="lgb", choices=["lgb", "lgb_rolling", "ridge", "lasso"])
     ap.add_argument("--seeds", nargs="*", type=int, default=list(SEEDS))
     ap.add_argument("--data", default="local", choices=sorted(DATA_SOURCES))
     ap.add_argument("--redo", action="store_true", help="recompute results that already exist")
@@ -161,13 +167,14 @@ def main(argv=None) -> None:
     for name, lib in libraries(args.pool, args.horizon).items():
         if args.libs and name not in args.libs:
             continue
-        for seed in (args.seeds if args.model == "lgb" else [None]):
+        for seed in (args.seeds if args.model.startswith("lgb") else [None]):
             key = result_key(args.data, args.pool, args.horizon, name, args.model, seed)
             if key in done and not args.redo:
                 continue
             pred, res = evaluate_library(ws, lib, hz, args.model, seed if seed is not None else 42)
             save_pred(key, ws, pred)
-            save_pred(key, ws, pred, "valid")
+            if args.model != "lgb_rolling":
+                save_pred(key, ws, pred, "valid")
             store_metrics(key, res)
             m = res["test"]
             print(f"{key}  factors={len(lib)}  test Rank IC {m['RankIC']:.4f}  excess {m['ARR']:.2%}/yr  IR {m['IR']:.2f}",
