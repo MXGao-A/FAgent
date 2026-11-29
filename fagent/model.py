@@ -210,3 +210,43 @@ def linear_predict(ws, lib: dict[str, str], model: str, segments=("valid", "test
         pred[rs] = (xs - mu.astype(np.float32)) @ w.astype(np.float32)
         del xs
     return pred, {"penalty": a, "scan": scan, "nonzero": int((np.abs(w) > 0).sum())}
+
+
+def _rank_ic(ws, pred: np.ndarray, mask: np.ndarray) -> float:
+    """Mean daily Rank IC of ``pred`` over the rows in ``mask`` (same computation as Workspace.daily_ic)."""
+    m = mask & np.isfinite(pred) & np.isfinite(ws.label)
+    day = ws.day[m]
+    g = pd.DataFrame({"a": pred[m].astype(float), "b": ws.label[m].astype(float)}).groupby(day)
+    return float(corr_by_day(g["a"].rank().to_numpy(), g["b"].rank().to_numpy(), day, ws.dates).mean())
+
+
+def linear_rolling_predict(ws, lib: dict[str, str], model: str, embargo: int) -> tuple[np.ndarray, dict]:
+    """Walk-forward Ridge / Lasso: per test year, fit on the training block, choose the penalty by Rank IC on the
+    validation year, predict the test year (blocks as in ``rolling_masks``)."""
+    exprs = list(lib.values())
+    out = np.full(len(ws.day), np.nan)
+    info = {}
+    for yr, train, valid, test in rolling_masks(ws, embargo):
+        x, r = _block(ws, exprs, train, True)
+        y = cs_rank_norm(ws.label[r].astype(float), ws.day[r]).astype(np.float64)
+        n = len(y)
+        mu = x.mean(axis=0, dtype=np.float64)
+        G = (x.T @ x).astype(np.float64) / n - np.outer(mu, mu)
+        b = (x.T @ y) / n - mu * y.mean()
+        del x
+        xv, rv = _block(ws, exprs, valid, False)
+        grid = RIDGE_GRID if model == "ridge" else LASSO_GRID
+        best, w_prev = None, None
+        for a in grid:
+            w = np.linalg.solve(G + a * np.eye(len(b)), b) if model == "ridge" else (w_prev := _lasso_cd(G, b, a, w_prev))
+            pred = np.full(len(ws.day), np.nan)
+            pred[rv] = (xv - mu.astype(np.float32)) @ w.astype(np.float32)
+            ic = _rank_ic(ws, pred, valid)
+            if best is None or ic > best[1]:
+                best = (a, ic, w)
+        del xv
+        a, _, w = best
+        xs, rs = _block(ws, exprs, test, False)
+        out[rs] = (xs - mu.astype(np.float32)) @ w.astype(np.float32)
+        info[yr] = {"penalty": a, "nonzero": int((np.abs(w) > 0).sum())}
+    return out, info

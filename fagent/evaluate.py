@@ -24,7 +24,7 @@ import pandas as pd
 
 from . import config
 from .factor_sets import ALPHA158_20, alpha158_full
-from .model import evaluate_prediction, lgb_predict, lgb_rolling_predict, linear_predict
+from .model import evaluate_prediction, lgb_predict, lgb_rolling_predict, linear_predict, linear_rolling_predict
 from .workspace import make_workspace
 
 RESULTS = Path("results")
@@ -139,6 +139,9 @@ def evaluate_library(ws, lib: dict[str, str], horizon: config.Horizon, model: st
     if model == "lgb_rolling":                  # walk-forward: one model per test year, embargo between blocks
         pred, it = lgb_rolling_predict(ws, lib, embargo=horizon.days + 1, params=dict(seed=seed))
         valid = None
+    elif model in ("ridge_rolling", "lasso_rolling"):
+        pred, it = linear_rolling_predict(ws, lib, model.split("_")[0], embargo=horizon.days + 1)
+        valid = None
     else:
         if model == "lgb":
             pred, it = lgb_predict(ws, lib, params=dict(seed=seed))
@@ -154,7 +157,7 @@ def main(argv=None) -> None:
     ap.add_argument("--pool", default="csi300", choices=sorted(config.POOL_START))
     ap.add_argument("--horizon", default="1d", choices=sorted(config.HORIZONS))
     ap.add_argument("--libs", nargs="*", default=None, help="default: every library")
-    ap.add_argument("--model", default="lgb", choices=["lgb", "lgb_rolling", "ridge", "lasso"])
+    ap.add_argument("--model", default="lgb", choices=["lgb", "lgb_rolling", "ridge", "lasso", "ridge_rolling", "lasso_rolling"])
     ap.add_argument("--seeds", nargs="*", type=int, default=list(SEEDS))
     ap.add_argument("--data", default="local", choices=sorted(DATA_SOURCES))
     ap.add_argument("--redo", action="store_true", help="recompute results that already exist")
@@ -173,7 +176,7 @@ def main(argv=None) -> None:
                 continue
             pred, res = evaluate_library(ws, lib, hz, args.model, seed if seed is not None else 42)
             save_pred(key, ws, pred)
-            if args.model != "lgb_rolling":
+            if not args.model.endswith("_rolling"):
                 save_pred(key, ws, pred, "valid")
             store_metrics(key, res)
             m = res["test"]
