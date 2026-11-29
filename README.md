@@ -221,9 +221,15 @@ archive/                 earlier versions: code, searches, results, pre-registra
 - **One search per arm and market.** Seed variation covers the model, not the search. On CSI 1000 the GP library
   used here is cut at 1,000 candidates, matching the LLM's 900; GP was continued further but those larger libraries
   were not evaluated.
-- **The test period has been used.** It was locked during every search, but these results have now been read, so any
-  design change judged on them is no longer out of sample. The current libraries have not been evaluated after 2025
+- **The test period has been used.** It was locked during every search, but these results have now been read many
+  times, so any design change judged on them is no longer strictly out of sample. The current libraries have not been evaluated after 2025
   (an earlier version's libraries were, see `archive/`), so 2026 data remains available as a later check.
+- **The validation year is short.** 2021 alone early-stops LightGBM and picks the linear penalty, and 2021 is also
+  one of the three screening years. One year is too short to tune anything at the portfolio level, so the portfolio
+  is fixed at 50 holdings.
+- **Screening touches the first days of 2022.** The labels of the last 1-2 trading days of 2021 (4-5 for the 5-day
+  label) use prices from early January 2022; the effect is in the third decimal of a yearly Rank IC (see
+  `runs/README.md`). A gap of a few days between periods would remove it.
 - **Training-data contamination cannot be ruled out**: the model's training data overlaps 2022–2025. No test data is
   ever shown, but general knowledge of what worked may leak in. This affects every LLM factor-mining study on
   historical data.
