@@ -1,6 +1,6 @@
 import numpy as np
 
-from fagent.qa import cs_rank_norm, qa_feature
+from fagent.model import cs_rank_norm, feature
 
 
 def test_cs_rank_norm_matches_qlib():
@@ -11,21 +11,21 @@ def test_cs_rank_norm_matches_qlib():
     assert np.allclose(out, (pct - 0.5) * 3.46)
 
 
-def test_qa_feature_fills_nan_with_zero_and_inf_with_day_mean():
+def test_feature_fills_nan_with_zero_and_inf_with_day_mean():
     day = np.array([0, 0, 0, 0])
     v = np.array([np.nan, np.inf, 1.0, 3.0])          # nan -> 0, inf -> mean(0, 1, 3) = 4/3
-    out = qa_feature(v, day)
+    out = feature(v, day)
     assert np.argsort(out).tolist() == [0, 2, 1, 3]
 
 
 def test_open_label_is_open_t1_to_close_th():
     import pandas as pd
     from fagent.data import synthetic
-    from fagent.pipeline import Workspace
+    from fagent.workspace import Workspace
     panel = synthetic(n_stocks=12, n_days=60, seed=3)
     d = panel.dates
     splits = {"train": (str(d[0].date()), str(d[29].date())), "valid": (str(d[30].date()), str(d[59].date()))}
-    ws = Workspace(panel, splits, horizon=5, label="open")
+    ws = Workspace(panel, splits, horizon=5, label="open", locked=())
     i = 10
     rows = (ws.day == i)
     j = ws.stock[rows][0]

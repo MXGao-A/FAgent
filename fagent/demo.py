@@ -1,41 +1,62 @@
-"""Offline end-to-end check on a synthetic market (no download, no LLM, about a minute).
+"""Offline end-to-end run on a small synthetic market: search (random, GP and one canned LLM reply), then the final
+evaluation with LightGBM and the portfolio backtest. Takes a few seconds; the numbers say nothing about real markets.
 
-Runs the whole pipeline - expression language, LightGBM, top-k backtest, one research round with a scripted
-"reply" and one random-search round - on random data with a planted short-term reversal. The numbers are not
-evidence of anything; the demo only shows that every piece runs.
+    python -m fagent demo
 """
 from __future__ import annotations
 
 import json
 import tempfile
+from pathlib import Path
 
-from . import agent, data, experiment
-from .pipeline import Splits, Workspace
+from . import config, data
+from .evaluate import evaluate_library
+from .search import Arm, build_prompt, gp_proposals, llm_round, new_state, random_proposals, run_round
+from .workspace import Workspace
 
-SPLITS = Splits(train=("2012-01-01", "2013-12-31"), valid=("2014-01-01", "2014-06-30"), test=("2014-07-01", "2015-06-30"))
-SEED_LIBRARY = {"KLEN": "(high-low)/open", "STD5": "ts_std(close,5)/close", "CORR10": "ts_corr(close,log(volume+1),10)"}
-REPLY = {"feedback": "", "notes": ["demo"], "hypothesis": "Short-term returns reverse.", "reason": "planted in the data",
-         "factors": [{"name": "REV5", "description": "5-day reversal", "expression": "-ts_sum(returns, 5)"},
-                     {"name": "BAD", "description": "invalid on purpose", "expression": "ts_mean(close, -3)"}]}
+# The synthetic market covers 2012-01 .. 2015-06; the real periods are mapped onto it.
+DEMO_SPLITS = {
+    "train": ("2012-01-02", "2013-12-31"), "valid": ("2014-01-01", "2014-06-30"),
+    "y2019": ("2012-07-01", "2012-12-31"), "y2020": ("2013-01-01", "2013-06-30"), "y2021": ("2013-07-01", "2013-12-31"),
+    "test": ("2014-07-01", "2015-06-30"),
+}
+
+CANNED_REPLY = json.dumps({"notes": [], "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "", "hypothesis": "Short-term losers rebound.",
+     "reason": "Liquidity providers are paid for absorbing selling pressure.",
+     "factors": [{"name": "REV5", "expression": "-ts_sum(returns, 5)", "mechanism": "recent losers rank top"},
+                 {"name": "REV10", "expression": "-ts_mean(returns, 10)", "mechanism": "slower variant"}]},
+    {"op": "explore", "parent": "R", "second_parent": "", "hypothesis": "Calm stocks earn more per unit of risk.",
+     "reason": "Low-volatility anomaly.",
+     "factors": [{"name": "LOWVOL20", "expression": "-ts_std(returns, 20)", "mechanism": "lowest volatility ranks top"}]},
+]})
 
 
 def main() -> None:
-    panel = data.synthetic(n_days=900, n_stocks=80)
-    ws = Workspace(panel, SPLITS)
+    panel = data.synthetic()
+    ws = Workspace(panel, DEMO_SPLITS, horizon=1, label="close", locked=("test",))
+    hz = config.HORIZONS["1d"]
     with tempfile.TemporaryDirectory() as tmp:
-        run = agent.Run(tmp)
-        run.init("llm", ws, SEED_LIBRARY)
-        print("seed library   ", agent._fmt(run.state["best"]))
-        prompt = agent.build_prompt(run, SPLITS)
-        print(f"prompt         {len(prompt):,} characters")
-        trial = agent.llm_round(run, ws, json.dumps(REPLY))
-        for c in trial["candidates"]:
-            print(f"  {c['name']:5s} {c['status']:8s} {c.get('error', '')}{'' if c.get('valid_rank_ic') is None else 'valid Rank IC %+.3f' % c['valid_rank_ic']}")
-        print("with REV5      ", agent._fmt(trial["metrics"]), "->", "accepted" if trial["accepted"] else "rejected")
-        rnd = agent.Run(tmp + "/random")
-        rnd.init("random", ws, SEED_LIBRARY)
-        t = agent.random_round(rnd, ws)
-        print("random round   ", [c["status"] for c in t["candidates"]], "->", "accepted" if t["accepted"] else "rejected")
+        llm = Arm(Path(tmp) / "llm", new_state("llm", "csi300", hz))
+        prompt = build_prompt(llm)
+        print(f"LLM prompt for round 1: {len(prompt):,} characters")
+        r = llm_round(llm, ws, CANNED_REPLY)
+        print(f"LLM round (canned reply): {r['statuses']} -> library {r['library_size']}")
+
+        rnd = Arm(Path(tmp) / "random", new_state("random", "csi300", hz))
+        for _ in range(2):
+            r = run_round(rnd, ws, random_proposals(rnd.round, rnd.per_round), {})
+            print(f"random round {r['round']}: {r['statuses']} -> library {r['library_size']}")
+        gp = Arm(Path(tmp) / "gp", new_state("gp", "csi300", hz))
+        for _ in range(2):
+            r = run_round(gp, ws, gp_proposals(gp.ledger, gp.round, gp.per_round), {})
+            print(f"GP round {r['round']}: {r['statuses']} -> library {r['library_size']}")
+
+        for name, arm in (("LLM", llm), ("random", rnd), ("GP", gp)):
+            _, res = evaluate_library(ws, arm.state["library"], hz)
+            m = res["test"]
+            print(f"final evaluation, {name:6s} library ({len(arm.state['library'])} factors): "
+                  f"test Rank IC {m['RankIC']:.3f}, excess {m['ARR']:.1%}/yr")
     print("demo finished; synthetic numbers carry no information about real markets")
 
 

@@ -136,7 +136,7 @@ def load_qlib(root: Path = DEFAULT_DIR, market: str = "csi300", benchmark: str |
     """Load every stock that was ever a member of ``market`` over [start, end]."""
     root = Path(root).expanduser()
     benchmark = benchmark or BENCHMARKS.get(market, "SH000300")
-    cache_file = root / f"fagent_v2_{market}_{start}_{end}.pkl"           # v2: with context fields
+    cache_file = root / f"fagent_panel_{market}_{start}_{end}.pkl"           # with context fields
     if cache and cache_file.exists():
         return pd.read_pickle(cache_file)
     cal = pd.to_datetime(pd.read_csv(root / "calendars" / "day.txt", header=None)[0])
