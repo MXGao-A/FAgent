@@ -110,7 +110,7 @@ neighbouring k, minus 0.5 × its spread across seeds.
 | CSI 300, 5-day | 0.15 | −0.10 … 0.30 | 100 | 3.2% (IR 0.57) | 2.5% (IR 0.33) |
 
 Validation only says "do not hold very few stocks": among portfolios of the same size up to 30 names, a good 2021
-says nothing about 2022–2025. Across the four settings the k it picks beats the default 50 once (CSI 300, 5-day), ties once and loses twice, and the "about 20% with 20
+says nothing about 2022–2025. Across the four settings the k it picks beats the default 50 once (CSI 300, 5-day), roughly ties twice and loses once (CSI 1000, 5-day), and the "about 20% with 20
 holdings" seen when browsing the test period is not something validation would have chosen. FAgent therefore keeps
 the fixed top-50 portfolio and does not tune k.
 
