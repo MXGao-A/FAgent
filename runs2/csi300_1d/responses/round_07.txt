@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "overnight gap mean positive and intraday return mean negative in Y2-Y4: the split between the opening auction and the session",
+      "mechanism": "Retail investors chase overnight gap-ups in the opening call auction, and large holders use that liquidity to sell into the open, so the gap fades during the session. Repeated gap-and-fade days mark distribution into retail demand and leave the stock overpriced, while gap-ups that hold through the close reflect informed buying. This is a discrete event pattern, not the 20-day correlation of overnight and intraday returns.",
+      "direction": "stocks whose recent gap-ups held into the close do better; stocks with frequent faded gap-ups do worse",
+      "factors": [
+        {"name": "GAP_FADE_COUNT", "expression": "-(ts_sum((((open / delay(close, 1)) > 1.02) * (close < open)), 60))", "how": "Counts days in the last 60 that opened at least 2% up and closed below the open."},
+        {"name": "GAP_HOLD_RET", "expression": "ts_sum(where(((open / delay(close, 1)) > 1.02), log((close / open)), 0), 120)", "how": "Adds up the intraday follow-through on gap-up days only: negative when gaps are sold, positive when they hold."},
+        {"name": "GAP_FADE_HEAVY", "expression": "-(ts_sum(((((open / delay(close, 1)) > 1.03) * (close < open)) * (dollar_volume > ts_mean(dollar_volume, 20))), 120))", "how": "Counts faded gap-ups that came on above-average traded value, where the selling into the gap is largest."}
+      ]},
+    {"id": "H2", "addresses": "distance to the 250-day high is positive, strongest among high-recent-return stocks (+0.022)",
+      "mechanism": "A short-term winner close to its annual high draws breakout-chasing retail buyers who anchor on the high, so it ends up overpriced. A short-term winner still far below its high is recovering from forced or panic selling, and holders who are underwater cap the speculative demand, so its rebound continues. Recent strength therefore means different things depending on where the stock sits in its annual range.",
+      "direction": "recent relative winners that are still far below their 250-day high",
+      "factors": [
+        {"name": "WIN_X_HIGHGAP", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) * (rank((ts_max(high, 250) / close)) - 0.5))", "how": "Weights distance from the annual high by the stock's 20-day relative strength, so the signal comes mainly from recent winners."},
+        {"name": "WIN60_X_HIGHGAP", "expression": "((rank(ts_sum((returns - mkt_ret), 60)) - 0.5) * (rank(log((ts_max(high, 250) / close))) - 0.5))", "how": "Full interaction of 60-day relative return with log distance to the high: rebounders far from the high score positive, breakout winners score negative."},
+        {"name": "WIN_X_RANGEPOS", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) * (0.5 - rank(((close - ts_min(low, 250)) / (ts_max(high, 250) - ts_min(low, 250))))))", "how": "Uses the position inside the 250-day high-low range instead of the gap to the high, weighted by recent relative strength."}
+      ]},
+    {"id": "H3", "addresses": "overnight gap mean positive and intraday mean negative in Y2-Y4; new as a variance decomposition",
+      "mechanism": "News and institutional orders arrive mostly outside trading hours and are priced at the open, while variance during the session comes from retail day-trading and noise. A stock whose price variation comes mainly overnight is priced on information and watched by institutions. A stock whose variance is mostly intraday churn is a retail trading vehicle that tends to be overpriced.",
+      "direction": "stocks with a high share of overnight variance relative to intraday variance",
+      "factors": [
+        {"name": "OVN_VAR_SHARE", "expression": "log((ts_std(log((open / delay(close, 1))), 60) / ts_std(log((close / open)), 60)))", "how": "Log ratio of overnight to intraday return volatility over 60 days."},
+        {"name": "OVN_ABS_SHARE", "expression": "(ts_mean(abs(log((open / delay(close, 1)))), 20) / ts_mean(abs(log((close / open))), 20))", "how": "The same idea using mean absolute moves over a 20-day horizon."},
+        {"name": "OVN_RANK_SHARE", "expression": "(rank(ts_std(log((open / delay(close, 1))), 120)) - rank(ts_std(log((close / open)), 120)))", "how": "Difference of cross-sectional ranks of overnight and intraday volatility over 120 days, so neither level dominates."}
+      ]},
+    {"id": "H4", "addresses": "new",
+      "mechanism": "In stocks where little traded value moves the price up a lot but large volume is needed to push it down, buying comes from thin retail flows that face little resistance, while sell orders are absorbed by deep-pocketed holders. That asymmetric order book shows a stock being pushed above value by retail buyers. When up-moves cost a lot of volume and down-moves happen on little volume, the buying side is informed and patient.",
+      "direction": "stocks whose price impact per unit traded is low on up days relative to down days",
+      "factors": [
+        {"name": "IMPACT_ASYM", "expression": "-((rank(ts_mean(where((returns > 0), (returns / dollar_volume), 0), 60)) - rank(ts_mean(where((returns < 0), (-(returns) / dollar_volume), 0), 60))))", "how": "Rank of Amihud price impact on up days minus that on down days, with the sign flipped."},
+        {"name": "IMPACT_ASYM_LOG", "expression": "-(log(((ts_sum(where((returns > 0), returns, 0), 60) / ts_sum(where((returns > 0), dollar_volume, 0), 60)) / (ts_sum(where((returns < 0), -(returns), 0), 60) / ts_sum(where((returns < 0), dollar_volume, 0), 60)))))", "how": "Log ratio of total up-move per traded value to total down-move per traded value over 60 days."},
+        {"name": "IMPACT_ASYM_REL", "expression": "-((rank(ts_mean(where(((returns - mkt_ret) > 0), ((returns - mkt_ret) / dollar_volume), 0), 120)) - rank(ts_mean(where(((returns - mkt_ret) < 0), ((mkt_ret - returns) / dollar_volume), 0), 120))))", "how": "The same asymmetry built from market-relative returns over 120 days, removing market-wide days."}
+      ]},
+    {"id": "H5", "addresses": "low-recent-return stocks: 5-day and 20-day return descriptors negative in Y1; new as an event signal",
+      "mechanism": "A sharp idiosyncratic one-day crash usually reflects bad news. With short selling restricted, pessimists cannot trade on it, and retail holders anchored to the earlier price hold or buy the dip, so the news is absorbed slowly and the price keeps drifting down. The model sees average returns over windows, not the presence of a single large negative jump.",
+      "direction": "stocks without recent large idiosyncratic down days",
+      "factors": [
+        {"name": "WORST_REL_DAY", "expression": "ts_min((returns - mkt_ret), 60)", "how": "The worst market-relative daily return in 60 days: a deep crash should predict lower returns."},
+        {"name": "CRASH_HEAVY_COUNT", "expression": "-(ts_sum((((returns - mkt_ret) < -0.05) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 60)))), 120))", "how": "Counts relative drops of more than 5% on heavy traded value, the news-driven crashes."},
+        {"name": "CRASH_DECAY", "expression": "decay_linear(min(((returns - mkt_ret) + 0.03), 0), 60)", "how": "Linearly decayed sum of relative losses beyond 3%, so recent crashes count most."}
+      ]},
+    {"id": "H6", "addresses": "new; mirror of the accepted breakout-volume factor on the low side",
+      "mechanism": "A new multi-month low on extreme turnover is capitulation: margin-called and stop-loss sellers dump their shares and patient buyers absorb the supply, so selling pressure is exhausted and the price rebounds. A new low on thin turnover means sellers have not yet capitulated and buyers are absent, so the decline continues. The model sees lows and volume ratios separately, not the volume behind new lows.",
+      "direction": "stocks that recently made new lows on heavy volume; stocks making new lows on light volume do worse",
+      "factors": [
+        {"name": "CAPITULATION_LOW", "expression": "ts_sum(((close <= ts_min(close, 60)) * (dollar_volume > (2 * ts_mean(dollar_volume, 60)))), 60)", "how": "Counts closes at a 60-day low on more than twice the average traded value."},
+        {"name": "CAPIT_REVERSAL", "expression": "ts_sum((((low <= ts_min(low, 120)) * (close > ((high + low) / 2))) * (dollar_volume > (1.5 * ts_mean(dollar_volume, 60)))), 90)", "how": "Counts heavy-volume days that set a 120-day low and then closed in the upper half of the range, showing that the selling was absorbed."},
+        {"name": "THIN_NEW_LOW", "expression": "-(ts_sum(((close <= ts_min(close, 20)) * (dollar_volume < ts_mean(dollar_volume, 30))), 90))", "how": "Counts new 20-day lows on below-average traded value, where capitulation has not happened."}
+      ]},
+    {"id": "H7", "addresses": "new; extends the close-location and close-versus-VWAP factors with a market-state condition",
+      "mechanism": "On market down days retail investors sell into the close in panic, so a stock that still closes near its high or above VWAP on such days has institutional or controlling-shareholder buyers stepping in late. On up days a strong close is just retail chasing. A stock's closing strength on down days relative to up days reveals accumulation that the model's unconditional close-location features average away.",
+      "direction": "stocks that close strong on market down days relative to market up days",
+      "factors": [
+        {"name": "DOWNDAY_CLV", "expression": "(ts_mean(where((mkt_ret < 0), ((close - low) / max((high - low), (0.001 * close))), 0), 60) - ts_mean(where((mkt_ret > 0), ((close - low) / max((high - low), (0.001 * close))), 0), 60))", "how": "Close location in the day's range on market down days minus on up days over 60 days; the day counts are the same for all stocks."},
+        {"name": "PANIC_DAY_CLOSE", "expression": "ts_sum(where((mkt_breadth < 0.3), (log((close / low)) - log((high / close))), 0), 120)", "how": "Sums how far the close sits above the midpoint of the range on broad-decline days only."},
+        {"name": "DOWNDAY_CLOSE_VWAP", "expression": "(ts_sum(where((mkt_ret < 0), log((close / vwap)), 0), 60) - ts_sum(where((mkt_ret > 0), log((close / vwap)), 0), 60))", "how": "Late-session strength versus VWAP on down days minus on up days."}
+      ]},
+    {"id": "H8", "addresses": "return from 120 to 20 days ago positive in Y2-Y4 and 20-day return mixed: momentum quality",
+      "mechanism": "Relative gains made on heavy-turnover days come from retail attention bursts and speculative flows, which overshoot and later reverse. Gains made on quiet days come from gradual informed buying that the market underreacts to. Splitting medium-term relative returns by the turnover regime of the day separates momentum that continues from momentum that reverts.",
+      "direction": "stocks whose relative gains came on quiet days rather than heavy-volume days",
+      "factors": [
+        {"name": "QUIET_MINUS_LOUD_MOM", "expression": "(ts_sum(where((dollar_volume < ts_median(dollar_volume, 60)), (returns - mkt_ret), 0), 120) - ts_sum(where((dollar_volume > ts_median(dollar_volume, 60)), (returns - mkt_ret), 0), 120))", "how": "Relative return over 120 days earned on below-median volume days minus that earned on above-median days."},
+        {"name": "LOUD_DAY_REVERSAL", "expression": "-(ts_sum(where((dollar_volume > (1.5 * ts_mean(dollar_volume, 60))), (returns - mkt_ret), 0), 60))", "how": "Negative of the relative return accumulated on volume-spike days in the last 60 days."},
+        {"name": "QUIET_DAY_MOM", "expression": "ts_sum(where((volume < ts_mean(volume, 20)), (returns - mkt_ret), 0), 120)", "how": "Relative return accumulated only on below-average-volume days over 120 days."}
+      ]},
+    {"id": "H9", "addresses": "falling-market column; new",
+      "mechanism": "After a sharp market selloff, state-backed funds and long-horizon institutions buy the names they like best first, while retail investors stay away. Stocks that lead the rebound on the day after a selloff therefore show where committed capital is, and that support continues. Stocks that keep lagging after selloffs have no such buyers.",
+      "direction": "stocks that repeatedly outperform on the day after market selloffs",
+      "factors": [
+        {"name": "POST_SELLOFF_LEAD", "expression": "ts_sum(where((delay(mkt_ret, 1) < -0.015), (returns - mkt_ret), 0), 250)", "how": "Sums relative returns on days that follow a market drop of more than 1.5% over the past year."},
+        {"name": "POST_BREADTH_LEAD", "expression": "ts_sum(where((delay(mkt_breadth, 1) < 0.25), (returns - mkt_ret), 0), 250)", "how": "Same idea with selloffs defined by breadth below 25%."},
+        {"name": "POST_SELLOFF3_LEAD", "expression": "ts_sum(where((delay(ts_sum(mkt_ret, 3), 1) < -0.03), (returns - mkt_ret), 0), 250)", "how": "Relative returns on the day after a 3-day market decline of more than 3%."}
+      ]},
+    {"id": "H10", "addresses": "daily range negative, strongest among high-recent-return stocks (-0.015) and in high liquidity",
+      "mechanism": "A recent winner that moves in wide daily ranges is being chased by retail day-traders, and its gains are fragile and overpriced. A winner that rises in tight ranges is being accumulated steadily by institutions splitting orders, and the move persists. The range only matters inside the winners, so an unconditional volatility feature misses it.",
+      "direction": "recent relative winners with narrow daily ranges",
+      "factors": [
+        {"name": "WIN_X_NARROW", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) * (0.5 - rank(ts_mean(log((high / low)), 20))))", "how": "Narrow-range score weighted by 20-day relative strength, so it acts mainly among winners."},
+        {"name": "WIN_X_LOWIDIO", "expression": "(rank(ts_sum(returns, 20)) * (0.5 - rank(ts_std((returns - mkt_ret), 20))))", "how": "Uses idiosyncratic volatility instead of range as the measure of chasing."},
+        {"name": "WIN_X_RANGE_EXP", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) * (0.5 - rank((ts_mean(log((high / low)), 10) / ts_mean(log((high / low)), 120)))))", "how": "Weights recent range expansion against the stock's own history by relative strength: winners whose ranges widened are being chased."}
+      ]}
+  ]
+}
