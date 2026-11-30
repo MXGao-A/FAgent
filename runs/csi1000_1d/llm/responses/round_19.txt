@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N171", "note": "Lag-1 return autocorrelation has raw IC ~-0.015 to -0.019 but its residual is ~0 and 2021 long bp is negative; the variance ratio is weak (0.0098). Serial dependence is already covered by reversal features."},
+    {"node": "N172", "note": "Idio tail asymmetry and big-up-minus-big-down frequency have raw IC up to 0.035, but residuals have mixed signs and 2020 long bp is negative. Tail asymmetry is spanned by max/min and volatility features."},
+    {"node": "N173", "note": "120-day index beta is weak (0.0045). 250-day market correlation has positive raw IC (0.02-0.037), but its residual is only positive in 2019. Co-movement is largely spanned."},
+    {"node": "N174", "note": "The gap between the volume trend slope and the price trend slope is redundant (residual mixed). The smoothed price-volume correlation and the conditional dry-up both flip sign. Long-run volume-price divergence fails."},
+    {"node": "N175", "note": "Rank-return extremity and skew are weak (0.010-0.013), and rank-return std was a repeat. How erratic a stock's cross-sectional standing is adds nothing beyond volatility."},
+    {"node": "N176", "note": "The open-vwap premium has a stable raw IC of 0.022-0.031, but its residual is ~0 after 2019. The absolute deviation and the 10/120 shift are short_only. The opening-auction premium does not pick winners."},
+    {"node": "N177", "note": "The dollar-volume rank peak gap is unstable, and attention-follows-return is just below threshold (0.0141). Instability of attention is marginal."},
+    {"node": "N178", "note": "Ranked session correlations were structural copies of ROC0. The tug-of-war frequency has a very stable long bp (~2.7 every year), but its residual is ~0. Session tug of war is spanned."},
+    {"node": "N179", "note": "Non-limit acceleration is just below threshold (0.0147). Limit-conditioned acceleration variants are either structural copies of TREND_ACCEL240 or redundant with negative 2020-2021 long bp."},
+    {"node": "N180", "note": "Acceleration of the limit-volume share (0.0116) and volume curvature (0.013) are weak, and the rank product copies TREND_ACCEL240. Activity acceleration fails."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How often a stock closes at its intraday high or low (strong or weak closes), counted over months, reveals persistent late-session buying or dumping by retail chasers that later reverses.",
+      "reason": "Frequent closes at the high are a sign of end-of-day chasing and window dressing that mean-revert, while counting events is a different statistic from Alpha158's continuous price-position features.",
+      "factors": [
+        {"name": "CLOSE_AT_HIGH_FREQ60", "expression": "ts_mean((close >= (high * 0.998)), 60)", "mechanism": "Counts the share of days that closed at the intraday high. Stocks that seldom show chased closes should outperform, because their prices are not inflated by late-session demand."},
+        {"name": "CLOSE_AT_LOW_FREQ60", "expression": "ts_mean((close <= (low * 1.002)), 60)", "mechanism": "Counts the share of days that closed at the intraday low. After flipping to the predictive sign, the top group are stocks whose persistent late selling has overshot (or that have no such selling), and they should outperform."},
+        {"name": "STRONG_WEAK_CLOSE_BAL120", "expression": "(ts_mean((close >= (high * 0.998)), 120) - ts_mean((close <= (low * 1.002)), 120))", "mechanism": "Takes the balance of strong-close days minus weak-close days over half a year. Stocks at the end of the scale without excess chasing should earn the reversal premium."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The absolute level of traded value (a liquidity and size proxy) within CSI 1000 carries a size or illiquidity premium, which the Alpha158 ratio features cannot see because they are scale-free.",
+      "reason": "Alpha158 uses only volume ratios, never volume levels, so a liquidity-level premium (less liquid small caps earn more) is information it does not contain.",
+      "factors": [
+        {"name": "DV_LEVEL120", "expression": "log((ts_mean(dollar_volume, 120) + 1))", "mechanism": "Measures the half-year average traded value. Less-traded stocks inside the pool should outperform as compensation for illiquidity and lower attention."},
+        {"name": "DV_LEVEL_RANK_MIN60", "expression": "ts_min(rank(dollar_volume), 60)", "mechanism": "Takes the lowest cross-sectional liquidity rank over three months, a robust measure of how neglected a stock can become. Neglected names should earn the illiquidity premium."},
+        {"name": "DV_LEVEL_X_LOWVOL", "expression": "((1 - rank(ts_mean(dollar_volume, 120))) * (1 - rank(ts_std(returns, 120))))", "mechanism": "Combines illiquid with calm, so the factor isolates the liquidity premium without lottery-like volatility. Stocks high on both should be steady winners."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality (how efficient and linear the price path is, not how large the move is) separates information-driven trends that persist from noisy moves that reverse.",
+      "reason": "The efficiency ratio and R-squared of the price path capture path shape, while Alpha158 represents return size and volatility separately but not their ratio along the path.",
+      "factors": [
+        {"name": "EFFICIENCY_RATIO60", "expression": "(abs(delta(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + 1e-12))", "mechanism": "Divides the net 60-day move by the total distance travelled. Stocks with efficient, low-noise paths reflect gradual information diffusion and should keep outperforming (or reverse, depending on the predictive sign)."},
+        {"name": "SIGNED_TREND_QUALITY120", "expression": "(sign(ts_slope(close, 120)) * ts_rsquare(close, 120))", "mechanism": "Measures how linear the half-year trend is, signed by its direction. Smooth uptrends point to steady institutional accumulation, which persists beyond what plain momentum shows."},
+        {"name": "EFFICIENCY_SHIFT20_120", "expression": "((abs(delta(close, 20)) / (ts_sum(abs(delta(close, 1)), 20) + 1e-12)) - (abs(delta(close, 120)) / (ts_sum(abs(delta(close, 1)), 120) + 1e-12)))", "mechanism": "Compares recent path efficiency with long-run efficiency. A recent burst of choppy, inefficient trading marks noise-trader activity, and the cleaner stocks should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The capital-gains overhang (price relative to the volume-weighted average cost basis of recent holders) drives disposition-effect selling and loss-averse holding, which predicts drift.",
+      "reason": "A volume-weighted cost basis over 120-250 days is an anchor that differs from simple moving averages, and the disposition effect is strong among A-share retail investors.",
+      "factors": [
+        {"name": "CGO_VWAP120", "expression": "((close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1e-12))) - 1)", "mechanism": "Measures the unrealised gain of the average holder over the last half year. Stocks with a large overhang face disposition selling that delays price discovery, so the ranking picks stocks with favourable overhang drift."},
+        {"name": "CGO_VWAP250", "expression": "((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1e-12))) - 1)", "mechanism": "Applies the same measure to the annual cost basis, which captures the anchor of longer-term holders that the 5-60 day features cannot see."},
+        {"name": "CGO_SHIFT20_120", "expression": "((ts_sum((vwap * volume), 20) / (ts_sum(volume, 20) + 1e-12)) / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1e-12)) - 1)", "mechanism": "Compares the cost basis of recent buyers with that of half-year holders. When new buyers paid far above the old holders, supply overhangs from old holders taking profits, and stocks without this overhang should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the size of market-relative return shocks, the persistent tilt of the close relative to the day's VWAP shows whether late-session flows systematically push prices away from where the volume traded.",
+      "reason": "A close persistently above VWAP shows end-of-day buying pressure that has no fundamental backing and unwinds. It uses vwap and close rather than market-relative returns.",
+      "factors": [
+        {"name": "CLOSE_VWAP_TILT20", "expression": "ts_mean(((close / vwap) - 1), 20)", "mechanism": "Takes the average one-month premium of the close over VWAP. Stocks without inflated closes should outperform as the late-session pressure on the others unwinds."},
+        {"name": "CLOSE_ABOVE_VWAP_FREQ120", "expression": "ts_mean((close > vwap), 120)", "mechanism": "Counts how often the close beats VWAP over half a year, a count-based measure of persistent closing pressure. Its reversal favours the stocks at the predictive end."},
+        {"name": "CLOSE_VWAP_TILT_SHIFT5_60", "expression": "(ts_mean(((close / vwap) - 1), 5) - ts_mean(((close / vwap) - 1), 60))", "mechanism": "Measures a recent jump in closing pressure against its own norm. Stocks whose recent closes were not artificially lifted should outperform when the tilt mean-reverts."}
+      ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of closing-price limits, the opening drive (days on which the open is the day's low, so buyers dominate from the first trade, or the day's high, so sellers do) shows persistent one-sided order flow.",
+      "reason": "Open-equals-low and open-equals-high days mark directional pressure that lasts the whole session, an event count built from open, high and low rather than from limit flags.",
+      "factors": [
+        {"name": "OPEN_AT_LOW_FREQ60", "expression": "ts_mean((open <= (low * 1.002)), 60)", "mechanism": "Counts the share of days on which buyers controlled the session from the open. Frequent buyer-driven opens show sustained demand, which should push top-ranked stocks to keep outperforming (or reverse, depending on the predictive sign)."},
+        {"name": "OPEN_AT_HIGH_FREQ60", "expression": "ts_mean((open >= (high * 0.998)), 60)", "mechanism": "Counts the share of days on which the open was the day's top and sellers took over. Stocks with few such capitulation-style sessions should outperform."},
+        {"name": "OPEN_DRIVE_BAL120", "expression": "(ts_mean((open <= (low * 1.002)), 120) - ts_mean((open >= (high * 0.998)), 120))", "mechanism": "Nets buyer-driven against seller-driven sessions over half a year, a measure of order-flow imbalance. The top-ranked side carries persistent net demand."}
+      ]},
+    {"op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, the depth of volume dry-ups (how low trading falls relative to its normal or peak level) marks seller exhaustion and quiet accumulation.",
+      "reason": "A deep volume floor relative to the mean or peak shows that sellers are absent, a lower-tail volume statistic that the Alpha158 mean and std volume ratios do not represent.",
+      "factors": [
+        {"name": "VOL_FLOOR_PEAK60", "expression": "(ts_min(volume, 60) / (ts_max(volume, 60) + 1))", "mechanism": "Divides the 60-day volume floor by the 60-day peak. Stocks whose volume swings to extreme lows have exhausted sellers, and they should outperform when demand returns."},
+        {"name": "VOL_Q10_RATIO120", "expression": "(ts_quantile(volume, 120, 0.1) / (ts_mean(volume, 120) + 1))", "mechanism": "Divides the 10th-percentile volume by mean volume over half a year, a robust measure of dry-up depth. A low floor marks a quiet, sold-out shareholder base that is set up for gains."},
+        {"name": "RECENT_DRYUP20_250", "expression": "(ts_min(volume, 20) / (ts_quantile(volume, 250, 0.1) + 1))", "mechanism": "Compares the recent volume trough with the annual dry-up level. A trough below the usual floor shows current seller exhaustion, which comes before rebounds."}
+      ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N144",
+      "hypothesis": "Price-path curvature measured on market-relative returns isolates stock-specific acceleration from market-wide acceleration, and idiosyncratic overextension of the curve reverts.",
+      "reason": "TREND_ACCEL240 works on raw prices. Removing the pool return separates firm-level information diffusion from beta-driven curvature, and the N44 lesson that idio moves revert applies.",
+      "factors": [
+        {"name": "IDIO_ACCEL240", "expression": "(ts_sum((returns - mkt_ret), 60) - (ts_sum((returns - mkt_ret), 240) / 4))", "mechanism": "Measures recent idiosyncratic drift against its long-run pace. Stocks whose firm-specific gains have not suddenly accelerated should outperform the overextended ones."},
+        {"name": "IDIO_SLOPE_OF_CUM60", "expression": "ts_slope(ts_sum((returns - mkt_ret), 20), 60)", "mechanism": "Takes the trend in rolling one-month idiosyncratic performance, a smooth measure of idio curvature. Its reversal favours stocks whose relative momentum has not been building up."},
+        {"name": "IDIO_ACCEL_ZSCORE", "expression": "ts_zscore((ts_sum((returns - mkt_ret), 20) - (ts_sum((returns - mkt_ret), 120) / 6)), 240)", "mechanism": "Scores how unusual a stock's current idio acceleration is against its own annual history. Stocks with extreme acceleration revert, and the others should outperform."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N122",
+      "hypothesis": "How much cross-sectional attention a stock draws on its limit days (the rank of its traded value or abnormal volume on limit events) separates crowded retail frenzies from quiet, information-driven limit moves.",
+      "reason": "Limit events carry attention shocks (N1), and ranked volume-price interaction (N122) measures crowding. Their interaction asks whether the limit came with a crowd, which predicts reversal more sharply than either one alone.",
+      "factors": [
+        {"name": "LIMITUP_DV_RANK120", "expression": "ts_sum(where((limit_up > 0), rank(dollar_volume), 0), 120)", "mechanism": "Sums the cross-sectional traded-value rank on limit-up days. Crowded limit-ups reverse, so stocks with few or quiet limit-ups should outperform."},
+        {"name": "LIMITDOWN_QUIET_VOL120", "expression": "ts_sum(where((limit_down > 0), (1 - rank((volume / (ts_mean(volume, 60) + 1)))), 0), 120)", "mechanism": "Measures how quiet volume was on limit-down days. A low-volume limit-down is a locked board with pent-up selling still waiting, so stocks without such events should outperform."},
+        {"name": "TOPRANK_RET_VOL60", "expression": "ts_mean(where((rank(returns) > 0.95), rank((volume / (ts_mean(volume, 60) + 1))), 0), 60)", "mechanism": "Measures the abnormal-volume rank on days in the pool's top 5% of returns, a broader version of limit events. Low-volume winning days show genuine information rather than a frenzy, and these stocks should outperform."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N2",
+      "hypothesis": "Price-limit days split differently across sessions: how firmly a limit-up was sealed (VWAP close to the limit close) and how the next session trades relative to the prior VWAP reveal whether the limit move was absorbed or will reverse.",
+      "reason": "Limit attention (N1) combined with the different investors in each session (N2) makes the session-level behaviour around limits informative. Using vwap avoids the over-used open-over-previous-close gap terms.",
+      "factors": [
+        {"name": "LIMITUP_SEAL_GAP120", "expression": "ts_mean(where((limit_up > 0), ((close / vwap) - 1), 0), 120)", "mechanism": "A large close-over-VWAP gap on limit-up days means the board was sealed late after heavy trading below the limit. Stocks whose limit-ups are firm (or absent) should outperform."},
+        {"name": "POST_LIMITUP_INTRADAY_VWAP120", "expression": "ts_sum((delay(limit_up, 1) * ((close / vwap) - 1)), 120)", "mechanism": "Measures where the close sits against VWAP in the session after a limit-up. Weak afternoons after limits show distribution, so the ranking favours stocks whose follow-through held."},
+        {"name": "POST_LIMITDOWN_OVERNIGHT_VWAP120", "expression": "ts_sum((delay(limit_down, 1) * ((open / delay(vwap, 1)) - 1)), 120)", "mechanism": "Measures the overnight open after a limit-down against the prior day's VWAP. A strong reopening means the selling was absorbed, and those stocks should outperform."}
+      ]}
+  ]
+}
