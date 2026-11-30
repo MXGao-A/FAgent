@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-, 5- and 20-day returns are positive in the unexplained return for low-volatility stocks (+0.009, +0.008, +0.014) and flat or negative for high-volatility stocks, so the model applies one reversal slope to everyone",
+     "mechanism": "In calm, low-volatility members most trading is done by institutions acting on information, so a relative move is the start of a slow adjustment and continues. In volatile members the same move is mostly retail liquidity demand that market makers absorb and that reverts. A model with one common reversal slope over-reverts calm stocks and under-reverts volatile ones, so the signal sits in the interaction, not in either main effect.",
+     "direction": "Recent relative winners among low-volatility stocks and recent relative losers among high-volatility stocks",
+     "factors": [
+       {"name": "VOLCOND_MOM20", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (0.5 - rank(ts_std(returns, 60))))", "how": "A centred interaction that is positive for low-volatility winners and high-volatility losers and nearly uncorrelated with plain momentum or volatility."},
+       {"name": "VOLCOND_MOM5", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (0.5 - rank(ts_std((returns - mkt_ret), 60))))", "how": "Same interaction at the weekly horizon, using idiosyncratic volatility as the conditioning variable."},
+       {"name": "VOLCOND_MOM20_Z", "expression": "(zscore(ts_sum((returns - mkt_ret), 20)) * -(zscore(ts_std(returns, 120))))", "how": "Continuous z-score product with a longer volatility window, so the sign of the momentum effect flips smoothly with volatility."}
+     ]},
+    {"id": "H2", "addresses": "1-day return is +0.008 for low-liquidity and -0.010 for high-liquidity stocks; 5-day return is -0.010 for high-liquidity stocks",
+     "mechanism": "In the least traded members few traders follow the stock, so a day's relative move is only partly absorbed and carries into the next sessions. In the most traded members, fast flows such as ETF creations, programs and retail churn push prices past fair value and market makers are paid to reverse them. Earlier tests used each half separately and failed; the opposing signs show up only in the centred liquidity-by-return interaction.",
+     "direction": "Low-liquidity stocks that just outperformed and high-liquidity stocks that just underperformed",
+     "factors": [
+       {"name": "LIQCOND_REV1", "expression": "((rank((returns - mkt_ret)) - 0.5) * (0.5 - rank(ts_mean(dollar_volume, 60))))", "how": "A centred interaction: positive for illiquid one-day winners and for liquid one-day losers."},
+       {"name": "LIQCOND_REV3", "expression": "((rank(ts_sum((returns - mkt_ret), 3)) - 0.5) * (0.5 - rank(ts_mean(dollar_volume, 20))))", "how": "The same sign switch over a three-day move, testing a slower adjustment in illiquid names."},
+       {"name": "LIQCOND_INTRA5", "expression": "((rank(ts_sum(log((close / open)), 5)) - 0.5) * (0.5 - rank(ts_mean(dollar_volume, 60))))", "how": "Uses only the intraday part of the move, where liquidity demand is concentrated, to check that the reversal in liquid names comes from intraday order flow."}
+     ]},
+    {"id": "H3", "addresses": "Return from 120 to 20 days ago has +0.013 unexplained after falling markets and -0.003 after rising markets; the accepted conditional factor switches on only after a 3-day index decline",
+     "mechanism": "As market weakness builds up, funds facing redemptions sell their laggards and keep their proven winners, and state-backed buying goes to quality names, so intermediate-term relative winners keep outperforming. The pressure scales with how broad and how long the weakness is, not only with whether the index fell over the last three days. A continuous breadth-weighted momentum term captures how strong the regime is.",
+     "direction": "Intermediate-term relative winners when market breadth has been weak, and losers when breadth has been strong",
+     "factors": [
+       {"name": "BREADTH_WEIGHTED_MOM", "expression": "((0.5 - ts_mean(mkt_breadth, 10)) * zscore(ts_sum(delay((returns - mkt_ret), 20), 100)))", "how": "Scales intermediate idiosyncratic momentum by how weak breadth has been over two weeks, flipping the sign in broad rallies."},
+       {"name": "DRAWDOWN_MOM", "expression": "where((ts_sum(mkt_ret, 20) < 0), rank(ts_sum(delay((returns - mkt_ret), 20), 100)), (1 - rank(ts_sum(delay((returns - mkt_ret), 20), 100))))", "how": "Momentum after a one-month pool decline and reversal of the same ranking after a one-month advance."},
+       {"name": "MKTSTRESS_MOM", "expression": "(-(ts_sum(mkt_ret, 10) / ts_std(mkt_ret, 120)) * rank(ts_sum(delay((returns - mkt_ret), 20), 100)))", "how": "Weights intermediate momentum by the volatility-scaled recent market loss, testing whether the effect grows with the size of the selloff."}
+     ]},
+    {"id": "H4", "addresses": "new",
+     "mechanism": "When opening gaps keep running in the same direction during the session, informed traders are confirming overnight news. When gaps are routinely faded intraday, the opening auction is set by retail reacting to noise and the day's trading corrects it. In the first kind of stock, price moves carry information and continue; in the second, recent strength is noise that reverts.",
+     "direction": "Stocks whose overnight gaps continue intraday, especially after recent positive gaps; stocks whose gaps are faded do worse",
+     "factors": [
+       {"name": "GAP_CONFIRM_CORR", "expression": "ts_corr(log((open / delay(close, 1))), log((close / open)), 60)", "how": "Measures whether intraday trading confirms (positive) or fades (negative) the opening gap."},
+       {"name": "GAP_CONFIRM_SIGNED", "expression": "(ts_corr(log((open / delay(close, 1))), log((close / open)), 60) * sign(ts_sum(log((open / delay(close, 1))), 20)))", "how": "Gives the confirmation measure the sign of recent gaps, so positive news that intraday traders confirm ranks highest."},
+       {"name": "GAP_FADE_RATE", "expression": "-(ts_mean(((log((open / delay(close, 1))) * log((close / open))) < 0), 60))", "how": "The fraction of days on which the intraday move went against the gap; frequent fading marks a noise-driven opening auction."}
+     ]},
+    {"id": "H5", "addresses": "Correlation with the pool is positive in the unexplained return for low-volatility and low-liquidity stocks; momentum and quality do better after falling markets",
+     "mechanism": "Mutual funds and northbound money hold cap-weighted 'core assets' that move with the benchmark index, while retail-heavy names move with the equal-weighted pool. When the market is under stress, institutional money concentrates in core assets and retail capital leaves the small speculative names. How strongly a stock tracks the cap-weighted index rather than the equal-weighted pool identifies which side of that rotation it is on.",
+     "direction": "Stocks that co-move more with the cap-weighted index than with the equal-weighted pool, mainly after market weakness",
+     "factors": [
+       {"name": "CORE_TRACKING", "expression": "(ts_corr(returns, index_ret, 120) - ts_corr(returns, mkt_ret, 120))", "how": "How much more the stock tracks the cap-weighted benchmark than the equal-weighted pool."},
+       {"name": "CORE_TRACKING_STRESS", "expression": "where((ts_sum(mkt_ret, 10) < 0), (ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60)), 0)", "how": "Switches the core-asset tilt on only after a two-week pool decline, when the flight to core assets should occur."},
+       {"name": "CORE_TRACKING_BREADTH", "expression": "((0.5 - ts_mean(mkt_breadth, 10)) * rank((ts_corr(returns, index_ret, 120) - ts_corr(returns, mkt_ret, 120))))", "how": "A continuous version weighted by breadth weakness, so the tilt reverses in broad retail rallies."}
+     ]},
+    {"id": "H6", "addresses": "new",
+     "mechanism": "When most of a stock's recent volume comes from one or two days, an attention event such as a trending list, a rumour or a theme story has pulled in short-lived retail buyers. Those buyers bid the price above fair value, and the overpricing unwinds as attention fades, faster when the market is hot. Steady volume spread across the month marks routine institutional flow with no such overhang.",
+     "direction": "Stocks with evenly spread recent volume do better; stocks whose volume is concentrated in a few spike days do worse",
+     "factors": [
+       {"name": "VOL_CONCENTRATION", "expression": "-((ts_max(volume, 20) / ts_sum(volume, 20)))", "how": "The share of the month's volume traded on its busiest day, with a negative sign."},
+       {"name": "VOL_CONCENTRATION_HOT", "expression": "(-(rank((ts_max(dollar_volume, 20) / ts_sum(dollar_volume, 20)))) * ts_mean(mkt_breadth, 5))", "how": "Scales the concentration penalty by recent breadth, testing for a stronger unwind in hot markets."},
+       {"name": "VOL_SPIKE_UP", "expression": "-((ts_max(volume, 20) / ts_median(volume, 60)) * (ts_sum((returns - mkt_ret), 20) > 0))", "how": "Penalizes a volume spike relative to normal volume only when the stock has also outperformed, which is the attention-driven overpricing case."}
+     ]},
+    {"id": "H7", "addresses": "Volatility relative to the pool is negative in the unexplained return for low-liquidity stocks (-0.012) and after rising markets (-0.013)",
+     "mechanism": "Retail traders pay for lottery-like right-skewed payoffs, and in thinly traded members that cannot be shorted, arbitrageurs cannot correct the overpricing. What retail chases is skewness rather than total volatility, and volatility is already in the model. Positive idiosyncratic skew in illiquid names should therefore predict underperformance beyond volatility.",
+     "direction": "Illiquid stocks with negatively skewed or symmetric idiosyncratic returns do better than illiquid stocks with positive skew",
+     "factors": [
+       {"name": "ILLIQ_IDIO_SKEW", "expression": "(-(ts_skew((returns - mkt_ret), 60)) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Negative idiosyncratic skewness weighted towards the least traded members."},
+       {"name": "ILLIQ_SKEW_RALLY", "expression": "((-(rank(ts_skew((returns - mkt_ret), 120))) * (1 - rank(ts_mean(dollar_volume, 60)))) * (ts_sum(mkt_ret, 20) > 0))", "how": "Restricts the skewness penalty to illiquid names after a rising market, when lottery demand is highest."},
+       {"name": "ILLIQ_UPSIDE_TAIL", "expression": "(-(rank((ts_quantile((returns - mkt_ret), 60, 0.9) + ts_quantile((returns - mkt_ret), 60, 0.1)))) * (1 - rank(ts_mean(dollar_volume, 20))))", "how": "A robust quantile-based tail asymmetry (upper tail minus the size of the lower tail), weighted towards illiquid stocks."}
+     ]},
+    {"id": "H8", "addresses": "new; correlation with the pool and volatility relative to the pool disagree in sign across years, which suggests exposure that is not stable over time",
+     "mechanism": "Theme and rotation stocks swing between moving with the market and moving on their own as retail money flows in and out of the theme. That unstable co-movement marks speculative, attention-driven ownership, which overprices the stock and later corrects. Stocks with a steady market relationship are held by benchmark-aware institutions and are priced more efficiently.",
+     "direction": "Stocks with stable rolling correlation to the pool do better; stocks whose co-movement swings do worse",
+     "factors": [
+       {"name": "CORR_INSTABILITY", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 20), 120))", "how": "The volatility of the stock's rolling one-month correlation with the pool over half a year."},
+       {"name": "CORR_INSTABILITY_HOT", "expression": "(-(ts_std(ts_corr(returns, mkt_ret, 10), 60)) * ts_mean(mkt_breadth, 10))", "how": "Shorter-scale instability, weighted by breadth so the penalty is largest in hot markets."},
+       {"name": "CORR_RANGE", "expression": "-((ts_max(ts_corr(returns, mkt_ret, 20), 120) - ts_min(ts_corr(returns, mkt_ret, 20), 120)))", "how": "The range of the rolling correlation, a more robust measure of regime switches in co-movement."}
+     ]},
+    {"id": "H9", "addresses": "new",
+     "mechanism": "For retail-attention stocks, volume reacts strongly to the size of price moves, because big moves put the stock on trending lists and draw in chasers. For institution-held stocks, volume depends on rebalancing needs rather than on price excitement. A high elasticity of volume to absolute returns marks attention-driven trading that overshoots, so these stocks underperform.",
+     "direction": "Stocks whose volume does not react much to price moves do better",
+     "factors": [
+       {"name": "ATTN_ELASTICITY", "expression": "-(ts_corr(abs((returns - mkt_ret)), (volume / ts_mean(volume, 60)), 60))", "how": "The correlation between the size of the relative move and abnormal volume, with a negative sign."},
+       {"name": "ATTN_ELASTICITY_UP", "expression": "-(ts_corr(max((returns - mkt_ret), 0), log(volume), 60))", "how": "Tests the upside version: volume surges that follow up-moves, the retail chasing pattern."},
+       {"name": "ATTN_ELASTICITY_HOT", "expression": "(-(rank(ts_corr(abs(returns), log(dollar_volume), 120))) * ts_mean(mkt_breadth, 5))", "how": "A longer-window elasticity in traded value, weighted by breadth so it bites after rallies."}
+     ]},
+    {"id": "H10", "addresses": "new; after-falling-market model IC differs from rising, and volatility is positive in the unexplained return after falling markets (+0.009)",
+     "mechanism": "Stocks whose trading dries up when the market falls carry liquidity risk: holders cannot exit when they most need to, so funds with redemption risk demand a premium to hold them. The premium is earned slowly and shows up after market stress, when such stocks are temporarily cheap. A stock's liquidity beta, meaning how its traded value and price impact co-move with market returns, is not captured by levels of liquidity or volatility.",
+     "direction": "Stocks whose liquidity falls in market declines (high liquidity beta) earn higher returns, especially after weak markets",
+     "factors": [
+       {"name": "LIQ_BETA_DV", "expression": "ts_corr(log(dollar_volume), mkt_ret, 120)", "how": "A positive value means traded value shrinks when the market falls, so the stock should carry a liquidity premium."},
+       {"name": "LIQ_BETA_IMPACT", "expression": "ts_corr((abs(returns) / dollar_volume), -(mkt_ret), 120)", "how": "Whether price impact per unit traded rises on market down days."},
+       {"name": "LIQ_BETA_STRESS", "expression": "((0.5 - ts_mean(mkt_breadth, 10)) * rank(ts_corr(log(dollar_volume), mkt_ret, 120)))", "how": "Weights the liquidity-beta premium by recent breadth weakness, when it should be paid out."}
+     ]}
+  ]
+}
