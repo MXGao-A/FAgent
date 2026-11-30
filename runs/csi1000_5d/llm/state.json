@@ -49,7 +49,10 @@
   "LONG_QUIET_DRIFT_NEG": "-(delay(ts_sum(where((volume < ts_mean(volume, 60)), (returns - mkt_ret), 0), 150), 20))",
   "RANK_LOWQ120": "ts_quantile(rank(returns), 120, 0.1)",
   "ANNUAL_UPPER_TAIL250_NEG": "-(ts_quantile((returns - mkt_ret), 250, 0.97))",
-  "LAGGED_RANK_MEAN120": "delay(ts_mean(rank(returns), 120), 20)"
+  "LAGGED_RANK_MEAN120": "delay(ts_mean(rank(returns), 120), 20)",
+  "MONTHLY_RANK_INSTAB120_NEG": "-(ts_std(ts_mean(rank(returns), 20), 120))",
+  "QUIET_DAY_INDEX_CORR120": "ts_corr(where((volume < ts_mean(volume, 60)), returns, 0), where((volume < ts_mean(volume, 60)), index_ret, 0), 120)",
+  "QUIET_DAY_RANK_MEAN120": "(ts_sum(where((volume < ts_mean(volume, 60)), rank(returns), 0), 120) / (ts_sum((volume < ts_mean(volume, 60)), 120) + 1))"
  },
  "origin": {
   "ROC0": "seed",
@@ -92,7 +95,10 @@
   "LONG_QUIET_DRIFT_NEG": "round 8",
   "RANK_LOWQ120": "round 10",
   "ANNUAL_UPPER_TAIL250_NEG": "round 11",
-  "LAGGED_RANK_MEAN120": "round 15"
+  "LAGGED_RANK_MEAN120": "round 15",
+  "MONTHLY_RANK_INSTAB120_NEG": "round 17",
+  "QUIET_DAY_INDEX_CORR120": "round 17",
+  "QUIET_DAY_RANK_MEAN120": "round 17"
  },
  "family": {
   "ROC0": "ROC0",
@@ -135,7 +141,10 @@
   "LONG_QUIET_DRIFT_NEG": "LONG_QUIET_DRIFT_NEG",
   "RANK_LOWQ120": "RANK_LOWQ120",
   "ANNUAL_UPPER_TAIL250_NEG": "ANNUAL_UPPER_TAIL250_NEG",
-  "LAGGED_RANK_MEAN120": "LAGGED_RANK_MEAN120"
+  "LAGGED_RANK_MEAN120": "LAGGED_RANK_MEAN120",
+  "MONTHLY_RANK_INSTAB120_NEG": "MONTHLY_RANK_INSTAB120_NEG",
+  "QUIET_DAY_INDEX_CORR120": "QUIET_DAY_INDEX_CORR120",
+  "QUIET_DAY_RANK_MEAN120": "QUIET_DAY_RANK_MEAN120"
  },
  "stats": {
   "IDIO_VOL60": {
@@ -515,6 +524,60 @@
     "y2021": 1.9
    },
    "turnover": 0.015
+  },
+  "MONTHLY_RANK_INSTAB120_NEG": {
+   "rank_ic": {
+    "y2019": 0.0245,
+    "y2020": 0.0182,
+    "y2021": 0.0288
+   },
+   "residual_ic": {
+    "v2019": 0.0059,
+    "v2020": 0.0038,
+    "v2021": 0.0074
+   },
+   "long_bp": {
+    "y2019": 4.2,
+    "y2020": 3.74,
+    "y2021": -2.71
+   },
+   "turnover": 0.001
+  },
+  "QUIET_DAY_INDEX_CORR120": {
+   "rank_ic": {
+    "y2019": 0.0267,
+    "y2020": 0.0074,
+    "y2021": 0.0262
+   },
+   "residual_ic": {
+    "v2019": 0.0031,
+    "v2020": 0.0025,
+    "v2021": 0.01
+   },
+   "long_bp": {
+    "y2019": 6.38,
+    "y2020": 5.95,
+    "y2021": 19.67
+   },
+   "turnover": 0.005
+  },
+  "QUIET_DAY_RANK_MEAN120": {
+   "rank_ic": {
+    "y2019": 0.0275,
+    "y2020": 0.045,
+    "y2021": 0.0217
+   },
+   "residual_ic": {
+    "v2019": 0.0006,
+    "v2020": 0.0091,
+    "v2021": 0.0061
+   },
+   "long_bp": {
+    "y2019": 4.77,
+    "y2020": 21.86,
+    "y2021": 7.48
+   },
+   "turnover": 0.009
   }
  },
  "tree": {
@@ -2787,7 +2850,9 @@
    "hypothesis": "The shape of a stock's volume distribution (how concentrated trading is in a few days, and how low the liquidity floor sits relative to the annual norm) separates steadily traded stocks from episodically traded ones, independent of the volume level and short-run volume ratios.",
    "reason": "Episodic, concentrated trading marks speculative bursts whose prices later fade, while a high liquidity floor marks broad steady ownership; neither is a ratio of current to average volume that Alpha158 already holds.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Volume concentration (HHI) and median/mean volume have IC with a long side in 2019-2020, but the residual flips in 2021 and the DV floor flips; volume-distribution shape is absorbed by VSTD/VRATIO features."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2800,7 +2865,9 @@
    "hypothesis": "Good and bad volatility are priced differently: the share of realised variance coming from down days and the asymmetry of excess-return semideviations reveal downside crash risk versus upside lottery risk, which total volatility hides.",
    "reason": "Investors overpay for upside variance and demand compensation for downside variance, so stocks whose variance is mainly downside earn a premium; Alpha158 only holds symmetric standard deviations.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Downside variance share and jump net count flip in 2020, and the excess semideviation ratio is redundant with a -18 bp 2020 long side; the good/bad volatility split is not usable."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2813,7 +2880,9 @@
    "hypothesis": "The weekly-horizon serial correlation of a stock's own returns measures whether it trends or mean-reverts at the holding period scale; stocks with positive weekly autocorrelation continue, those with negative autocorrelation reverse.",
    "reason": "The target is a 5-day return; a stock-specific persistence parameter estimated on non-overlapping weekly returns is a different time scale from the daily autocorrelation that flipped and from the level-based features in Alpha158.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Weekly and biweekly return autocorrelations are weak (|IC| < 0.013) or flip; serial correlation at the holding horizon carries no signal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2826,7 +2895,9 @@
    "hypothesis": "Short-term reversal profits are concentrated in stable, high-quality names: a recent dip in a calm or persistently strong stock is liquidity-driven and reverts, while a dip in a volatile stock is information.",
    "reason": "Interactions between a slow quality/risk dimension and a fast reversal dimension are nonlinear and not representable as a linear combination of Alpha158 features.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Dip-in-quality interactions are near zero and flip, and the range variant was a copy of RANGE; conditioning short-term reversal on quality is dead."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2839,7 +2910,9 @@
    "hypothesis": "Instead of how returns load on the market, the noise structure of the price process matters: variance ratios across horizons, the share of variance arising overnight, and intraday range relative to close-to-close volatility reveal whether price moves are information or transient noise.",
    "reason": "A variance ratio below one means transient noise that reverts; high overnight variance share marks news-driven stocks; a large range relative to close volatility marks intraday churn. These are ratios across time scales, not levels of volatility.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Variance ratio and overnight variance share are weak (0.010-0.013), Parkinson ratio was a copy of RANGE; noise-structure measures add nothing."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2852,7 +2925,9 @@
    "hypothesis": "Instead of volume events, the price impact per unit of traded value (Amihud illiquidity), its recent shift, its instability and its buy/sell asymmetry measure liquidity conditions and order-flow pressure.",
    "reason": "A rise in illiquidity depresses prices temporarily and predicts recovery or a premium, and cheaper upward impact than downward impact signals latent buying; these use return-per-dollar ratios, not volume ratios.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Amihud shift has stable IC (0.023-0.039) but is redundant with a -11 bp 2020 long side, Amihud instability is redundant and impact asymmetry flips; price impact is absorbed by DV and volatility features."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2865,7 +2940,9 @@
    "hypothesis": "Instead of cumulative long-run drift, annual return seasonality matters: a stock's return in the same calendar window one year earlier predicts its return now, because recurring earnings announcements, dividends and fund flows repeat on an annual cycle.",
    "reason": "Heston-Sadka seasonality is a lag-specific effect at exactly one year that is orthogonal to continuous momentum and reversal measures, and China A-shares have strong annual reporting and dividend calendars.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "All annual seasonality variants (week, month, excess week) flip sign in 2021; return seasonality does not exist in CSI 1000 at this horizon."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2878,7 +2955,9 @@
    "hypothesis": "The distribution shape of abnormal volume and of returns earned on high-volume days, rather than counts of spikes, measures how lottery-like attention is: right-skewed attention and right-skewed attention-day returns are overpriced.",
    "reason": "Skewness and upper quantiles of abnormal volume over half a year capture the tail behaviour of attention, which spike counts and volume ratios do not encode.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Abnormal-volume skew flips in 2021, high-volume return skew is null, and the abnormal-volume 90% quantile has stable IC and long side but is redundant; abnormal-volume shape is covered by existing spike factors."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2891,7 +2970,9 @@
    "hypothesis": "The stability of beta and of idiosyncratic risk, not their levels, is priced: stocks whose market exposure and residual volatility fluctuate a lot carry model uncertainty that investors dislike, and a recent idiosyncratic-risk shock relative to the annual norm is temporary.",
    "reason": "Second-moment dynamics of beta and idiosyncratic volatility are computed across time scales (20-day estimates tracked over 120-250 days) and are not linear functions of Alpha158 volatility levels.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "Beta instability was a repeat, idio vol-of-vol flips in 2021 and the 20/250 idio vol shift is redundant; stability of risk exposures adds no new information."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -2904,11 +2985,143 @@
    "hypothesis": "Idiosyncratic risk means different things depending on whether it arrives with attention: idiosyncratic variance concentrated on high-volume days is information, while idiosyncratic variance on quiet days is noise, and the coupling of volume to idiosyncratic moves shows which dominates.",
    "reason": "Splitting residual risk by volume state combines the beta/idio decomposition with attention events in a way neither the library's IDIO_VOL60 nor the spike-return sums capture.",
    "round": 16,
-   "notes": [],
+   "notes": [
+    "High-volume idio variance share is redundant (residual flips), volume-idio correlation and quiet idio vol flip; splitting idiosyncratic risk by attention does not work."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.01177
+  },
+  "N161": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The timing of a stock's recent price extremes and the linearity of its half-year path measure trend quality: stocks whose low is old and whose high is recent, along a smooth path, are in steady accumulation.",
+   "reason": "Investors under-react to information that arrives gradually (frog-in-the-pan), so smooth, recently-confirmed uptrends continue while erratic paths do not.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0074
+  },
+  "N162": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Slowly-adjusting stocks respond to market moves with a one-day lag; the lagged response to the index and to breadth measures information diffusion speed.",
+   "reason": "Stocks with delayed price response are neglected and carry a premium (Hou-Moskowitz price delay); a lagged breadth link also captures catch-up buying after broad rallies.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01113
+  },
+  "N163": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Cross-sectional relative strength on days of market stress (low breadth) and on broad rallies measures defensive demand from informed holders that is distinct from beta.",
+   "reason": "Stocks that hold their rank when most of the market falls are supported by informed buyers and keep outperforming, while stocks that only rise in broad rallies are crowd-driven.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0158
+  },
+  "N164": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "True gaps beyond the prior day's range (not ordinary open/close gaps) are discrete information events; whether they hold or fill reveals how the information is absorbed.",
+   "reason": "Gaps that hold above the prior high signal real news with continuation, while gap-downs that are bought intraday show demand absorbing forced selling.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0102
+  },
+  "N165": {
+   "parent": "N4",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how returns load on the market, the efficiency of the price path (net move per unit of total movement) separates directional information flow from noise trading.",
+   "reason": "A net move achieved with little back-and-forth reflects informed, persistent order flow; choppy paths reflect noise and mean-revert.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0231
+  },
+  "N166": {
+   "parent": "N17",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of discrete volume spikes, the steady trend of a stock's cross-sectional attention rank measures gradual accumulation, especially when price has not yet moved.",
+   "reason": "Gradually rising relative turnover without a price move reflects patient informed accumulation, which precedes price appreciation, unlike sudden spikes that mark retail overreaction.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.03373
+  },
+  "N167": {
+   "parent": "N80",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the cumulative long-run return, the annual relation between price direction and volume (signed volume flow and price-volume correlation beyond the 60-day Alpha158 window) measures long-horizon demand.",
+   "reason": "A year of volume concentrated on up days indicates sustained net buying by large holders, while annual price-volume co-movement distinguishes accumulation from distribution phases.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0125
+  },
+  "N168": {
+   "parent": "N17",
+   "second_parent": "N107",
+   "op": "crossover",
+   "hypothesis": "The cross-sectional return distribution measured separately on high-volume and on quiet days reveals whether attention events or calm trading carry a stock's relative strength.",
+   "reason": "Relative strength earned on quiet days reflects informed, low-attention demand that persists, while strength concentrated on spike days is retail overreaction; the worst spike-day ranks mark capitulation.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02
+  },
+  "N169": {
+   "parent": "N107",
+   "second_parent": "N35",
+   "op": "crossover",
+   "hypothesis": "The dispersion of a stock's cross-sectional rank distribution and the stability of its monthly rank and index co-movement together measure how predictable its relative performance is.",
+   "reason": "Stocks with a tight, stable rank distribution and steady index linkage are low-uncertainty names that are under-priced relative to lottery-like stocks with erratic ranks.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.03153
+  },
+  "N170": {
+   "parent": "N4",
+   "second_parent": "N17",
+   "op": "crossover",
+   "hypothesis": "Market exposure differs between attention days and quiet days, and attention arriving on calm market days is idiosyncratic news rather than systematic flow.",
+   "reason": "Beta realised on spike days reflects herding, quiet-day index co-movement reflects genuine systematic linkage, and abnormal turnover on calm market days signals stock-specific information.",
+   "round": 17,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01617
   }
  },
  "rounds": [
@@ -3434,6 +3647,39 @@
    "library_size": 41,
    "families": 29,
    "seconds": 45.6
+  },
+  {
+   "round": 17,
+   "expanded": [
+    "N161",
+    "N162",
+    "N163",
+    "N164",
+    "N165",
+    "N166",
+    "N167",
+    "N168",
+    "N169",
+    "N170"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 12,
+    "redundant": 7,
+    "weak": 4,
+    "unoriginal": 1,
+    "short_only": 3,
+    "accepted": 3
+   },
+   "accepted": 3,
+   "library_size": 44,
+   "families": 32,
+   "seconds": 60.8
   }
  ],
  "families_ready": true

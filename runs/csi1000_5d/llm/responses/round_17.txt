@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N151", "note": "Volume concentration (HHI) and median/mean volume have IC with a long side in 2019-2020, but the residual flips in 2021 and the DV floor flips; volume-distribution shape is absorbed by VSTD/VRATIO features."},
+    {"node": "N152", "note": "Downside variance share and jump net count flip in 2020, and the excess semideviation ratio is redundant with a -18 bp 2020 long side; the good/bad volatility split is not usable."},
+    {"node": "N153", "note": "Weekly and biweekly return autocorrelations are weak (|IC| < 0.013) or flip; serial correlation at the holding horizon carries no signal."},
+    {"node": "N154", "note": "Dip-in-quality interactions are near zero and flip, and the range variant was a copy of RANGE; conditioning short-term reversal on quality is dead."},
+    {"node": "N155", "note": "Variance ratio and overnight variance share are weak (0.010-0.013), Parkinson ratio was a copy of RANGE; noise-structure measures add nothing."},
+    {"node": "N156", "note": "Amihud shift has stable IC (0.023-0.039) but is redundant with a -11 bp 2020 long side, Amihud instability is redundant and impact asymmetry flips; price impact is absorbed by DV and volatility features."},
+    {"node": "N157", "note": "All annual seasonality variants (week, month, excess week) flip sign in 2021; return seasonality does not exist in CSI 1000 at this horizon."},
+    {"node": "N158", "note": "Abnormal-volume skew flips in 2021, high-volume return skew is null, and the abnormal-volume 90% quantile has stable IC and long side but is redundant; abnormal-volume shape is covered by existing spike factors."},
+    {"node": "N159", "note": "Beta instability was a repeat, idio vol-of-vol flips in 2021 and the 20/250 idio vol shift is redundant; stability of risk exposures adds no new information."},
+    {"node": "N160", "note": "High-volume idio variance share is redundant (residual flips), volume-idio correlation and quiet idio vol flip; splitting idiosyncratic risk by attention does not work."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The timing of a stock's recent price extremes and the linearity of its half-year path measure trend quality: stocks whose low is old and whose high is recent, along a smooth path, are in steady accumulation.",
+      "reason": "Investors under-react to information that arrives gradually (frog-in-the-pan), so smooth, recently-confirmed uptrends continue while erratic paths do not.",
+      "factors": [
+        {"name": "TREND_R2_SIGNED120", "expression": "(ts_rsquare(close, 120) * sign(ts_slope(close, 120)))", "mechanism": "High values mark stocks whose 120-day price path is a clean rising line, the gradual-information trend that should keep drifting up."},
+        {"name": "EXTREME_ORDER120", "expression": "((ts_argmin(low, 120) - ts_argmax(high, 120)) / 120)", "mechanism": "Positive when the half-year low lies far back and the high is recent, so top stocks are those that have made a sustained recovery rather than a fresh breakdown."},
+        {"name": "RANK_MEAN_SLOPE60", "expression": "ts_slope(ts_mean(rank(returns), 20), 60)", "mechanism": "A rising monthly average of the daily cross-sectional rank shows steadily improving relative strength, which should persist into the next week."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Slowly-adjusting stocks respond to market moves with a one-day lag; the lagged response to the index and to breadth measures information diffusion speed.",
+      "reason": "Stocks with delayed price response are neglected and carry a premium (Hou-Moskowitz price delay); a lagged breadth link also captures catch-up buying after broad rallies.",
+      "factors": [
+        {"name": "LAG_INDEX_CORR120", "expression": "ts_corr(returns, delay(index_ret, 1), 120)", "mechanism": "Ranks stocks by how strongly today's return follows yesterday's index return; the sign learned picks either neglected slow adjusters or fast efficient names."},
+        {"name": "LAG_MKT_CORR_RATIO120", "expression": "(ts_corr(returns, delay(mkt_ret, 1), 120) / (abs(ts_corr(returns, mkt_ret, 60)) + 0.1))", "mechanism": "Scales the lagged market link by contemporaneous co-movement so the factor isolates delay share rather than beta, separating slow-information stocks."},
+        {"name": "LAG_BREADTH_CORR120", "expression": "ts_corr(returns, delay(mkt_breadth, 1), 120)", "mechanism": "Stocks whose returns follow yesterday's market breadth are late participants in broad moves; the predictive sign selects stocks positioned for breadth-driven catch-up."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional relative strength on days of market stress (low breadth) and on broad rallies measures defensive demand from informed holders that is distinct from beta.",
+      "reason": "Stocks that hold their rank when most of the market falls are supported by informed buyers and keep outperforming, while stocks that only rise in broad rallies are crowd-driven.",
+      "factors": [
+        {"name": "STRESS_DAY_EXRET120", "expression": "(ts_sum(where((mkt_breadth < 0.25), (returns - mkt_ret), 0), 120) / (ts_sum((mkt_breadth < 0.25), 120) + 1))", "mechanism": "Average excess return on days when fewer than a quarter of stocks rose; top stocks resisted sell-offs, showing persistent support."},
+        {"name": "STRESS_RANK_MEAN120", "expression": "(ts_sum(where((mkt_breadth < 0.3), rank(returns), 0), 120) / (ts_sum((mkt_breadth < 0.3), 120) + 1))", "mechanism": "Mean cross-sectional rank on weak-breadth days, a robust rank form of defensive strength that avoids outlier returns."},
+        {"name": "RALLY_RANK_MEAN120_NEG", "expression": "-((ts_sum(where((mkt_breadth > 0.7), rank(returns), 0), 120) / (ts_sum((mkt_breadth > 0.7), 120) + 1)))", "mechanism": "Stocks that lead only in broad rallies are crowd-driven high-beta names; ranking low on this marks stocks less prone to post-rally give-back."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "True gaps beyond the prior day's range (not ordinary open/close gaps) are discrete information events; whether they hold or fill reveals how the information is absorbed.",
+      "reason": "Gaps that hold above the prior high signal real news with continuation, while gap-downs that are bought intraday show demand absorbing forced selling.",
+      "factors": [
+        {"name": "GAP_UP_HOLD120", "expression": "ts_sum(where((open > delay(high, 1)), ((close - delay(high, 1)) / delay(high, 1)), 0), 120)", "mechanism": "Sums how far true gap-ups closed above the prior high; top stocks had gaps that held, i.e. accepted good news with drift still to come."},
+        {"name": "NET_TRUE_GAP120", "expression": "ts_sum(((open > delay(high, 1)) - (open < delay(low, 1))), 120)", "mechanism": "Net count of gaps above the prior high minus gaps below the prior low, a discrete event count of positive news flow."},
+        {"name": "GAP_DOWN_ABSORB120", "expression": "ts_sum(where((open < delay(low, 1)), ((close - open) / open), 0), 120)", "mechanism": "Intraday recovery on days that opened below the prior low; large values show buyers absorbing panic gaps, which predicts subsequent strength."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of how returns load on the market, the efficiency of the price path (net move per unit of total movement) separates directional information flow from noise trading.",
+      "reason": "A net move achieved with little back-and-forth reflects informed, persistent order flow; choppy paths reflect noise and mean-revert.",
+      "factors": [
+        {"name": "EFFICIENCY_SIGNED60", "expression": "((close - delay(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + 1e-06))", "mechanism": "Kaufman efficiency ratio with sign; top stocks rose efficiently over a quarter, the signature of informed demand that continues."},
+        {"name": "EFFICIENCY_ABS120", "expression": "(abs((close - delay(close, 120))) / (ts_sum(abs(delta(close, 1)), 120) + 1e-06))", "mechanism": "Unsigned half-year trendiness; the predictive sign separates trending stocks from choppy noise-traded ones independent of direction."},
+        {"name": "EXRET_EFFICIENCY120", "expression": "(ts_sum((returns - mkt_ret), 120) / (ts_sum(abs(returns), 120) + 1e-06))", "mechanism": "Half-year excess return per unit of total absolute return; high values mark market-beating moves achieved with little noise."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of discrete volume spikes, the steady trend of a stock's cross-sectional attention rank measures gradual accumulation, especially when price has not yet moved.",
+      "reason": "Gradually rising relative turnover without a price move reflects patient informed accumulation, which precedes price appreciation, unlike sudden spikes that mark retail overreaction.",
+      "factors": [
+        {"name": "DV_RANK_SLOPE60", "expression": "ts_slope(rank(dollar_volume), 60)", "mechanism": "Slope of the daily dollar-volume rank over a quarter; the sign learned identifies steady attention build-up versus fading interest."},
+        {"name": "DV_RANK_TREND_QUALITY120", "expression": "(ts_rsquare(rank(dollar_volume), 120) * sign(ts_slope(rank(dollar_volume), 120)))", "mechanism": "Rewards smooth, linear attention trends rather than spiky ones, separating accumulation from event-driven volume."},
+        {"name": "QUIET_ACCUMULATION60", "expression": "(rank(ts_slope(rank(dollar_volume), 60)) * rank(-(abs(ts_sum((returns - mkt_ret), 60)))))", "mechanism": "Top stocks gained relative turnover while their excess price stayed flat, the classic hidden-accumulation pattern that resolves upward."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, the annual relation between price direction and volume (signed volume flow and price-volume correlation beyond the 60-day Alpha158 window) measures long-horizon demand.",
+      "reason": "A year of volume concentrated on up days indicates sustained net buying by large holders, while annual price-volume co-movement distinguishes accumulation from distribution phases.",
+      "factors": [
+        {"name": "SIGNED_VOL_FLOW250", "expression": "(ts_sum((sign(returns) * volume), 250) / (ts_sum(volume, 250) + 1))", "mechanism": "Annual on-balance-volume share; the predictive sign selects stocks whose annual volume skew marks accumulation or exhausted distribution."},
+        {"name": "PV_CORR250", "expression": "ts_corr(close, dollar_volume, 250)", "mechanism": "Annual correlation of price level and traded value, a time scale Alpha158 does not cover, distinguishing demand-led rises from crowded speculation."},
+        {"name": "RET_VOLCHG_CORR250", "expression": "ts_corr(returns, pct_change(volume, 1), 250)", "mechanism": "Annual link between daily returns and volume changes; the sign learned isolates stocks whose volume surges coincide with price direction."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N107",
+      "hypothesis": "The cross-sectional return distribution measured separately on high-volume and on quiet days reveals whether attention events or calm trading carry a stock's relative strength.",
+      "reason": "Relative strength earned on quiet days reflects informed, low-attention demand that persists, while strength concentrated on spike days is retail overreaction; the worst spike-day ranks mark capitulation.",
+      "factors": [
+        {"name": "QUIET_DAY_RANK_MEAN120", "expression": "(ts_sum(where((volume < ts_mean(volume, 60)), rank(returns), 0), 120) / (ts_sum((volume < ts_mean(volume, 60)), 120) + 1))", "mechanism": "Mean cross-sectional rank on below-average-volume days; top stocks outperform without attention, which should continue."},
+        {"name": "SPIKE_RANK_LOWQ120", "expression": "ts_quantile(where((volume > (1.5 * ts_mean(volume, 60))), rank(returns), 0.5), 120, 0.1)", "mechanism": "Lower tail of ranks on high-volume days; the sign learned separates stocks with recent heavy-volume capitulation from those without."},
+        {"name": "SPIKE_QUIET_RANK_GAP120", "expression": "(ts_mean(where((volume > (1.5 * ts_mean(volume, 60))), rank(returns), 0.5), 120) - ts_mean(where((volume < ts_mean(volume, 60)), rank(returns), 0.5), 120))", "mechanism": "Spike-day minus quiet-day relative strength; stocks whose strength comes from quiet days rather than spikes should be the winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N107", "second_parent": "N35",
+      "hypothesis": "The dispersion of a stock's cross-sectional rank distribution and the stability of its monthly rank and index co-movement together measure how predictable its relative performance is.",
+      "reason": "Stocks with a tight, stable rank distribution and steady index linkage are low-uncertainty names that are under-priced relative to lottery-like stocks with erratic ranks.",
+      "factors": [
+        {"name": "RANK_IQR120_NEG", "expression": "-((ts_quantile(rank(returns), 120, 0.75) - ts_quantile(rank(returns), 120, 0.25)))", "mechanism": "Narrow interquartile range of daily ranks marks consistent, low-uncertainty stocks that earn the low-risk premium."},
+        {"name": "MONTHLY_RANK_INSTAB120_NEG", "expression": "-(ts_std(ts_mean(rank(returns), 20), 120))", "mechanism": "Stable monthly average rank over half a year marks stocks without boom-bust relative performance, which should outperform lottery names."},
+        {"name": "INDEX_CORR_INSTAB120_NEG", "expression": "-(ts_std(ts_corr(returns, index_ret, 20), 120))", "mechanism": "Stable short-window correlation with the benchmark indicates a steady investor base; unstable linkage marks speculative regime-switching stocks."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N17",
+      "hypothesis": "Market exposure differs between attention days and quiet days, and attention arriving on calm market days is idiosyncratic news rather than systematic flow.",
+      "reason": "Beta realised on spike days reflects herding, quiet-day index co-movement reflects genuine systematic linkage, and abnormal turnover on calm market days signals stock-specific information.",
+      "factors": [
+        {"name": "SPIKE_DAY_BETA120", "expression": "(ts_sum(where((volume > (1.5 * ts_mean(volume, 60))), (returns * mkt_ret), 0), 120) / (ts_sum(where((volume > (1.5 * ts_mean(volume, 60))), (mkt_ret * mkt_ret), 0), 120) + 1e-08))", "mechanism": "Market beta measured only on high-volume days; the sign learned separates herding-driven stocks from those whose attention is stock-specific."},
+        {"name": "QUIET_DAY_INDEX_CORR120", "expression": "ts_corr(where((volume < ts_mean(volume, 60)), returns, 0), where((volume < ts_mean(volume, 60)), index_ret, 0), 120)", "mechanism": "Index correlation on quiet days isolates genuine systematic integration free of attention noise, favouring well-integrated stocks."},
+        {"name": "CALM_MKT_ATTENTION_RANK120", "expression": "ts_mean(where((abs(index_ret) < 0.005), rank((volume / ts_mean(volume, 20))), 0.5), 120)", "mechanism": "Average relative turnover rank on calm index days measures idiosyncratic attention; the predictive sign picks stocks whose stock-specific interest is not overheated."}
+      ]
+    }
+  ]
+}
