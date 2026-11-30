@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day return: -0.010 after rising markets vs +0.005 after falling markets; 5-day return differs by market state",
+      "mechanism": "After market rallies, retail risk appetite is high and traders chase the previous days' relative winners, which pushes them above value for a day or two before they revert. After declines, retail is absent and the short-term relative moves come from informed repositioning, so they do not revert and may continue. The reward to short-term reversal therefore flips with the recent market state, and an unconditional model averages it out.",
+      "direction": "Recent short-term relative losers after rising markets, and recent short-term relative winners after falling markets",
+      "factors": [
+        {"name": "MKT_STATE_REV1", "expression": "-((rank((returns - mkt_ret)) - 0.5) * ts_sum(mkt_ret, 5))", "how": "Ranks the one-day relative return and lets the 5-day market return set the sign and size of the reversal."},
+        {"name": "MKT_STATE_REV3_BREADTH", "expression": "-((rank(ts_sum((returns - mkt_ret), 3)) - 0.5) * (ts_mean(mkt_breadth, 5) - 0.5))", "how": "Uses a 3-day relative move and recent breadth as the retail-sentiment state, in place of the market return."},
+        {"name": "MKT_STATE_REV_LIQ", "expression": "-(((rank((returns - mkt_ret)) - 0.5) * rank(ts_mean(dollar_volume, 20))) * ts_sum(mkt_ret, 10))", "how": "Restricts the state-dependent reversal to liquid names, where retail chasing is concentrated."}
+      ]},
+    {"id": "H2", "addresses": "1-day and 5-day return: negative in high-liquidity stocks (-0.015, -0.016) but positive in low-liquidity stocks (+0.009, +0.005)",
+      "mechanism": "Under the T+1 rule, retail day-traders who buy a strong, heavily traded, liquid name today can only sell from the next session, and they crowd into the most liquid names because they can exit there. Their forced exits from heavy-turnover up days weigh on the price over the following days. In thin names the same moves are not crowded and reflect slow information.",
+      "direction": "Liquid stocks that fell on heavy turnover; liquid stocks that rose on heavy turnover should do worse",
+      "factors": [
+        {"name": "T1_TURNOVER_REV", "expression": "-(((rank((returns - mkt_ret)) - 0.5) * rank((dollar_volume / ts_mean(dollar_volume, 60)))) * rank(ts_mean(dollar_volume, 20)))", "how": "A one-day relative move, weighted by abnormal turnover that day and by the stock's liquidity level."},
+        {"name": "T1_LIQ_REV5", "expression": "-((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank(ts_mean(dollar_volume, 20)) - 0.5))", "how": "Short-term reversal in liquid names and continuation in illiquid ones, as the diagnostic split suggests."},
+        {"name": "T1_UPDAY_VOLUME", "expression": "-(ts_sum(((returns > mkt_ret) * log((dollar_volume / ts_mean(dollar_volume, 20)))), 3) * rank(ts_mean(dollar_volume, 60)))", "how": "Counts abnormal turnover on recent outperforming days, the day-trader inventory that must be sold, scaled by liquidity."}
+      ]},
+    {"id": "H3", "addresses": "new (intraday return 20-day mean is negative in falling markets and in Y1/Y4)",
+      "mechanism": "When retail pushes a stock up or down during the session, informed traders correct the move in the next opening auction if it was noise. Where session moves are routinely undone overnight, the price is set by retail flow and carries a persistent noise premium. Where session moves carry into the next open, intraday trading is informed.",
+      "direction": "Stocks whose session moves continue overnight (positive cross-day correlation) should do better",
+      "factors": [
+        {"name": "SESSION_TO_OVERNIGHT_CORR", "expression": "ts_corr(delay(log((close / open)), 1), log((open / delay(close, 1))), 60)", "how": "Correlates yesterday's intraday return with today's overnight gap, which is different from the same-day correlation already accepted."},
+        {"name": "LATE_SESSION_TO_OPEN_CORR", "expression": "ts_corr(delay(log((close / vwap)), 1), log((open / delay(close, 1))), 60)", "how": "Tests whether late-session pressure (close vs VWAP) gets reversed or confirmed in the next open."},
+        {"name": "REL_SESSION_TO_OVERNIGHT_CORR", "expression": "ts_corr(delay((log((close / open)) - mkt_ret), 1), log((open / delay(close, 1))), 120)", "how": "A market-adjusted, longer-window version of the same cross-day link."}
+      ]},
+    {"id": "H4", "addresses": "new (volume / 60-day average negative in Y4 and in low-liquidity stocks)",
+      "mechanism": "In attention-driven stocks, turnover jumps on the day after a big move because retail investors find them on movers lists and hot boards and pile in. That reactive buying comes from uninformed traders and overprices the stock. Stocks whose turnover does not respond to their own past moves are traded on fundamentals.",
+      "direction": "Stocks whose turnover reacts little to their own lagged moves",
+      "factors": [
+        {"name": "ATTN_RESPONSE_ABS", "expression": "-(ts_corr(abs(delay((returns - mkt_ret), 1)), log((dollar_volume / ema(dollar_volume, 20))), 60))", "how": "Correlates yesterday's absolute relative move with today's abnormal traded value."},
+        {"name": "ATTN_RESPONSE_UP", "expression": "-(ts_corr(delay(max((returns - mkt_ret), 0), 1), log((dollar_volume / ema(dollar_volume, 20))), 60))", "how": "Only upside moves, the chase that creates overpricing under short-sale limits."},
+        {"name": "ATTN_RESPONSE_RANGE", "expression": "-(ts_corr(delay(log((high / low)), 1), log((volume / ts_mean(volume, 20))), 60))", "how": "Uses yesterday's range as the attention trigger and abnormal volume as the response."}
+      ]},
+    {"id": "H5", "addresses": "extends S2_09_26 (periodic flows) to a monthly cycle",
+      "mechanism": "Monthly flows such as fund subscriptions, wealth-product rollovers, payroll-driven retail inflows and month-end rebalancing or window dressing hit the same stocks about every 20 trading days. The price pressure they create at a given phase of the month recurs and then reverses. Continuous-window features average this monthly periodicity away.",
+      "direction": "Stocks that underperformed one, two and three months ago at the same phase (if the lagged effect is reversal, as for the accepted weekly factor)",
+      "factors": [
+        {"name": "MONTH_LAGS_20", "expression": "((delay((returns - mkt_ret), 20) + delay((returns - mkt_ret), 40)) + delay((returns - mkt_ret), 60))", "how": "Sums the relative returns exactly 20, 40 and 60 days earlier."},
+        {"name": "MONTH_LAGS_21", "expression": "((delay((returns - mkt_ret), 21) + delay((returns - mkt_ret), 42)) + delay((returns - mkt_ret), 63))", "how": "The same with a 21-day month, to check that the cycle is calendar-like."},
+        {"name": "MONTH_LAGS_SMOOTH", "expression": "((delay(ts_mean((returns - mkt_ret), 3), 19) + delay(ts_mean((returns - mkt_ret), 3), 39)) + delay(ts_mean((returns - mkt_ret), 3), 59))", "how": "Averages lags 19-21, 39-41 and 59-61 so the result holds up when holidays shift the calendar."}
+      ]},
+    {"id": "H6", "addresses": "volatility relative to the pool and daily range: negative in most subgroups (low vol -0.014, low recent return -0.015)",
+      "mechanism": "When market volatility jumps, margin-financed retail investors and leveraged products hit risk limits and de-risk out of volatile names first. Volatile stocks are sold below value and lottery demand disappears until calm returns. The low-volatility premium therefore scales with market turbulence, a state that accepted factors (which condition on market direction) do not capture.",
+      "direction": "Low-volatility stocks when market volatility is high relative to its norm",
+      "factors": [
+        {"name": "LOWVOL_X_MKTVOL", "expression": "((0.5 - rank(ts_std(returns, 20))) * (ts_std(mkt_ret, 20) / ts_std(mkt_ret, 250)))", "how": "Low-volatility rank scaled by the current market volatility relative to its one-year level."},
+        {"name": "LOWRANGE_X_MKTVOL", "expression": "((0.5 - rank(ts_median(log((high / low)), 20))) * log((ts_std(mkt_ret, 10) / ts_std(mkt_ret, 120))))", "how": "Range-based volatility and a faster market-volatility shock."},
+        {"name": "LOWIDIO_X_MKTABS", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * (ts_mean(abs(mkt_ret), 10) - ts_mean(abs(mkt_ret), 120)))", "how": "Idiosyncratic volatility conditioned on the abnormal size of recent market moves."}
+      ]},
+    {"id": "H7", "addresses": "new (related to distance to high and limit-up giveback, generalised to all recent buyers)",
+      "mechanism": "Investors who bought heavily in recent weeks anchor on their purchase price. When the stock trades below that turnover-weighted cost basis they sell into every rebound to break even, which creates a supply overhang. When the price is above it, they hold. The overhang matters most when a lot of recent turnover was done at those prices.",
+      "direction": "Stocks above their recent turnover-weighted cost basis, or whose volume was done at lower prices",
+      "factors": [
+        {"name": "COST_BASIS_GAP20", "expression": "(log((close / (ts_sum((vwap * volume), 20) / ts_sum(volume, 20)))) * rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 120))))", "how": "The gap between price and the 20-day volume-weighted cost basis, scaled by how heavy recent turnover was."},
+        {"name": "COST_BASIS_GAP_RANK", "expression": "((rank(log((close / (ts_sum((vwap * volume), 20) / ts_sum(volume, 20))))) - 0.5) * rank((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 120))))", "how": "A rank version, with the weight given by the most recent turnover burst."},
+        {"name": "VOLUME_PRICE_LOCATION60", "expression": "log(((ts_mean(vwap, 60) * ts_sum(volume, 60)) / ts_sum((vwap * volume), 60)))", "how": "Equal-weighted vs volume-weighted 60-day average price: positive when volume was done at low prices, so few holders are trapped high."}
+      ]},
+    {"id": "H8", "addresses": "limit-up closes negative in both return groups and after rising markets; extends attention-burst factors",
+      "mechanism": "A retail attention burst peaks with one extreme turnover day. After the peak the crowd leaves, and the price, held up by their demand, drifts down for weeks, especially when it is still elevated. Accepted factors measure turnover dispersion, not the phase after a peak combined with how much price has not yet been given back.",
+      "direction": "Stocks without a recent turnover peak, or whose peak came with no price elevation; post-peak elevated stocks do worse",
+      "factors": [
+        {"name": "ATTN_PEAK_X_RUNUP", "expression": "-((rank((ts_max(dollar_volume, 20) / ts_median(dollar_volume, 120))) * (rank(ts_sum((returns - mkt_ret), 20)) - 0.5)))", "how": "The size of the recent turnover peak interacted with the relative run-up that has not yet reverted."},
+        {"name": "ATTN_PEAK_FADED", "expression": "-((log((ts_max(dollar_volume, 20) / ts_median(dollar_volume, 120))) * (ts_mean(dollar_volume, 5) < (0.5 * ts_max(dollar_volume, 20)))))", "how": "Flags stocks where a turnover peak occurred and current activity has already halved, so the crowd is leaving."},
+        {"name": "ATTN_PEAK_X_ELEVATION", "expression": "-((rank((ts_max(dollar_volume, 20) / ts_median(dollar_volume, 120))) * rank((close / ts_min(low, 60)))))", "how": "The peak combined with how far the price still sits above its 60-day low."}
+      ]},
+    {"id": "H9", "addresses": "new (volatility relative to pool negative; high-recent-return group)",
+      "mechanism": "In institutionally priced stocks volatility rises after losses (the usual leverage effect). In speculative A-share names volatility rises after gains because retail traders pile into rising stocks and churn them. This inverse leverage effect marks lottery-like stocks that retail overprices, and it is a dynamic link that volatility levels and skew do not show.",
+      "direction": "Stocks whose volatility rises after relative losses rather than after relative gains",
+      "factors": [
+        {"name": "INV_LEVERAGE", "expression": "-(ts_corr(delay((returns - mkt_ret), 1), abs((returns - mkt_ret)), 60))", "how": "Correlates yesterday's signed relative return with today's absolute relative move."},
+        {"name": "INV_LEVERAGE_RANGE", "expression": "-(ts_corr(delay((returns - mkt_ret), 1), log((high / low)), 120))", "how": "Uses today's range as the volatility response, over a longer window."},
+        {"name": "INV_LEVERAGE_WEEKLY", "expression": "-(ts_corr(delay(ts_sum((returns - mkt_ret), 5), 5), ts_std(returns, 5), 120))", "how": "A weekly-scale version: last week's relative return against this week's volatility."}
+      ]},
+    {"id": "H10", "addresses": "new",
+      "mechanism": "Institutions split large orders over many days, so their trading leaves persistent abnormal turnover and persistent order flow in one direction. Retail attention gives isolated spikes that do not carry over. Persistent directional flow means an informed buyer or seller is still working an order, so the price keeps adjusting in that direction, and the model's volume-level features do not see this persistence.",
+      "direction": "Stocks with persistent directional turnover in the buying direction; higher turnover persistence marks institutional trading",
+      "factors": [
+        {"name": "DV_AUTOCORR", "expression": "ts_corr(log((dollar_volume / ema(dollar_volume, 20))), delay(log((dollar_volume / ema(dollar_volume, 20))), 1), 60)", "how": "The day-to-day autocorrelation of detrended traded value: order splitting vs isolated spikes."},
+        {"name": "SIGNED_FLOW_AUTOCORR", "expression": "ts_corr(((dollar_volume / ema(dollar_volume, 20)) * sign((returns - mkt_ret))), delay(((dollar_volume / ema(dollar_volume, 20)) * sign((returns - mkt_ret))), 1), 60)", "how": "Autocorrelation of turnover signed by relative direction, a proxy for persistent one-sided order flow."},
+        {"name": "PERSISTENT_FLOW_DIRECTION", "expression": "(ts_sum(((dollar_volume / ema(dollar_volume, 20)) * sign((returns - mkt_ret))), 10) * rank(ts_corr(log((dollar_volume / ema(dollar_volume, 20))), delay(log((dollar_volume / ema(dollar_volume, 20))), 1), 60)))", "how": "Recent net signed flow, counted only where turnover is persistent, so it predicts continuation."}
+      ]}
+  ]
+}
