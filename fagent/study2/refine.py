@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import random
 
+import numpy as np
+
 from .. import dsl
 from ..config import RULES
 from .residual import verdict
@@ -24,6 +26,16 @@ SMOOTHERS = ("ts_mean", "ema", "decay_linear", "ts_median")
 FIELD_SWAPS = {"close": "vwap", "vwap": "close", "volume": "dollar_volume", "dollar_volume": "volume"}
 GENERATIONS, CHILDREN, KEEP = 3, 12, 4
 MIN_GAIN = 0.10
+
+
+def degenerate(n: dsl.Node) -> bool:
+    """A sub-formula that compares something with itself (x / x, x - x, ts_corr(x, x, d), ...): constant up to
+    missing values, so its 'signal' would only be where data are missing."""
+    for s in dsl.subtrees(n):
+        if s.op in ("div", "sub", "ts_corr", "ts_cov", "gt", "lt", "ge", "le", "max", "min") and len(s.args) >= 2 \
+                and isinstance(s.args[1], dsl.Node) and s.args[0] == s.args[1]:
+            return True
+    return False
 
 
 def _sites(n: dsl.Node, path=()):
@@ -80,7 +92,7 @@ def mutate(expr: str, rng: random.Random) -> str | None:
         out = dsl.parse(dsl.to_string(_set(node, path, new)))
     except dsl.DSLError:
         return None
-    if dsl.max_lookback(out) > RULES.max_lookback or dsl.size(out) > RULES.max_size:
+    if dsl.max_lookback(out) > RULES.max_lookback or dsl.size(out) > RULES.max_size or degenerate(out):
         return None
     return dsl.to_string(out)
 
@@ -92,7 +104,10 @@ def tune(un, expr: str, min_ic: float, seed: int = 0) -> dict:
 
     def score(e: str):
         try:
-            ic = un.residual_ic(un.z(ws.column(e)))
+            col = ws.column(e)
+            if not np.nanstd(col[un.rows]) > 0:
+                return None, None
+            ic = un.residual_ic(un.z(col))
         except Exception:
             return None, None
         ok, mean = verdict(ic, min_ic)

@@ -65,3 +65,10 @@ def test_diagnostics_render(un):
     t = diagnostics.tables(un)
     assert len(t["descriptors"]) == len(diagnostics.DESCRIPTORS)
     assert "UNEXPLAINED" in diagnostics.render(t)
+
+
+def test_degenerate_formulas_are_caught():
+    from fagent.study2.refine import degenerate
+    assert degenerate(dsl.parse("-ts_mean(log(vwap / vwap), 10)"))
+    assert degenerate(dsl.parse("ts_corr(close, close, 10)"))
+    assert not degenerate(dsl.parse("-ts_mean(log(close / vwap), 10)"))

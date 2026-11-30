@@ -24,7 +24,7 @@ from .. import config, dsl
 from ..config import RULES
 from ..factor_sets import alpha158_full
 from . import diagnostics, prompt
-from .refine import tune
+from .refine import degenerate, tune
 from .residual import Unexplained, choose_rounds, verdict
 from .setup import MAX_CORR, MAX_ROUNDS, MIN_RESIDUAL_IC, STOP_AFTER, mining_workspace
 
@@ -89,6 +89,8 @@ def _check(expr: str, nodes: dict[str, dsl.Node], ws) -> tuple[dict, np.ndarray 
     r["expression"] = expr = dsl.to_string(node)
     if dsl.max_lookback(node) > RULES.max_lookback:
         return r | {"status": "invalid", "reason": f"look-back {dsl.max_lookback(node)} days"}, None
+    if degenerate(node):
+        return r | {"status": "invalid", "reason": "compares a sub-formula with itself"}, None
     if dsl.size(node) > RULES.max_size or dsl.depth(node) > RULES.max_depth:
         return r | {"status": "too_complex", "reason": f"size {dsl.size(node)} / depth {dsl.depth(node)}"}, None
     if nodes:
