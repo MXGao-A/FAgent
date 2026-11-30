@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N91", "note": "Listing age, suspension counts and limit-up recency are all weak (|IC| 0.009-0.014); A-share life-cycle labels carry little signal inside CSI 1000, where most members are seasoned."},
+    {"node": "N92", "note": "Annual dollar-volume slope and trend quality flip sign in 2020; the dollar-volume floor ratio has strong IC (0.025-0.056) but is absorbed by DV_LEVEL_NEG60 and Alpha158 volume ratios. Slow attention trend is not new information."},
+    {"node": "N93", "note": "Gap-session correlation flips, gap-down recovery is redundant and open-drive share is short-only; the overnight-vs-intraday tug of war adds nothing to the library."},
+    {"node": "N94", "note": "RANK_LOWQ120 joined (stable IC 0.033-0.037, small residual); tail-frequency and median rank flip. The lower quantile of cross-sectional rank works, the centre and tail counts do not."},
+    {"node": "N95", "note": "Coskewness with the pool or index and idiosyncratic skew are weak or flip (|IC| <= 0.012); higher-moment exposure is not priced in CSI 1000 at 5 days."},
+    {"node": "N96", "note": "Thin-volume limit-ups are redundant with LIMITUP_COUNT250_NEG (and too sparse for a long side), limit-up follow-through is short-only and limit-down recency is weak. Limit-event variants are used up."},
+    {"node": "N97", "note": "Splitting long-run drift into overnight and intraday legs flips sign in 2020/2021; the session split has IC but is redundant. Session decomposition does not sharpen long reversal."},
+    {"node": "N98", "note": "Loser re-integration is a copy of CORR_DECOUPLE20_120, contrary-day drift is weak and correlation-stability scaling flips; market re-integration of losers adds nothing."},
+    {"node": "N99", "note": "Climax-day long reversal is borderline weak (0.015), loser climax counts have strong long side (22-72 bp) but zero residual, climax-free losers are weak. Attention-split long reversal is absorbed by existing factors."},
+    {"node": "N100", "note": "Beta shift has a long side every year but residual ~0 (absorbed by CORR_DECOUPLE20_120); downside-minus-upside correlation flips; correlation per idio vol is a copy. Changes in systematic exposure are already covered."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price impact per unit of traded value (Amihud illiquidity) has a structure beyond its level: its asymmetry between down and up days, its recent shift, and its instability reveal fragile versus resilient liquidity.",
+      "reason": "Alpha158 and DV_LEVEL_NEG60 describe how much trades, not how much price moves per yuan traded; fragile liquidity (price falls easily, impact unstable) demands a premium that is later paid or reflects informed selling.",
+      "factors": [
+        {"name": "AMIHUD_ASYM60", "expression": "(ts_sum((where((returns < 0), -(returns), 0) / (dollar_volume + 1)), 60) / (ts_sum((where((returns > 0), returns, 0) / (dollar_volume + 1)), 60) + 1e-15))", "mechanism": "Ratio of down-day to up-day price impact per yuan; stocks that fall easily on thin trading but need heavy flow to rise are being sold by impatient holders, and the sign test checks whether that pressure reverses or persists."},
+        {"name": "AMIHUD_SHIFT20_120", "expression": "log(((ts_mean((abs(returns) / (dollar_volume + 1)), 20) + 1e-15) / (ts_mean((abs(returns) / (dollar_volume + 1)), 120) + 1e-15)))", "mechanism": "Change of illiquidity from the half-year baseline to the last month; a sudden rise in price impact signals liquidity withdrawal whose premium accrues to the top-ranked stocks once makers return."},
+        {"name": "AMIHUD_INSTABILITY60_NEG", "expression": "-((ts_std((abs(returns) / (dollar_volume + 1)), 60) / (ts_mean((abs(returns) / (dollar_volume + 1)), 60) + 1e-15)))", "mechanism": "Low dispersion of daily price impact means steady, deep liquidity; top-ranked stocks have predictable trading costs and fewer liquidity shocks, so they avoid the crash risk of episodically illiquid names."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regimes matter more than volatility levels: a compression of recent volatility below its half-year norm, and the share of variance that comes from down moves, describe the state of the risk cycle.",
+      "reason": "Alpha158 measures volatility at 5-60 days separately but not the ratio to a 120-day norm or the downside share of variance; volatility compression precedes quiet accumulation, while downside-dominated variance marks distress.",
+      "factors": [
+        {"name": "VOL_COMPRESS20_120_NEG", "expression": "-((ts_std(returns, 20) / (ts_std(returns, 120) + 1e-06)))", "mechanism": "Stocks whose last-month volatility is low relative to their own half-year norm are in a calm consolidation after earlier turbulence, and calm phases earn steady excess returns as risk premia normalise."},
+        {"name": "DOWNSIDE_VAR_SHARE60_NEG", "expression": "-((ts_sum((min(returns, 0) * min(returns, 0)), 60) / (ts_sum((returns * returns), 60) + 1e-12)))", "mechanism": "A low share of squared returns from down days means variance comes from rallies rather than sell-offs; top-ranked stocks lack the persistent selling pressure that drags downside-dominated names."},
+        {"name": "RANGE_TO_CC_VOL60", "expression": "(ts_mean(((high - low) / open), 60) / (ts_std(returns, 60) + 1e-04))", "mechanism": "Intraday range large relative to close-to-close volatility means intraday swings are absorbed by liquidity providers by the close; high values mark stocks with strong two-sided support whose prices are less likely to trend down."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "True gaps in price (whole bars above the prior high or below the prior low) are rare information shocks that the market leaves unfilled; their accumulated count over half a year shows the direction of discrete news flow.",
+      "reason": "Unfilled gaps are discrete jumps that Alpha158 continuous momentum and volatility features smooth over, and retail-heavy A-shares tend to overreact to jump news then revert.",
+      "factors": [
+        {"name": "GAPUP_UNFILLED120_NEG", "expression": "-(ts_sum((low > delay(high, 1)), 120))", "mechanism": "Counts days whose entire bar is above the previous high; stocks with few such euphoric jumps have not attracted overreacting buyers, so top-ranked names avoid the reversal that follows jump-driven speculation."},
+        {"name": "GAPDOWN_UNFILLED120", "expression": "ts_sum((high < delay(low, 1)), 120)", "mechanism": "Counts days whose entire bar is below the previous low; repeated discrete sell-offs reflect forced or panicked selling that overshoots, so top-ranked names are set up for recovery."},
+        {"name": "GAP_EXCESS_RET120", "expression": "ts_sum(where(((low > delay(high, 1)) + (high < delay(low, 1))), (returns - mkt_ret), 0), 120)", "mechanism": "Sums excess returns realised on true gap days only; the predictive sign tells whether jump-day moves revert, and the long side holds stocks whose jump news was negative and is being undone."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Short-term reversal is a liquidity-provision premium that is strongest when the recent move happened without news (low volume) and when it is large relative to the stock's normal intraday risk.",
+      "reason": "Alpha158 contains raw 5-10 day returns but not their interaction with volume regime or normalisation by long-run range; moves without volume are noise from liquidity demand, which reverts, while volume-backed moves carry information.",
+      "factors": [
+        {"name": "QUIET_REV5", "expression": "(-(ts_sum((returns - mkt_ret), 5)) * (ts_mean(volume, 5) < ts_mean(volume, 60)))", "mechanism": "Applies the 5-day excess-return reversal only when the week's volume is below its quarterly norm; top-ranked stocks are recent losers whose drop was noise, which liquidity providers buy back."},
+        {"name": "RANGE_SCALED_REV5", "expression": "(-(ts_sum((returns - mkt_ret), 5)) / (ts_mean(((high - low) / open), 60) + 1e-04))", "mechanism": "Measures the 5-day excess loss in units of the stock's normal daily range; top-ranked stocks fell unusually far for their risk, the overshoot most likely to revert."},
+        {"name": "ATTENTION_FADE_REV10", "expression": "(-(ts_sum((returns - mkt_ret), 10)) * rank((ts_mean(dollar_volume, 120) / (ts_mean(dollar_volume, 10) + 1))))", "mechanism": "Weights the 10-day reversal by how much trading has faded versus the half-year norm; top-ranked are recent losers on shrinking trading, where selling is exhausted rather than informed."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of the level of beta or idiosyncratic risk, uncertainty about risk is priced: stocks whose idiosyncratic volatility itself swings over half a year, or whose large moves cluster, carry volatility-uncertainty risk that retail investors overpay for.",
+      "reason": "Investors chasing volatility-of-volatility (option-like payoffs) bid up unstable-risk stocks, which then underperform; this uses nested windows (20 inside 120) and squared shocks, a time structure not in Alpha158 or IDIO_VOL60.",
+      "factors": [
+        {"name": "IDIO_VOLVOL120_NEG", "expression": "-((ts_std(ts_std((returns - mkt_ret), 20), 120) / (ts_mean(ts_std((returns - mkt_ret), 20), 120) + 1e-06)))", "mechanism": "Low coefficient of variation of monthly idiosyncratic volatility means stable stock-specific risk; top-ranked stocks avoid the lottery-like overpricing of names with erratic risk."},
+        {"name": "SHOCK_CLUSTER120_NEG", "expression": "-(ts_corr(((returns - mkt_ret) * (returns - mkt_ret)), delay(((returns - mkt_ret) * (returns - mkt_ret)), 1), 120))", "mechanism": "Low autocorrelation of squared excess returns means shocks do not cluster into speculative episodes; top-ranked stocks have news absorbed quickly rather than feeding attention cascades that later reverse."},
+        {"name": "INTRADAY_MKT_CORR120", "expression": "ts_corr(((close - open) / open), mkt_ret, 120)", "mechanism": "Correlation of the stock's intraday session with the pool return measures how much its trading-hours price is driven by common flows rather than stock-specific speculation; high values mark crowd-free names that earn the market premium cleanly."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, range events (days whose high-low range is far above normal) mark volatility shocks; how the stock closes within those wide days reveals whether the shock was absorbed by buyers or sellers.",
+      "reason": "Range shocks can occur without volume spikes (thin books), so they carry different information; the close location on shock days shows who won the battle, and losers of such battles tend to revert in retail-driven markets.",
+      "factors": [
+        {"name": "RANGE_SHOCK_EXRET60", "expression": "ts_sum(where(((high - low) > (2.5 * ts_mean((high - low), 60))), (returns - mkt_ret), 0), 60)", "mechanism": "Sums excess returns on days with range above 2.5x its quarterly norm; the predictive sign tests whether shock-day moves overshoot, and the long side holds stocks whose shock days were sell-offs likely to revert."},
+        {"name": "RANGE_SHOCK_CLOSELOC60", "expression": "ts_mean(where(((high - low) > (2.5 * ts_mean((high - low), 60))), ((close - low) / ((high - low) + (0.001 * close))), 0.5), 60)", "mechanism": "Average close location within the bar on range-shock days (neutral 0.5 otherwise); top-ranked stocks closed near the high after shocks, showing buyers absorbed the volatility."},
+        {"name": "RANGE_SHOCK_COUNT60_NEG", "expression": "-(ts_sum(((high - low) > (2.5 * ts_mean((high - low), 60))), 60))", "mechanism": "Fewer range shocks in the quarter means orderly price discovery; top-ranked stocks are free of the repeated volatility events that attract speculators and precede underperformance."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, the shape of the annual return distribution matters: the size of a stock's extreme upper-tail days and the asymmetry between its annual upper and lower tails capture lottery appeal at the yearly scale.",
+      "reason": "Investors overpay for stocks that occasionally deliver huge days (lottery preference); measured by annual quantiles of excess returns this is a slower, tail-based signal than 20-day MAX or Alpha158 volatility.",
+      "factors": [
+        {"name": "ANNUAL_UPPER_TAIL250_NEG", "expression": "-(ts_quantile((returns - mkt_ret), 250, 0.97))", "mechanism": "Low 97th percentile of daily excess return over a year means the stock rarely produces jackpot days; top-ranked names lack lottery overpricing and earn higher subsequent returns."},
+        {"name": "ANNUAL_TAIL_ASYM250_NEG", "expression": "-((ts_quantile((returns - mkt_ret), 250, 0.95) + ts_quantile((returns - mkt_ret), 250, 0.05)))", "mechanism": "Negative upper-plus-lower tail sum means the stock's bad days are bigger than its good days; top-ranked names have been punished asymmetrically and are cheap relative to lottery-like peers."},
+        {"name": "ANNUAL_RANGE_WIDTH_NEG", "expression": "-(log((ts_max(high, 250) / (ts_min(low, 250) + 1e-06))))", "mechanism": "A narrow annual high-low band marks stocks that were never the object of a speculative run-up or crash; top-ranked names are stable, under-owned by speculators and avoid post-bubble drift."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N80",
+      "hypothesis": "Long-run losers recover when their decline was systematic or quiet rather than driven by stock-specific risk: a loss accumulated with high market correlation or low idiosyncratic volatility reflects mispricing, not fundamental news.",
+      "reason": "Combines the working ingredient of N80 (lagged one-year reversal) with N4's risk decomposition; losers with low idiosyncratic risk are less likely to be genuinely distressed, so their reversal should be cleaner.",
+      "factors": [
+        {"name": "SYSTEMATIC_LOSER", "expression": "(rank((delay(close, 250) / delay(close, 60))) * rank(ts_corr(returns, index_ret, 120)))", "mechanism": "Ranks stocks that lost most over the past year (skipping a quarter) and still move with the index; their losses came from common factors, so the top-ranked recover when sentiment turns."},
+        {"name": "QUIET_LOSER", "expression": "(rank((delay(close, 250) / delay(close, 60))) * rank(-(ts_std((returns - mkt_ret), 60))))", "mechanism": "Ranks long-run losers with low recent idiosyncratic volatility; top-ranked names fell without ongoing stock-specific turbulence, a neglected rather than distressed state that tends to reverse."},
+        {"name": "IDIO_SCALED_LONG_REVERSAL", "expression": "(-(delay(ts_sum((returns - mkt_ret), 150), 20)) / (ts_std((returns - mkt_ret), 60) + 0.005))", "mechanism": "Scales the lagged 150-day excess loss by recent idiosyncratic volatility, a t-statistic-like measure; top-ranked stocks have losses large relative to their stock-specific noise, the strongest reversal candidates."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N53",
+      "hypothesis": "Attention has annual seasonality: earnings reports and shareholder meetings recur in the same calendar week each year, so the trading activity and volume-weighted return a stock showed one year ago in the coming week predict a repeat attention event.",
+      "reason": "Combines N17's attention-event idea with N53's annual seasonality; recurring information events (A-share periodic reports) produce predictable attention and announcement premia that Alpha158's 5-60 day features cannot see.",
+      "factors": [
+        {"name": "SEASONAL_DV_SHARE", "expression": "(delay(ts_sum(dollar_volume, 8), 243) / (ts_sum(dollar_volume, 250) + 1))", "mechanism": "Share of the year's trading value that fell in the same week one year ago; top-ranked stocks had a recurring attention event in the coming week, and announcement-week attention carries a premium."},
+        {"name": "SEASONAL_VWEIGHTED_EXRET", "expression": "(delay(ts_sum(((returns - mkt_ret) * volume), 8), 243) / (delay(ts_sum(volume, 8), 243) + 1))", "mechanism": "Volume-weighted excess return in the same week a year ago; top-ranked stocks had good news on heavy trading in that week, and the recurring event tends to repeat its sign."},
+        {"name": "SEASONAL_ATTENTION_GAP_NEG", "expression": "-((ts_sum(dollar_volume, 10) / (delay(ts_sum(dollar_volume, 10), 240) + 1)))", "mechanism": "Current trading value relative to the same fortnight a year ago; top-ranked stocks trade far less than in their seasonal event window, so the recurring attention event has not yet been priced in."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N80", "second_parent": "N53",
+      "hypothesis": "Annual seasonality is cleanest net of the long-run trend, and it matters most for long-run losers, where the recurring good week is not offset by momentum selling.",
+      "reason": "Combines N80's long-run loser conditioning with N53's same-week-last-year return; removing the annual drift isolates the calendar effect, and losers' seasonal rebounds are less crowded.",
+      "factors": [
+        {"name": "SEASONAL_NET_OF_TREND", "expression": "(delay(ts_sum((returns - mkt_ret), 8), 243) - (0.032 * ts_sum((returns - mkt_ret), 250)))", "mechanism": "Same-week-last-year excess return minus the average 8-day share of the annual excess return; top-ranked stocks have a seasonal good week that is not just their general trend, so it should recur."},
+        {"name": "SEASONAL_LOSER_REVIVAL", "expression": "where((delay(close, 20) < delay(close, 250)), delay(ts_sum((returns - mkt_ret), 8), 243), 0)", "mechanism": "For annual losers only, the excess return of the same week a year ago; top-ranked are beaten-down stocks with a recurring strong week, combining reversal and seasonal tailwinds."},
+        {"name": "SEASONAL_LOSER_ATTENTION", "expression": "where((delay(close, 20) < delay(close, 250)), (delay(ts_sum(dollar_volume, 8), 243) / (ts_sum(dollar_volume, 250) + 1)), 0)", "mechanism": "For annual losers only, the share of yearly trading that occurred in the matching week a year ago; top-ranked losers face a recurring attention event that can revive buying, as in LOSER_VOLUME_REVIVAL."}
+      ]
+    }
+  ]
+}
