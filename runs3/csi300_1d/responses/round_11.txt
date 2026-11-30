@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "daily range, 20-day mean: negative in low-volatility stocks (-0.013) and in rising markets (-0.012)",
+      "mechanism": "Wide intraday swings mean different things depending on where the price sits. Wide ranges at the top of a stock's recent price band show sellers distributing into retail chasers, and disagreement that short-sale limits leave unresolved. Wide ranges near the bottom of the band show patient buyers absorbing forced selling. The model sees only the average range, so it misses this split, and stocks with high-price amplitude stay overpriced while low-price amplitude marks support.",
+      "direction": "Stocks whose intraday ranges are narrow on days when the price is high in its band and wide on days when it is low",
+      "factors": [
+        {"name": "HIGH_MINUS_LOW_PRICE_AMPLITUDE", "expression": "-((ts_mean((log((high / low)) * (close > ts_mean(close, 20))), 20) - ts_mean((log((high / low)) * (close < ts_mean(close, 20))), 20)))", "how": "Subtracts the range on days that close below the 20-day mean from the range on days that close above it, and flips the sign."},
+        {"name": "COND_AVG_AMPLITUDE_SPLIT", "expression": "-(((ts_sum((log((high / low)) * (close > ts_mean(close, 20))), 40) / (ts_sum((close > ts_mean(close, 20)), 40) + 1)) - (ts_sum((log((high / low)) * (close < ts_mean(close, 20))), 40) / (ts_sum((close < ts_mean(close, 20)), 40) + 1))))", "how": "Uses conditional averages, so the number of high-price and low-price days does not drive the signal."},
+        {"name": "RANK_AMPLITUDE_SPLIT_60", "expression": "-((rank(ts_mean((log((high / low)) * (close > ts_median(close, 60))), 60)) - rank(ts_mean((log((high / low)) * (close < ts_median(close, 60))), 60))))", "how": "A slower, rank-based version that splits days by the 60-day median price."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago (positive in Y2, Y5, and after falling markets)",
+      "mechanism": "Intermediate momentum is profitable in calm markets, when institutions trade on slowly diffusing firm news. It crashes after turbulent periods, when deleveraged high-beta losers rebound sharply. The model averages momentum across regimes, so it under-weights momentum in calm periods and over-weights it after turbulence.",
+      "direction": "Intermediate-term relative winners when market volatility is below its long-run level",
+      "factors": [
+        {"name": "CALM_REGIME_MOMENTUM", "expression": "where((ts_std(mkt_ret, 60) < ts_std(mkt_ret, 250)), rank(ts_sum(delay((returns - mkt_ret), 20), 120)), 0.5)", "how": "Switches on skip-month relative momentum only when 60-day market volatility is below its 250-day level."},
+        {"name": "VOL_SCALED_MOMENTUM", "expression": "(((ts_std(mkt_ret, 250) / ts_std(mkt_ret, 60)) - 1) * zscore(ts_sum(delay((returns - mkt_ret), 20), 100)))", "how": "Scales relative momentum continuously by how calm the market is now compared with its own history."},
+        {"name": "CALM_REGIME_TREND", "expression": "where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 120)), rank(ts_slope(log(delay(close, 20)), 120)), 0.5)", "how": "Applies the same regime switch to a lagged log-price trend slope at a faster volatility time scale."}
+      ]},
+    {"id": "H3", "addresses": "new (close location in range and intraday return are only weak clues)",
+      "mechanism": "VWAP shows where in the day's range the volume actually traded. When most volume trades near the high, late buyers paid up, which is retail chasing met by holders distributing. When it trades near the low, patient institutions accumulated at low prices. The close-based candle features in the model cannot see where the volume concentrated.",
+      "direction": "Stocks whose volume consistently trades in the lower part of the daily range",
+      "factors": [
+        {"name": "VWAP_VS_MIDRANGE", "expression": "-(ts_mean(log((vwap / ((high + low) / 2))), 20))", "how": "Takes the 20-day mean log distance of VWAP from the midpoint of the range, with the sign flipped."},
+        {"name": "VWAP_LOCATION_IN_RANGE", "expression": "-(ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 20))", "how": "Takes the 20-day mean position of VWAP between the low and the high, with the sign flipped."},
+        {"name": "VWAP_MIDRANGE_HOT_MARKET", "expression": "(-(ts_mean(log((vwap / ((high + low) / 2))), 10)) * ts_mean(mkt_breadth, 10))", "how": "Weights the effect up when breadth is high and retail chasing is strongest."}
+      ]},
+    {"id": "H4", "addresses": "volatility relative to the pool: negative overall (-0.023 Y1) and in low liquidity (-0.011)",
+      "mechanism": "Retail investors overpay for upside variance (lottery payoffs) and dislike downside variance, so the sign of the idiosyncratic variance matters, not only its size. Stocks whose relative variance comes mainly from up-jumps are overpriced. Those whose variance comes from down-jumps carry a premium. Arbitrage corrects this least in thin names.",
+      "direction": "Stocks whose idiosyncratic variance comes mainly from down moves, not up moves",
+      "factors": [
+        {"name": "SIGNED_JUMP_SHARE", "expression": "-((ts_mean(signed_power((returns - mkt_ret), 2), 60) / ts_mean(((returns - mkt_ret) * (returns - mkt_ret)), 60)))", "how": "Measures the share of relative realized variance that comes from up moves rather than down moves."},
+        {"name": "SIGNED_JUMP_VARIATION_120", "expression": "-(ts_sum(signed_power((returns - mkt_ret), 2), 120))", "how": "Takes the raw signed jump variation (good minus bad semivariance) over 120 days."},
+        {"name": "SIGNED_JUMP_ILLIQUID", "expression": "(-(ts_mean(signed_power((returns - mkt_ret), 2), 60)) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Concentrates the signal in less liquid members, where arbitrage is weakest."}
+      ]},
+    {"id": "H5", "addresses": "correlation with the pool, 60 days: positive overall and in high-volatility stocks (+0.013)",
+      "mechanism": "Investors value stocks that pay off when the market makes big moves in either direction (positive coskewness), because they act as convex, lottery-like bets on market swings. Leveraged A-share retail traders pay for this convexity, so positive-coskew stocks are overpriced and negative-coskew stocks earn a premium. Linear beta and correlation do not capture this.",
+      "direction": "Stocks whose relative returns are weak when the market moves sharply in either direction (negative coskewness)",
+      "factors": [
+        {"name": "COSKEW_CORR_120", "expression": "-(ts_corr(returns, (mkt_ret * mkt_ret), 120))", "how": "Correlates stock returns with squared market returns, a coskewness proxy, with the sign flipped."},
+        {"name": "REL_RET_ABS_MKT_CORR", "expression": "-(ts_corr((returns - mkt_ret), abs(mkt_ret), 120))", "how": "Tests whether the stock outperforms on big-move market days in either direction."},
+        {"name": "COSKEW_CORR_250", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 250))", "how": "A one-year version on relative returns, for a more stable convexity estimate."}
+      ]},
+    {"id": "H6", "addresses": "new (extends the closing-pressure mechanism from the mean to the dispersion of close vs VWAP)",
+      "mechanism": "Stocks whose close swings erratically above and below the day's average price have thin closing auctions that attract both tail-pushing and tail-dumping. Retail traders read these closes as signals and misprice the stock. Institutions avoid names whose closing marks are unreliable. The accepted factors use only the mean close/VWAP gap, not how noisy it is.",
+      "direction": "Stocks whose closing prices stay consistently close to the day's VWAP",
+      "factors": [
+        {"name": "CLOSE_VWAP_NOISE", "expression": "-(ts_std(log((close / vwap)), 20))", "how": "Takes the 20-day dispersion of the close-to-VWAP gap, with the sign flipped."},
+        {"name": "CLOSE_VWAP_ABS_TO_RANGE", "expression": "-((ts_mean(abs(log((close / vwap))), 20) / ts_mean(log((high / low)), 20)))", "how": "Scales the absolute closing gap by the daily range, so it measures closing distortion rather than volatility."},
+        {"name": "CLOSE_VWAP_NOISE_ILLIQUID", "expression": "(-(rank(ts_std(log((close / vwap)), 60))) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "A slower measure, concentrated in less liquid members where closing auctions are easiest to move."}
+      ]},
+    {"id": "H7", "addresses": "daily range and volatility: positive after falling markets (+0.009/+0.011), negative after rising markets",
+      "mechanism": "Forced deleveraging (margin calls, fund redemptions) builds up over weeks of market decline, not days, and pushes high-volatility, high-beta names below value. They rebound once the selling is exhausted. In long rallies the same names absorb leveraged retail inflows and overshoot. The accepted factors condition on 3-10 day market states and miss the slower drawdown time scale.",
+      "direction": "High-volatility, high-beta stocks after deep multi-week market declines; low-volatility stocks after long rallies",
+      "factors": [
+        {"name": "MKT60_X_RANGE", "expression": "(-(ts_sum(mkt_ret, 60)) * zscore(ts_mean(log((high / low)), 20)))", "how": "Multiplies the stock's range z-score by the negative of the 60-day cumulative market return."},
+        {"name": "POST_CRASH_VOL", "expression": "where((ts_min(ts_sum(mkt_ret, 20), 40) < -0.08), rank(ts_std(returns, 20)), 0.5)", "how": "Favours volatile stocks only when the market has had a 20-day decline of more than 8% within the last 40 days."},
+        {"name": "MKT120_X_BETA", "expression": "(-(ts_sum(mkt_ret, 120)) * zscore((ts_corr(returns, mkt_ret, 120) * ts_std(returns, 60))))", "how": "Times beta exposure against the half-year market path."}
+      ]},
+    {"id": "H8", "addresses": "new (separates genuine news jumps from speculative ones; complements the hot-market limit-up factors)",
+      "mechanism": "A strong relative jump on a day the market falls cannot come from sentiment or flow chasing, which push the other way. It reflects firm-specific news, which investors under-react to and which keeps diffusing. Jumps in hot markets are speculative and reverse, and the accepted factors already penalise those, but the model treats all jumps alike.",
+      "direction": "Stocks that recently made large relative gains or hit limit-up on weak-market days",
+      "factors": [
+        {"name": "JUMPS_ON_DOWN_DAYS", "expression": "ts_sum((((returns - mkt_ret) > 0.05) * (mkt_ret < 0)), 40)", "how": "Counts the days in the last 40 when the stock beat a falling market by more than 5%."},
+        {"name": "REL_GAIN_WEAK_BREADTH", "expression": "ts_sum(((returns - mkt_ret) * ((mkt_breadth < 0.3) * ((returns - mkt_ret) > 0.03))), 60)", "how": "Adds up the size of strong relative gains made on days when fewer than 30% of members rose."},
+        {"name": "LIMITUP_COLD_MINUS_HOT", "expression": "(ts_sum((limit_up * (mkt_breadth < 0.4)), 120) - ts_sum((limit_up * (mkt_breadth > 0.6)), 120))", "how": "Subtracts limit-up closes on broad-rally days from limit-up closes on weak-breadth days."}
+      ]},
+    {"id": "H9", "addresses": "low-volatility stocks: 20-day return (+0.015), distance to the 250-day high (+0.014), 5-day return (+0.009)",
+      "mechanism": "When a stock's volatility contracts to well below its own norm, retail traders lose interest, and institutions can accumulate quietly into a tight base. A rise towards recent highs out of such a compression reflects informed buying that draws no attention, so it continues. The model treats volatility level and price position separately and misses this interaction with the volatility change.",
+      "direction": "Stocks near their recent highs, or with recent relative gains, whose volatility has compressed relative to their own history",
+      "factors": [
+        {"name": "COMPRESSED_NEAR_HIGH", "expression": "((1 - rank((ts_mean(log((high / low)), 10) / ts_mean(log((high / low)), 120)))) * rank((close / ts_max(high, 60))))", "how": "Multiplies range compression (short-term range against its 120-day norm) by closeness to the 60-day high."},
+        {"name": "LOWVOL_REGIME_HIGH_PROX", "expression": "where((ts_std(returns, 20) < ts_std(returns, 120)), rank((close / ts_max(high, 60))), 0.5)", "how": "Uses proximity to the 60-day high only when the stock's own volatility is below its longer-run level."},
+        {"name": "VOL_COMPRESSION_X_MOM", "expression": "((ts_std(returns, 120) / ts_std(returns, 20)) * zscore(ts_sum((returns - mkt_ret), 20)))", "how": "Scales the 20-day relative return by how compressed the stock's volatility is."}
+      ]},
+    {"id": "H10", "addresses": "new",
+      "mechanism": "After a severe idiosyncratic crash (scandal, regulatory penalty, earnings collapse), Chinese mutual funds and insurers move the stock off their approved stock pools, and compliance blacklists keep them from buying for many months. The stock loses its marginal institutional buyer and drifts down well after the event has left the short windows in the model. Names without such crashes keep full institutional demand.",
+      "direction": "Stocks that have not had a severe idiosyncratic crash day in the past year",
+      "factors": [
+        {"name": "WORST_REL_DAY_250", "expression": "ts_min((returns - mkt_ret), 250)", "how": "The stock's worst market-relative daily return over the past year; a milder worst day predicts higher returns."},
+        {"name": "HEAVY_VOLUME_CRASH_COUNT", "expression": "-(ts_sum((((returns - mkt_ret) < -0.07) * (volume > ts_mean(volume, 20))), 230))", "how": "Counts relative drops of more than 7% on above-normal volume over about a year, with the sign flipped."},
+        {"name": "LIMITDOWN_COUNT_250", "expression": "-(ts_sum(limit_down, 250))", "how": "Counts limit-down closes over the past year as an event flag for blacklisting crashes."}
+      ]}
+  ]
+}
