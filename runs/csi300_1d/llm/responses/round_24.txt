@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N221", "note": "Overnight-vs-intraday tug-of-war correlation and the frequency gap flip sign; the intraday-minus-overnight rank mean is positive every year but weak (0.010). The tug-of-war is not a stable carrier, so prune."},
+    {"node": "N222", "note": "Close above VWAP is negative every year in the mean and DV-weighted forms (0.011-0.013), but weak; the rank form flips. Closing pressure is a consistent but weak ingredient, usable only inside interactions."},
+    {"node": "N223", "note": "Long-horizon illiquidity shock and the DV trend fit flip; the DV z-score broke the look-back limit. Long-horizon liquidity shocks carry no stable signal, so prune."},
+    {"node": "N224", "note": "Up-day DV share flips; the DV-weighted excess and index up-volume share are negative every year (0.018-0.023) but fully redundant with Alpha158 and the library. Signed order-imbalance proxies are already represented, so prune."},
+    {"node": "N225", "note": "Excess returns on volume-shock days are negative every year (0.011-0.017) but redundant or weak, and long bp is mixed. Post-event drift on volume shocks does not add information, so prune."},
+    {"node": "N226", "note": "Capital-gains overhang at 120 and 250 days and its difference from the MA ratio flip sign across years. The Grinblatt-Han overhang does not work in CSI 300, so prune."},
+    {"node": "N227", "note": "Win-rate versus the index is positive every year; the stability-scaled form is strong (0.016-0.031) but residual just under 0.005 and long bp negative in 2019. Benchmark-beating consistency is close but redundant with momentum features."},
+    {"node": "N228", "note": "Risk-adjusted year-ago seasonality is positive every year but weak (0.010-0.013); one form broke the look-back limit. Volatility re-weighting of seasonality does not lift it, so prune."},
+    {"node": "N229", "note": "Market-attention minus idiosyncratic vol regime is strong in 2019 but short-only; the calm-conditioned attention form has a good long side but its residual flips in 2021. Market-driven attention remains a strong raw ingredient that needs a non-volatility partner."},
+    {"node": "N230", "note": "Quiet standing improvement, standing-minus-attention and the rank-attention correlation are all weak (<0.01). Pairing standing with attention cancels the signal, so prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's loading on the large-cap style spread (cap-weighted index return minus equal-weighted pool return) measures its exposure to the size and institutional-flow style, which is persistently priced in A-shares and is not a momentum, volatility or volume feature.",
+      "reason": "Institutional flows rotate between index heavyweights and the rest of the pool; stocks that co-move with the heavyweight leg share the institutional investor base and its slow-moving demand, which standard single-stock features cannot see.",
+      "factors": [
+        {"name": "STYLE_CORR120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Correlates the stock's excess return with the index-minus-pool spread over half a year, so top-ranked stocks are those riding the institutional large-cap style, which should keep receiving inflows."},
+        {"name": "STYLE_BETA250", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 250) / ((ts_std((index_ret - mkt_ret), 250) * ts_std((index_ret - mkt_ret), 250)) + 1e-08))", "mechanism": "The year-long regression beta on the style spread measures how strongly the stock behaves like a heavyweight, and high-beta names should outperform if the style premium persists."},
+        {"name": "STYLE_SHIFT60_250", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60) - ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 250))", "mechanism": "A recent rise in style loading against the year-long baseline marks a stock that institutions have newly adopted, and the new ownership should carry further demand."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Feedback trading: how strongly a stock's trading activity responds to its own previous-day return shows whether its investor base chases gains or panics on losses, which drives later over- or under-reaction.",
+      "reason": "Stocks whose volume rises after gains attract trend-chasing retail flows and are later overpriced, while stocks whose activity does not chase price are held by calmer investors; this lead-lag link is absent from contemporaneous price-volume correlations in Alpha158.",
+      "factors": [
+        {"name": "VOL_FEEDBACK120", "expression": "ts_corr(delay(returns, 1), log(((volume + 1) / (delay(volume, 1) + 1))), 120)", "mechanism": "Correlates yesterday's return with today's volume change, so the factor ranks stocks by positive-feedback trading; after flipping to its predictive sign the top names are those with the least chasing and therefore the least overpricing."},
+        {"name": "VOL_FEEDBACK_EXCESS120", "expression": "ts_corr(delay((returns - mkt_ret), 1), log(((dollar_volume + 1) / (delay(dollar_volume, 1) + 1))), 120)", "mechanism": "Uses market-relative returns and traded value so that only reactions to stock-specific news count, isolating idiosyncratic feedback trading from market-wide volume swings."},
+        {"name": "VOL_FEEDBACK_ASYM120", "expression": "(ts_corr(delay(max(returns, 0), 1), log(((volume + 1) / (delay(volume, 1) + 1))), 120) - ts_corr(delay((-min(returns, 0)), 1), log(((volume + 1) / (delay(volume, 1) + 1))), 120))", "mechanism": "Compares the volume response to gains with the response to losses; stocks where losses, not gains, attract trading carry capitulation selling that later reverses upward, while gain-chasing names are overbought."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Serial dependence of market-relative returns (daily autocorrelation, weekly autocorrelation, variance ratio) measures how slowly a stock incorporates its own news, which is a trading-friction property separate from momentum levels.",
+      "reason": "Positive autocorrelation means news diffuses slowly and prices are still catching up, while negative autocorrelation means noise traders push prices away from value and liquidity providers earn the reversal; neither is captured by return levels or volatility.",
+      "factors": [
+        {"name": "EXCESS_AUTOCORR120", "expression": "ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120)", "mechanism": "The half-year lag-1 autocorrelation of excess returns ranks stocks by daily price inefficiency, and the predictive tail should be names whose recent excess moves are still being absorbed."},
+        {"name": "WEEKLY_AUTOCORR240", "expression": "ts_corr(ts_sum((returns - mkt_ret), 5), delay(ts_sum((returns - mkt_ret), 5), 5), 240)", "mechanism": "Correlates each week's excess return with the previous week's over a year, measuring slow weekly diffusion of information that daily features do not represent."},
+        {"name": "VARIANCE_RATIO10_240", "expression": "(ts_std(ts_sum((returns - mkt_ret), 10), 240) / ((ts_std((returns - mkt_ret), 240) * 3.1623) + 1e-06))", "mechanism": "The Lo-MacKinlay variance ratio of 10-day to daily excess returns is above one for trending and below one for mean-reverting stocks, ranking stocks by the persistence of their price discovery."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality on half-year and yearly scales (how well log price fits a straight line, signed by its direction, and the distance from that trend) tells smooth, steady institutional accumulation apart from jumpy, news-driven moves.",
+      "reason": "Alpha158 has trend fits only up to 60 days; a steady long trend reflects gradual buying by slow investors and tends to continue, while large deviations from the long trend line tend to revert toward it.",
+      "factors": [
+        {"name": "TREND_R2_SIGNED120", "expression": "(ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120)))", "mechanism": "Signed R-squared of the 120-day log-price trend ranks smooth uptrends highest, which should outperform because steady accumulation keeps going."},
+        {"name": "TREND_R2_SIGNED250", "expression": "(ts_rsquare(log(close), 250) * sign(ts_slope(log(close), 250)))", "mechanism": "The same trend quality over a full year captures the slowest institutional trends, a time scale that no standard feature covers."},
+        {"name": "TREND_RESI120_VOLADJ", "expression": "(ts_resi(log(close), 120) / (ts_std(returns, 120) + 0.005))", "mechanism": "The vol-scaled deviation of today's price from its 120-day trend line flags stocks stretched far from trend, and after the sign flip the top names are those that should snap back toward the line."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, drawdown resilience: the depth of a stock's worst peak-to-trough loss over the past half-year, absolute or market-relative, reveals downside tail risk and investor loss aversion.",
+      "reason": "Stocks with deep recent drawdowns carry trapped holders who sell on recovery, which caps their returns, while resilient stocks with shallow drawdowns show quality and steady demand; drawdown depth is a path statistic, not a level or a volatility.",
+      "factors": [
+        {"name": "MAXDD120_240", "expression": "ts_min(((close / ts_max(close, 120)) - 1), 120)", "mechanism": "The worst close relative to its running 120-day peak over the last 120 days measures the deepest drawdown, and the least damaged stocks should outperform."},
+        {"name": "MAXDD_VOLADJ", "expression": "(ts_min(((close / ts_max(close, 60)) - 1), 120) / (ts_std(returns, 180) + 0.005))", "mechanism": "Scaling the drawdown by volatility measures how unusual the loss was for the stock, so the top ranks are names whose drawdowns stayed small relative to their own risk."},
+        {"name": "WORST_EXCESS10_240", "expression": "ts_min(ts_sum((returns - mkt_ret), 10), 240)", "mechanism": "The worst two-week market-relative loss in the last year captures idiosyncratic crash episodes, and stocks without such episodes should beat stocks still carrying their overhang."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N193", "second_parent": "",
+      "hypothesis": "Instead of what drives volume, the information content of volume (Llorente-Michaely-Saar-Wang): whether high-volume returns continue the next day (informed trading) or reverse (liquidity-driven trading).",
+      "reason": "Where volume carries private information, volume-weighted returns continue, and informed buying in such stocks predicts more gains; where volume is hedging or noise, it reverses. This is a dynamic return-on-lagged-return-times-volume relation not in Alpha158.",
+      "factors": [
+        {"name": "LMSW_CORR120", "expression": "ts_corr(delay((returns * log(((volume + 1) / (ts_mean(volume, 60) + 1)))), 1), returns, 120)", "mechanism": "Correlates yesterday's volume-weighted return with today's return, so high values mark stocks with informed trading, whose informed flows should keep paying off."},
+        {"name": "LMSW_EXCESS120", "expression": "ts_corr(delay(((returns - mkt_ret) * log(((dollar_volume + 1) / (ts_mean(dollar_volume, 60) + 1)))), 1), (returns - mkt_ret), 120)", "mechanism": "Uses market-relative returns and traded value so the continuation measure reflects stock-specific information rather than market momentum."},
+        {"name": "LMSW_GAP120", "expression": "(ts_corr(delay((returns * (volume > ts_mean(volume, 60))), 1), returns, 120) - ts_corr(delay((returns * (volume < ts_mean(volume, 60))), 1), returns, 120))", "mechanism": "Compares next-day continuation after high-volume days with continuation after low-volume days, isolating how much extra information heavy trading carries."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of the trajectory of standing, the frog-in-the-pan effect (Da-Gurun-Warachka): momentum built from many small moves (continuous information) persists, while momentum from a few large jumps is noticed and priced quickly.",
+      "reason": "Investors under-react to information that arrives gradually because each piece is small, so continuous-information winners keep drifting; this uses the sign mix of daily returns, not the size of the return or its rank trajectory.",
+      "factors": [
+        {"name": "FIP_ID250", "expression": "(sign((delay(close, 20) - delay(close, 230))) * (delay(ts_mean((returns < 0), 210), 20) - delay(ts_mean((returns > 0), 210), 20)))", "mechanism": "Information discreteness is the sign of the 12-1 month return times the share of down days minus up days; after the flip to its predictive sign the top names are winners with many small gains, which should keep drifting up."},
+        {"name": "FIP_EXCESS_ID250", "expression": "(sign(delay(ts_sum((returns - mkt_ret), 210), 20)) * (delay(ts_mean((returns < mkt_ret), 210), 20) - delay(ts_mean((returns > mkt_ret), 210), 20)))", "mechanism": "The same discreteness measured on market-relative returns removes market days, so it ranks stocks by how gradually their idiosyncratic outperformance arrived."},
+        {"name": "FIP_ID120", "expression": "(sign((delay(close, 5) - delay(close, 125))) * (delay(ts_mean((returns < 0), 120), 5) - delay(ts_mean((returns > 0), 120), 5)))", "mechanism": "A half-year version picks stocks whose medium-term trend came from steady small moves, a faster horizon of the same under-reaction."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N62", "second_parent": "N9",
+      "hypothesis": "Seasonal volatility: the volatility a stock showed in the coming window one year ago forecasts a recurring event such as an earnings report, and stocks with an expected high-uncertainty window earn an announcement-risk premium.",
+      "reason": "Earnings-announcement premia come from investors demanding compensation for scheduled risk and from attention-driven buying before events; year-ago event volatility relative to normal volatility predicts which stocks enter such a window next, unlike year-ago returns or volumes, which were weak.",
+      "factors": [
+        {"name": "SEASON_VOL_AHEAD", "expression": "(delay(ts_std(returns, 20), 228) / (ts_std(returns, 250) + 0.001))", "mechanism": "Year-ago volatility of the upcoming month relative to the year-long norm flags a coming scheduled event, and those stocks should earn the premium for that risk."},
+        {"name": "SEASON_RANGE_AHEAD", "expression": "(delay(ts_mean(((high / low) - 1), 20), 228) / (ts_mean(((high / low) - 1), 120) + 0.0001))", "mechanism": "The same idea with the intraday range, which reacts strongly on announcement days, ranks stocks by the expected rise in uncertainty in the next weeks."},
+        {"name": "SEASON_IDIOVOL_AHEAD", "expression": "(delay(ts_std((returns - mkt_ret), 20), 228) / (ts_std((returns - mkt_ret), 250) + 0.001))", "mechanism": "Using market-relative volatility keeps only stock-specific events, since announcements are idiosyncratic, so the top names are those approaching their own news window."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N193", "second_parent": "N33",
+      "hypothesis": "Stocks whose trading is driven by market-wide moves and whose activity or volatility does not persist on its own are traded by passive or market-timing investors rather than self-sustaining speculation, and they outperform.",
+      "reason": "Market-attention correlation is strong but short-only by itself, and volume persistence is negative; combining them (both point to the same investor type) should keep the strong market-attention signal while the persistence leg cleans up the long side.",
+      "factors": [
+        {"name": "MKTATTN_MINUS_VOLPERSIST", "expression": "(rank(ts_corr(log((volume + 1)), abs(index_ret), 120)) - rank(ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 120)))", "mechanism": "High market-driven volume and low volume autocorrelation both mark non-speculative trading, so the top-ranked stocks lack self-reinforcing speculative flows and should outperform."},
+        {"name": "MKTATTN60_MINUS_VOLCLUSTER", "expression": "(rank(ts_corr(log((volume + 1)), abs(mkt_ret), 60)) - rank(ts_corr(abs(returns), delay(abs(returns), 1), 120)))", "mechanism": "Pairs market-driven attention with low clustering of the stock's own volatility, picking stocks whose moves come from the market rather than lasting stock-specific turbulence."},
+        {"name": "MKTATTN_LINGER120", "expression": "ts_corr(delay(abs(index_ret), 1), log(((volume + 1) / (delay(volume, 1) + 1))), 120)", "mechanism": "Measures whether a stock's volume keeps rising the day after big index moves, a lingering market-attention persistence, and ranks stocks by how slowly they absorb market news through trading."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N193", "second_parent": "N145",
+      "hypothesis": "Liquidity commonality and the trajectory of cross-sectional standing combine as time variation: a rising share of market-driven trading and standing that improves on big market days mark stocks that institutions are rotating into.",
+      "reason": "The level of market attention is strong but short-only, and standing slope is negative; changes in commonality and standing conditioned on market moves track the change in investor base, which a level cannot.",
+      "factors": [
+        {"name": "MKTATTN_INFLECT60", "expression": "(ts_corr(log((volume + 1)), abs(index_ret), 60) - delay(ts_corr(log((volume + 1)), abs(index_ret), 60), 60))", "mechanism": "The change in market-driven attention between consecutive quarters spots stocks moving into the index-trading investor base, whose new demand should lift prices."},
+        {"name": "STANDING_ON_BIGDAYS120", "expression": "ts_corr(ts_mean(rank(returns), 5), abs(mkt_ret), 120)", "mechanism": "Correlates weekly cross-sectional standing with market move size, ranking stocks by whether they lead the pool when the market moves strongly, a sign that large investors favour them."},
+        {"name": "MKTATTN_MINUS_RANKSLOPE", "expression": "(rank(ts_corr(log((volume + 1)), abs(index_ret), 120)) - rank(ts_slope(ts_mean(rank(returns), 5), 120)))", "mechanism": "Combines market-driven attention (positive IC) with a falling standing trend (negative-IC slope), picking market-traded stocks whose recent weakness is likely to reverse as flows return."}
+      ]
+    }
+  ]
+}
