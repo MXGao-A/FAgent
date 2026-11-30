@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N111", "note": "Price delay (correlation with lagged pool return or breadth) is near zero and flips sign in every variant; lagged market information is not priced at 5 days in CSI 1000."},
+    {"node": "N112", "note": "Excess return on broad-rally or broad-selloff days and breadth correlation are weak (|IC| <= 0.009) or flip; breadth-conditioned behaviour carries no stable signal."},
+    {"node": "N113", "note": "Volume-leads-return flips; return-leads-volume has stable IC (0.024-0.042) but residual flips (absorbed by Alpha158 volume features); DV autocorrelation is a repeat. Volume-return lead-lag is used up."},
+    {"node": "N114", "note": "Path efficiency and signed trend R2 flip; excess path efficiency has IC but is redundant with ROC/momentum features. Trend quality at the half-year scale adds nothing."},
+    {"node": "N115", "note": "Attention exposure to market moves is short-only or redundant (range-index correlation absorbed by RANGE family), DV-breadth correlation flips in 2021. Attention beta is not new information."},
+    {"node": "N116", "note": "Close-noise ratio and return autocorrelation flip, VWAP-vs-close momentum gap is weak (0.014); close microstructure noise carries no usable signal."},
+    {"node": "N117", "note": "Days since annual low/high, extreme ordering and below-trend share all flip sign; the timing of long-run drift is unstable."},
+    {"node": "N118", "note": "Risk-scaled annual tail is redundant with ANNUAL_UPPER_TAIL250_NEG and its residual flips; excess return on market crash/boom days flips. Tail scaling and market-extreme conditioning add nothing."},
+    {"node": "N119", "note": "Tail shift and tail instability have strong IC (0.038-0.064) but are absorbed by Alpha158 and the library; the decoupling product is a structural copy. Tail dynamics are used up."},
+    {"node": "N120", "note": "Spike-day tail, volume tail and tail-day DV share have strong stable IC with long side in places, but residual ~0; attention-conditioned upper tails are absorbed by SPIKE and ANNUAL_UPPER_TAIL factors."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Within CSI 1000 the equal-weighted pool return and the cap-weighted index return differ by a size/style spread; a stock's exposure to that spread (tracking the larger index heavyweights versus the small-cap crowd) is a style tilt the standard features do not see.",
+      "reason": "Small-cap style crowding and reversal is a major A-share driver; stocks that co-move with the index's larger members rather than the speculative equal-weighted crowd carry less lottery demand and earn more on the long side.",
+      "factors": [
+        {"name": "SIZE_SPREAD_CORR120", "expression": "ts_corr(returns, (index_ret - mkt_ret), 120)", "mechanism": "Correlates stock returns with the index-minus-pool spread, so top-ranked stocks behave like the index's larger, less speculative names and should avoid the small-cap crowding reversal."},
+        {"name": "EXRET_SPREAD_CORR60", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60)", "mechanism": "Measures how the stock's excess return loads on the size spread after removing the common pool move, isolating style exposure from plain beta; high loaders are steadier style winners."},
+        {"name": "INDEX_MINUS_POOL_CORR250", "expression": "(ts_corr(returns, index_ret, 250) - ts_corr(returns, mkt_ret, 250))", "mechanism": "Annual difference between co-movement with the cap-weighted index and with the equal-weighted pool; a positive gap marks stocks priced with institutional index flows rather than retail crowd flows."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The stability of a stock's cross-sectional attention rank (its dollar-volume rank among peers) over half a year separates committed holder bases from stocks that cycle in and out of speculative focus.",
+      "reason": "Stocks whose attention rank jumps around attract episodic retail speculation that is followed by underperformance, while stocks with a steady place in the liquidity ranking are held by stable investors; this is a cross-sectional, slow-scale view not in Alpha158 volume ratios.",
+      "factors": [
+        {"name": "DV_RANK_INSTAB120_NEG", "expression": "-(ts_std(rank(dollar_volume), 120))", "mechanism": "Low variability of the daily dollar-volume rank means stable attention; top-ranked stocks avoid speculative attention cycles and should outperform."},
+        {"name": "DV_RANK_SHIFT20_250_NEG", "expression": "-((ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 250)))", "mechanism": "Stocks whose monthly attention rank has fallen below their annual norm are out of the crowd's focus and free of attention overpricing, so they lead."},
+        {"name": "DV_RANK_RET_CORR250", "expression": "ts_corr(rank(dollar_volume), rank(returns), 250)", "mechanism": "Annual correlation of attention rank with return rank captures whether trading value chases gains; the predictive sign picks stocks whose trading is not momentum-chasing."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Half-year averages of candle shadows measure persistent selling into strength (upper shadows) and buying into weakness (lower shadows), a slow supply-demand imprint beyond the 5-60 day candle features.",
+      "reason": "Repeated rejection at intraday highs reveals overhead supply from trapped holders, while repeated support at lows reveals patient buyers; averaged over 120 days these describe holder structure that predicts returns.",
+      "factors": [
+        {"name": "UPPER_SHADOW120_NEG", "expression": "-(ts_mean(((high - max(open, close)) / vwap), 120))", "mechanism": "Small average upper shadow means little selling into rallies; top-ranked stocks lack overhead supply and should rise more easily."},
+        {"name": "LOWER_SHADOW120", "expression": "ts_mean(((min(open, close) - low) / vwap), 120)", "mechanism": "Large average lower shadow shows buyers persistently absorbing dips, so top-ranked stocks have committed demand underneath."},
+        {"name": "CLOSE_LOCATION120", "expression": "ts_mean(((close - low) / ((high - low) + 1e-06)), 120)", "mechanism": "Average location of the close within the day's range over half a year; the predictive sign picks stocks whose closing auctions are not dominated by late retail chasing."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring to the 52-week high: investors under-react to good news near the annual high and over-sell stocks far below it, and the distance matters relative to the stock's own risk.",
+      "reason": "The annual-high anchor operates at a 250-day scale outside the 5-60 day price-position features of Alpha158, and a risk-normalised distance separates true information from ordinary volatility.",
+      "factors": [
+        {"name": "HIGH52_DIST", "expression": "(close / ts_max(high, 250))", "mechanism": "Proximity to the 52-week high; the predictive sign picks stocks whose position relative to the annual anchor implies under-reaction to be corrected."},
+        {"name": "HIGH52_DIST_VOLADJ", "expression": "(log((close / ts_max(high, 250))) / (ts_std(returns, 250) + 1e-06))", "mechanism": "Distance from the annual high in units of daily volatility, so the ranking reflects anchoring rather than risk level."},
+        {"name": "ANNUAL_RANGE_POS", "expression": "((close - ts_min(low, 250)) / ((ts_max(high, 250) - ts_min(low, 250)) + 1e-06))", "mechanism": "Position within the annual high-low range; the predictive sign selects stocks at the part of their annual range where anchoring mispricing is largest."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of return-based beta and residual risk, the persistent cross-sectional rank of intraday risk (high/low range and VWAP moves) over a year marks stocks that are structurally speculative versus structurally quiet.",
+      "reason": "Ranks remove market-wide volatility regimes, and annual horizons are beyond Alpha158's 60-day volatility features, so a persistently low range rank captures a slow low-risk anomaly not in the library.",
+      "factors": [
+        {"name": "RANGE_RANK_MEAN250_NEG", "expression": "-(ts_mean(rank((high / low)), 250))", "mechanism": "Stocks whose intraday range ranks low among peers all year are structurally quiet and benefit from the low-risk premium."},
+        {"name": "RANGE_RANK_FLOOR120", "expression": "ts_quantile(rank((high / low)), 120, 0.1)", "mechanism": "The lower decile of the range rank over half a year shows how calm the stock gets on its quietest days; the predictive sign picks stocks with stable intraday risk."},
+        {"name": "VWAP_RANK_STD120_NEG", "expression": "-(ts_std(rank((vwap / delay(vwap, 1))), 120))", "mechanism": "Low variability of the cross-sectional rank of VWAP-to-VWAP returns means few extreme average-price moves, so top-ranked stocks avoid lottery-like behaviour."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, intraday price excursions away from the day's VWAP show how far prices are pushed by aggressive traders; persistent upward excursions reflect speculative buying that later reverses.",
+      "reason": "High-minus-VWAP measures how far buyers pushed price above the average traded price, VWAP-minus-low how far sellers pushed it below; averaged over half a year they capture aggressive flow imbalance not in close-based features.",
+      "factors": [
+        {"name": "HIGH_VWAP_EXC120_NEG", "expression": "-(ts_mean(((high / vwap) - 1), 120))", "mechanism": "Small upward excursions above VWAP mean little speculative chasing, so top-ranked stocks are not overbought by aggressive buyers."},
+        {"name": "VWAP_LOW_EXC120", "expression": "ts_mean(((vwap / low) - 1), 120)", "mechanism": "Large downward excursions that close back near VWAP indicate forced selling absorbed by liquidity providers, which earns a recovery premium."},
+        {"name": "HIGH_EXC_DV_CORR120", "expression": "ts_corr((high / vwap), dollar_volume, 120)", "mechanism": "Correlation of upward excursion with traded value shows whether price spikes are attention-driven; the predictive sign picks stocks whose highs are not volume-chased."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, the centre and asymmetry of the annual excess-return distribution, and the weekly idiosyncratic risk, describe slow mispricing of lottery-like stocks.",
+      "reason": "The annual upper tail worked; skewness and median of excess returns and weekly-scale idiosyncratic volatility are related but structurally different annual distribution descriptors that Alpha158 does not reach.",
+      "factors": [
+        {"name": "EXRET_SKEW250_NEG", "expression": "-(ts_skew((returns - mkt_ret), 250))", "mechanism": "Low annual skew of excess returns means no lottery payoff to overpay for, so top-ranked stocks earn the skewness premium."},
+        {"name": "MEDIAN_EXRET250", "expression": "ts_median((returns - mkt_ret), 250)", "mechanism": "The typical day's excess return over a year, robust to tail days; the predictive sign picks stocks whose ordinary-day drift continues or reverses consistently."},
+        {"name": "WEEKLY_IDIO_STD250_NEG", "expression": "-(ts_std((delta(log(close), 5) - ts_sum(mkt_ret, 5)), 250))", "mechanism": "Low annual volatility of weekly excess returns marks stocks with low idiosyncratic risk at the holding horizon, which earn the low-risk premium."}
+      ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N53",
+      "hypothesis": "Long-run reversal is strongest among low-risk stocks, and annual systematic exposure to the benchmark index determines how much of a past loss is fundamental versus market-driven.",
+      "reason": "Low-volatility losers are oversold without fundamental distress and revert, while index beta and the idiosyncratic share of risk at the annual scale separate systematic from stock-specific drift.",
+      "factors": [
+        {"name": "LOWVOL_LOSER", "expression": "(rank(-(ts_std(returns, 250))) * rank((delay(close, 250) / delay(close, 20))))", "mechanism": "Top-ranked stocks are both low-volatility and annual losers, so their past decline is likely overreaction and they should revert upward."},
+        {"name": "INDEX_BETA250_NEG", "expression": "-((ts_cov(returns, index_ret, 250) / ((ts_std(index_ret, 250) * ts_std(index_ret, 250)) + 1e-12)))", "mechanism": "Low annual beta to the benchmark index captures the betting-against-beta premium at a longer scale than the existing 60-day pool beta."},
+        {"name": "IDIO_SHARE250", "expression": "(ts_std((returns - mkt_ret), 250) / (ts_std(returns, 250) + 1e-06))", "mechanism": "Share of total risk that is stock-specific over a year; the predictive sign picks stocks whose risk is mostly systematic and therefore less mispriced."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N107",
+      "hypothesis": "The annual tail of attention itself, and the upper tail of returns earned on quiet days, carry the lottery-overpricing signal separately from volume-spike returns already in the library.",
+      "reason": "ANNUAL_UPPER_TAIL works but spike-conditioned tails are redundant; tails of cross-sectional attention rank and quiet-day return tails are different objects that may carry residual information.",
+      "factors": [
+        {"name": "DV_RANK_TAIL250", "expression": "(ts_quantile(rank(dollar_volume), 250, 0.97) - ts_median(rank(dollar_volume), 250))", "mechanism": "Gap between the stock's peak and typical attention rank over a year; stocks with smaller attention bursts are less overpriced and should outperform."},
+        {"name": "QUIET_UPPER_TAIL250_NEG", "expression": "-(ts_quantile(where((volume < ts_mean(volume, 60)), (returns - mkt_ret), 0), 250, 0.97))", "mechanism": "Upper tail of excess returns on below-average-volume days; a small quiet-day tail means no hidden lottery runs, so top-ranked stocks are fairly priced."},
+        {"name": "VRATIO_RANK_Q250", "expression": "ts_quantile(rank((volume / ts_mean(volume, 20))), 250, 0.9)", "mechanism": "Upper decile of the cross-sectional volume-surprise rank over a year measures how often the stock becomes an attention target; the predictive sign picks rarely targeted stocks."}
+      ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N80",
+      "hypothesis": "Annual losers that remain well integrated with the benchmark index declined for systematic reasons and revert, while losers that decoupled have stock-specific problems.",
+      "reason": "Combining annual index correlation (CORR_INDEX120 works) with the long-run loser condition separates systematic overreaction from idiosyncratic distress.",
+      "factors": [
+        {"name": "INDEX_CORR_X_LOSER", "expression": "(rank(ts_corr(returns, index_ret, 250)) * rank((delay(close, 250) / delay(close, 60))))", "mechanism": "Top-ranked stocks are annual losers still tightly tied to the index, so their decline is systematic overreaction that should reverse."},
+        {"name": "LOSER_INDEX_CORR60", "expression": "where((delay(close, 20) < delay(close, 250)), ts_corr(returns, index_ret, 60), 0)", "mechanism": "For annual losers only, recent index correlation measures re-integration with the market, which signals that stock-specific selling has ended."},
+        {"name": "SPREAD_CORR_X_LOSER", "expression": "(rank(ts_corr(returns, (index_ret - mkt_ret), 250)) * rank(-((delay(close, 60) / delay(close, 250)) - 1)))", "mechanism": "Annual losers that load on the larger-cap side of the size spread are institutionally held names oversold with the style, so they should recover."}
+      ]}
+  ]
+}
