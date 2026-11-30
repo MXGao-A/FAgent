@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N51", "note": "Limit events are negative in all three years (POST_LIMITUP_EXCESS250 -0.011, LIMIT_NET250 -0.008) but weak, because limit hits are rare among CSI 300 members. The near-limit frequency flips in 2021. Only usable as an ingredient, so prune it as a standalone branch."},
+    {"node": "N52", "note": "MAX_EXCESS20 is sign-stable and strong (0.020) but short-only: its top quintile loses in 2019-2020. Tail-to-vol and max-min asymmetry are weak. Lottery demand identifies losers, not winners. Try it only conditioned on a volatility regime."},
+    {"node": "N53", "note": "Index beta flips sign (2021 positive). Beta shift is near zero. INDEX_SYNC250 is strong in 2019 (-0.031) but short-only. Betting against beta does not work on CSI 300 in this period, so prune."},
+    {"node": "N54", "note": "CLOSE_VWAP_MEAN20 is negative in every year (-0.0134 mean) and just under the bar. The frequency and rank versions flip. The close-vs-VWAP level is a weak, stable ingredient; the frequency and rank framings are not usable."},
+    {"node": "N55", "note": "Zero-return and idiosyncratic-quiet frequencies flip sign, with 2021 as the outlier year (0.018-0.019). Doji frequency is near zero. Price stickiness is regime-dependent, so prune."},
+    {"node": "N56", "note": "Idiosyncratic skew is the same sign in all years but weak (0.012, with 2021 at 0.005). Quantile tail balance flips, and intraday skew is weak. Distribution asymmetry does not reach the bar."},
+    {"node": "N57", "note": "Horizon agreement is sign-stable (-0.017) but short-only. Momentum acceleration is the same sign in all years but weak (0.012). The weekly hit rate flips in 2021. The term structure of relative strength mainly flags losers."},
+    {"node": "N58", "note": "RANK_RANGE_REGIME is positive in all years (0.014), just under the bar, but its sub-formula log(high/low) is now over-used. Vol-scaled rank and calm-day rank flip. Risk-scaled outperformance is not usable."},
+    {"node": "N59", "note": "Volume-lead and liquidity-stability rank constructs flip, with 2020 as the outlier. The liquidity-return rank correlation is the same sign in all years but weak (0.009). Combining activity rank with return rank adds no stable signal, so prune."},
+    {"node": "N60", "note": "PV_PEAK_LAG120 is negative in every year but weak (0.0136). HIGH52_QUIET_VOLUME is strong raw (0.017) but redundant (its residual flips in 2020). The product form is weak. The 52-week-high ingredient is absorbed by the library."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight (auction) returns and intraday returns are driven by different clienteles. In A-shares, persistent overnight demand reflects retail attention that later reverses, while intraday gains reflect institutional flow.",
+      "reason": "The overnight-intraday split separates sentiment-driven from informed pricing. Alpha158 only sees whole-day and intraday candle shapes, not cumulative overnight gaps over months.",
+      "factors": [
+        {"name": "OVERNIGHT_MEAN60", "expression": "-(ts_mean(((open / delay(close, 1)) - 1), 60))", "mechanism": "Averages the overnight gap over 60 days. Stocks with low persistent overnight premiums are not overpriced by retail opening demand, so they should outperform."},
+        {"name": "OVN_INTRA_RANK_GAP60", "expression": "ts_mean((rank((close / open)) - rank((open / delay(close, 1)))), 60)", "mechanism": "Measures how much a stock's cross-sectional intraday rank exceeds its overnight rank. Stocks whose gains are made during the session (institutional flow) rather than at the open should keep outperforming."},
+        {"name": "GAP_UP_FOLLOWTHROUGH120", "expression": "(ts_sum(where((open > (delay(close, 1) * 1.02)), ((close / open) - 1), 0), 120) / (ts_sum((open > (delay(close, 1) * 1.02)), 120) + 1))", "mechanism": "Averages the intraday return on gap-up days over 120 days. Stocks whose gaps are held or extended (genuine demand) rank high, while those whose gaps are faded rank low."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Stock returns have seasonality at fixed calendar lags (the same period one year earlier, and the same weekday). Recurring flows such as earnings timing, dividends and index rebalances repeat.",
+      "reason": "Heston-Sadka seasonality uses lags of about 250 days, which none of the 5-60 day Alpha158 features or library factors reference.",
+      "factors": [
+        {"name": "ANNUAL_SEASON_EXCESS", "expression": "delay(ts_sum((returns - mkt_ret), 20), 228)", "mechanism": "Sums the excess return in the month that followed the same date a year earlier. Stocks that did well in that calendar window tend to repeat it, because the recurring flows recur."},
+        {"name": "ANNUAL_SEASON_RANK", "expression": "delay(ts_mean(rank(returns), 20), 228)", "mechanism": "Uses the cross-sectional rank form of last year's same-window performance. This is robust to market swings and favours stocks that habitually lead in this part of the year."},
+        {"name": "WEEKDAY_SEASON", "expression": "(((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) + delay((returns - mkt_ret), 13)) + delay((returns - mkt_ret), 18))", "mechanism": "Sums the excess returns on the past four days that fall on the same weekday as the target day (t+2). Stocks with a recurring weekday premium should repeat it."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Signed traded value (dollar volume on market-beating days minus that on lagging days) measures net accumulation by large traders. Accumulation that has not yet moved the price predicts later gains.",
+      "reason": "Alpha158 volume features use volume changes and ratios, not traded value signed by excess-return direction, and none compares flow against price.",
+      "factors": [
+        {"name": "SIGNED_DV_FLOW60", "expression": "(ts_sum((dollar_volume * sign((returns - mkt_ret))), 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "Gives the share of 60-day traded value done on days the stock beat the market. High values mean persistent net buying, so these stocks should keep outperforming."},
+        {"name": "INTRADAY_SIGNED_VOL120", "expression": "(ts_sum((volume * sign((close - open))), 120) / (ts_sum(volume, 120) + 1))", "mechanism": "Takes volume signed by the intraday candle direction over half a year. Stocks where most volume trades on up-session days are under steady accumulation."},
+        {"name": "FLOW_PRICE_DIVERGENCE60", "expression": "(rank((ts_sum((dollar_volume * sign((returns - mkt_ret))), 60) / (ts_sum(dollar_volume, 60) + 1))) - rank(ts_sum((returns - mkt_ret), 60)))", "mechanism": "Ranks net flow above what the excess return already shows. The top stocks have been accumulated without a matching price rise, so the price should catch up."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price delay: stocks that respond to market news with a lag (Hou-Moskowitz) are neglected and carry a premium. Stocks that respond immediately are efficiently priced.",
+      "reason": "The response to the previous day's market return is a market-relative lead-lag trait. It is absent from the own-price Alpha158 features and from the contemporaneous BREADTH_CORR60.",
+      "factors": [
+        {"name": "LAG_INDEX_CORR250", "expression": "ts_corr(returns, delay(index_ret, 1), 250)", "mechanism": "Correlates today's return with yesterday's index return over a year. The sign test decides whether lagging (neglected) stocks or immediate responders win."},
+        {"name": "PRICE_DELAY_SHARE120", "expression": "(abs(ts_corr(returns, delay(mkt_ret, 1), 120)) / ((abs(ts_corr(returns, mkt_ret, 120)) + abs(ts_corr(returns, delay(mkt_ret, 1), 120))) + 0.01))", "mechanism": "Gives the share of market co-movement that arrives with a one-day lag. High-delay stocks absorb information slowly and earn a neglect premium."},
+        {"name": "LAG_EXCESS_RESPONSE120", "expression": "ts_corr((returns - mkt_ret), delay(mkt_ret, 1), 120)", "mechanism": "Measures whether the stock's excess return catches up with yesterday's market move. Systematic catch-up (or overshoot) reveals slow pricing that persists into the target window."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of how persistent volume is, absorption events (heavy volume with almost no excess price move) show large holders quietly trading against the crowd. Their direction (close vs VWAP) reveals whether they accumulate or distribute.",
+      "reason": "This is an event flag that combines volume shocks with price inertia. It uses a different construction from volume autocorrelation, and Alpha158 ratio features do not represent it.",
+      "factors": [
+        {"name": "ABSORB_FRAC120", "expression": "ts_mean(((volume > (1.5 * ts_mean(volume, 20))) * (abs((returns - mkt_ret)) < 0.01)), 120)", "mechanism": "Counts the share of days in 120 with a volume spike but a flat excess price. Frequent absorption signals a patient large buyer providing a floor, so the stock should outperform (sign set by IC)."},
+        {"name": "ABSORB_DIRECTION120", "expression": "ts_mean((((volume > (1.5 * ts_mean(volume, 20))) * (abs((returns - mkt_ret)) < 0.01)) * sign((close - vwap))), 120)", "mechanism": "On absorption days, checks whether the close sits above the VWAP. That indicates the hidden side was buying into the close, which should lead to later gains."},
+        {"name": "ABSORB_MINUS_BREAKOUT120", "expression": "(ts_mean(((volume > (1.5 * ts_mean(volume, 20))) * (abs((returns - mkt_ret)) < 0.01)), 120) - ts_mean(((volume > (1.5 * ts_mean(volume, 20))) * (abs((returns - mkt_ret)) > 0.03)), 120))", "mechanism": "Takes quiet high-volume days minus violent high-volume days. Stocks whose volume shocks are absorbed rather than chased avoid the volume-shock reversal and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Instead of the level or regime of volatility, the timing of a stock's last idiosyncratic shock and the order of its big up and down moves show whether information is still being digested.",
+      "reason": "Event age is a time-since measure (argmax/argmin), not a dispersion measure, so it should be nearly orthogonal to the volatility, range and vol-of-vol features.",
+      "factors": [
+        {"name": "SHOCK_AGE120", "expression": "ts_argmax(abs((returns - mkt_ret)), 120)", "mechanism": "Gives the days since the largest excess move in 120 days. Stocks long past their last shock have digested it, while recently shocked stocks are still mispriced (sign set by IC)."},
+        {"name": "UP_DOWN_SHOCK_ORDER120", "expression": "(ts_argmin((returns - mkt_ret), 120) - ts_argmax((returns - mkt_ret), 120))", "mechanism": "Compares when the worst and best excess days occurred. Stocks whose best day came after their worst day are recovering from bad news, which predicts continued drift."},
+        {"name": "DRAWDOWN_TROUGH_AGE250", "expression": "ts_argmin((close / ts_max(close, 60)), 250)", "mechanism": "Gives the days since the deepest 60-day drawdown within a year. A long-ago trough means the stock has had time to repair and attract buyers, a slow-moving trait."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N5", "second_parent": "",
+      "hypothesis": "Instead of the size or smoothness of a trend, information discreteness (frog-in-the-pan) matters: past relative strength built from many small gains is under-reacted to, while strength from a few jumps is priced quickly.",
+      "reason": "Da-Gurun-Warachka information discreteness depends on the frequency of up and down days relative to the trend sign. That is a different statistic from momentum magnitude or trend R-squared.",
+      "factors": [
+        {"name": "INFO_DISCRETE120", "expression": "-((sign(ts_sum((returns - mkt_ret), 120)) * (ts_mean(((returns - mkt_ret) < 0), 120) - ts_mean(((returns - mkt_ret) > 0), 120))))", "mechanism": "This is the negative of information discreteness. High values mean the 120-day excess trend came from a majority of small same-direction days, which investors under-react to, so continuation follows."},
+        {"name": "INFO_DISCRETE_SKIP240", "expression": "-((sign(delay(ts_sum((returns - mkt_ret), 220), 20)) * (delay(ts_mean(((returns - mkt_ret) < 0), 220), 20) - delay(ts_mean(((returns - mkt_ret) > 0), 220), 20))))", "mechanism": "This is the skip-month, year-long version. Continuous information accumulated over a year is under-reacted to, so these stocks keep outperforming, and skipping the last month avoids reversal."},
+        {"name": "MODEST_MINUS_BIG_GAINS120", "expression": "(ts_mean((((returns - mkt_ret) > 0) * ((returns - mkt_ret) < 0.02)), 120) - ts_mean(((returns - mkt_ret) > 0.04), 120))", "mechanism": "Takes the frequency of small positive excess days minus the frequency of large ones. Steady, quiet gains (continuous information) should keep winning, while jump-driven, lottery-like gains reverse."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N9", "second_parent": "N3",
+      "hypothesis": "Volatility that expands on broad up-days and contracts on weak-breadth days marks stocks that participate in rallies but are sheltered in sell-offs. The volatility regime is read through market co-movement.",
+      "reason": "This combines N9's range ingredient with N3's breadth sensitivity, using the day range scaled by VWAP to avoid over-used sub-formulas. This conditional volatility is not in the standard features.",
+      "factors": [
+        {"name": "RANGE_BREADTH_CORR60", "expression": "ts_corr(((high - low) / vwap), mkt_breadth, 60)", "mechanism": "A positive correlation means the stock's intraday range widens on broad advancing days (upside participation). That convex profile should be rewarded."},
+        {"name": "IDIO_VOL_MKT_CORR120", "expression": "-(ts_corr(abs((returns - mkt_ret)), abs(mkt_ret), 120))", "mechanism": "Stocks whose idiosyncratic moves do not balloon when the market is volatile are stable under stress. Their low hidden risk makes them better long holdings."},
+        {"name": "WEAK_BREADTH_RANGE_SHARE120", "expression": "-((ts_mean(where((mkt_breadth < 0.3), ((high - low) / vwap), 0), 120) / (ts_mean(((high - low) / vwap), 120) + 1e-06)))", "mechanism": "Scores low when the stock's range concentrates on weak-breadth days. High scorers stay calm in sell-offs, which marks institutional support."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N5", "second_parent": "N10",
+      "hypothesis": "Long-horizon strength is most reliable when the stock has stayed near its 52-week high, or in the top of the cross-section, for many days, rather than reaching it once.",
+      "reason": "This counts how often strength occurs instead of averaging returns. It avoids wrapping MOM_250_20 or XS_RANK_MEAN120 while keeping the trend and rank-consistency ingredients.",
+      "factors": [
+        {"name": "HIGH52_PROX_PERSIST60", "expression": "ts_mean(rank((close / ts_max(close, 250))), 60)", "mechanism": "Takes the cross-sectional rank of 52-week-high proximity, averaged over three months. Stocks that stay near their highs suffer anchoring under-reaction and keep drifting up."},
+        {"name": "RANK_TAIL_BALANCE250", "expression": "(ts_mean((rank(returns) > 0.8), 250) - ts_mean((rank(returns) < 0.2), 250))", "mechanism": "Gives the frequency of top-quintile days minus bottom-quintile days over a year. Consistent leaders with few disaster days should remain winners."},
+        {"name": "MONTHLY_WINNER_FREQ240", "expression": "ts_mean((rank(ts_sum((returns - mkt_ret), 20)) > 0.6), 240)", "mechanism": "Gives the share of days in a year on which the stock's monthly excess return ranked in the top 40%. Durable relative strength measured as frequency should persist."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N9", "second_parent": "N52",
+      "hypothesis": "Lottery-like spikes are mispriced mainly when they are surprises relative to the stock's normal volatility regime. Stocks without such outsized spikes are not overbought by retail.",
+      "reason": "Scaling MAX by long-run volatility, or counting excess tail events, turns the short-only lottery signal into a volatility-adjusted signal that can also separate winners.",
+      "factors": [
+        {"name": "MAX_SURPRISE20_120", "expression": "-((ts_max((returns - mkt_ret), 20) / (ts_std(returns, 120) + 1e-06)))", "mechanism": "Measures the recent maximum excess gain in units of half-year volatility. Stocks without a surprising lottery spike have no retail overpricing to unwind, so they outperform."},
+        {"name": "TAIL_EVENT_FREQ120", "expression": "-(ts_mean(((returns - mkt_ret) > (2 * ts_std((returns - mkt_ret), 60))), 120))", "mechanism": "Counts the frequency of excess gains beyond two standard deviations. Low-lottery stocks with steady returns are not crowded by speculators."},
+        {"name": "MAX_IN_VOL_EXPANSION", "expression": "-((rank(ts_max((returns - mkt_ret), 20)) * rank((ts_std(returns, 10) / (ts_std(returns, 60) + 1e-06)))))", "mechanism": "Penalises stocks whose lottery spike coincides with a volatility expansion, which is speculative frenzy. The top-ranked stocks are calm and have had no frenzy."}
+      ]
+    }
+  ]
+}

@@ -33,7 +33,9 @@
   "BREADTH_CORR60": "ts_corr(returns, mkt_breadth, 60)",
   "RANGE_VOV60": "(ts_std(((high / low) - 1), 60) / (ts_mean(((high / low) - 1), 60) + 1e-06))",
   "MOM_250_20": "((delay(close, 20) / delay(close, 250)) - 1)",
-  "VOL_AUTOCORR120": "ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 120)"
+  "VOL_AUTOCORR120": "ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 120)",
+  "ANNUAL_SEASON_RANK": "delay(ts_mean(rank(returns), 20), 228)",
+  "WEEKDAY_SEASON": "(((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) + delay((returns - mkt_ret), 13)) + delay((returns - mkt_ret), 18))"
  },
  "origin": {
   "ROC0": "seed",
@@ -60,7 +62,9 @@
   "BREADTH_CORR60": "round 1",
   "RANGE_VOV60": "round 1",
   "MOM_250_20": "round 1",
-  "VOL_AUTOCORR120": "round 4"
+  "VOL_AUTOCORR120": "round 4",
+  "ANNUAL_SEASON_RANK": "round 7",
+  "WEEKDAY_SEASON": "round 7"
  },
  "family": {
   "ROC0": "ROC0",
@@ -87,7 +91,9 @@
   "BREADTH_CORR60": "BREADTH_CORR60",
   "RANGE_VOV60": "RANGE_VOV60",
   "MOM_250_20": "MOM_250_20",
-  "VOL_AUTOCORR120": "VOL_AUTOCORR120"
+  "VOL_AUTOCORR120": "VOL_AUTOCORR120",
+  "ANNUAL_SEASON_RANK": "ANNUAL_SEASON_RANK",
+  "WEEKDAY_SEASON": "WEEKDAY_SEASON"
  },
  "stats": {
   "XS_RANK_MEAN120": {
@@ -179,6 +185,42 @@
     "y2021": 2.42
    },
    "turnover": 0.003
+  },
+  "ANNUAL_SEASON_RANK": {
+   "rank_ic": {
+    "y2019": 0.0141,
+    "y2020": 0.0221,
+    "y2021": 0.0148
+   },
+   "residual_ic": {
+    "v2019": 0.0025,
+    "v2020": 0.0126,
+    "v2021": 0.0059
+   },
+   "long_bp": {
+    "y2019": 3.81,
+    "y2020": 7.0,
+    "y2021": 3.94
+   },
+   "turnover": 0.068
+  },
+  "WEEKDAY_SEASON": {
+   "rank_ic": {
+    "y2019": -0.0178,
+    "y2020": -0.0114,
+    "y2021": -0.0231
+   },
+   "residual_ic": {
+    "v2019": -0.0105,
+    "v2020": -0.0052,
+    "v2021": -0.0014
+   },
+   "long_bp": {
+    "y2019": 3.39,
+    "y2020": 5.64,
+    "y2021": 4.61
+   },
+   "turnover": 1.015
   }
  },
  "tree": {
@@ -951,7 +993,9 @@
    "hypothesis": "Price-limit and near-limit events are a distinct A-share microstructure. Hitting the limit leaves orders unfilled, and the demand or supply behind them spills into later days, so a stock's history of limit and near-limit closes carries information that smooth return features miss.",
    "reason": "Limit rules cut off price discovery, so unfilled pressure, and the retail attention that comes with limit-ups, is released over the following days. Alpha158 sees only continuous returns and has no flag for these events.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Limit events are negative in all three years (POST_LIMITUP_EXCESS250 -0.011, LIMIT_NET250 -0.008) but weak, because limit hits are rare among CSI 300 members. The near-limit frequency flips in 2021. Only usable as an ingredient, so prune it as a standalone branch."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -964,7 +1008,9 @@
    "hypothesis": "Lottery demand: retail investors overpay for stocks that recently produced extreme single-day excess gains, so stocks with small maximum excess returns and no positive tail outperform.",
    "reason": "The MAX effect is strong in retail-heavy markets such as China's. Alpha158 measures volatility and price extremes but not the largest market-relative daily return, or its size relative to volatility.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "MAX_EXCESS20 is sign-stable and strong (0.020) but short-only: its top quintile loses in 2019-2020. Tail-to-vol and max-min asymmetry are weak. Lottery demand identifies losers, not winners. Try it only conditioned on a volatility regime."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -977,7 +1023,9 @@
    "hypothesis": "Betting against beta: leverage-constrained and retail investors push up high-beta stocks, so a stock's systematic exposure to the benchmark index over a year, and how that exposure shifts, predicts future relative returns.",
    "reason": "Beta is a regression slope on the index over 60-250 days. No Alpha158 feature or library factor estimates it: BREADTH_CORR60 is a correlation with breadth, not a slope on the index.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Index beta flips sign (2021 positive). Beta shift is near zero. INDEX_SYNC250 is strong in 2019 (-0.031) but short-only. Betting against beta does not work on CSI 300 in this period, so prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -990,7 +1038,9 @@
    "hypothesis": "Closing pressure: the close relative to the day's VWAP shows whether late-session (often institutional) demand pushed the price above where most volume traded. Doing this persistently over weeks reveals accumulation.",
    "reason": "Alpha158 uses VWAP only as a single-day ratio. A multi-week average, or the share of days with a close above VWAP, captures sustained end-of-day order imbalance at a time scale Alpha158 does not cover.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "CLOSE_VWAP_MEAN20 is negative in every year (-0.0134 mean) and just under the bar. The frequency and rank versions flip. The close-vs-VWAP level is a weak, stable ingredient; the frequency and rank framings are not usable."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1003,7 +1053,9 @@
    "hypothesis": "Instead of how persistent volume is, price stickiness (how often a stock's price barely moves, in absolute or market-relative terms, or ends a session where it opened) measures how slowly information is impounded. Sticky stocks under-react and earn an illiquidity premium.",
    "reason": "Zero-return frequency (the Lesmond measure) and indecision days come from return and candle fields, not from volume. They capture trading frictions and information arrival that are distinct from volume persistence.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Zero-return and idiosyncratic-quiet frequencies flip sign, with 2021 as the outlier year (0.018-0.019). Doji frequency is near zero. Price stickiness is regime-dependent, so prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1016,7 +1068,9 @@
    "hypothesis": "Instead of the level or regime of volatility, the asymmetry of a stock's idiosyncratic return distribution (excess-return skewness and quantile tail balance) predicts returns: positively skewed stocks are overpriced by preference for skewness.",
    "reason": "Skewness is a third moment that no Alpha158 feature computes. Measuring it on excess returns over 120 days removes the market regime that made coskewness (N31) unstable.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Idiosyncratic skew is the same sign in all years but weak (0.012, with 2021 at 0.005). Quantile tail balance flips, and intraday skew is weak. Distribution asymmetry does not reach the bar."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1029,7 +1083,9 @@
    "hypothesis": "Instead of the size or smoothness of a single long trend, the term structure of relative strength (whether excess returns agree across 1-week to 6-month horizons, and whether recent strength is accelerating against older strength) shows how firmly information is being priced.",
    "reason": "Agreement of signs across horizons is a discrete construct that no single momentum feature reproduces. Acceleration contrasts adjacent non-overlapping windows rather than measuring one look-back.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Horizon agreement is sign-stable (-0.017) but short-only. Momentum acceleration is the same sign in all years but weak (0.012). The weekly hit rate flips in 2021. The term structure of relative strength mainly flags losers."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1042,7 +1098,9 @@
    "hypothesis": "Cross-sectional outperformance is more meaningful when it is measured per unit of risk and when it happens on relatively calm days. A relative volatility regime measured in cross-sectional rank space separates compressing stocks from expanding ones.",
    "reason": "Scaling returns by volatility before ranking, or conditioning ranks on relative calm, creates interactions of N9 and N10 that neither the raw rank mean nor the volatility levels contain.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "RANK_RANGE_REGIME is positive in all years (0.014), just under the bar, but its sub-formula log(high/low) is now over-used. Vol-scaled rank and calm-day rank flip. Risk-scaled outperformance is not usable."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1055,7 +1113,9 @@
    "hypothesis": "Persistence and stability of trading activity combined with cross-sectional rank: whether a stock's relative abnormal volume leads its relative return, and whether its relative strength comes with a stable liquidity rank, shows informed and durable outperformance.",
    "reason": "Rank-space price-volume relations over 120 days, lagged by one day, are outside Alpha158, whose correlations use raw close and volume over at most 60 days. Liquidity-rank stability adds a dimension that the plain rank mean lacks.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "Volume-lead and liquidity-stability rank constructs flip, with 2020 as the outlier. The liquidity-return rank correlation is the same sign in all years but weak (0.009). Combining activity rank with return rank adds no stable signal, so prune."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1068,11 +1128,143 @@
    "hypothesis": "Long-horizon price strength is healthier when the volume peak came before the price peak and when current activity sits far below its half-year peak. Price highs reached on fading volume reflect absorbed supply rather than speculative climax.",
    "reason": "Volume-peak age was steady but weak (N45) and the 52-week high is a trend ingredient (N5). The relative timing of the price peak and the volume peak, and price proximity to highs against volume proximity to peaks, are interactions neither parent captures.",
    "round": 6,
-   "notes": [],
+   "notes": [
+    "PV_PEAK_LAG120 is negative in every year but weak (0.0136). HIGH52_QUIET_VOLUME is strong raw (0.017) but redundant (its residual flips in 2020). The product form is weak. The 52-week-high ingredient is absorbed by the library."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0136
+  },
+  "N61": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Overnight (auction) returns and intraday returns are driven by different clienteles. In A-shares, persistent overnight demand reflects retail attention that later reverses, while intraday gains reflect institutional flow.",
+   "reason": "The overnight-intraday split separates sentiment-driven from informed pricing. Alpha158 only sees whole-day and intraday candle shapes, not cumulative overnight gaps over months.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01087
+  },
+  "N62": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Stock returns have seasonality at fixed calendar lags (the same period one year earlier, and the same weekday). Recurring flows such as earnings timing, dividends and index rebalances repeat.",
+   "reason": "Heston-Sadka seasonality uses lags of about 250 days, which none of the 5-60 day Alpha158 features or library factors reference.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 2,
+   "n_accepted": 2,
+   "best_score": 0.01403
+  },
+  "N63": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Signed traded value (dollar volume on market-beating days minus that on lagging days) measures net accumulation by large traders. Accumulation that has not yet moved the price predicts later gains.",
+   "reason": "Alpha158 volume features use volume changes and ratios, not traded value signed by excess-return direction, and none compares flow against price.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00773
+  },
+  "N64": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Price delay: stocks that respond to market news with a lag (Hou-Moskowitz) are neglected and carry a premium. Stocks that respond immediately are efficiently priced.",
+   "reason": "The response to the previous day's market return is a market-relative lead-lag trait. It is absent from the own-price Alpha158 features and from the contemporaneous BREADTH_CORR60.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0102
+  },
+  "N65": {
+   "parent": "N33",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how persistent volume is, absorption events (heavy volume with almost no excess price move) show large holders quietly trading against the crowd. Their direction (close vs VWAP) reveals whether they accumulate or distribute.",
+   "reason": "This is an event flag that combines volume shocks with price inertia. It uses a different construction from volume autocorrelation, and Alpha158 ratio features do not represent it.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01267
+  },
+  "N66": {
+   "parent": "N9",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the level or regime of volatility, the timing of a stock's last idiosyncratic shock and the order of its big up and down moves show whether information is still being digested.",
+   "reason": "Event age is a time-since measure (argmax/argmin), not a dispersion measure, so it should be nearly orthogonal to the volatility, range and vol-of-vol features.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00667
+  },
+  "N67": {
+   "parent": "N5",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the size or smoothness of a trend, information discreteness (frog-in-the-pan) matters: past relative strength built from many small gains is under-reacted to, while strength from a few jumps is priced quickly.",
+   "reason": "Da-Gurun-Warachka information discreteness depends on the frequency of up and down days relative to the trend sign. That is a different statistic from momentum magnitude or trend R-squared.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01943
+  },
+  "N68": {
+   "parent": "N9",
+   "second_parent": "N3",
+   "op": "crossover",
+   "hypothesis": "Volatility that expands on broad up-days and contracts on weak-breadth days marks stocks that participate in rallies but are sheltered in sell-offs. The volatility regime is read through market co-movement.",
+   "reason": "This combines N9's range ingredient with N3's breadth sensitivity, using the day range scaled by VWAP to avoid over-used sub-formulas. This conditional volatility is not in the standard features.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0112
+  },
+  "N69": {
+   "parent": "N5",
+   "second_parent": "N10",
+   "op": "crossover",
+   "hypothesis": "Long-horizon strength is most reliable when the stock has stayed near its 52-week high, or in the top of the cross-section, for many days, rather than reaching it once.",
+   "reason": "This counts how often strength occurs instead of averaging returns. It avoids wrapping MOM_250_20 or XS_RANK_MEAN120 while keeping the trend and rank-consistency ingredients.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0053
+  },
+  "N70": {
+   "parent": "N9",
+   "second_parent": "N52",
+   "op": "crossover",
+   "hypothesis": "Lottery-like spikes are mispriced mainly when they are surprises relative to the stock's normal volatility regime. Stocks without such outsized spikes are not overbought by retail.",
+   "reason": "Scaling MAX by long-run volatility, or counting excess tail events, turns the short-only lottery signal into a volatility-adjusted signal that can also separate winners.",
+   "round": 7,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01573
   }
  },
  "rounds": [
@@ -1261,6 +1453,39 @@
    "library_size": 25,
    "families": 12,
    "seconds": 32.3
+  },
+  {
+   "round": 7,
+   "expanded": [
+    "N61",
+    "N62",
+    "N63",
+    "N64",
+    "N65",
+    "N66",
+    "N67",
+    "N68",
+    "N69",
+    "N70"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 13,
+    "unstable": 9,
+    "accepted": 2,
+    "redundant": 1,
+    "invalid": 3,
+    "short_only": 2
+   },
+   "accepted": 2,
+   "library_size": 27,
+   "families": 14,
+   "seconds": 28.6
   }
  ],
  "families_ready": true
