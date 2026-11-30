@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N91", "note": "Liquidity level flips in 2021 (DV_LEVEL120). LIQUID_CALM60 is stable (0.017) but short-only, and DV_FLOOR60 is strong raw (0.017) but redundant. Liquidity level only identifies losers or repeats Alpha158, so prune."},
+    {"node": "N92", "note": "Volume-shape factors are negative and strong raw (DV_CONCENTRATION20 -0.017, VOL_TAIL_RATIO60 -0.017) but redundant against the volume-ratio features. Volume skew flips. Prune volume-distribution shape."},
+    {"node": "N93", "note": "Morning push is negative every year but weak (0.012). The session-continuation correlation and the morning/afternoon rank gap flip. Splitting the session at VWAP adds nothing, so prune."},
+    {"node": "N94", "note": "All three big-move sensitivity factors (excess-magnitude correlation, big-market-day excess, coskewness) flip in 2020. Crash and coskew sensitivity is regime-dependent, so prune."},
+    {"node": "N95", "note": "Event-time drift after volume shocks is negative every year. EVENT_DAY_EXCESS60 (0.014) is just under the bar and VOLSHOCK_DRIFT120 (0.017) is short-only. Volume-shock excess returns mark losers and do not pick winners."},
+    {"node": "N96", "note": "Listing age flips in 2020 in every form, including age minus crowding and age minus volatility. Seasoning has no stable signal in CSI 300, so prune."},
+    {"node": "N97", "note": "Volume-range coupling flips or is weak. The rank covariance is stable (-0.018) but redundant (residual about 0). Prune."},
+    {"node": "N98", "note": "Composites with a long-trend leg are strong raw (0.018) but redundant again, and the rank-mean leg duplicates XS_RANK_MEAN120. This confirms the N80 lesson, so prune."},
+    {"node": "N99", "note": "Activity and volatility persistence crossed with market co-movement is weak (0.006-0.011) in all three forms, although the down-capture minus volume-persistence form keeps its sign every year."},
+    {"node": "N100", "note": "Every seasonality-plus-trend combination was unoriginal (similarity 1.00 with ANNUAL_SEASON_RANK) or empty. Wrapping the accepted seasonal rank does not create a new factor, so seasonal crossovers must use a different carrier."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-limit events are discrete attention and liquidity shocks in A-shares. Stocks that hit limit-down get forced selling that later reverts, while frequent limit-ups attract retail chasing that overprices them.",
+      "reason": "Limit hits are binary event flags that the continuous Alpha158 features do not represent. Under the limit rules, demand that could not clear at the limit spills over into the following days.",
+      "factors": [
+        {"name": "LIMIT_BALANCE120", "expression": "ts_sum(limit_up, 120) - ts_sum(limit_down, 120)", "mechanism": "Counts net limit-up minus limit-down closes over half a year. If the predictive sign is negative, the top stocks are recent limit-down victims whose forced-selling discount is reverting."},
+        {"name": "LIMITDOWN_COUNT60", "expression": "ts_sum(limit_down, 60)", "mechanism": "Flags stocks that recently closed limit-down. Forced liquidations at the limit push the price below its value, so these names should earn a rebound premium."},
+        {"name": "NEAR_LIMITDOWN_FREQ120", "expression": "ts_mean((returns - mkt_ret) < -0.06, 120)", "mechanism": "Frequency of near-limit idiosyncratic crashes, a denser version of the limit flag. Stocks with few such crashes (or, by sign, many oversold ones) should outperform, depending on the measured direction."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Unfilled price gaps, where today's whole range sits above (or below) yesterday's whole range, mark information shocks that the market fully accepted. Their balance shows persistent repricing that is distinct from the overnight return.",
+      "reason": "A true range gap needs the price to stay away from the prior range all day. This is an event flag, not a return magnitude, so the standard momentum and overnight features should not contain it.",
+      "factors": [
+        {"name": "UNFILLED_GAP_BALANCE60", "expression": "ts_mean((low > delay(high, 1)) - (high < delay(low, 1)), 60)", "mechanism": "Net frequency of unfilled up-gaps minus unfilled down-gaps. Stocks with many accepted up-gaps have news that is still being incorporated, so they should keep outperforming."},
+        {"name": "GAP_DOWN_FREQ120", "expression": "ts_mean(high < delay(low, 1), 120)", "mechanism": "Frequency of whole-range down-gaps. Repeated accepted bad-news gaps mark distressed names, so stocks without them (flipped sign) should be the winners."},
+        {"name": "GAP_UP_EXCESS120", "expression": "ts_sum(where(low > delay(high, 1), returns - mkt_ret, 0), 120)", "mechanism": "Sums market-relative returns earned only on unfilled up-gap days. A high value means strong accepted good-news events, which should drift further."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How often a stock closes exactly at its high or low, or opens at its low, reflects persistent one-sided order flow (closing auctions led by institutions, buyers absorbing all day). This flow persists.",
+      "reason": "Frequencies of exact price-extreme events are discrete flags. The averaged shadow and RSV features in Alpha158 measure continuous location, not how often the extremes are touched.",
+      "factors": [
+        {"name": "CLOSE_AT_HIGH_FREQ60", "expression": "ts_mean(close >= (high * 0.999), 60)", "mechanism": "Share of days that close at the high, a sign of unfilled buying into the close. Stocks with frequent strong closes should continue upward."},
+        {"name": "CLOSE_AT_LOW_FREQ60", "expression": "ts_mean(close <= (low * 1.001), 60)", "mechanism": "Share of days that close at the low. Persistent selling into the close marks distribution, so stocks rarely closing at the low (flipped sign) should outperform."},
+        {"name": "OPEN_AT_LOW_FREQ60", "expression": "ts_mean(open <= (low * 1.001), 60)", "mechanism": "Share of days where the open was the low, meaning buyers lifted the price all session. Frequent occurrences indicate steady accumulation that predicts gains."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The robust centre and lower tail of a stock's market-relative daily return distribution measure steady outperformance without lottery days. Mean minus median isolates the lottery component.",
+      "reason": "Alpha158 uses means and standard deviations. Medians and quantiles of excess returns separate consistent winners from stocks whose mean is driven by a few spikes, which were shown to be losers.",
+      "factors": [
+        {"name": "EXCESS_MEDIAN120", "expression": "ts_median(returns - mkt_ret, 120)", "mechanism": "Median daily excess return over half a year, which ignores spikes. Stocks that beat the market on a typical day should keep doing so."},
+        {"name": "EXCESS_Q25_120", "expression": "ts_quantile(returns - mkt_ret, 120, 0.25)", "mechanism": "Lower-quartile excess return, a measure of the downside floor. Stocks whose bad days are mild relative to the market should outperform."},
+        {"name": "EXCESS_MEAN_MINUS_MEDIAN120", "expression": "ts_mean(returns - mkt_ret, 120) - ts_median(returns - mkt_ret, 120)", "mechanism": "Gap between mean and median excess return, a measure of how much the mean depends on lottery spikes. Low values (flipped sign) pick stocks whose performance is not spike-driven."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, investors anchor on the 52-week price range. Stocks near their annual high are underreacted to (George-Hwang), and the time since the high was set measures how stale the anchor is.",
+      "reason": "Anchoring uses price levels relative to an annual extreme, not lagged returns. It depends on high and low over a year and is weakly related to calendar-lag returns.",
+      "factors": [
+        {"name": "HIGH52_PROXIMITY", "expression": "close / ts_max(high, 250)", "mechanism": "Nearness to the 52-week high. Investors anchor on that high and underreact to news that pushes the price toward it, so stocks nearest the high should drift higher."},
+        {"name": "RANGE52_POSITION", "expression": "(close - ts_min(low, 250)) / (ts_max(high, 250) - ts_min(low, 250) + 1e-06)", "mechanism": "Position within the annual range. The top-ranked stocks sit near the upper anchor, where underreaction is strongest."},
+        {"name": "DAYS_SINCE_HIGH250", "expression": "ts_argmax(high, 250)", "mechanism": "How recently the annual high was set. A fresh high means a fresh breakout that the anchoring effect has not yet priced in."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of how persistent volume is, what matters is how much volume appears at price extremes. Heavy volume at fresh lows is capitulation (sellers exhausted), and heavy volume at fresh highs is exhaustion of buyers.",
+      "reason": "This conditions volume on the price path at the time of the extreme, which neither the volume ratios nor autocorrelation capture. Capitulation marks a transfer from weak to strong holders.",
+      "factors": [
+        {"name": "CAPITULATION_VOL120", "expression": "ts_mean(where(close <= ts_min(close, 20), volume, 0), 120) / (ts_mean(volume, 120) + 1)", "mechanism": "Relative volume traded on days with fresh 20-day lows. High capitulation volume means sellers have cleared out, so these stocks should rebound."},
+        {"name": "EXHAUSTION_VOL120", "expression": "ts_mean(where(close >= ts_max(close, 20), volume, 0), 120) / (ts_mean(volume, 120) + 1)", "mechanism": "Relative volume on days with fresh 20-day highs. Breakouts on heavy volume are crowded, so low values (flipped sign) pick stocks with quiet, durable advances."},
+        {"name": "EXTREME_VOL_BALANCE120", "expression": "ts_mean(where(close <= ts_min(close, 20), volume, 0) - where(close >= ts_max(close, 20), volume, 0), 120) / (ts_mean(volume, 120) + 1)", "mechanism": "Capitulation volume minus breakout volume. A high value means selling was absorbed at lows while highs came on light volume, a profile that should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Instead of the level or regime of volatility, what matters is its composition. Volatility from a few jumps reflects discrete information or lottery events, and diffusive volatility reflects steady trading. Stocks whose variance is diffusive are mispriced less and earn more.",
+      "reason": "Jump share and the bipower-to-realised-variance ratio measure the shape of the return path, not its scale. That makes them close to orthogonal to the std and range features in Alpha158.",
+      "factors": [
+        {"name": "JUMP_SHARE60", "expression": "ts_max(returns * returns, 60) / (ts_sum(returns * returns, 60) + 1e-08)", "mechanism": "Fraction of 60-day variance from the single largest day. Low jump share (flipped sign) picks stocks without lottery spikes, which outperform."},
+        {"name": "BIPOWER_RATIO60", "expression": "ts_mean(abs(returns) * delay(abs(returns), 1), 60) / (ts_mean(returns * returns, 60) + 1e-08)", "mechanism": "Bipower variation relative to realised variance, which approaches 2/pi for pure diffusion and falls when jumps dominate. High values mark diffusive, continuously traded stocks."},
+        {"name": "SIGMA3_COUNT120", "expression": "ts_sum(abs(returns) > (3 * ts_std(returns, 120)), 120)", "mechanism": "Count of 3-sigma days relative to the stock's own volatility. Few tail events mean information arrives smoothly, so the top-ranked (flipped) stocks should win."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N62", "second_parent": "N9",
+      "hypothesis": "Seasonal return recurrence is more reliable when it is risk-adjusted and when the seasonal window was calm. A weekday-recurring volatility pattern predicts when risk, and the premium for it, will appear.",
+      "reason": "This combines the working annual and weekday lags of N62 with volatility scaling from N9, while avoiding the accepted rank carrier, so it should be new information.",
+      "factors": [
+        {"name": "SEASON_SHARPE228", "expression": "delay(ts_mean(returns - mkt_ret, 20), 228) / (delay(ts_std(returns, 20), 228) + 0.001)", "mechanism": "The stock's market-relative return in the same window a year ago, divided by that window's volatility. Stocks with a strong risk-adjusted seasonal should repeat it."},
+        {"name": "SEASON_MINUS_VOLREGIME", "expression": "rank(delay(ts_sum(returns - mkt_ret, 20), 228)) - rank(ts_std(returns, 20) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Seasonally strong stocks whose current volatility is compressed. A recurring flow arriving into a calm book should lift the price most."},
+        {"name": "WEEKDAY_ABSRET_SEASON", "expression": "(abs(delay(returns, 3)) + abs(delay(returns, 8)) + abs(delay(returns, 13)) + abs(delay(returns, 18))) / (ts_mean(abs(returns), 20) + 0.0001)", "mechanism": "Measures whether the target weekday is habitually volatile for the stock. Recurring risk on that day should earn a premium (or a discount, by sign) on the same weekday."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N33", "second_parent": "N3",
+      "hypothesis": "How persistent a stock's market linkage is (stable correlation, persistent idiosyncratic returns) separates firms with steady fundamental exposure from those whose co-movement swings with sentiment.",
+      "reason": "This combines N33's persistence measures with N3's market co-movement, but measures the stability of co-movement rather than its level, which BREADTH_CORR60 and Alpha158 do not contain.",
+      "factors": [
+        {"name": "CORR_INSTABILITY120", "expression": "ts_std(ts_corr(returns, mkt_ret, 20), 120)", "mechanism": "Volatility of rolling market correlation. Stocks with stable market linkage are less exposed to sentiment swings and should outperform (flipped sign)."},
+        {"name": "MIN_INDEX_CORR120", "expression": "ts_min(ts_corr(returns, index_ret, 20), 120)", "mechanism": "The weakest recent coupling to the benchmark. Stocks that never fully decoupled are held by index investors with steady demand."},
+        {"name": "EXCESS_AUTOCORR120", "expression": "ts_corr(returns - mkt_ret, delay(returns - mkt_ret, 1), 120)", "mechanism": "Day-to-day persistence of market-relative returns. Positive autocorrelation means slow diffusion of firm news, so trends in these stocks continue."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N9", "second_parent": "N3",
+      "hypothesis": "Volatility split by its market link (the idiosyncratic share of variance, and downside versus upside volatility conditioned on market direction) shows whether risk is diversifiable noise or systematic crash exposure.",
+      "reason": "This combines N9's volatility-regime ratios with N3's market conditioning. Alpha158 has only unconditional volatility, so the market-conditioned split should be new.",
+      "factors": [
+        {"name": "IDIO_SHARE60", "expression": "ts_std(returns - mkt_ret, 60) / (ts_std(returns, 60) + 1e-06)", "mechanism": "Share of total volatility that is idiosyncratic. A low share (flipped sign) means the price is driven by the market rather than by firm noise, avoiding the idiosyncratic-volatility discount."},
+        {"name": "DOWNMKT_VOL_ASYM120", "expression": "ts_std(where(mkt_ret < 0, returns, 0), 120) / (ts_std(where(mkt_ret > 0, returns, 0), 120) + 1e-06)", "mechanism": "Stock volatility on down-market days relative to up-market days. Stocks that stay calm when the market falls have low crash exposure and should outperform."},
+        {"name": "BETA_INDEX60", "expression": "ts_cov(returns, index_ret, 60) / (ts_std(index_ret, 60) * ts_std(index_ret, 60) + 1e-08)", "mechanism": "Sixty-day beta to the benchmark. Under the low-beta anomaly, low-beta stocks (flipped sign) earn higher risk-adjusted returns."}
+      ]
+    }
+  ]
+}
