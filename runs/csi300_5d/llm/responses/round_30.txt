@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N281", "note": "Close-location habits are one-signed but weak (0.012); the raw 250-day close location flips in 2021. Close location is spanned by Alpha158 candle/RSV features; close."},
+    {"node": "N282", "note": "Higher-low frequency gap is one-signed raw (0.024, 0.010, 0.016) but short-only; uptrend-bar gap was a repeat; low/high persistence asymmetry is noise. Bar-structure trend quality adds nothing; close."},
+    {"node": "N283", "note": "Index correlation gap is consistently positive but weak (0.012); beta and market correlation levels flip in 2021. Co-movement level carries no stable long signal; close."},
+    {"node": "N284", "note": "Crash-day frequency gap is weak (0.011); relative tail asymmetry and worst intraday dip flip. Crash-tail behaviour is unstable; close."},
+    {"node": "N285", "note": "Excursion asymmetry gap flips in 2021; open-at-low flips; the high-vs-low excursion rank balance is one-signed (0.012, 0.018, 0.014) just under the bar. Only the rank-balance form is worth a single refinement."},
+    {"node": "N286", "note": "Gap-day relative momentum was too deep (depth 9) and never tested; gap-day intraday follow-through is weak (0.008). News-day split is untested rather than refuted, but low priority."},
+    {"node": "N287", "note": "Value trend, value-rank slope and value-rank gap all flip (positive only in 2020). Long-horizon growth of trading interest hits the 2021 break; close."},
+    {"node": "N288", "note": "Big-index breakout correlation and squared-breadth breakout gaps flip; extreme-breadth breakout gap is strong raw (0.039, 0.043, 0.022) but redundant. Breadth-conditioned breakouts are spanned; close."},
+    {"node": "N289", "note": "New-low, break-balance and 60-day-high frequency gaps are strong raw but all redundant against BREAKOUT_FREQ_GAP230 and Alpha158. Breakout/breakdown frequency is saturated; stop."},
+    {"node": "N290", "note": "Near-high breakout gap and relative momentum plus breakout gap are redundant; breakout share minus jump is short-only. Long-horizon strength crossed with breakouts is saturated."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing seasoning: recently listed index members carry IPO-overhang, lock-up expiries and speculative valuation, while seasoned stocks are priced more efficiently; age is a non-price field absent from Alpha158.",
+      "reason": "Young stocks in China face lock-up unlock supply and fading IPO premia, so seasoned stocks (especially calm ones) should outperform on the long side.",
+      "factors": [
+        {"name": "LISTING_SEASONING", "expression": "log((age + 1))", "mechanism": "Ranks stocks by trading history length; top-ranked seasoned stocks avoid lock-up expiry supply and IPO-premium decay."},
+        {"name": "SEASONED_LOWVOL", "expression": "(rank(log((age + 1))) - rank(ts_std(returns, 250)))", "mechanism": "Favours old stocks with low yearly volatility, combining seasoning with the low-risk anomaly so the long side holds stable, efficiently priced names."},
+        {"name": "YOUNG_REL_STRENGTH", "expression": "((age > 750) * rank(delay(ts_sum((returns - index_ret), 120), 20)))", "mechanism": "Keeps intermediate relative momentum only for stocks past three years of listing, so the long side holds seasoned winners and excludes young names whose trends are IPO-driven."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-limit history: stocks that repeatedly closed limit-up or limit-down attract retail speculation and later mean-revert, while a recent cluster of limit events relative to the year marks a speculative episode.",
+      "reason": "Limit hits are discrete event flags tied to the Chinese daily price limit rule, not represented in continuous Alpha158 features, and speculative limit stocks underperform afterwards.",
+      "factors": [
+        {"name": "LIMITUP_FREQ_GAP", "expression": "(ts_mean(limit_up, 250) - ts_mean(limit_up, 20))", "mechanism": "High values mean limit-up hits were spread over the year but absent recently, so top-ranked stocks are not in a fresh speculative frenzy that tends to reverse."},
+        {"name": "NEG_LIMITDOWN250", "expression": "-(ts_sum(limit_down, 250))", "mechanism": "Penalises stocks with limit-down closes in the past year, whose crash events signal fundamental or governance problems that persist."},
+        {"name": "LIMIT_BALANCE_DELAYED", "expression": "delay(ts_sum((limit_up - limit_down), 230), 20)", "mechanism": "Net limit-up minus limit-down events over the prior year, skipping the last month, captures event-driven intermediate strength while avoiding short-term reversal."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon price-volume coupling: whether a stock's trading value rises on its up days or on its large moves over a full year (beyond Alpha158's 60-day correlations) reveals informed accumulation versus noise trading.",
+      "reason": "Year-long coupling of returns with traded value is a slow-moving trait that the 5-60 day Alpha158 correlations do not cover; stocks bought on up days by informed money keep rising.",
+      "factors": [
+        {"name": "RET_VALUE_CORR250", "expression": "ts_corr(returns, log((dollar_volume + 1)), 250)", "mechanism": "Positive correlation means traded value expands on up days over a year, an accumulation signature, so top-ranked stocks have persistent buying demand."},
+        {"name": "PV_CORR_GAP250_60", "expression": "(ts_corr(close, volume, 250) - ts_corr(close, volume, 60))", "mechanism": "Compares year-long with quarterly price-volume correlation; stocks where volume tracked price over the year but not recently are accumulated without current crowding."},
+        {"name": "ABSRET_VALUE_SURGE_CORR250", "expression": "ts_corr(abs(returns), (dollar_volume / ts_mean(dollar_volume, 20)), 250)", "mechanism": "Measures how tightly large moves coincide with value surges over a year; the predictive sign picks stocks whose moves are information-driven rather than noise."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday noise versus daily trend: the ratio of average intraday range to close-to-close volatility measures how much price churns within the day without moving across days, a liquidity-provision versus information signature.",
+      "reason": "Stocks with high intraday churn relative to daily variance are dominated by noise traders, and a high signed path efficiency means price moves were direct; both are long-horizon traits outside Alpha158.",
+      "factors": [
+        {"name": "RANGE_TO_TREND_VOL250", "expression": "(ts_mean(((high / low) - 1), 250) / (ts_std(returns, 250) + 1e-12))", "mechanism": "High ratios mark stocks whose intraday swings do not translate into daily moves; the predictive sign selects stocks with informative rather than noisy price action."},
+        {"name": "NOISE_RATIO_GAP", "expression": "((ts_mean(((high / low) - 1), 250) / (ts_std(returns, 250) + 1e-12)) - (ts_mean(((high / low) - 1), 20) / (ts_std(returns, 20) + 1e-12)))", "mechanism": "Compares the yearly with the monthly noise ratio, flagging stocks whose recent price action became more directional relative to their norm."},
+        {"name": "PATH_EFFICIENCY240", "expression": "((close - delay(close, 240)) / (ts_sum(abs(delta(close, 1)), 240) + 1e-12))", "mechanism": "Signed Kaufman efficiency: net yearly move divided by total path length, so top-ranked stocks rose in a direct, low-noise way that tends to persist."}
+      ]},
+    {"op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how continuously relative gains were earned, where volume traded inside the daily range: a VWAP habitually in the upper part of the high-low range means most shares changed hands at high prices, revealing persistent buyer aggression.",
+      "reason": "Volume location in the range uses vwap, high and low rather than close-to-close returns, so it is orthogonal to beat-frequency continuity, and sustained buyer aggression predicts continuation.",
+      "factors": [
+        {"name": "VWAP_MID_RANK_GAP", "expression": "(ts_mean(rank((vwap / (high + low))), 250) - ts_mean(rank((vwap / (high + low))), 20))", "mechanism": "Stocks whose volume traded high in the range over the year but not in the last month are accumulated without current overheating, so they should outperform."},
+        {"name": "VWAP_UPPER_FREQ250", "expression": "ts_mean(((2 * vwap) > (high + low)), 250)", "mechanism": "Share of days with VWAP above the range midpoint; high values mark persistent buy-side pressure through the session."},
+        {"name": "VWAP_LOC_MEAN120", "expression": "ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 120)", "mechanism": "Average location of VWAP within the daily range over half a year; top-ranked stocks consistently trade most volume near the highs."}
+      ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of where in the session momentum was earned, the asymmetry of idiosyncratic risk: stocks whose relative-return variance comes mainly from downside moves carry crash risk investors underprice, while upside-dominated variance is lottery demand.",
+      "reason": "Semi-deviation shares over a year are a distribution-shape measure distinct from both VWAP pressure and Alpha158's symmetric volatility windows.",
+      "factors": [
+        {"name": "REL_DOWNSIDE_SHARE250", "expression": "(ts_std(min((returns - index_ret), 0), 250) / (ts_std((returns - index_ret), 250) + 1e-12))", "mechanism": "Fraction of yearly relative volatility from down moves; the predictive sign selects stocks with the favourable risk asymmetry."},
+        {"name": "DOWN_UP_SEMIVOL_GAP250", "expression": "(ts_std(min(returns, 0), 250) - ts_std(max(returns, 0), 250))", "mechanism": "Downside minus upside semi-volatility over a year; ranks stocks by return asymmetry, penalising lottery-like upside spikes or crash exposure depending on sign."},
+        {"name": "REL_DOWNSIDE_SHARE_GAP", "expression": "((ts_std(min((returns - index_ret), 0), 250) / (ts_std((returns - index_ret), 250) + 1e-12)) - (ts_std(min((returns - index_ret), 0), 60) / (ts_std((returns - index_ret), 60) + 1e-12)))", "mechanism": "Change in downside share from the year to the last quarter, flagging stocks whose risk profile recently shifted toward upside moves."}
+      ]},
+    {"op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon price strength, the level and stability of liquidity: absolute traded value (a size and liquidity proxy) and the stability of a stock's cross-sectional liquidity rank describe institutional ownership, which Alpha158's volume ratios ignore.",
+      "reason": "Alpha158 uses only volume ratios, so absolute liquidity level and rank stability are new information; institutionally held, steadily liquid stocks are favoured in CSI 300.",
+      "factors": [
+        {"name": "LIQ_LEVEL250", "expression": "log((ts_mean(dollar_volume, 250) + 1))", "mechanism": "Ranks by yearly average traded value; the predictive sign picks the liquidity/size segment that the market rewards."},
+        {"name": "REL_MOM_LESS_CROWDED", "expression": "(rank(delay(ts_sum((returns - index_ret), 120), 20)) - rank(ts_mean(dollar_volume, 250)))", "mechanism": "Intermediate relative winners that are not the most heavily traded names, so the long side holds strength not yet crowded by liquidity-seeking flows."},
+        {"name": "LIQ_RANK_STABILITY250", "expression": "-(ts_std(rank(dollar_volume), 250))", "mechanism": "Stocks whose liquidity rank barely moves have steady institutional trading rather than episodic retail attention, and should outperform."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N59",
+      "hypothesis": "Continuous relative gains measured on the volume-weighted price: a year-long habit of VWAP-to-VWAP gains beating the market, contrasted with the recent month, captures continuity earned during the session rather than at the close.",
+      "reason": "Combining continuity (N65) with session-earned prices (N59) gives a frequency measure on vwap that is less exposed to close manipulation and end-of-day noise.",
+      "factors": [
+        {"name": "VWAP_BEAT_FREQ_GAP", "expression": "(ts_mean((((vwap / delay(vwap, 1)) - 1) > index_ret), 230) - ts_mean((((vwap / delay(vwap, 1)) - 1) > index_ret), 20))", "mechanism": "Stocks whose VWAP beat the index on most days of the year but not in the last month have durable session-earned strength without short-term overheating."},
+        {"name": "BEAT_AND_VWAP_UP_GAP", "expression": "(ts_mean(((returns > mkt_ret) * (vwap > delay(vwap, 1))), 230) - ts_mean(((returns > mkt_ret) * (vwap > delay(vwap, 1))), 20))", "mechanism": "Counts days where both the close beat the market and the VWAP rose, so continuity requires session confirmation; top-ranked stocks have confirmed, non-recent strength."},
+        {"name": "CONT_MINUS_VWAP_JUMP", "expression": "(rank(delay(ts_mean((returns > mkt_ret), 120), 20)) - rank(ts_max((vwap / delay(vwap, 1)), 60)))", "mechanism": "Favours frequent market-beating without large single-session VWAP jumps, picking steady winners over lottery-like spikes."}
+      ]},
+    {"op": "crossover", "parent": "N29", "second_parent": "N222",
+      "hypothesis": "Long-horizon relative strength earned on extreme-breadth days, and year-high proximity combined with convexity to lopsided markets, identify stocks that institutions buy when the market is one-sided.",
+      "reason": "Relative performance on panic or euphoric days reveals demand that is not just beta, and combining it with long-horizon strength targets durable winners.",
+      "factors": [
+        {"name": "PANIC_DAY_REL_YEAR", "expression": "delay(ts_sum(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 230), 20)", "mechanism": "Sums relative returns only on narrow-breadth sell-off days over the prior year; stocks that held up in panics have defensive demand that persists."},
+        {"name": "YEAR_POS_PLUS_CONVEXITY", "expression": "(rank((close / ts_max(close, 250))) + rank(ts_corr((returns - mkt_ret), abs((mkt_breadth - 0.5)), 250)))", "mechanism": "Ranks stocks near their yearly closing high that also outperform on lopsided days, combining two long-horizon strengths into one long-side score."},
+        {"name": "EXT_DAY_BEAT_SHARE_GAP", "expression": "(ts_mean(where((abs((mkt_breadth - 0.5)) > 0.25), (returns > mkt_ret), 0.5), 250) - ts_mean(where((abs((mkt_breadth - 0.5)) > 0.25), (returns > mkt_ret), 0.5), 60))", "mechanism": "Share of extreme-breadth days on which the stock beat the market over the year versus the last quarter; high values mark durable extreme-day resilience not yet recent."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N130",
+      "hypothesis": "Continuous strength is visible as a year-long habit of standing in the upper half of the cross-section while also trading above its own trend, contrasted with the recent month.",
+      "reason": "Merging cross-sectional continuity (N65) with time spent in an uptrend (N130) into joint share measures targets durable winners while the recent-month subtraction avoids short-term reversal.",
+      "factors": [
+        {"name": "RANK_TREND_SHARE_GAP", "expression": "(ts_mean(((rank(returns) > 0.5) * (close > ts_mean(close, 60))), 250) - ts_mean(((rank(returns) > 0.5) * (close > ts_mean(close, 60))), 20))", "mechanism": "Share of days with an above-median return while above the quarterly trend, year minus month; top-ranked stocks have continuous trend-supported strength not recently overextended."},
+        {"name": "UPPER_YEAR_RANGE_SHARE_GAP", "expression": "(ts_mean((close > ((ts_max(close, 120) + ts_min(close, 120)) / 2)), 230) - ts_mean((close > ((ts_max(close, 120) + ts_min(close, 120)) / 2)), 20))", "mechanism": "Share of the year spent in the upper half of the half-year range minus the recent share; high values mark persistent strength with a recent pause."},
+        {"name": "WEEKLY_RANK_PERSIST_GAP", "expression": "(ts_mean(rank(ts_sum(returns, 5)), 250) - ts_mean(rank(ts_sum(returns, 5)), 20))", "mechanism": "Average yearly cross-sectional standing of weekly returns minus the recent month, picking stocks that are continuous weekly winners but recently lagging, which should rebound."}
+      ]}
+  ]
+}
