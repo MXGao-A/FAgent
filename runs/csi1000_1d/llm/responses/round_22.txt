@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N201", "note": "Down-market idio resilience and up-market capture are near zero or flip sign (|IC| <= 0.009); asymmetric capture of market moves carries no stable signal."},
+    {"node": "N202", "note": "Exposure to the large-minus-small style return flips sign in 2021 and its 20/120 shift is weak (0.0117); size-style beta is unstable."},
+    {"node": "N203", "note": "Vol-of-vol (0.011) and range-to-close-vol (0.011) are weak and abs-return autocorrelation was a repeat with negative 2021 long bp; volatility-regime structure adds nothing."},
+    {"node": "N204", "note": "Range-volume elasticity has decent raw IC (0.02-0.034) and long bp but all residuals are ~0; price impact elasticity is spanned by Alpha158 range and volume features."},
+    {"node": "N205", "note": "Rising on low-breadth days has raw IC ~-0.02 but a mixed residual and negative 2020 long bp; contrarian-to-crowd behaviour is spanned."},
+    {"node": "N206", "note": "Next-day idio response after big up moves is just below threshold (0.0148), after big down moves flips sign; habitual follow-through is weak."},
+    {"node": "N207", "note": "Volume share on market-down or low-breadth days flips sign or is weak (<= 0.012); market-conditioned volume allocation has no signal."},
+    {"node": "N208", "note": "Shifts and slopes of rank return x rank volume coupling are redundant or weak with negative long bp in 2020-2021; volume-confirmed strength acceleration is spanned."},
+    {"node": "N209", "note": "Limit-down volume rank is weak, post-limit-up return-minus-volume is short_only and net limit dollar-volume rank is redundant; volume ranks on limit days do not add a long side."},
+    {"node": "N210", "note": "Gap-volume correlation is weak (0.004), open-to-VWAP volume correlation is redundant and their gap is just below threshold (0.0138); session-split volume coupling fails."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Small caps incorporate market-wide news with a lag: stocks whose returns load on yesterday's market return are slow to process information, while stocks that lead the market are information-efficient.",
+      "reason": "Lead-lag (delayed price response) is a documented anomaly tied to neglect and illiquidity; delayed responders underperform and their lag structure is not in same-day Alpha158 correlations.",
+      "factors": [
+        {"name": "LAG_MKT_LOAD120", "expression": "ts_corr(returns, delay(mkt_ret, 1), 120)", "mechanism": "Correlation of today's stock return with yesterday's pool return measures delayed response; low-delay stocks are efficiently priced and the factor sign selects them as winners."},
+        {"name": "LEAD_MKT_CORR120", "expression": "ts_corr(delay(returns, 1), mkt_ret, 120)", "mechanism": "Correlation of yesterday's stock return with today's market return identifies stocks that lead the pool (informed trading first), which should outperform."},
+        {"name": "LEAD_MINUS_LAG120", "expression": "(ts_corr(delay(returns, 1), index_ret, 120) - ts_corr(returns, delay(index_ret, 1), 120))", "mechanism": "Net leadership versus the benchmark index separates information leaders from laggards in one score, ranking fast-pricing stocks at the top."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring on the 52-week high: investors under-react to news when price is near its yearly high and over-sell stocks far below it, a horizon beyond Alpha158's 60-day price position.",
+      "reason": "The 52-week-high effect (George and Hwang) is a long-horizon anchor distinct from short-term momentum and reversal windows.",
+      "factors": [
+        {"name": "HIGH250_PROXIMITY", "expression": "((close / ts_max(high, 250)) - 1)", "mechanism": "Distance from the 250-day high; stocks near the anchor have under-reacted good news still to be priced and should lead."},
+        {"name": "DAYS_SINCE_HIGH250", "expression": "ts_argmax(high, 250)", "mechanism": "Recency of the yearly high indicates whether the anchor was set recently (fresh breakout) or long ago (stale decline), separating persistent leaders."},
+        {"name": "HIGH250_VS_HIGH60", "expression": "((ts_max(high, 60) / ts_max(high, 250)) - 1)", "mechanism": "Whether the recent 60-day high has reached the yearly high flags stocks testing their long anchor, a long-scale breakout signal not in 60-day features."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trading suspensions are information events (restructurings, announcements); stocks with recent or frequent suspensions carry unresolved information and post-resumption drift.",
+      "reason": "Suspension flags are an event field the price-volume features never see, and resumptions in China are followed by predictable catch-up and reversal.",
+      "factors": [
+        {"name": "SUSP_FREQ250", "expression": "ts_sum(suspended, 250)", "mechanism": "Count of suspended days in a year; frequently suspended stocks carry governance and information risk, so the predictive sign ranks clean, continuously traded names on top."},
+        {"name": "POST_RESUME_RET60", "expression": "ts_sum(where((delay(suspended, 1) > 0), (returns - mkt_ret), 0), 60)", "mechanism": "Market-relative return on resumption days measures the size of the information shock released, whose drift or reversal predicts the next days."},
+        {"name": "RECENT_SUSP_SHARE", "expression": "(ts_sum(suspended, 20) / (ts_sum(suspended, 250) + 1))", "mechanism": "Share of the year's suspensions that occurred in the last month flags freshly resumed stocks with pending catch-up moves."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How often the day's range straddles the previous close (two-sided trading around yesterday's anchor) measures disagreement around the reference price versus clean directional days.",
+      "reason": "Repeated tests of the prior close reveal contested pricing and indecision; this anchoring structure uses high/low relative to prior close, not the K-bar body.",
+      "factors": [
+        {"name": "PRIORCLOSE_STRADDLE60", "expression": "ts_mean(((low < delay(close, 1)) * (high > delay(close, 1))), 60)", "mechanism": "Frequency of days whose range crosses yesterday's close; contested stocks lack directional information flow so the sign selects decisive winners."},
+        {"name": "ABOVE_PRIORCLOSE_ALLDAY60", "expression": "(ts_mean((low > delay(close, 1)), 60) - ts_mean((high < delay(close, 1)), 60))", "mechanism": "Net frequency of days traded entirely above versus entirely below the prior close measures one-sided buying pressure persistent over months."},
+        {"name": "STRADDLE_SHIFT10_120", "expression": "(ts_mean(((low < delay(close, 1)) * (high > delay(close, 1))), 10) - ts_mean(((low < delay(close, 1)) * (high > delay(close, 1))), 120))", "mechanism": "Recent rise in contested days versus the norm signals new disagreement, whose resolution direction predicts short-term returns."}
+      ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of short-term idio overshoot, the consistency of a stock's daily cross-sectional standing over half a year (mean daily rank) captures steady relative strength that cumulative returns blur with jumps.",
+      "reason": "Mean daily rank is robust to single jump days and measures persistent demand at a longer time scale than Alpha158's 60-day windows.",
+      "factors": [
+        {"name": "MEAN_DAILY_RANK120", "expression": "ts_mean(rank(returns), 120)", "mechanism": "Average daily cross-sectional rank rewards stocks that beat peers on many days rather than on a few jumps, identifying steady winners."},
+        {"name": "IDIO_SHARPE250_SKIP20", "expression": "delay((ts_mean((returns - mkt_ret), 230) / (ts_std((returns - mkt_ret), 230) + 1e-06)), 20)", "mechanism": "Risk-adjusted market-relative momentum over a year skipping the last month separates quality residual momentum from short-term reversal."},
+        {"name": "RANK_WINRATE_GAP120", "expression": "(ts_mean((rank(returns) > 0.5), 120) - ts_mean(rank(returns), 120))", "mechanism": "Beating the median often while having a low average rank means many small wins and few big losses, a frog-in-the-pan style continuity measured cross-sectionally."}
+      ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of extreme limit closes, the composition of variance: how much of a stock's total squared return comes from down days (downside semivariance share) reveals crash risk that investors demand compensation for or avoid.",
+      "reason": "Downside risk share is a distributional property distinct from total volatility and from the limit frequency, measured over half a year.",
+      "factors": [
+        {"name": "DOWN_SEMIVAR_SHARE120", "expression": "(ts_sum(signed_power(min(returns, 0), 2), 120) / (ts_sum(signed_power(returns, 2), 120) + 1e-08))", "mechanism": "Share of variance from losing days; stocks whose risk is mostly upside are lottery-priced while downside-heavy ones carry a premium, the sign picks the winners."},
+        {"name": "DOWN_SEMIVAR_SHIFT20_120", "expression": "((ts_sum(signed_power(min(returns, 0), 2), 20) / (ts_sum(signed_power(returns, 2), 20) + 1e-08)) - (ts_sum(signed_power(min(returns, 0), 2), 120) / (ts_sum(signed_power(returns, 2), 120) + 1e-08)))", "mechanism": "A recent jump in downside variance share flags fresh selling pressure relative to the stock's norm, which reverts or persists predictably."},
+        {"name": "IDIO_DOWN_SEMIVAR_SHARE120", "expression": "(ts_sum(signed_power(min((returns - mkt_ret), 0), 2), 120) / (ts_sum(signed_power((returns - mkt_ret), 2), 120) + 1e-08))", "mechanism": "The same composition on market-relative returns isolates stock-specific crash risk from market crashes."}
+      ]},
+    {"op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, the stock-level predictive link between yesterday's abnormal volume and today's return shows whether volume shocks in this stock carry information (continuation) or liquidity (reversal).",
+      "reason": "Volume-return dynamics (Llorente et al.) differ by stock information asymmetry; this lagged relation is not in same-day Alpha158 correlations.",
+      "factors": [
+        {"name": "LAGVOL_RET_CORR120", "expression": "ts_corr(delay((volume / ts_mean(volume, 10)), 1), returns, 120)", "mechanism": "Whether high volume yesterday is followed by positive returns today measures informed trading; the sign ranks stocks whose volume is informative."},
+        {"name": "LAGVOLRET_RET_CORR120", "expression": "ts_corr(delay((returns * (volume / ts_mean(volume, 10))), 1), returns, 120)", "mechanism": "Correlation of volume-weighted yesterday return with today's return separates information-driven continuation from liquidity-driven reversal."},
+        {"name": "LAGVOL_ABSRET_CORR120", "expression": "ts_corr(delay((volume / ts_mean(volume, 10)), 1), abs(returns), 120)", "mechanism": "How strongly volume shocks predict next-day movement size captures pending information arrival, distinguishing attention-driven names."}
+      ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N2",
+      "hypothesis": "Idiosyncratic overshoot measured on VWAP-to-VWAP returns (the average traded price rather than the noisy close) and the share of idio movement coming from overnight gaps separates genuine overshoot from closing-print noise.",
+      "reason": "VWAP returns filter close manipulation and auction effects, and gap-driven idio moves reflect retail overnight attention that reverses.",
+      "factors": [
+        {"name": "VWAP_IDIO_OVERSHOOT5", "expression": "(ts_sum(((vwap / delay(vwap, 1)) - (1 + mkt_ret)), 5) / (ts_std((returns - mkt_ret), 120) + 1e-06))", "mechanism": "Five-day market-relative VWAP return scaled by idio risk; large standardised VWAP drops are true overshoots that revert, the sign puts oversold names on top."},
+        {"name": "GAP_SHARE_OF_IDIO60", "expression": "(ts_sum(abs(((open - delay(close, 1)) / delay(close, 1))), 60) / (ts_sum(abs((returns - mkt_ret)), 60) + 1e-06))", "mechanism": "Fraction of absolute idio movement coming through overnight gaps; gap-dominated stocks are retail-attention names that underperform."},
+        {"name": "CLOSE_MINUS_VWAP_IDIO20", "expression": "(ts_sum((returns - mkt_ret), 20) - ts_sum(((vwap / delay(vwap, 1)) - (1 + mkt_ret)), 20))", "mechanism": "Gap between close-based and VWAP-based idio return isolates the part of the move created at the close, which reverts."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N144",
+      "hypothesis": "Long-horizon momentum built only from non-limit days is the clean trend, while momentum delivered through limit-up days is lottery-driven; the split predicts which trends continue.",
+      "reason": "Limit-up days carry attention-driven jumps that revert, whereas trends from ordinary days reflect gradual information diffusion.",
+      "factors": [
+        {"name": "NONLIMIT_MOM240", "expression": "ts_sum(where(((limit_up + limit_down) > 0), 0, (returns - mkt_ret)), 240)", "mechanism": "Yearly market-relative return excluding limit days measures clean trend, and stocks with steady non-limit strength should keep winning."},
+        {"name": "LIMIT_SHARE_OF_MOVE240", "expression": "(ts_sum((limit_up * returns), 240) / (ts_sum(abs(returns), 240) + 1e-06))", "mechanism": "Share of total absolute movement delivered by limit-up days flags lottery trends; the sign ranks stocks whose moves are not limit-driven on top."},
+        {"name": "CLEAN_MOM_NOLIMIT120", "expression": "(rank(ts_sum((returns - mkt_ret), 120)) * (ts_sum(limit_up, 120) < 1))", "mechanism": "Half-year relative strength counted only for stocks with no limit-up in that period selects trend winners without attention-jump contamination."}
+      ]},
+    {"op": "crossover", "parent": "N70", "second_parent": "N144",
+      "hypothesis": "Acceleration of cross-sectional attention (traded-value rank now versus the past year) interacts with price acceleration: price rising without an attention surge is underpriced, while attention-led rallies revert.",
+      "reason": "Cross-sectional dollar-volume rank trends over a year are a longer time scale than Alpha158 volume ratios and combine attention with trend curvature.",
+      "factors": [
+        {"name": "DVRANK_ACCEL20_240", "expression": "(ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 240))", "mechanism": "Recent rise of a stock's traded-value rank relative to its yearly norm measures an attention surge, which predicts subsequent underperformance; the sign ranks neglected names on top."},
+        {"name": "PRICE_MINUS_ATTENTION_ACCEL", "expression": "(rank(log((close / delay(close, 60)))) - rank((ts_mean(dollar_volume, 60) / (ts_mean(dollar_volume, 240) + 1))))", "mechanism": "Price strength not accompanied by rising traded value identifies quiet, information-driven gains likely to continue."},
+        {"name": "LIMIT_DV_SHARE_X_DVACCEL", "expression": "((ts_sum(where((limit_up > 0), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)) * rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 240) + 1))))", "mechanism": "Stocks whose traded value is concentrated on limit-up days and is still accelerating are in an attention bubble; the sign puts the opposite on top."}
+      ]}
+  ]
+}
