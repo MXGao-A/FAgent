@@ -34,7 +34,40 @@ over Alpha158 in all four settings (significant in three after correction), whil
 | Models | LightGBM (5 seeds), Ridge and Lasso (penalty chosen on 2021) on the same features |
 | Audit trail | Every prompt and model reply in `runs/`; every number in `results/metrics.json` |
 
-## Results
+## Study 2: a search guided by where the model is wrong (CSI 300, 1-day)
+
+Study 1 measured a candidate's increment with a linear model, while the predictions come from LightGBM; the two
+disagree. Study 2 measures it with the model itself ([`fagent/study2`](fagent/study2)):
+
+1. **Split**: mining 2016–2019 (the mining workspace is built from data that end on 2019-12-31), validation
+   2020–2021, test 2022–2025, with an embargo of `days + 1` trading days between blocks.
+2. **Errors**: LightGBM on Alpha158 plus the accepted factors, cross-fitted by year inside 2016–2019; on each day the
+   part of the ranked return that its out-of-sample prediction does not explain is the *unexplained return*.
+3. **Clues**: the LLM sees where the model is weak (by liquidity, volatility, recent return, market state) and which
+   simple descriptors correlate with the unexplained return, and proposes 10 mechanisms × 3 formulas per round.
+4. **Accept**: correlation with the unexplained return of one sign in each of the four years, mean ≥ 0.005,
+   correlation < 0.7 with accepted factors; strongest first, each acceptance removed before the next is tested; the
+   model is refitted every round.
+5. **Tune**: a short genetic search over each accepted factor's windows, smoothers and fields (same criterion; kept
+   only if ≥ 10% better).
+6. **Stop**: when the mean out-of-sample model Rank IC over the mining years has not set a new best for 5 rounds; the
+   final library is the best round's. (This rule was added after round 18, when factors kept being accepted while the
+   model stopped improving; it uses mining data only.)
+7. **Check**: validation 2020–2021, then the test period once (the code refuses a second test run).
+
+| | Factors | Mining 2016–19 (model IC, out of sample by year) | Validation 2020–21 Rank IC / excess | **Test 2022–25 Rank IC / excess / IR** |
+|---|---:|---:|---:|---:|
+| Alpha158 | 158 | 0.050 | 0.042 / 7.3% | 0.0353 / 2.9% / 0.45 |
+| Alpha158 + study 2 | 209 | 0.067 | 0.048 / 8.5% | **0.0407 / 4.5% / 0.56** |
+
+25 rounds, 750 candidates; the search stopped at round 25 and kept the 51 factors of round 20 (36 of them tuned).
+LightGBM, 5 seeds, both libraries trained on 2016–2019 and early-stopped on 2020–2021. Paired Newey–West tests on the
+test period: Rank IC +0.0054 (t 1.46, p 0.14), excess +1.6 points a year (t 0.59): the direction holds in validation
+and test, but neither difference is significant on its own. The gain shrinks from mining (+0.017) to validation
+(+0.006) and test (+0.005), the expected cost of selecting factors on the mining years. These numbers are not
+directly comparable with study 1 or QuantaAlpha, whose models train on 2016–2020.
+
+## Results (study 1)
 
 The library rule is the **marginal-value rule**, applied live during every search: a candidate that passes the
 single-factor screen joins only if it carries information that Alpha158 and the factors accepted before it do not
