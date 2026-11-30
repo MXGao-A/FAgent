@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N81", "note": "Recency of yearly extremes: high-low recency is strong in 2020 (0.048) but flips in 2021; value-peak recency is negative every year but short-only; price-after-value-peak is redundant (residual flips). Extreme timing is a momentum proxy; close the branch."},
+    {"node": "N82", "note": "Trading-value shape: median/mean and skew are strong in 2019-2020 (|IC| 0.03-0.08) but flip in 2021; the quiet-day floor keeps its sign but is redundant with negative 2021 long bp. Distribution shape shares the 2021 style break."},
+    {"node": "N83", "note": "Year-long behaviour on index stress days (crash-day relative return, narrow-breadth win rate, up/down capture gap) flips in 2021 in all three. Stress-day conditioning of returns is a regime bet; close the branch."},
+    {"node": "N84", "note": "Seasonal value surge and seasonal index-down relative return flip; seasonal intraday return is positive every year but weak (0.0133). Seasonality works only for plain or up-breadth relative return sums."},
+    {"node": "N85", "note": "Attention-share slope, gap and stability of rank(dollar_volume) flip or are near zero. Migration of market-wide attention carries no stable premium; close the branch."},
+    {"node": "N86", "note": "VWAP location relative to typical price, midpoint or within the down-day range is near zero or flips. Where volume sits inside the range adds nothing; close the branch."},
+    {"node": "N87", "note": "Lagged market response (lag correlation, delay gap, lagged index beta) is negative in 2019 but near zero or positive later. Slow information diffusion is not priced in liquid CSI 300 names; close the branch."},
+    {"node": "N88", "note": "Strength plus volatility contraction flips in 2021 (VWAP trend calm range 0.039, 0.066, -0.008); idio-mom with range compression keeps its raw sign but its residual flips in 2021. Volatility contraction does not rescue 2021 momentum."},
+    {"node": "N89", "note": "DOWN_INDEX_BEAT_FREQ_GAP was accepted (residual 0.012, 0.004, 0.008); the sync-penalised beat frequency was a structural copy and beat-day volume correlation is short-only. Long-minus-short beat frequency stays the working form."},
+    {"node": "N90", "note": "VWAP trend t-stat, VWAP deviation and VWAP momentum combined with volatility ratios are strong in 2020 but flip in 2021. Trend-quality filters share the 2021 momentum break; the theme is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock resolves its opening gaps over months reveals the balance of patient buyers and sellers: gap-downs that are bought back during the session and gap-ups that hold above the prior close signal latent demand, while gap-ups that get filled signal supply waiting overhead.",
+      "reason": "Gap resolution is an event-based intraday structure measured as a frequency at 4-12 month scales, which the daily Alpha158 candle ratios at 5-60 days do not represent.",
+      "factors": [
+        {"name": "GAP_RECOVER_MINUS_FADE120", "expression": "(ts_mean(((open < delay(close, 1)) * (close > open)), 120) - ts_mean(((open > delay(close, 1)) * (close < open)), 120))", "mechanism": "Counts gap-downs bought back intraday minus gap-ups sold into over six months; high values mean dips are absorbed by patient buyers, so top-ranked stocks should keep drifting up."},
+        {"name": "GAPUP_FILL_RATE250", "expression": "(ts_sum(((open > delay(close, 1)) * (low < delay(close, 1))), 250) / (ts_sum((open > delay(close, 1)), 250) + 1))", "mechanism": "Share of gap-up days whose low traded back through the prior close over a year; a low fill rate (negative sign) means good news is not met by overhead supply, so stocks with few filled gaps should outperform."},
+        {"name": "GAPDOWN_CLOSE_LOCATION60", "expression": "ts_mean(where((open < delay(close, 1)), ((close - low) / ((high - low) + (0.001 * close))), 0.5), 60)", "mechanism": "Average close location within the range on gap-down days over three months; stocks that close near the high after opening weak have buyers defending them and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The share of a stock's traded value that occurs on benchmark down days shows whether its holders trade in sell-offs; a falling recent share relative to its yearly norm means holders have stopped dumping it in market weakness (exhausted supply).",
+      "reason": "This conditions volume, not returns, on index direction at year scale, a market-relative volume behaviour absent from Alpha158 and the library's volume-market correlation.",
+      "factors": [
+        {"name": "DOWN_INDEX_VALUE_SHARE_GAP", "expression": "((ts_sum(where((index_ret < 0), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1)) - (ts_sum(where((index_ret < 0), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1)))", "mechanism": "Recent minus yearly share of traded value done on index down days; a low value (negative sign) means sell-off selling has dried up, so those stocks should outperform."},
+        {"name": "DOWN_INDEX_VALUE_SHARE250", "expression": "(ts_sum(where((index_ret < 0), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1))", "mechanism": "Yearly share of traded value on index down days; stocks traded mostly in risk-off days are used as liquidity sources and sold under stress, so low-share stocks should outperform."},
+        {"name": "STRESS_DAY_ABNORMAL_VOLUME120", "expression": "ts_mean(where((index_ret < -0.01), (volume / ts_mean(volume, 20)), 1), 120)", "mechanism": "Average abnormal volume on days the index falls over 1% across six months; stocks that stay quiet in sell-offs have committed holders and should outperform (negative sign)."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's typical next-day reaction to its own large moves over a year measures whether its investors under-react (continuation after big up days) or over-react (reversal), a stable trait of the shareholder base.",
+      "reason": "Event-conditioned next-day response estimated over a year is an interaction of event flags and lagged returns that 5-60 day reversal features do not capture.",
+      "factors": [
+        {"name": "BIG_UP_FOLLOWTHROUGH245", "expression": "ts_mean(where((delay(returns, 1) > 0.05), (returns - mkt_ret), 0), 245)", "mechanism": "Average relative return on days after a 5%+ up day over a year; stocks whose good news keeps being absorbed slowly continue to under-react, so top-ranked ones should beat the market."},
+        {"name": "BIG_DOWN_REBOUND245", "expression": "ts_mean(where((delay(returns, 1) < -0.05), (returns - mkt_ret), 0), 245)", "mechanism": "Average relative return on days after a 5%+ down day; stocks that habitually rebound after drops have value buyers stepping in, so they should outperform after future dips."},
+        {"name": "MOVE_CONTINUATION_FREQ245", "expression": "ts_mean(where((delay(abs(returns), 1) > 0.04), (((returns - mkt_ret) * delay((returns - mkt_ret), 1)) > 0), 0.5), 245)", "mechanism": "Frequency with which a big move is followed by a same-direction relative move; high continuation marks an under-reacting base whose trends persist, favouring the long side when combined with recent strength."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital-gains overhang: the gap between price and the volume-weighted average cost of the past year's traders drives disposition selling, and whether past volume was concentrated at high or low prices shows how many holders are trapped above market.",
+      "reason": "A volume-weighted reference price over 60-250 days is a price-volume interaction at a time scale beyond Alpha158 and distinct from max-high or close-rank anchors.",
+      "factors": [
+        {"name": "CAPITAL_GAIN_OVERHANG250", "expression": "((close / (ts_sum(dollar_volume, 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Price relative to the year's volume-weighted cost basis; holders sitting on gains face less disposition-driven supply, so high-overhang stocks should outperform."},
+        {"name": "VOLUME_COST_PREMIUM120", "expression": "(((ts_sum(dollar_volume, 120) / (ts_sum(volume, 120) + 1)) / ts_mean(vwap, 120)) - 1)", "mechanism": "Volume-weighted minus equal-weighted six-month average price; a positive value means trading clustered at high prices (trapped buyers), so low values (negative sign) should outperform."},
+        {"name": "OVERHANG_GAP60_250", "expression": "(rank((close / (ts_sum(dollar_volume, 60) / (ts_sum(volume, 60) + 1)))) - rank((close / (ts_sum(dollar_volume, 250) / (ts_sum(volume, 250) + 1)))))", "mechanism": "Short-cost overhang rank minus long-cost overhang rank; separates fresh gains from aged gains, and stocks whose gains are concentrated against the long-term cost base should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how often a stock beats the market day by day, how often it breaks out above its prior monthly high (or below its monthly low) over a year: frequent breakouts measure persistent trend initiation by price structure rather than relative returns.",
+      "reason": "Breakout frequency uses rolling extremes of the own price path and a 20-230 day frequency gap, a different construct from daily market-relative win counts.",
+      "factors": [
+        {"name": "BREAKOUT_FREQ_GAP230", "expression": "(ts_mean((close > delay(ts_max(close, 20), 1)), 230) - ts_mean((close > delay(ts_max(close, 20), 1)), 20))", "mechanism": "Yearly breakout frequency minus recent; stocks that break out often over the year but have not just spiked keep trending without short-term exhaustion, so they should outperform."},
+        {"name": "BREAKDOWN_FREQ230", "expression": "ts_mean((close < delay(ts_min(close, 20), 1)), 230)", "mechanism": "Yearly frequency of closes below the prior monthly low; persistent breakdowns signal steady distribution, so low values (negative sign) should outperform."},
+        {"name": "BREAKOUT_BALANCE230", "expression": "ts_mean(((close > delay(ts_max(close, 20), 1)) - (close < delay(ts_min(close, 20), 1))), 230)", "mechanism": "Net balance of upside breakouts over downside breakdowns over a year; a positive balance marks structural demand, so top-ranked stocks should continue to outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of where in the session momentum was earned, whether the stock's price floor keeps rising: a sequence of higher lows shows buyers raising their bids over time, a support-based trend that need not show up in close-to-close returns.",
+      "reason": "Uses the low field and rolling minima at weekly-to-monthly steps over a year, which Alpha158 price-position features at 5-60 days do not capture as a frequency.",
+      "factors": [
+        {"name": "HIGHER_MONTHLY_LOWS200", "expression": "ts_mean((ts_min(low, 20) > delay(ts_min(low, 20), 20)), 200)", "mechanism": "Fraction of days over ten months where the monthly low exceeds the previous month's low; steadily rising support signals accumulating demand, so top-ranked stocks should outperform."},
+        {"name": "WEEKLY_HIGHER_LOW_FREQ245", "expression": "(ts_mean((low > delay(low, 5)), 245) - ts_mean((low > delay(low, 5)), 20))", "mechanism": "Yearly minus recent frequency of lows above the low a week earlier; durable support without a recent burst favours continued gains for top-ranked stocks."},
+        {"name": "FLOOR_RISE_VS_PEAK", "expression": "(rank((ts_min(low, 60) / delay(ts_min(low, 60), 120))) - rank((ts_max(high, 60) / delay(ts_max(high, 60), 120))))", "mechanism": "Rise of the price floor relative to the rise of the ceiling; stocks whose lows climb faster than their highs are in a tightening, supported uptrend and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon strength, short-horizon behaviour in market-wide breadth events: stocks that lagged during the past month's broad rallies are temporarily overlooked and catch up, while stocks that held up in narrow sell-offs carry real demand.",
+      "reason": "Breadth-conditioned relative returns at a 20-day scale are untested (only 60-120 day forms failed) and differ from unconditional reversal features.",
+      "factors": [
+        {"name": "RALLY_LAGGARD20", "expression": "ts_sum(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 20)", "mechanism": "Relative return on broad-rally days in the past month; laggards in rallies (negative sign) are overlooked names that catch up next week, so low values should outperform."},
+        {"name": "SELLOFF_RESILIENCE20", "expression": "ts_sum(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 20)", "mechanism": "Relative return on broad sell-off days in the past month; stocks that held up when most fell have committed buyers, so high values should outperform."},
+        {"name": "BREADTH_RESPONSE_ASYM20", "expression": "(ts_sum(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 20) - ts_sum(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 20))", "mechanism": "Sell-off resilience minus rally participation; high values mark defensive stocks that were overlooked in rallies, combining both effects for the long side."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N29", "second_parent": "N30",
+      "hypothesis": "Long-horizon strength persists when it is built without discrete traded-value shocks: strength measured by cost-basis overhang, idiosyncratic drift or yearly VWAP rank, penalised by spike magnitude or turnover instability.",
+      "reason": "Combines the working long-horizon strength ingredient with spike-free trading, using new strength measures (cost-basis overhang, VWAP rank) and new spike measures (peak-to-norm ratio, value instability).",
+      "factors": [
+        {"name": "OVERHANG_NO_VALUE_PEAK", "expression": "(rank((close / (ts_sum(dollar_volume, 250) / (ts_sum(volume, 250) + 1)))) - rank((ts_max(dollar_volume, 60) / (ts_mean(dollar_volume, 250) + 1))))", "mechanism": "Capital-gain overhang rank minus recent traded-value peak relative to the yearly norm; gains held without speculative volume bursts should persist, so top-ranked stocks outperform."},
+        {"name": "IDIO_DRIFT_SPIKE_FREE", "expression": "(rank(delay(ts_sum((returns - mkt_ret), 200), 20)) - rank(ts_sum((volume > (2 * ts_mean(volume, 120))), 120)))", "mechanism": "Skip-month idiosyncratic drift rank minus the count of volume spikes; quiet drift reflects gradual information diffusion that continues, so top-ranked stocks outperform."},
+        {"name": "VWAP_RANK_STEADY_VALUE", "expression": "(rank(ts_rank(vwap, 250)) - rank((ts_std(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1))))", "mechanism": "Yearly VWAP rank minus traded-value instability; strength achieved with even, steady participation is institutional rather than speculative and should persist."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N89",
+      "hypothesis": "Out-performance of the benchmark is most informative when it is earned in volume-weighted trading during index weakness: stocks that trade on average above their prior close on index down days, measured as a long-minus-short frequency, have real session-long demand.",
+      "reason": "Merges the VWAP-based ingredient of N59 with the down-day beat-frequency gap of N89 that produced same-sign residuals, replacing close-based wins with volume-weighted ones.",
+      "factors": [
+        {"name": "VWAP_BEAT_FREQ_GAP245", "expression": "(ts_mean((((vwap / delay(vwap, 1)) - 1) > index_ret), 245) - ts_mean((((vwap / delay(vwap, 1)) - 1) > index_ret), 20))", "mechanism": "Yearly minus recent frequency that the stock's VWAP change beats the index; durable volume-weighted out-performance without a recent burst should persist, so top-ranked stocks outperform."},
+        {"name": "DOWN_DAY_VWAP_HOLD245", "expression": "(ts_sum(((vwap > delay(close, 1)) * (index_ret < 0)), 245) / (ts_sum((index_ret < 0), 245) + 1))", "mechanism": "Share of index down days on which the stock's average traded price stayed above its prior close; buyers absorbing supply in weak markets indicate demand that pays off later."},
+        {"name": "DOWN_BEAT_PLUS_VWAP_MOM", "expression": "(rank(ts_mean(where((index_ret < 0), (returns > index_ret), 0.5), 245)) + rank((delay(vwap, 20) / delay(vwap, 120))))", "mechanism": "Adds the down-day beat-frequency rank to skip-month VWAP momentum rank; momentum backed by consistent resilience in index weakness should avoid the 2021 momentum crash and keep winning."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N65", "second_parent": "N30",
+      "hypothesis": "Continuous out-performance is most reliable when it is achieved on ordinary-volume days: a high frequency of beating the index on quiet days shows steady demand not driven by volume shocks.",
+      "reason": "Combines the frequency form of N65 (which yields stable residuals) with N30's spike-free ingredient; conditioning on quiet rather than heavy days was not yet tested (N78 tested heavy-day conditioning).",
+      "factors": [
+        {"name": "QUIET_BEAT_FREQ_GAP", "expression": "(ts_mean(where((volume < (1.5 * ts_mean(volume, 60))), (returns > index_ret), 0.5), 190) - ts_mean(where((volume < (1.5 * ts_mean(volume, 60))), (returns > index_ret), 0.5), 20))", "mechanism": "Long minus recent beat frequency counted on non-spike days; steady quiet out-performance without a recent burst signals gradual accumulation, so top-ranked stocks outperform."},
+        {"name": "QUIET_MINUS_LOUD_BEAT190", "expression": "(ts_mean(where((volume < ts_mean(volume, 60)), (returns > index_ret), 0.5), 190) - ts_mean(where((volume > (2 * ts_mean(volume, 60))), (returns > index_ret), 0.5), 190))", "mechanism": "Beat frequency on quiet days minus that on loud days; stocks that win quietly rather than on attention spikes are bought by patient investors and should keep outperforming."},
+        {"name": "BEAT_FREQ_FEW_SPIKES", "expression": "(rank(ts_mean((returns > mkt_ret), 120)) - rank(ts_sum((dollar_volume > (2 * ts_mean(dollar_volume, 120))), 120)))", "mechanism": "Six-month pool-beat frequency rank minus the count of traded-value spikes; continuous wins without volume shocks indicate durable demand, so top-ranked stocks should outperform."}
+      ]
+    }
+  ]
+}
