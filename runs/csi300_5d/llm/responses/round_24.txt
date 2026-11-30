@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N221", "note": "Dip-recovery frequency and share gaps keep one sign (0.016/0.014/0.010, 0.019/0.013/0.006) but fall below 0.015; the index-relative version flips in 2021. Intraday dip recovery is too weak; close."},
+    {"node": "N222", "note": "BREADTH_EXTREME_CONVEXITY_GAP accepted (residual 0.000, 0.024, 0.010); defiant-up gap redundant, big-index-move beat gap flips in 2019. The 250-minus-60 correlation gap against a market-state series works again; frequency forms on market states do not."},
+    {"node": "N223", "note": "Median, left-tail and tail-balance measures of relative returns all flip sign across years. Robust distribution shape of relative returns is unstable; close."},
+    {"node": "N224", "note": "Relative-return autocorrelation, shock clustering and range autocorrelation gaps are one-signed but weak (0.006-0.010). Serial structure of idiosyncratic moves is too weak; close."},
+    {"node": "N225", "note": "All three moving-average regime gaps were invalid (nested look-back 310 > 252); the idea is untested. Nested windows must sum to <= 252 (e.g. 190 + 60)."},
+    {"node": "N226", "note": "Close-above-prior-VWAP flips in 2021; low-above-prior-VWAP and VWAP-up frequency gaps are weak (0.0095, 0.0149). Prior-session anchoring adds nothing over CLOSE_ABOVE_VWAP_FREQ_GAP."},
+    {"node": "N227", "note": "Beta gap is one-signed but weak (-0.008 to -0.013); idiosyncratic share and pool-vs-index affinity flip in 2021. Changes in market exposure are weak or regime bets."},
+    {"node": "N228", "note": "Dual-beat and beat-streak frequency gaps are strong raw (0.047, 0.043 in 2019) but redundant; up-breadth beat gap weak. Beat-frequency variants are saturated."},
+    {"node": "N229", "note": "VWAP-beat and VWAP-above-prior-close frequency gaps are redundant; steady-session gap flips. Session continuity variants are spanned by CLOSE_ABOVE_VWAP_FREQ_GAP."},
+    {"node": "N230", "note": "Year VWAP rank minus VWAP deviation is one-signed raw with good long bp (24, 17 in 2020-21) but residual flips; additive habit combo flips; relative momentum plus VWAP gap unoriginal. Close."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Bar-to-bar trend structure: stocks that habitually print higher highs and higher lows over the year but have done so less often in the last month are in an orderly uptrend that is temporarily pausing, and resume.",
+      "reason": "Higher-high/higher-low sequences describe demand persistence using the high and low path rather than closes, a structure Alpha158 (built on close-based momentum and ranges) does not encode; the long-minus-recent gap template has been the most stable form in this library.",
+      "factors": [
+        {"name": "HHHL_FREQ_GAP", "expression": "(ts_mean(((high > delay(high, 1)) * (low > delay(low, 1))), 250) - ts_mean(((high > delay(high, 1)) * (low > delay(low, 1))), 20))", "mechanism": "Ranks stocks by how much more often they printed higher-high-higher-low bars over the year than in the last month, so the top names are persistent up-trenders in a short pause that should resume."},
+        {"name": "LLLH_FREQ_GAP", "expression": "(ts_mean(((low < delay(low, 1)) * (high < delay(high, 1))), 20) - ts_mean(((low < delay(low, 1)) * (high < delay(high, 1))), 250))", "mechanism": "Measures the recent excess of lower-low-lower-high bars over their yearly norm; with the sign flipped to predictive, top names are stocks whose recent bar structure is unusually weak or strong compared with their own habit, which tests whether bar-sequence shifts mean-revert."},
+        {"name": "INSIDE_DAY_FREQ_GAP", "expression": "(ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 20) - ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 250))", "mechanism": "Ranks stocks by the recent excess of inside (compression) days over their yearly rate; range compression precedes directional resolution, and the flipped-to-predictive top quintile captures the side that resolves upward."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing-strength habit: stocks that habitually close in the top of their daily range over the year (late-session buying by informed or institutional traders) but have not done so in the last month are temporarily discounted.",
+      "reason": "Close location in the range is a level feature in Alpha158 (RSV, KLOW), but the long-run frequency of extreme strong closes minus its recent frequency is a slow habit measure that those short-window features do not represent.",
+      "factors": [
+        {"name": "STRONG_CLOSE_FREQ_GAP", "expression": "(ts_mean(((close - low) > (0.8 * (high - low))), 250) - ts_mean(((close - low) > (0.8 * (high - low))), 20))", "mechanism": "Top names closed near their daily high much more often over the year than in the last month, indicating durable late-session demand that is temporarily absent and should return."},
+        {"name": "WEAK_CLOSE_FREQ_GAP", "expression": "(ts_mean(((high - close) > (0.8 * (high - low))), 20) - ts_mean(((high - close) > (0.8 * (high - low))), 250))", "mechanism": "Measures the recent excess of closes near the daily low relative to the yearly norm; after flipping to the predictive sign the top names have an unusual recent selling pattern relative to their habit, testing whether late-session distribution persists or reverts."},
+        {"name": "CLOSE_LOCATION_BALANCE250", "expression": "(ts_mean(((close - low) > (0.8 * (high - low))), 250) - ts_mean(((high - close) > (0.8 * (high - low))), 250))", "mechanism": "Year-long balance of strong versus weak closes: top names are consistently bought into the close, an accumulation footprint that should precede continued outperformance."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Exposure to the market's volatility and trend regimes: stocks whose relative returns improve when market volatility is high or when the index is trending (as a long-run trait) but not recently are mispriced as the regime trait reasserts.",
+      "reason": "The 250-minus-60 correlation gap against a market-state series (abs index return, breadth extremes) has been accepted twice; market volatility level and index trend are different, slower market states than daily absolute moves.",
+      "factors": [
+        {"name": "REL_MKTVOL_CORR_GAP", "expression": "(ts_corr((returns - mkt_ret), ts_std(mkt_ret, 20), 230) - ts_corr((returns - mkt_ret), ts_std(mkt_ret, 20), 60))", "mechanism": "Ranks stocks by how much more their relative returns covaried with high-market-volatility periods over the year than recently; the top names are long-run volatility-regime hedges temporarily out of character, which should revert."},
+        {"name": "REL_INDEX_TREND_CORR_GAP", "expression": "(ts_corr((returns - index_ret), ts_mean(index_ret, 20), 230) - ts_corr((returns - index_ret), ts_mean(index_ret, 20), 60))", "mechanism": "Compares the long-run versus recent correlation of relative returns with the index's monthly trend; top names have a long-run tendency to outperform in index uptrends that has lapsed recently and should re-emerge."},
+        {"name": "RANGE_ABSINDEX_CORR_GAP", "expression": "(ts_corr((high / low), abs(index_ret), 250) - ts_corr((high / low), abs(index_ret), 60))", "mechanism": "Measures whether a stock's daily range is driven by market moves over the year versus recently; a recent rise in idiosyncratic range activity (low recent coupling) marks stock-specific news flow, and the flipped top quintile captures the side that is rewarded."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where convexity is earned: the overnight and intraday parts of a stock's return can separately co-move with the size of index moves; a long-run convex intraday response with weaker recent convexity identifies stocks that are bought by session traders on big market days.",
+      "reason": "REL_CONVEXITY_GAP uses close-to-close returns; splitting the return into overnight and intraday components uses open prices and tests a different channel (retail overnight vs institutional session flow) that neither Alpha158 nor the library separates.",
+      "factors": [
+        {"name": "INTRADAY_CONVEXITY_GAP", "expression": "(ts_corr(((close / open) - index_ret), abs(index_ret), 250) - ts_corr(((close / open) - index_ret), abs(index_ret), 60))", "mechanism": "Top names' session returns rise with the size of index moves over the year more than recently, so their convex session demand is temporarily dormant and should pay off when it resumes."},
+        {"name": "OVERNIGHT_CONVEXITY_GAP", "expression": "(ts_corr((log(open) - log(delay(close, 1))), abs(index_ret), 250) - ts_corr((log(open) - log(delay(close, 1))), abs(index_ret), 60))", "mechanism": "Measures the long-run versus recent coupling of overnight gaps with the size of market moves; flipped to its predictive sign, top names are those whose overnight pricing on big market days is out of line with their norm, which should correct."},
+        {"name": "VWAP_PRESSURE_CONVEXITY_GAP", "expression": "(ts_corr(((close - vwap) / vwap), abs(index_ret), 250) - ts_corr(((close - vwap) / vwap), abs(index_ret), 60))", "mechanism": "Compares how end-of-day pressure (close vs VWAP) responds to large market moves over the year versus recently; top names have their late-session buying concentrated on volatile market days as a stable trait, a sign of institutional support."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how continuously relative gains are earned, jump risk: the frequency of large idiosyncratic jumps up and crashes down over the year versus the last month; stocks with few relative crashes and occasional positive jumps carry a lottery-free, low-crash-risk profile that is rewarded.",
+      "reason": "Threshold jump counts capture tail-event frequency, a discrete event measure distinct from volatility levels in Alpha158 and from the continuity share in N65; crash-prone stocks are overpriced by attention-seeking investors.",
+      "factors": [
+        {"name": "REL_CRASH_FREQ_GAP", "expression": "(ts_mean(((returns - index_ret) < -0.03), 20) - ts_mean(((returns - index_ret) < -0.03), 250))", "mechanism": "Ranks stocks by the recent excess of index-relative crash days over the yearly rate; with the predictive sign, top names have unusually few recent crashes relative to their history, or have flushed sellers, and should outperform."},
+        {"name": "REL_JUMP_FREQ_GAP", "expression": "(ts_mean(((returns - index_ret) > 0.03), 250) - ts_mean(((returns - index_ret) > 0.03), 20))", "mechanism": "Top names had relative up-jumps often over the year but not recently, so their recent quiet is not exhaustion of buying interest and their jump-driven outperformance should resume."},
+        {"name": "REL_JUMP_ASYM250", "expression": "(ts_mean(((returns - index_ret) > 0.03), 250) - ts_mean(((returns - index_ret) < -0.03), 250))", "mechanism": "Year-long balance of relative up-jumps over crashes: top names have positively skewed news flow with few crashes, a low crash-risk profile that should earn a premium."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of where in the session momentum is earned via VWAP, the opening print: days that open at the low (buyers from the first trade) versus days that open at the high (sellers from the first trade) reveal who controls the session; a yearly habit of open-at-low days that has lapsed recently marks underpriced demand.",
+      "reason": "Open-equals-low/high events are a discrete intraday structure flag using open, high and low only, unlike Alpha158's continuous candle ratios and the library's close-vs-VWAP habit.",
+      "factors": [
+        {"name": "OPEN_AT_LOW_FREQ_GAP", "expression": "(ts_mean(((open - low) < (0.002 * open)), 250) - ts_mean(((open - low) < (0.002 * open)), 20))", "mechanism": "Top names opened at the day's low far more often over the year than in the last month, a persistent buy-from-the-open pattern that is temporarily absent and should return."},
+        {"name": "OPEN_AT_HIGH_FREQ_GAP", "expression": "(ts_mean(((high - open) < (0.002 * open)), 20) - ts_mean(((high - open) < (0.002 * open)), 250))", "mechanism": "Measures the recent excess of open-at-high (sell-from-the-open) days over the yearly norm; flipped to predictive, top names are those with unusual recent opening supply relative to habit, which tests short-term distribution reversal."},
+        {"name": "OPEN_CONTROL_BALANCE250", "expression": "(ts_mean(((open - low) < (0.002 * open)), 250) - ts_mean(((high - open) < (0.002 * open)), 250))", "mechanism": "Year-long balance of open-at-low over open-at-high sessions: top names are consistently controlled by buyers from the opening trade, which should translate into continued outperformance."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon price strength, synchronicity in direction: stocks that move in the same direction as the pool less often recently than over the year are decoupling on stock-specific information, which the market prices slowly.",
+      "reason": "N207 found synchronicity gaps consistently one-signed but weak; a sign-agreement frequency and asymmetric up-day agreement are more robust to outliers than correlations and use a short 20-day recent window for a sharper contrast.",
+      "factors": [
+        {"name": "CODIRECTION_FREQ_GAP", "expression": "(ts_mean(((returns * mkt_ret) > 0), 20) - ts_mean(((returns * mkt_ret) > 0), 250))", "mechanism": "Ranks stocks by the recent excess of same-direction days with the pool over the yearly rate; with the predictive sign, top names are recently decoupled stocks trading on their own information, whose idiosyncratic drift continues."},
+        {"name": "POOL_SYNC_GAP20", "expression": "(ts_corr(returns, mkt_ret, 250) - ts_corr(returns, mkt_ret, 20))", "mechanism": "Compares long-run with last-month correlation to the pool; top names have lost market co-movement recently, marking fresh stock-specific information that is incorporated slowly."},
+        {"name": "UP_DAY_FOLLOW_GAP", "expression": "(ts_mean(where((mkt_ret > 0), (returns > 0), 0.5), 250) - ts_mean(where((mkt_ret > 0), (returns > 0), 0.5), 20))", "mechanism": "Top names habitually join market rallies over the year but have failed to recently, a temporary lapse in participation that should revert as the stock resumes following up-markets."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N65", "second_parent": "N130",
+      "hypothesis": "Continuous strength measured cross-sectionally: the share of the year a stock spends among the day's top-quintile performers, versus among the bottom quintile, captures consistency of winning in a market-relative way that does not depend on the index or pool mean.",
+      "reason": "Beat-frequency factors compare with index or pool averages; cross-sectional quintile membership frequency is a rank-based continuity measure robust to market-wide moves and to the 2021 large-cap regime.",
+      "factors": [
+        {"name": "TOP_QUINTILE_FREQ_GAP", "expression": "(ts_mean((rank(returns) > 0.8), 250) - ts_mean((rank(returns) > 0.8), 20))", "mechanism": "Top names were frequent daily top-quintile performers over the year but less so recently, so their persistent leadership is pausing and should resume."},
+        {"name": "WINNER_LOSER_FREQ_BALANCE250", "expression": "(ts_mean((rank(returns) > 0.8), 250) - ts_mean((rank(returns) < 0.2), 250))", "mechanism": "Year-long excess of top-quintile over bottom-quintile days: top names win often and lose rarely in the cross-section, a continuous strength that should persist."},
+        {"name": "NEAR_QUARTER_HIGH_RANK_FREQ_GAP", "expression": "(ts_mean((rank((close / ts_max(close, 60))) > 0.7), 190) - ts_mean((rank((close / ts_max(close, 60))) > 0.7), 20))", "mechanism": "Top names spent much of the year among the stocks closest to their quarterly highs but not recently, combining continuity with long-horizon strength in a pause that should resolve upward."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N95",
+      "hypothesis": "Breakout acceptance in the session: quarterly breakouts above the prior 60-day high that close above VWAP (accepted by session buyers) and breakdowns below the 60-day low that are rejected (close above VWAP) mark genuine demand.",
+      "reason": "The breakout family is saturated at the 20-day scale and in raw frequencies; conditioning the close-vs-VWAP flag on 60-day extreme events measures the quality of breakouts, not their frequency.",
+      "factors": [
+        {"name": "BREAKOUT_ACCEPT_SHARE190", "expression": "ts_mean(where((high > delay(ts_max(high, 60), 1)), (close > vwap), 0.5), 190)", "mechanism": "Among days the stock broke its quarterly high, the share that closed above VWAP; top names see breakouts confirmed by session buyers, so their new highs are genuine and continue."},
+        {"name": "BREAKDOWN_REJECT_SHARE190", "expression": "ts_mean(where((low < delay(ts_min(low, 60), 1)), (close > vwap), 0.5), 190)", "mechanism": "Among days the stock pierced its quarterly low, the share where it still closed above VWAP; top names have buyers absorbing breakdowns, a support signal that precedes rebounds."},
+        {"name": "ACCEPTED_BREAKOUT_FREQ_GAP", "expression": "(ts_mean(((high > delay(ts_max(high, 60), 1)) * (close > vwap)), 190) - ts_mean(((high > delay(ts_max(high, 60), 1)) * (close > vwap)), 20))", "mechanism": "Top names had frequent session-accepted quarterly breakouts over the year but few recently, a durable leader in consolidation that should resume its advance."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N29",
+      "hypothesis": "Long-horizon strength is durable when the session supports it: a high yearly VWAP position combined with a stable habit of closing above VWAP during down-market days (support when it matters), and long-horizon VWAP momentum not driven by end-of-day marking.",
+      "reason": "Combining yearly price position with conditional session behaviour on down-index days separates institutionally supported leaders from those pushed up at the close; the conditioning on index direction is absent from the library's VWAP factors.",
+      "factors": [
+        {"name": "HIGH52_DOWNDAY_VWAP_SUPPORT", "expression": "(rank((close / ts_max(high, 250))) + rank(ts_mean(where((index_ret < 0), (close > vwap), 0.5), 120)))", "mechanism": "Top names are near their 52-week high and habitually close above VWAP on down-index days, so their strength is backed by session buyers when the market is weak and should persist."},
+        {"name": "VWAP_MOM_MINUS_CLOSE_MARKING", "expression": "(rank(((delay(vwap, 20) / delay(vwap, 230)) - 1)) - rank(ts_mean(where((returns > index_ret), ((close - vwap) / vwap), 0), 120)))", "mechanism": "Top names have strong skip-month yearly VWAP momentum whose up days were not achieved by closing far above VWAP, so their momentum reflects session demand rather than end-of-day marking and continues."},
+        {"name": "YEAR_RANK_DOWNDAY_PRESSURE", "expression": "(rank(ts_rank(close, 250)) - rank(ts_mean(where((index_ret < 0), ((vwap - close) / vwap), 0), 60)))", "mechanism": "Top names rank high in their yearly price range and do not suffer late-session selling on down-index days, separating resilient leaders from fragile ones that should outperform."}
+      ]
+    }
+  ]
+}
