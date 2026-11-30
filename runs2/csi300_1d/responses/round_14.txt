@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "volatility relative to the pool and daily range are negative in most years and in rising markets, but the sign flips in Y2: the volatility premium depends on a market state that breadth and market return do not fully capture",
+      "mechanism": "Market-wide turnover is the most direct gauge of retail participation in A-shares: when aggregate traded value surges above its norm, new retail money floods in and concentrates on volatile, idiosyncratic names, overpricing them. When aggregate turnover dries up, retail leaves, volatile names are sold below value and rebound. The state is measured from the cross-sectional mean of turnover, which no accepted factor uses.",
+      "direction": "Low-volatility stocks when market-wide turnover is above its norm; high-volatility stocks when market-wide turnover is below its norm",
+      "factors": [
+        {"name": "IVOL_X_MKT_TURNOVER_CHG", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * (ema((log(dollar_volume) - demean(log(dollar_volume))), 5) - ts_mean((log(dollar_volume) - demean(log(dollar_volume))), 120)))", "how": "Idiosyncratic volatility rank, signed by whether the pool's mean log traded value (x minus demean(x)) is above its 120-day level."},
+        {"name": "RANGE_X_MKT_ABN_TURNOVER", "expression": "((0.5 - rank(ts_mean(log((high / low)), 20))) * ts_mean((log((dollar_volume / ema(dollar_volume, 60))) - demean(log((dollar_volume / ema(dollar_volume, 60))))), 5))", "how": "Intraday range rank, signed by the pool's average abnormal turnover over the last week."},
+        {"name": "MAX_X_MKT_TURNOVER_CHG", "expression": "((0.5 - rank(ts_max((returns - mkt_ret), 20))) * (ema((log(dollar_volume) - demean(log(dollar_volume))), 10) - ts_mean((log(dollar_volume) - demean(log(dollar_volume))), 250)))", "how": "Lottery-like maximum relative return, signed by the change in aggregate traded value against its annual baseline."}
+      ]},
+    {"id": "H2", "addresses": "1-day and 5-day returns change sign across years and subgroups (Y1 negative, Y3/Y4 positive): short-term reversal is conditional on a market state",
+      "mechanism": "Short-term reversal is the payment to liquidity providers for absorbing temporary order imbalances. When cross-sectional dispersion of returns is high relative to its norm, retail flows push individual stocks far apart on stories and liquidity provision is stretched, so relative moves overshoot and revert strongly. When dispersion is low, relative moves are smaller and more often reflect information, so reversal weakens.",
+      "direction": "Recent relative losers when cross-sectional dispersion is elevated; recent relative winners when dispersion is compressed",
+      "factors": [
+        {"name": "REV5_X_DISPERSION_CHG", "expression": "((0.5 - rank(ts_sum((returns - mkt_ret), 5))) * (ema((abs(demean(returns)) - demean(abs(demean(returns)))), 5) - ts_mean((abs(demean(returns)) - demean(abs(demean(returns)))), 120)))", "how": "5-day relative-return reversal, signed by the pool's mean absolute deviation of returns relative to its 120-day level."},
+        {"name": "REV1_X_DISPERSION_CHG", "expression": "((0.5 - rank((returns - mkt_ret))) * (ema((abs(demean(returns)) - demean(abs(demean(returns)))), 3) - ts_mean((abs(demean(returns)) - demean(abs(demean(returns)))), 60)))", "how": "One-day reversal conditioned on a shorter-horizon dispersion shock."},
+        {"name": "VWAPDEV_X_DISPERSION_CHG", "expression": "((0.5 - rank(log((close / ts_mean(vwap, 10))))) * (ema((abs(demean(returns)) - demean(abs(demean(returns)))), 10) - ts_mean((abs(demean(returns)) - demean(abs(demean(returns)))), 250)))", "how": "Price stretch above the 10-day average VWAP, signed by dispersion relative to its annual baseline."}
+      ]},
+    {"id": "H3", "addresses": "correlation with the pool is positive in Y1 and Y4: the model underrates institutionally priced stocks, and the overnight channel is where institutions act",
+      "mechanism": "Institutions trade on overnight macro and market news in the opening call auction, so a stock whose opening gaps move with the market's aggregate gap is watched and priced by institutions. A stock whose gaps are mostly idiosyncratic, or whose market co-movement happens only during the session, is moved by retail flows and tends to be overpriced. The market's overnight gap, built from the cross-sectional mean, is not in the model.",
+      "direction": "Stocks whose overnight gaps co-move strongly with the market-wide overnight gap",
+      "factors": [
+        {"name": "GAP_SYNC_60", "expression": "ts_corr(log((open / delay(close, 1))), (log((open / delay(close, 1))) - demean(log((open / delay(close, 1))))), 60)", "how": "60-day correlation of the stock's opening gap with the pool's mean opening gap."},
+        {"name": "GAP_SYNC_MINUS_INTRADAY_SYNC", "expression": "(ts_corr(log((open / delay(close, 1))), (log((open / delay(close, 1))) - demean(log((open / delay(close, 1))))), 60) - ts_corr(log((close / open)), (log((close / open)) - demean(log((close / open)))), 60))", "how": "Overnight market synchronicity minus intraday market synchronicity, separating institutional from session-driven co-movement."},
+        {"name": "GAP_SYNC_EXCESS_120", "expression": "(ts_corr(log((open / delay(close, 1))), (log((open / delay(close, 1))) - demean(log((open / delay(close, 1))))), 120) - ts_corr(returns, mkt_ret, 120))", "how": "Overnight synchronicity beyond total close-to-close correlation with the pool."}
+      ]},
+    {"id": "H4", "addresses": "new (market-wide turnover is not represented in the model; S2_05_19 uses breadth, not aggregate liquidity)",
+      "mechanism": "On days when aggregate market turnover jumps, fresh retail money arrives and buys its favourite names, so stocks whose relative returns rise with market liquidity are retail-flow beneficiaries that end up above value. Stocks that lag on high-liquidity days and hold up when liquidity dries up are priced by institutions. This is a liquidity beta of returns, not of the stock's own volume.",
+      "direction": "Stocks whose relative returns are low or negative on days when market-wide turnover rises",
+      "factors": [
+        {"name": "RELRET_CORR_MKT_TURNOVER_CHG", "expression": "-(ts_corr((returns - mkt_ret), delta((log(dollar_volume) - demean(log(dollar_volume))), 1), 60))", "how": "Negative correlation of relative returns with daily changes in the pool's mean log traded value."},
+        {"name": "RELRET_CORR_MKT_ABN_TURNOVER", "expression": "-(ts_corr((returns - mkt_ret), (log((dollar_volume / ema(dollar_volume, 20))) - demean(log((dollar_volume / ema(dollar_volume, 20))))), 120))", "how": "Negative correlation of relative returns with the pool's average abnormal turnover level."},
+        {"name": "RELRET_ON_TURNOVER_SURGE_DAYS", "expression": "ts_sum(where((delta((log(dollar_volume) - demean(log(dollar_volume))), 1) > 0.1), (mkt_ret - returns), 0), 60)", "how": "Accumulated underperformance on days when aggregate traded value jumped by more than about 10 percent."}
+      ]},
+    {"id": "H5", "addresses": "volatility relative to the pool is negative in three of four years while total volatility is weaker: what matters is how a stock stands out against the cross-section on a given day",
+      "mechanism": "Salience theory: retail investors with limited attention compare a stock's daily payoff with the rest of the market and overweight days when it stands out. A stock whose biggest relative gains are its most salient days looks attractive and is overbid; one whose salient days are losses is avoided and underpriced. Salience is cross-sectional, so it differs from own-history skewness and from absolute big-move counts.",
+      "direction": "Stocks whose most salient days (extreme cross-sectional ranks) were losses rather than gains",
+      "factors": [
+        {"name": "SALIENCE_COV", "expression": "-(ts_cov(abs((rank(returns) - 0.5)), (returns - mkt_ret), 20))", "how": "Negative covariance between a day's cross-sectional salience and the relative return, the salience theory measure."},
+        {"name": "SALIENCE_CORR_Z", "expression": "-(ts_corr(abs(zscore(returns)), returns, 40))", "how": "Negative correlation between the size of the daily cross-sectional z-score and the return's sign and size."},
+        {"name": "SALIENT_DOWN_MINUS_UP", "expression": "(ts_sum((rank(returns) < 0.03), 40) - ts_sum((rank(returns) > 0.97), 40))", "how": "Count of days in the bottom 3 percent of the pool minus days in the top 3 percent."}
+      ]},
+    {"id": "H6", "addresses": "the volatility and pool-correlation descriptors flip sign between Y1/Y3/Y4 and Y2 (2017 large-cap rally): the reward to calm, market-linked stocks depends on the large-versus-small style regime",
+      "mechanism": "When the cap-weighted benchmark beats the equal-weighted pool, institutional and index money is flowing into blue chips and retail speculative capital is losing, so volatile retail names keep lagging as the crowd unwinds. When small caps lead, retail risk appetite is rewarded and volatile names keep getting bid. The style regime is a different state from market direction or breadth, which accepted factors use.",
+      "direction": "Low-volatility, index-linked stocks after the benchmark has beaten the pool; volatile stocks after the pool has beaten the benchmark",
+      "factors": [
+        {"name": "IVOL_X_STYLE_20", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * ts_sum((index_ret - mkt_ret), 20))", "how": "Idiosyncratic volatility rank, signed by the 20-day cap-weighted minus equal-weighted return spread."},
+        {"name": "RANGE_X_STYLE_EMA", "expression": "((0.5 - rank(ts_mean(log((high / low)), 40))) * ema((index_ret - mkt_ret), 10))", "how": "Range rank, signed by a smoothed recent style spread."},
+        {"name": "INDEXCORR_X_STYLE_40", "expression": "((rank(ts_corr(returns, index_ret, 60)) - 0.5) * ts_sum((index_ret - mkt_ret), 40))", "how": "Correlation with the benchmark, rewarded when the benchmark has led the pool over two months."}
+      ]},
+    {"id": "H7", "addresses": "momentum descriptors are inconsistent across years; the accepted age factors enter only as levels, not as a condition on how prices react",
+      "mechanism": "Young listings have no long price history, little analyst coverage and high valuation uncertainty, so retail traders overreact to their news and their relative moves revert. Mature stocks are covered by institutions that build positions gradually, so their relative moves continue. The meaning of recent relative strength therefore depends on stock age, which the unconditional model averages away.",
+      "direction": "Recent relative losers among young stocks and recent relative winners among mature stocks",
+      "factors": [
+        {"name": "AGE_X_REV20", "expression": "((0.5 - rank(log(age))) * (0.5 - rank(ts_sum((returns - mkt_ret), 20))))", "how": "Product of youth rank and loser rank: reversal for young stocks, continuation for mature ones."},
+        {"name": "YOUNG_FLAG_X_REV60", "expression": "(((age < 500) - 0.5) * (0.5 - rank(ts_sum((returns - mkt_ret), 60))))", "how": "Stocks under about two years old are rewarded for being 3-month losers; older ones for being winners."},
+        {"name": "AGE_X_REV5", "expression": "((0.5 - rank(log(age))) * (0.5 - rank(ts_sum((returns - mkt_ret), 5))))", "how": "The same age-conditioned sign flip at the weekly horizon."}
+      ]},
+    {"id": "H8", "addresses": "extension of S2_12_32 (lockup expiry) to the 36-month controlling-shareholder unlock and to the gain-dependent size of the pressure",
+      "mechanism": "Controlling shareholders and strategic investors of A-share IPOs are locked for 36 months. When the lock expires they can reduce holdings, and the market anticipates the supply, especially when the stock has risen a lot so that the unlocked holders have large gains. Once the overhang has been absorbed after the unlock, the pressure fades and the stock recovers.",
+      "direction": "Stocks away from the 36-month unlock window, especially avoiding those near it with large gains; stocks just past the 12-month unlock do better",
+      "factors": [
+        {"name": "LOCKUP36_WINDOW", "expression": "-(((age > 700) * (age < 760)))", "how": "Flags stocks around the 36-month (about 730 trading days) controlling-shareholder unlock."},
+        {"name": "LOCKUP36_X_GAIN", "expression": "-((((age > 690) * (age < 770)) * rank(log((close / ts_min(close, 250))))))", "how": "Unlock-window flag scaled by the gain from the annual low, since bigger gains mean more selling."},
+        {"name": "POST_LOCKUP12_RELIEF", "expression": "((age > 265) * (age < 320))", "how": "Flags stocks just past the 12-month unlock, when the supply overhang has cleared."}
+      ]},
+    {"id": "H9", "addresses": "correlation with the pool is positive in Y1/Y4 and volatility relative to the pool is negative: the penalty on idiosyncratic names varies with how story-driven the market is",
+      "mechanism": "When cross-sectional dispersion rises above its norm, the market is driven by stock-specific stories, retail attention concentrates on idiosyncratic and lottery-like names, and they become overpriced. When dispersion falls, stories fade and these names are sold, while market-linked, institutionally priced stocks lag. Dispersion is a different state from breadth one-sidedness (S2_04_18) and market return.",
+      "direction": "Market-linked, low-idiosyncratic-risk stocks when dispersion is rising; idiosyncratic names when dispersion is falling",
+      "factors": [
+        {"name": "MKTCORR_X_DISPERSION_CHG", "expression": "((rank(ts_corr(returns, mkt_ret, 60)) - 0.5) * (ema((abs(demean(returns)) - demean(abs(demean(returns)))), 10) - ts_mean((abs(demean(returns)) - demean(abs(demean(returns)))), 250)))", "how": "Correlation with the pool, signed by dispersion relative to its annual baseline."},
+        {"name": "IVOL_X_DISPERSION_CHG", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * (ema((abs(demean(returns)) - demean(abs(demean(returns)))), 10) - ts_mean((abs(demean(returns)) - demean(abs(demean(returns)))), 250)))", "how": "Low idiosyncratic volatility, rewarded when dispersion is elevated."},
+        {"name": "MAX_X_DISPERSION_CHG", "expression": "((0.5 - rank(ts_max((returns - mkt_ret), 20))) * (ema((abs(demean(returns)) - demean(abs(demean(returns)))), 5) - ts_mean((abs(demean(returns)) - demean(abs(demean(returns)))), 120)))", "how": "Low maximum daily relative return, rewarded when dispersion is high relative to its 120-day level."}
+      ]},
+    {"id": "H10", "addresses": "limit-up closes are negative in low-recent-return and rising-market subgroups: speculative heat matters, but it is measured by limit activity across the pool rather than market return",
+      "mechanism": "The share of pool members closing at the up limit measures speculative heat: the more limit-ups, the more retail money is chasing lottery payoffs. When heat rises above its norm, retail demand overbids stocks with extreme past up days and positive skew, and they underperform as heat cools. When heat is below its norm, these names are neglected and recover. The heat state is built from the cross-sectional mean of limit_up, which no accepted factor uses.",
+      "direction": "Stocks without extreme past up days or positive skew when limit-up activity across the pool rises above its norm",
+      "factors": [
+        {"name": "MAX_X_LIMIT_HEAT", "expression": "((0.5 - rank(ts_max((returns - mkt_ret), 20))) * (ema((limit_up - demean(limit_up)), 10) - ts_mean((limit_up - demean(limit_up)), 250)))", "how": "Low maximum relative return, signed by the pool's limit-up share relative to its annual baseline."},
+        {"name": "SURGES_X_LIMIT_HEAT", "expression": "-((ts_sum(((returns - mkt_ret) > 0.05), 40) * (ema((limit_up - demean(limit_up)), 5) - ts_mean((limit_up - demean(limit_up)), 120))))", "how": "Count of big relative up days penalised when limit-up heat is rising and rewarded when it is cooling."},
+        {"name": "SKEW_X_LIMIT_HEAT", "expression": "((0.5 - rank(ts_skew(returns, 60))) * (ema((limit_up - demean(limit_up)), 10) - ts_mean((limit_up - demean(limit_up)), 250)))", "how": "Low return skewness, signed by the change in limit-up heat across the pool."}
+      ]}
+  ]
+}
