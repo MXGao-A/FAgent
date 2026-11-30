@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N241", "note": "Shadow imbalance has a consistent negative sign but is just below threshold (0.0146), the upper-shadow median is short_only and the lower-shadow shift is redundant; candle-shadow balance is spanned by Alpha158 KUP/KLOW features."},
+    {"node": "N242", "note": "VWAP position in the range flips sign in 2021 and VWAP-vs-mid levels and shifts are weak (<= 0.014); where volume transacts inside the day carries no usable signal."},
+    {"node": "N243", "note": "Annual and monthly return seasonality is weak (<= 0.008) or flips sign; only the 5-day weekly cycle (WEEKLY_SEASON5) works, longer cycles are dead."},
+    {"node": "N244", "note": "Zero-return frequency has a stable positive sign (0.015-0.020) but no long side, doji frequency and its shift are weak; illiquidity via flat days only identifies losers to avoid, not winners."},
+    {"node": "N245", "note": "Traded-value rank instability has raw IC -0.02 to -0.03 but residuals flip sign and the 2021 long side is negative; attention instability is spanned by volume and volatility features."},
+    {"node": "N246", "note": "Young-stock drawdown flips sign, young idio runs are weak and the young x attention interaction is redundant against YOUNG_VOL_INTERACT; the listing life cycle is exhausted."},
+    {"node": "N247", "note": "Capital-gains overhang and VW cost premium are weak or redundant with negative 2021 long bp; holder cost basis behaves like a long-horizon price position and is spanned."},
+    {"node": "N248", "note": "Post-limit idio responses are weak (post-limit-down 0.0145, just below threshold, positive sign) or redundant against POST_LIMITUP_VOLJUMP120; next-day limit aftermath is spanned."},
+    {"node": "N249", "note": "Idio x volume-jump interactions around limits are redundant or weak and idio on traded-value doubling days is short_only; conditioning idio moves on volume events adds no long-side information."},
+    {"node": "N250", "note": "Limit acceleration is weak or flips sign and the limit-conditioned curvature is short_only; the limit-event family is near saturation, new directions should avoid limit flags."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's idiosyncratic behaviour on market stress days (big market drops, low breadth) versus euphoric days reveals defensive demand from informed holders; resilient stocks continue to outperform.",
+      "reason": "Conditioning on market regimes uses market fields in a way the unconditional Alpha158 features and IDIO_SHARE60 do not, separating real support from beta noise.",
+      "factors": [
+        {"name": "CRASHDAY_IDIO120", "expression": "ts_mean(where((mkt_ret < -0.015), (returns - mkt_ret), 0), 120)", "mechanism": "Averages the market-relative return on sharp market down days; stocks that held up best on crash days have committed buyers and should keep outperforming."},
+        {"name": "RALLYDAY_IDIO120", "expression": "ts_mean(where((mkt_ret > 0.015), (returns - mkt_ret), 0), 120)", "mechanism": "Averages market-relative returns on strong rally days; stocks that over-participate in rallies are speculative high-beta names that later lag, so the low end should be winners."},
+        {"name": "BREADTH_RESILIENCE_NET120", "expression": "(ts_mean(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 120) - ts_mean(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 120))", "mechanism": "Measures excess return in weak-breadth regimes minus excess return in strong-breadth regimes; high values mark defensive, fundamentally supported stocks expected to outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The spread between the cap-weighted benchmark and the equal-weighted pool return is a size/style factor; a stock's loading on that spread captures a style exposure inside CSI 1000 that rotates slowly and is priced.",
+      "reason": "Alpha158 features are purely stock-level and do not contain loadings on a market style spread, so this is information outside the standard set.",
+      "factors": [
+        {"name": "SIZE_SPREAD_CORR120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Correlation of idio returns with the large-minus-equal-weight spread; stocks co-moving with the bigger index constituents carry quality/size exposure that tends to be rewarded."},
+        {"name": "SIZE_SPREAD_BETA240", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 240) / ((ts_std((index_ret - mkt_ret), 240) * ts_std((index_ret - mkt_ret), 240)) + 1e-12))", "mechanism": "Year-scale beta on the style spread; a stable positive loading identifies stocks behaving like larger caps, which outperformed speculative small caps after flipping to the predictive sign."},
+        {"name": "SIZE_SPREAD_CORR_SHIFT", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 40) - ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 240))", "mechanism": "Recent minus yearly loading on the style spread; a stock migrating toward large-cap-like co-movement is gaining institutional ownership and should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend efficiency (net move divided by the total path length) separates information-driven drifts from noisy back-and-forth trading; efficient paths continue, noisy ones do not.",
+      "reason": "Path-length normalisation is not in Alpha158 (which uses raw returns, ranges and R-squared over at most 60 days) and uses a half-year scale.",
+      "factors": [
+        {"name": "SIGNED_EFFICIENCY120", "expression": "(log((close / delay(close, 120))) / (ts_sum(abs(returns), 120) + 1e-12))", "mechanism": "Net half-year log move per unit of absolute daily movement; stocks that climbed with little wasted motion reflect steady informed buying and should keep winning."},
+        {"name": "EFFICIENCY60", "expression": "(abs(log((close / delay(close, 60)))) / (ts_sum(abs(returns), 60) + 1e-12))", "mechanism": "Unsigned path efficiency over a quarter; choppy low-efficiency stocks are dominated by noise traders, so the sign chosen by IC selects the cleaner-trading names on the long side."},
+        {"name": "RANGE_NOISE_RATIO60", "expression": "(ts_mean(log((high / low)), 60) / (ts_std(returns, 60) + 1e-12))", "mechanism": "Intraday range relative to close-to-close volatility; a high ratio means intraday swings are reversed by the close (noise), so low-noise stocks should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock's trading activity responds to market-wide moves (liquidity commonality) separates attention-driven names, whose volume spikes on market events, from stocks traded on their own news.",
+      "reason": "Correlations between stock traded value and market fields are absent from Alpha158, which only correlates a stock's own price and volume.",
+      "factors": [
+        {"name": "DVCHG_MKTABS_CORR120", "expression": "ts_corr(log(((dollar_volume + 1) / (delay(dollar_volume, 1) + 1))), abs(mkt_ret), 120)", "mechanism": "Correlation of traded-value changes with absolute market moves; stocks whose activity is driven by market noise are herded retail names that underperform, so low values are winners."},
+        {"name": "DVCHG_MKTRET_CORR120", "expression": "ts_corr(log(((dollar_volume + 1) / (delay(dollar_volume, 1) + 1))), mkt_ret, 120)", "mechanism": "Whether traded value rises on market up days (chasing) or down days (liquidity provision); stocks traded heavily into market weakness are absorbed by informed buyers and should outperform."},
+        {"name": "DV_BREADTH_CORR120", "expression": "ts_corr(log((dollar_volume + 1)), mkt_breadth, 120)", "mechanism": "Co-movement of a stock's traded-value level with market breadth; stocks whose liquidity is tied to broad market sentiment are fragile, so the predictive sign selects independent-liquidity winners."}
+      ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of idiosyncratic return overshoot, the instability of a stock's intraday range (volatility of volatility) measures uncertainty about uncertainty, which lottery-seeking investors overpay for.",
+      "reason": "Uses high/low ranges instead of close returns and second-order moments over 60-120 days, which Alpha158 volatility levels do not contain.",
+      "factors": [
+        {"name": "RANGE_VOLOFVOL60", "expression": "(ts_std(log((high / low)), 60) / (ts_mean(log((high / low)), 60) + 1e-12))", "mechanism": "Coefficient of variation of the daily range; stocks with erratic range bursts are overpriced lottery names, so low values identify steadier winners."},
+        {"name": "RANGE_SKEW120", "expression": "ts_skew(log((high / low)), 120)", "mechanism": "Skewness of the daily range over half a year; a right-skewed range signals occasional speculative frenzies that are followed by underperformance."},
+        {"name": "RANGE_TREND120", "expression": "(ts_slope(log((high / low)), 120) / (ts_mean(log((high / low)), 120) + 1e-12))", "mechanism": "Normalised half-year trend of the daily range; stocks whose volatility is calming are leaving a speculative phase and should outperform those with rising range."}
+      ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of closes at the price limit, closes at the intraday high or low on ordinary days reveal persistent end-of-day demand or supply by informed traders.",
+      "reason": "Closing at the extreme without hitting the limit is a frequency of intraday events that daily shadow ratios in Alpha158 average away.",
+      "factors": [
+        {"name": "CLOSE_AT_HIGH_NL60", "expression": "ts_mean(((close > (0.995 * high)) * (1 - limit_up)), 60)", "mechanism": "Frequency of closing at the day's high without a limit; repeated strong closes show buyers absorbing supply into the close, so frequent names should outperform (or, if negative, these are chased names)."},
+        {"name": "CLOSE_AT_LOW_NL60", "expression": "ts_mean(((close < (1.005 * low)) * (1 - limit_down)), 60)", "mechanism": "Frequency of closing at the day's low without a limit-down; persistent weak closes reflect forced selling that later reverses, giving the long side to oversold names under the predictive sign."},
+        {"name": "CLOSE_EXTREME_NET120", "expression": "(ts_mean((close > (0.995 * high)), 120) - ts_mean((close < (1.005 * low)), 120))", "mechanism": "Net half-year balance of strong versus weak closes; the sign learned from IC picks stocks with the healthier closing pattern as winners."}
+      ]},
+    {"op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, the elasticity of traded value to price movement: stocks whose activity reacts strongly to their own moves are attention driven, while muted reactions indicate informed trading.",
+      "reason": "Alpha158 correlates price with volume levels but not traded value with absolute returns or ranges over a half-year scale.",
+      "factors": [
+        {"name": "DV_ABSRET_CORR120", "expression": "ts_corr(log((dollar_volume + 1)), abs(returns), 120)", "mechanism": "Correlation of traded value with absolute returns; strongly attention-reactive stocks are overpriced by retail flows, so low values mark winners."},
+        {"name": "DV_ABSRET_ELAST120", "expression": "(ts_cov(log((dollar_volume + 1)), abs(returns), 120) / ((ts_std(abs(returns), 120) * ts_std(abs(returns), 120)) + 1e-12))", "mechanism": "Slope of log traded value on absolute return; a large elasticity means trading volume explodes with every move, a speculative trait followed by underperformance."},
+        {"name": "DV_RANGE_CORR_SHIFT20_120", "expression": "(ts_corr(log((dollar_volume + 1)), log((high / low)), 20) - ts_corr(log((dollar_volume + 1)), log((high / low)), 120))", "mechanism": "Recent minus half-year coupling of traded value with range; a rising coupling shows new speculative attention, so stocks with falling coupling should outperform."}
+      ]},
+    {"op": "crossover", "parent": "N70", "second_parent": "N122",
+      "hypothesis": "Cross-sectionally ranked traded-value changes coupled with returns on non-limit days, and the relative attention a stock receives on its limit-up days, separate informed from herding volume.",
+      "reason": "Combines the limit-volume ingredient with ranked volume-price coupling while using dollar_volume changes rather than the rejected volume ratios.",
+      "factors": [
+        {"name": "NL_DVCHG_RET_RANKCORR120", "expression": "ts_corr(rank(where(((limit_up + limit_down) > 0), 0, returns)), rank(log(((dollar_volume + 1) / (delay(dollar_volume, 1) + 1)))), 120)", "mechanism": "Rank correlation of non-limit returns with traded-value changes; stocks whose up moves come with volume surges are chased by herds, so low coupling marks winners."},
+        {"name": "LIMITUP_REL_ATTENTION240", "expression": "((ts_sum(where((limit_up > 0), rank(dollar_volume), 0), 240) / (ts_sum(limit_up, 240) + 1)) - ts_mean(rank(dollar_volume), 240))", "mechanism": "Traded-value rank on limit-up days relative to the stock's normal rank; limit-ups on heavy relative attention are retail frenzies that fade, so low values outperform."},
+        {"name": "UPDAY_DVRANK_JUMP120", "expression": "(ts_mean(where((returns > 0), delta(rank(dollar_volume), 1), 0), 120) - ts_mean(where((returns < 0), delta(rank(dollar_volume), 1), 0), 120))", "mechanism": "Attention gained on up days minus attention gained on down days; stocks whose rallies attract jumps in relative attention are overbought, so the predictive sign favours quiet risers."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N70",
+      "hypothesis": "The quality of limit-up events, whether the board stayed sealed all day or was broken with heavy trading, distinguishes strong informed demand from distribution into retail buying.",
+      "reason": "Sealed versus opened limit-ups and the traded-value shock on limit days are intraday structure details not captured by limit counts or post-limit volume jumps.",
+      "factors": [
+        {"name": "SEALED_LIMITUP240", "expression": "ts_sum((limit_up * (high < (1.002 * low))), 240)", "mechanism": "Counts one-price limit-up days (sealed from open to close); such events reflect overwhelming news-driven demand whose aftermath differs from ordinary limit-ups."},
+        {"name": "BROKEN_LIMITUP_SHARE240", "expression": "(ts_sum((limit_up * (low < (0.97 * high))), 240) / (ts_sum(limit_up, 240) + 1))", "mechanism": "Share of limit-ups that traded far below the limit intraday; broken boards indicate holders distributing into retail buying, so low shares should outperform."},
+        {"name": "LIMITUP_DVSHOCK240", "expression": "ts_mean(where((limit_up > 0), log(((dollar_volume + 1) / (ts_median(dollar_volume, 10) + 1))), 0), 240)", "mechanism": "Average traded-value shock on limit-up days versus the recent median; heavy-volume limit-ups are exhausted demand, so stocks with low shocks are the winners."}
+      ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N122",
+      "hypothesis": "Idiosyncratic moves made on high-range or high-attention days are noise-driven overshoots that revert, while moves made quietly are informed and persist.",
+      "reason": "Weighting idio returns by cross-sectional range rank or by the direction of attention change separates noise from information without using rejected volume ratios.",
+      "factors": [
+        {"name": "IDIO_X_RANGERANK20", "expression": "ts_sum(((returns - mkt_ret) * rank(log((high / low)))), 20)", "mechanism": "Idio returns weighted by the day's cross-sectional range rank; gains made on wild days overshoot and revert, so low values are winners."},
+        {"name": "IDIO_QUIET_MINUS_LOUD60", "expression": "(ts_mean(((returns - mkt_ret) * (rank(dollar_volume) < delay(rank(dollar_volume), 1))), 60) - ts_mean(((returns - mkt_ret) * (rank(dollar_volume) > delay(rank(dollar_volume), 1))), 60))", "mechanism": "Idio return on days of falling attention minus that on rising attention; quiet gains reflect informed accumulation that persists, so high values should outperform."},
+        {"name": "IDIO_RANGE_RANKCORR120", "expression": "ts_corr(rank((returns - mkt_ret)), rank(log((high / low))), 120)", "mechanism": "Whether a stock's idio gains coincide with wide cross-sectional ranges; positive coupling signals speculative upside bursts that later reverse, so the low end is the long side."}
+      ]}
+  ]
+}
