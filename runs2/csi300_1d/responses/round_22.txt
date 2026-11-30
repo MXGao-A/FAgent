@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (extends the weekly-recurrence mechanism of S2_09_26, S2_20_50, S2_21_52 to the opening auction)",
+     "mechanism": "Weekly recurring orders such as retail weekday habits, margin settlement and fund subscription days are often placed before the open and executed in the opening call auction. The gap they create recurs on the same weekday and then reverts once the auction pressure is absorbed during the session. The accepted weekly factors use close-to-close, closing-auction and session moves, but not the overnight gap.",
+     "direction": "Stocks that gapped down at the open one and two weeks before the target day do better than the model expects; stocks that gapped up do worse.",
+     "factors": [
+       {"name": "GAP_WEEKLY_3_8", "expression": "-((delay(log((open / delay(close, 1))), 3) + delay(log((open / delay(close, 1))), 8)))", "how": "Sums the overnight gaps exactly one and two weeks before the target day and bets on their reversal."},
+       {"name": "GAP_WEEKLY_3_13", "expression": "-((delay(log((open / delay(close, 1))), 3) + delay(log((open / delay(close, 1))), 13)))", "how": "Uses the one- and three-week lags, to check that the effect follows the weekly cycle and not a particular lag."},
+       {"name": "GAP_VWAP_WEEKLY", "expression": "-((delay(log((open / delay(vwap, 1))), 3) + delay(log((open / delay(vwap, 1))), 8)))", "how": "Measures the opening auction against the previous day's VWAP, so closing-auction noise does not affect the gap."}
+     ]},
+    {"id": "H2", "addresses": "new (weekly market-level flows; same structure as the accepted lagged-style factor S2_19_47)",
+     "mechanism": "Market-wide flows such as weekly margin settlement, ETF creation cycles and weekly fund subscriptions hit some stocks again one week after a market move, because their holders rebalance on a weekly schedule. A stock whose relative return has historically followed the market move from five days earlier will repeat that response, and the model has no lagged market input to forecast it.",
+     "direction": "Stocks whose relative returns historically co-move with the market move five days earlier do better than expected when the market rose on day t-3, and worse when it fell.",
+     "factors": [
+       {"name": "WEEKLY_MKT_ECHO", "expression": "(ts_corr((returns - mkt_ret), delay(mkt_ret, 5), 240) * delay(mkt_ret, 3))", "how": "Multiplies each stock's historical weekly-lagged response to the pool return by the pool return one week before the target day."},
+       {"name": "WEEKLY_STYLE_ECHO", "expression": "(ts_corr((returns - mkt_ret), delay((index_ret - mkt_ret), 5), 240) * delay((index_ret - mkt_ret), 3))", "how": "Does the same with the large-versus-small style return, which reflects institutional and index flows."},
+       {"name": "WEEKLY_BREADTH_ECHO", "expression": "(ts_corr((returns - mkt_ret), delay(mkt_breadth, 5), 240) * (delay(mkt_breadth, 3) - 0.5))", "how": "Uses breadth, which tracks retail sentiment, as the recurring market state."}
+     ]},
+    {"id": "H3", "addresses": "5-day return (negative in Y1, high liquidity); extends S2_09_26",
+     "mechanism": "Recurring weekly flows are large orders, so they show up as abnormal turnover on the day they hit. Relative moves made on normal-volume days are mostly noise that does not recur. Weighting the lagged relative returns by abnormal turnover isolates the recurring flow-driven pressure that later reverts.",
+     "direction": "Stocks that underperformed on high-turnover days one and two weeks earlier do better than expected; those that outperformed on such days do worse.",
+     "factors": [
+       {"name": "VOL_WEEKLY_REV", "expression": "-((delay(((returns - mkt_ret) * (dollar_volume > ema(dollar_volume, 20))), 3) + delay(((returns - mkt_ret) * (dollar_volume > ema(dollar_volume, 20))), 8)))", "how": "Keeps the lag-3 and lag-8 relative returns only when that day's traded value was above its 20-day EMA."},
+       {"name": "VOLW_WEEKLY_REV", "expression": "-((delay(((returns - mkt_ret) * (dollar_volume / ema(dollar_volume, 20))), 3) + delay(((returns - mkt_ret) * (dollar_volume / ema(dollar_volume, 20))), 8)))", "how": "Weights the weekly-lagged relative returns continuously by abnormal traded value."},
+       {"name": "VOL_WEEKLY_REV_3_13", "expression": "-((delay(((returns - mkt_ret) * (dollar_volume > ema(dollar_volume, 20))), 3) + delay(((returns - mkt_ret) * (dollar_volume > ema(dollar_volume, 20))), 13)))", "how": "Uses the one- and three-week lags of high-turnover relative moves."}
+     ]},
+    {"id": "H4", "addresses": "1-day and 5-day return: negative in high liquidity (-0.012/-0.013) and after rising markets (-0.009), positive in low liquidity",
+     "mechanism": "In liquid, heavily traded names, retail feedback traders pile into yesterday's relative winners and dump losers, especially after rallies when retail participation is high, and market makers absorb these flows only at a concession that reverts within days. In illiquid names the same moves more often reflect slow informed trading. The model applies one average reversal and under-reverses liquid names after rallies.",
+     "direction": "Liquid stocks that just underperformed, especially after market gains, do better than expected; liquid short-term winners do worse.",
+     "factors": [
+       {"name": "LIQ_REV_RALLY", "expression": "-((((rank((returns - mkt_ret)) - 0.5) * rank(ts_mean(dollar_volume, 20))) * max(ts_sum(mkt_ret, 5), 0)))", "how": "One-day relative reversal, scaled by liquidity rank and active only after a rising market."},
+       {"name": "LIQ_REV_3D", "expression": "-(((rank(ts_sum((returns - mkt_ret), 3)) - 0.5) * (rank(ts_mean(dollar_volume, 60)) - 0.5)))", "how": "Tests the unconditional liquidity-dependent sign of 3-day reversal."},
+       {"name": "LIQ_REV_BREADTH", "expression": "-((((rank(ts_sum((returns - mkt_ret), 3)) - 0.5) * rank(ts_mean(dollar_volume, 20))) * (ema(mkt_breadth, 5) - ts_mean(mkt_breadth, 120))))", "how": "Conditions liquid-name reversal on breadth improving relative to its norm, which marks new retail money arriving."}
+     ]},
+    {"id": "H5", "addresses": "new (weekly recurrence of intraday extremes; close location weekly was inconsistent, so this uses the high and low relative to VWAP)",
+     "mechanism": "Retail attention spikes such as newsletters, broker morning notes and app pushes recur on the same weekday and produce intraday spikes that large holders sell into, leaving upper shadows. The spike pressure recurs one week later, and the price gives it back afterwards. This is the shape of the session extremes, not the close-to-open move used by S2_21_52.",
+     "direction": "Stocks whose session high sat far above VWAP one and two weeks ago do worse than expected; stocks with deep dips below VWAP on those days do better.",
+     "factors": [
+       {"name": "SHADOW_ASYM_WEEKLY", "expression": "-(((delay(log((high / vwap)), 3) - delay(log((vwap / low)), 3)) + (delay(log((high / vwap)), 8) - delay(log((vwap / low)), 8))))", "how": "Takes the asymmetry between the upside and downside excursions around VWAP at lags 3 and 8 and bets against it."},
+       {"name": "UPPER_SHADOW_WEEKLY", "expression": "-((delay(log((high / max(open, close))), 3) + delay(log((high / max(open, close))), 8)))", "how": "Uses only upper shadows on the same weekday one and two weeks ago."},
+       {"name": "LOWER_SHADOW_WEEKLY", "expression": "(delay(log((min(open, close) / low)), 3) + delay(log((min(open, close) / low)), 8))", "how": "Uses only lower shadows, where dips bought on the recurring weekday mark recurring support."}
+     ]},
+    {"id": "H6", "addresses": "new (stock-specific strength of weekly periodicity)",
+     "mechanism": "Only some stocks have a clientele with weekly habits, such as retail day-trading groups, margin accounts that settle weekly, or products that subscribe on fixed weekdays. In these stocks the move from one week earlier repeats, while in the others it does not. The accepted weekly factors apply the same lag weights to every stock, so a stock's own weekly autocorrelation tells which stocks will repeat.",
+     "direction": "Stocks with positive own weekly autocorrelation whose day t-3 move was up do better than expected (and vice versa); bursty weekly-habit turnover names do worse.",
+     "factors": [
+       {"name": "OWN_WEEKLY_AC_REL", "expression": "(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 5), 240) * delay((returns - mkt_ret), 3))", "how": "Multiplies the stock's own lag-5 autocorrelation of relative returns by its relative return five days before the target day."},
+       {"name": "OWN_WEEKLY_AC_SESSION", "expression": "(ts_corr(log((close / open)), delay(log((close / open)), 5), 240) * delay(log((close / open)), 3))", "how": "Does the same for the intraday session move."},
+       {"name": "WEEKLY_TURNOVER_HABIT", "expression": "-(ts_corr(log((dollar_volume / ema(dollar_volume, 20))), delay(log((dollar_volume / ema(dollar_volume, 20))), 5), 120))", "how": "Measures how periodic abnormal turnover is at the weekly lag, which marks a retail-habit clientele that is overpriced."}
+     ]},
+    {"id": "H7", "addresses": "daily range and volatility relative to the pool (negative); extends the style regime of S2_14_35 to other retail markers",
+     "mechanism": "When the cap-weighted benchmark beats the equal-weighted pool, institutional and index money is winning and retail speculative capital is unwinding from its favourite vehicles. Retail vehicles can be recognised by bursty turnover, young age and a noisy closing auction, not only by wide ranges. These markers flag a different set of stocks from range, so their interaction with the style regime adds information.",
+     "direction": "Calm-turnover, mature, clean-closing stocks relative to retail vehicles, with the sign set by the recent style return.",
+     "factors": [
+       {"name": "STYLE_X_BURSTY", "expression": "((0.5 - rank(ts_std(log(dollar_volume), 40))) * ema((index_ret - mkt_ret), 20))", "how": "Interacts steadiness of turnover with the 20-day style return."},
+       {"name": "STYLE_X_AGE", "expression": "((rank(log(age)) - 0.5) * ema((index_ret - mkt_ret), 20))", "how": "Interacts listing age with the style return."},
+       {"name": "STYLE_X_CLOSE_NOISE", "expression": "((0.5 - rank(ema(abs(log((close / vwap))), 20))) * ema((index_ret - mkt_ret), 20))", "how": "Interacts closing-auction cleanliness with the style return."}
+     ]},
+    {"id": "H8", "addresses": "1-day return (Y2 -0.021); overnight gap mean positive in high liquidity",
+     "mechanism": "Under T+1, retail traders who buy late in the session can sell only the next morning, so in their stocks late-day strength is reliably followed by a gap that they flip into. This flipping clientele keeps prices propped up by short-horizon speculative demand and makes the stock overpriced. In institutionally traded stocks late-day buying is not followed by mechanical opening moves.",
+     "direction": "Stocks in which late-session or intraday strength is NOT followed by the next morning's gap do better than expected; flipping vehicles do worse.",
+     "factors": [
+       {"name": "FLIP_CLOSE_TO_GAP", "expression": "-(ts_corr(delay(log((close / vwap)), 1), log((open / delay(close, 1))), 60))", "how": "Correlates yesterday's close-versus-VWAP pressure with today's opening gap."},
+       {"name": "FLIP_SESSION_TO_GAP", "expression": "-(ts_corr(delay(log((close / open)), 1), log((open / delay(close, 1))), 60))", "how": "Correlates yesterday's session move with today's opening gap."},
+       {"name": "FLIP_REL_TO_RELGAP", "expression": "-(ts_corr(delay((returns - mkt_ret), 1), demean(log((open / delay(close, 1)))), 120))", "how": "Uses pool-relative returns and pool-relative gaps, so market-wide overnight news does not drive the correlation."}
+     ]},
+    {"id": "H9", "addresses": "correlation with the pool (positive in Y1, Y4); new lagged-sentiment angle next to S2_18_44 (leaders) and S2_19_47 (style lag)",
+     "mechanism": "Members followed mostly by slow retail investors react to swings in broad sentiment a day or two late, because their marginal traders read the market's mood from breadth and news after the fact. For such a stock, the breadth or pool return of the last few days predicts its relative return on the target day, a conditional forecast the model cannot form without lagged market inputs.",
+     "direction": "Stocks that historically follow breadth or pool returns with a lag do better than expected after strong breadth and pool gains, and worse after weak ones.",
+     "factors": [
+       {"name": "LAG_BREADTH_FOLLOW", "expression": "(ts_corr((returns - mkt_ret), delay(mkt_breadth, 1), 240) * ts_sum((mkt_breadth - 0.5), 3))", "how": "Multiplies the stock's historical one-day-lagged relative response to breadth by the breadth of the last three days."},
+       {"name": "LAG_MKT_FOLLOW", "expression": "(ts_corr((returns - mkt_ret), delay(mkt_ret, 1), 240) * ts_sum(mkt_ret, 3))", "how": "Does the same with the pool return."},
+       {"name": "LAG2_BREADTH_FOLLOW", "expression": "(ts_corr((returns - mkt_ret), delay(mkt_breadth, 2), 240) * ts_sum((mkt_breadth - 0.5), 2))", "how": "Uses a two-day lag that matches the gap between day t and the target day."}
+     ]},
+    {"id": "H10", "addresses": "new (monthly recurrence with calendar jitter; extends S2_11_29)",
+     "mechanism": "Monthly flows such as payroll-driven retail inflows, fund subscriptions, wealth-product rollovers and month-end window dressing fall on calendar dates, so in trading days their spacing varies between about 19 and 23 days. A single fixed lag catches only part of the recurrence. Averaging over the band of lags that corresponds to the same calendar date last month captures the recurring pressure that then reverts.",
+     "direction": "Stocks that underperformed (or gapped down, or fell during the session) about one calendar month before the target day do better than expected.",
+     "factors": [
+       {"name": "MONTH_BAND_REL", "expression": "-(delay(ts_mean((returns - mkt_ret), 4), 17))", "how": "Averages the relative returns 19 to 22 trading days before the target day and bets on reversal."},
+       {"name": "MONTH_BAND_GAP", "expression": "-(delay(ts_mean(log((open / delay(close, 1))), 4), 17))", "how": "Uses the opening gaps in the same monthly band."},
+       {"name": "MONTH_BAND_SESSION", "expression": "-(delay(ts_mean(log((close / open)), 4), 17))", "how": "Uses the intraday session moves in the same monthly band."}
+     ]}
+  ]
+}
