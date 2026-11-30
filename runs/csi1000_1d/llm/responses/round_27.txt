@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N251", "note": "Idio returns on market crash or rally days and the breadth-conditioned net are weak (<=0.009) or flip sign; behaviour on market stress days carries no stable signal."},
+    {"node": "N252", "note": "Loading on the cap-weighted minus equal-weighted spread flips sign in 2021 at 120 and 240 days, and its shift is weak; size-style exposure is not a stable predictor."},
+    {"node": "N253", "note": "Trend efficiency (signed or absolute) and the range-to-return-noise ratio are consistent in sign but below threshold (0.011-0.014); path efficiency is too weak on its own."},
+    {"node": "N254", "note": "Traded-value change vs |mkt_ret| has a good raw IC (0.03 in 2019) but residual ~0; couplings with mkt_ret and breadth flip sign in 2021. Liquidity commonality is spanned or unstable."},
+    {"node": "N255", "note": "RANGE_VOLOFVOL60 accepted (residual -0.009/-0.006/-0.001, strong long bp); range skew is weak and range trend is redundant. Range-instability is now covered."},
+    {"node": "N256", "note": "Non-limit closes at the high or low have stable positive IC (~0.02) but negative long bp (short_only), the net flips sign; closing-extreme frequency only finds losers."},
+    {"node": "N257", "note": "Traded-value elasticity to |returns| is ~0 or flips sign and the DV-range correlation shift is weak (0.012); activity-to-price elasticity has no signal."},
+    {"node": "N258", "note": "Ranked DV-change vs return coupling and up-day DV-rank jumps are consistent but just under threshold (0.013-0.014); limit-up relative attention flips sign."},
+    {"node": "N259", "note": "Sealed limit-ups are weak (0.014); broken-board share and limit-up DV shock have good raw IC and long bp but residuals ~0 against LIMITUP_FREQ60/POST_LIMITUP_VOLJUMP120."},
+    {"node": "N260", "note": "Idio moves weighted by range rank or split by DV-rank change have strong raw IC (0.03-0.04) but residuals ~0; range/attention-conditioned idio moves are spanned by Alpha158 reversal and volatility."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Small caps incorporate market-wide news with a delay; stocks whose returns load on yesterday's market return are slow-diffusion names whose price discovery lags.",
+      "reason": "Lead-lag (price delay) is a documented anomaly (Hou-Moskowitz) and Alpha158 only contains same-day own-stock price-volume features, never lagged market terms.",
+      "factors": [
+        {"name": "LAGMKT_CORR120", "expression": "ts_corr(returns, delay(mkt_ret, 1), 120)", "mechanism": "Correlation of today's stock return with yesterday's pool return measures delayed reaction; ranking by the predictive sign picks names whose delayed information flow is priced as a premium or avoided as a lagging trap."},
+        {"name": "IDIO_LAGMKT_CORR120", "expression": "ts_corr((returns - mkt_ret), delay(mkt_ret, 1), 120)", "mechanism": "Using idiosyncratic returns isolates the delayed component from contemporaneous beta, so the top stocks are those whose excess returns systematically follow the market with a lag."},
+        {"name": "LAGINDEX_CORR240", "expression": "ts_corr((returns - mkt_ret), delay(index_ret, 1), 240)", "mechanism": "Year-scale coupling of idio return with the previous day's benchmark return captures slow diffusion of large-cap news to small caps; the predictive-sign top quintile holds the stocks with priced diffusion lag."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetric market exposure, a higher beta in down markets than in up markets, is a crash-risk characteristic that is priced separately from total volatility.",
+      "reason": "Downside beta (Ang-Chen-Xing) differs from symmetric volatility and from the idio-share already in the library; conditional betas are not in Alpha158.",
+      "factors": [
+        {"name": "DOWN_MINUS_UP_BETA120", "expression": "((ts_cov(returns, min(mkt_ret, 0), 120) / ((ts_std(min(mkt_ret, 0), 120) * ts_std(min(mkt_ret, 0), 120)) + 1e-12)) - (ts_cov(returns, max(mkt_ret, 0), 120) / ((ts_std(max(mkt_ret, 0), 120) * ts_std(max(mkt_ret, 0), 120)) + 1e-12)))", "mechanism": "Difference between beta on the negative and positive halves of the market return measures crash asymmetry; with its predictive sign the top names have the favourable (priced) asymmetry."},
+        {"name": "DOWN_CORR_SHARE120", "expression": "(ts_corr(returns, min(mkt_ret, 0), 120) - ts_corr(returns, max(mkt_ret, 0), 120))", "mechanism": "Correlation version of the asymmetry is scale-free and robust to volatility, so the ranking reflects how much more a stock co-moves in sell-offs than in rallies."},
+        {"name": "DOWN_BETA_INDEX240", "expression": "(ts_cov(returns, min(index_ret, 0), 240) / (ts_cov(returns, index_ret, 240) + 1e-12))", "mechanism": "Share of total benchmark covariance coming from down days over a year: stocks whose co-movement is concentrated in index drops carry crash risk, and the predictive-sign top quintile avoids or harvests that premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How long ago a stock set its yearly high or low (drawdown age) captures anchoring and disposition effects at a time scale beyond Alpha158's 60-day IMAX/IMIN.",
+      "reason": "Investors anchor to salient extremes; a fresh yearly high attracts continuation while an old high with an ongoing slide reflects slow-moving overhang, and Alpha158 timing features stop at 60 days.",
+      "factors": [
+        {"name": "DAYS_SINCE_HIGH250", "expression": "ts_argmax(close, 250)", "mechanism": "Position of the 250-day closing high in the window measures how recently the stock peaked; ranking by its predictive sign picks stocks whose recency of highs signals continuation."},
+        {"name": "HIGH_LOW_TIMING250", "expression": "(ts_argmax(close, 250) - ts_argmin(close, 250))", "mechanism": "Order of the yearly high and low tells whether the stock is in a recovery (low first, then high) or a decline (high first); the predictive-sign top quintile holds the stocks on the favourable leg."},
+        {"name": "DAYS_SINCE_LOW250", "expression": "ts_argmin(close, 250)", "mechanism": "Recency of the yearly low isolates capitulation timing: stocks far from their low have been bid off it, and the predictive sign picks the better-anchored names."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The opening auction price relative to the day's VWAP measures the premium retail order flow pays at the open; persistently overpaid openings mark sentiment-driven names that underperform.",
+      "reason": "In China the call auction is dominated by retail orders, so open-versus-VWAP is a different intraday location than close-versus-VWAP (already over-used) and is not in Alpha158.",
+      "factors": [
+        {"name": "OPEN_VWAP_PREMIUM60", "expression": "ts_mean(((open / vwap) - 1), 60)", "mechanism": "Average opening premium over the day's traded average price; with its predictive sign, top stocks are those not systematically overpaid at the auction and so free of sentiment overpricing."},
+        {"name": "OPEN_VWAP_PREMIUM_STD60", "expression": "ts_std(((open / vwap) - 1), 60)", "mechanism": "Instability of the auction premium measures how noisy opening price discovery is; stocks with orderly openings (under the predictive sign) carry less retail noise and outperform."},
+        {"name": "OPEN_VWAP_SHIFT20_120", "expression": "(ts_mean(((open / vwap) - 1), 20) - ts_mean(((open / vwap) - 1), 120))", "mechanism": "Recent rise of the opening premium above its half-year norm flags a fresh wave of auction buying that later fades; the predictive-sign top quintile buys names where that premium is easing."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of idio return overshoot, trading continuity: stocks with recent suspensions (restructurings, major events) carry unresolved information whose release after resumption is predictable.",
+      "reason": "Suspensions are discrete corporate events, an entirely different field from returns, and they are absent from price-volume features.",
+      "factors": [
+        {"name": "SUSPEND_DAYS240", "expression": "ts_sum(suspended, 240)", "mechanism": "Number of suspended days in a year flags event-driven names; with the predictive sign the top quintile holds stocks whose post-event repricing is favourable or avoids those with lingering overhang."},
+        {"name": "POST_RESUME_IDIO240", "expression": "ts_sum(where((delay(suspended, 1) > 0), (returns - mkt_ret), 0), 240)", "mechanism": "Idio return on resumption days measures how the market priced the suspended news; the predictive sign captures continuation or reversal of that resumption repricing."},
+        {"name": "SUSPEND_X_VOL20", "expression": "(rank(ts_sum(suspended, 240)) * rank(ts_std(returns, 20)))", "mechanism": "Interacting event history with current volatility singles out recently resumed stocks still in active repricing; the predictive-sign top names are the calm or event-free ones that outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of limit closes, failed intraday excursions on ordinary days: rallies of +3% that end the day down reveal supply into strength, while -5% dips that close up reveal hidden demand.",
+      "reason": "Intraday reversals of large excursions are a path property (which way the day resolved) not captured by shadow ratios or limit flags, and they reveal informed liquidity provision.",
+      "factors": [
+        {"name": "FAILED_RALLY_FREQ120", "expression": "ts_mean(((high > (1.03 * delay(close, 1))) * (close < delay(close, 1))), 120)", "mechanism": "Frequency of days that rallied 3% then closed down measures persistent distribution; with the predictive sign the top quintile avoids stocks where sellers keep absorbing rallies."},
+        {"name": "DIP_RECOVERY_FREQ120", "expression": "ts_mean(((low < (0.95 * delay(close, 1))) * (close > delay(close, 1))), 120)", "mechanism": "Frequency of deep dips that close positive signals strong buyers on weakness; the predictive-sign top quintile holds stocks with demonstrated support."},
+        {"name": "EXCURSION_NET120", "expression": "(ts_mean(((low < (0.96 * delay(close, 1))) * (close > delay(close, 1))), 120) - ts_mean(((high > (1.04 * delay(close, 1))) * (close < delay(close, 1))), 120))", "mechanism": "Net of dip recoveries over failed rallies summarizes who wins large intraday fights; ranking by its predictive sign picks stocks where buyers dominate the resolution."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, volume on market stress days: stocks that keep trading heavily when the whole market sells off are liquidity-provision or forced-selling names, which predicts their rebound.",
+      "reason": "The share of volume concentrated on market-down days is a market-relative liquidity measure that no own-stock volume ratio in Alpha158 contains.",
+      "factors": [
+        {"name": "MKTDOWN_VOL_SHARE120", "expression": "(ts_sum(where((mkt_ret < -0.01), volume, 0), 120) / (ts_sum(volume, 120) + 1e-12))", "mechanism": "Share of half-year volume traded on market down days measures exposure to stress selling; the predictive-sign top quintile picks stocks not hit by forced liquidation."},
+        {"name": "MKTUP_MINUS_DOWN_VOL120", "expression": "((ts_sum(where((mkt_ret > 0.01), volume, 0), 120) - ts_sum(where((mkt_ret < -0.01), volume, 0), 120)) / (ts_sum(volume, 120) + 1e-12))", "mechanism": "Volume tilt toward market rallies versus sell-offs separates momentum-chasing names from defensive ones; the predictive sign selects the outperforming tilt."},
+        {"name": "LOWBREADTH_DV_SHARE120", "expression": "(ts_sum(where((mkt_breadth < 0.3), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1e-12))", "mechanism": "Traded value on days when fewer than 30% of stocks rise measures stress-day participation by breadth rather than return; top-ranked names under the predictive sign are those with healthy liquidity in panics."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N144", "second_parent": "N2",
+      "hypothesis": "The acceleration of the overnight and intraday return components separately: a recent surge of overnight gains over their longer norm reflects new retail attention that reverses, while accelerating intraday gains reflect institutional accumulation.",
+      "reason": "TREND_ACCEL240 uses total returns and INTRA_MINUS_OVERNIGHT60 uses levels; the change of each component's mean across time scales is new curvature information.",
+      "factors": [
+        {"name": "OVERNIGHT_ACCEL20_120", "expression": "(ts_mean(((open - delay(close, 1)) / delay(close, 1)), 20) - ts_mean(((open - delay(close, 1)) / delay(close, 1)), 120))", "mechanism": "Recent overnight return relative to its half-year mean captures an attention burst at the open; with the predictive sign the top quintile avoids stocks with freshly inflated gaps."},
+        {"name": "INTRADAY_ACCEL20_120", "expression": "(ts_mean(log((close / open)), 20) - ts_mean(log((close / open)), 120))", "mechanism": "Acceleration of open-to-close returns shows whether in-session buying is intensifying; the predictive sign picks stocks whose intraday flow is improving."},
+        {"name": "OVERNIGHT_TREND_SLOPE60", "expression": "ts_slope(ts_sum(((open - delay(close, 1)) / delay(close, 1)), 20), 60)", "mechanism": "Slope of the rolling 20-day overnight sum over a quarter measures curvature of the overnight path; ranking by its predictive sign selects stocks where overnight sentiment is not building up a bubble."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N70", "second_parent": "N122",
+      "hypothesis": "The cross-sectional attention rank around limit events: how a stock's traded-value rank changes right after limit-downs and limit-ups tells whether the event attracted new participants or was quietly absorbed.",
+      "reason": "Combining limit-event timing with cross-sectional traded-value ranks avoids the volume ratios that made earlier versions unoriginal, and ranks remove market-wide liquidity swings.",
+      "factors": [
+        {"name": "POST_LIMITDOWN_DVRANK_JUMP240", "expression": "ts_mean(where((delay(limit_down, 1) > 0), delta(rank(dollar_volume), 1), 0), 240)", "mechanism": "Rise of traded-value rank the day after a limit-down measures how much capitulation or bargain hunting followed; the predictive-sign top quintile holds stocks whose panic was absorbed."},
+        {"name": "POST_LIMITUP_DVRANK_JUMP240", "expression": "ts_mean((delay(limit_up, 1) * delta(rank(dollar_volume), 1)), 240)", "mechanism": "Attention rank change after limit-ups measures how crowded the follow-through was; with the predictive sign the top names are those whose limit-ups did not draw crowd distribution."},
+        {"name": "IDIO_ABS_DVRANK_CORR120", "expression": "ts_corr(rank(abs((returns - mkt_ret))), rank(dollar_volume), 120)", "mechanism": "Coupling of idio move size and cross-sectional attention rank separates news-driven trading from noise; the predictive-sign top quintile holds stocks whose big moves come without attention spikes."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N2",
+      "hypothesis": "The split of the day after a limit event into overnight and intraday parts: gaps that continue after a limit-up but fade intraday show retail-driven overshoot, while intraday recovery after limit-downs shows informed buying.",
+      "reason": "Limit aftermath has been tested only on close-to-close returns or volume; the overnight/intraday decomposition separates retail auction demand from in-session institutional flow.",
+      "factors": [
+        {"name": "POST_LIMITUP_GAP240", "expression": "ts_mean((delay(limit_up, 1) * ((open - delay(close, 1)) / delay(close, 1))), 240)", "mechanism": "Average opening gap the day after limit-ups measures retail chase at the auction; with the predictive sign the top quintile avoids stocks whose limit-ups attract overpaid openings."},
+        {"name": "POST_LIMITUP_INTRADAY240", "expression": "ts_mean((delay(limit_up, 1) * log((close / open))), 240)", "mechanism": "In-session return after limit-ups shows whether holders sell into the open or keep accumulating; the predictive sign picks names whose limit-ups are followed by genuine demand."},
+        {"name": "POST_LIMITDOWN_INTRADAY240", "expression": "ts_mean((delay(limit_down, 1) * log((close / open))), 240)", "mechanism": "Intraday recovery the day after limit-downs reveals informed buyers stepping in; top-ranked stocks under the predictive sign are those with proven support after panics."}
+      ]
+    }
+  ]
+}
