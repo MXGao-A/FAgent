@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (extends the weekly recurrence of S2_20_50 to monthly and quarterly cycles)",
+     "mechanism": "Monthly flows such as fund subscriptions, wealth-product rollovers, payroll-driven retail inflows and month-end window dressing are executed with the same order type, often in the closing auction, in the same stocks. The closing-auction pressure that hit a stock 20, 40 or 60 trading days before the target day tends to recur on the target day and then revert. Continuous-window features and the weekly-lag factor cannot see this monthly phase.",
+     "direction": "Stocks that closed well below VWAP exactly one, two or three months before the target day do better; those that closed above VWAP then do worse.",
+     "factors": [
+       {"name": "CLOSE_VWAP_MONTHLY_LAG", "expression": "-((delay(log((close / vwap)), 18) + delay(log((close / vwap)), 38)))", "how": "Sums close-versus-VWAP pressure 20 and 40 trading days before the target day."},
+       {"name": "CLOSE_VWAP_MONTH_QUARTER", "expression": "-((delay(log((close / vwap)), 18) + delay(log((close / vwap)), 58)))", "how": "Uses the one-month and one-quarter phases, which match monthly and quarterly rebalancing calendars."},
+       {"name": "CLOSE_VWAP_MONTHLY_TRIPLE", "expression": "-(((delay(log((close / vwap)), 18) + delay(log((close / vwap)), 38)) + delay(log((close / vwap)), 58)))", "how": "Averages the closing pressure over three monthly phases to reduce noise from any single month."}
+     ]},
+    {"id": "H2", "addresses": "new (weekly periodicity, intraday-session version)",
+     "mechanism": "Retail weekday habits and weekly margin and subscription cycles affect what happens during the continuous session: retail traders push the same stocks up or down intraday on the same weekday. That session pressure recurs five trading days later and reverts afterwards. The accepted weekly factors use close-to-close returns and closing-auction pressure, not the intraday session move or where the close lands in the range.",
+     "direction": "Stocks with weak intraday sessions (closes near the low) one and two weeks before the target day do better.",
+     "factors": [
+       {"name": "INTRADAY_WEEKLY_LAG", "expression": "-((delay(log((close / open)), 3) + delay(log((close / open)), 8)))", "how": "Sums open-to-close returns 5 and 10 trading days before the target day."},
+       {"name": "CLV_WEEKLY_LAG", "expression": "-((delay((((2 * close) - high) - low) / max((high - low), (0.001 * close)), 3) + delay((((2 * close) - high) - low) / max((high - low), (0.001 * close)), 8)))", "how": "Uses where the close sat in the day's range on the same weekday one and two weeks earlier."},
+       {"name": "INTRADAY_WEEK_MONTH_LAG", "expression": "-((delay(log((close / open)), 3) + delay(log((close / open)), 18)))", "how": "Combines the weekly and monthly phases of the intraday session move."}
+     ]},
+    {"id": "H3", "addresses": "new (periodicity of attention rather than of returns)",
+     "mechanism": "Retail attention to particular stocks recurs on the same weekday and the same phase of the month, because of recurring newsletters, broker reports, margin settlement and app-usage habits. On attention days retail investors are net buyers, since they buy attention-grabbing stocks but sell only what they own, so the price rises on the recurring attention day itself. Abnormal turnover at weekly and monthly lags therefore predicts a positive return on the target day.",
+     "direction": "Stocks whose turnover was abnormally high one, two or four weeks before the target day do better.",
+     "factors": [
+       {"name": "TURNOVER_WEEKLY_LAG", "expression": "(delay(log((dollar_volume / ema(dollar_volume, 20))), 3) + delay(log((dollar_volume / ema(dollar_volume, 20))), 8))", "how": "Sums abnormal traded value on the same weekday one and two weeks earlier."},
+       {"name": "TURNOVER_WEEK_MONTH_LAG", "expression": "(delay(log((dollar_volume / ema(dollar_volume, 20))), 3) + delay(log((dollar_volume / ema(dollar_volume, 40))), 18))", "how": "Combines weekly and monthly recurrences of abnormal turnover."},
+       {"name": "RANGE_WEEKLY_LAG", "expression": "log(((delay(log((high / low)), 3) + delay(log((high / low)), 8)) / (2 * ts_mean(log((high / low)), 20))))", "how": "Uses recurring abnormal intraday range, a volume-free attention proxy, on the same weekday."}
+     ]},
+    {"id": "H4", "addresses": "limit-up closes are negative among high recent return stocks and in rising markets",
+     "mechanism": "When the market rallies, limit-chasing retail money returns to the stocks that recently sealed limit-ups and are still winning, expecting another board. Their buying pushes these winners above value, and the price falls back once the rally cools. Accepted limit factors condition on losers (S2_05_20) or on breadth level alone, not on the combination of a limit history, current relative strength and a rising market.",
+     "direction": "Recent limit-up stocks that are relative losers do better than limit-up winners, mostly after market gains.",
+     "factors": [
+       {"name": "LIMIT_WINNER_RALLY", "expression": "-((ts_sum(limit_up, 60) * (rank(ts_sum((returns - mkt_ret), 20)) - 0.5)) * max(ts_sum(mkt_ret, 10), 0))", "how": "Contrasts limit-up winners with limit-up losers, active only after market gains."},
+       {"name": "SURGE_WINNER_BREADTH", "expression": "-((ts_sum(((returns - mkt_ret) > 0.05), 40) * (rank(ts_sum((returns - mkt_ret), 10)) - 0.5)) * max((ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)), 0))", "how": "Uses >5% relative surges and improving breadth in place of sealed limits and market return."},
+       {"name": "LIMIT_WINNER_MKT", "expression": "-((ts_sum(limit_up, 120) * (rank(ts_sum((returns - mkt_ret), 20)) - 0.5)) * ts_sum(mkt_ret, 20))", "how": "A signed version in which limit-up winners are expected to keep going after market declines and reverse after rallies."}
+     ]},
+    {"id": "H5", "addresses": "volatility relative to the pool is negative, most strongly among high recent return stocks and in rising markets",
+     "mechanism": "A relative winner with large idiosyncratic swings is a story stock that retail traders chase, and under short-sale constraints its price rises above value. A winner with small idiosyncratic swings is being bought steadily by informed money. The overpricing is largest when the market rises and new retail money comes in. Accepted factors pair volatility with losers or with range expansion, not idiosyncratic volatility with winners.",
+     "direction": "Calm relative winners and volatile relative losers do better than volatile winners.",
+     "factors": [
+       {"name": "IVOL_WINNER_RALLY", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) * (rank(ts_sum((returns - mkt_ret), 20)) - 0.5)) * max(ts_sum(mkt_ret, 20), 0))", "how": "Idiosyncratic volatility times signed relative strength, active after market gains."},
+       {"name": "IVOL_WINNER", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) - 0.5) * (rank(ts_sum((returns - mkt_ret), 20)) - 0.5))", "how": "An unconditional interaction that tests whether the sign of idiosyncratic risk flips between winners and losers."},
+       {"name": "IVOL_WINNER_BREADTH", "expression": "-((rank(ts_std((returns - mkt_ret), 60)) * (rank(ts_sum((returns - mkt_ret), 60)) - 0.5)) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)))", "how": "A slower version conditioned on the change in breadth sentiment."}
+     ]},
+    {"id": "H6", "addresses": "new (intraday path relative to the open)",
+     "mechanism": "After the opening auction, where institutions trade, retail day-traders drive intraday spikes. A stock that often trades far above its open during the session, rather than below it, attracts chasers who buy the intraday spike, and large holders supply into it. This demand overprices the stock. Excursions above and below the open measure session buying pressure without reference to the close or VWAP.",
+     "direction": "Stocks whose intraday excursions run mostly below the open do better; stocks that spike above the open do worse.",
+     "factors": [
+       {"name": "OPEN_EXCURSION_ASYM", "expression": "-(ema((log((high / open)) - log((open / low))), 20))", "how": "Average excursion above the open minus excursion below it."},
+       {"name": "OPEN_EXCURSION_RALLY", "expression": "-((rank(ema((log((high / open)) - log((open / low))), 20)) * max(ts_sum(mkt_ret, 15), 0)))", "how": "The same asymmetry, active only after market gains when retail chasing is strongest."},
+       {"name": "UP_EXCURSION_VOLUME", "expression": "-(ts_corr(log((high / open)), log((dollar_volume / ema(dollar_volume, 20))), 40))", "how": "Tests whether upward intraday spikes come with abnormal turnover, a sign of crowd chasing."}
+     ]},
+    {"id": "H7", "addresses": "intraday return is negative, especially in falling markets and among high recent return stocks",
+     "mechanism": "The continuous session is where retail order flow dominates. When most of a stock's traded value comes on days the price rises from open to close, retail buyers are pushing it during the session, and that pressure overprices it. Traded value concentrated on intraday down days marks institutions absorbing retail selling. S2_04_16 splits volume by close-to-close relative return, not by the direction of the session itself.",
+     "direction": "Stocks whose traded value falls mostly on intraday down sessions do better.",
+     "factors": [
+       {"name": "SESSION_FLOW_SHARE", "expression": "-((ts_sum((sign((close - open)) * dollar_volume), 20) / ts_sum(dollar_volume, 20)))", "how": "Net share of traded value on intraday up sessions minus intraday down sessions."},
+       {"name": "SESSION_FLOW_WEIGHTED", "expression": "-((ts_sum((log((close / open)) * dollar_volume), 40) / ts_sum(dollar_volume, 40)))", "how": "Turnover-weighted intraday return over 40 days, which weights by size of move as well as direction."},
+       {"name": "SESSION_FLOW_FALLING", "expression": "-(((ts_sum((sign((close - open)) * dollar_volume), 20) / ts_sum(dollar_volume, 20)) * max(-(ts_sum(mkt_ret, 20)), 0)))", "how": "The session flow share, active after market declines when the diagnostic is strongest."}
+     ]},
+    {"id": "H8", "addresses": "volatility relative to the pool is negative; extends the information-versus-churning mechanism of S2_04_15 to time-series coupling",
+     "mechanism": "In stocks where turnover jumps on exactly the days with large idiosyncratic moves, volume reflects information arriving, and prices adjust efficiently with institutional participation. In stocks where turnover swings independently of price moves, volume is speculative churning among retail traders who disagree, which goes with overpricing under short-sale constraints. S2_04_15 compares levels across stocks, not day-by-day coupling within a stock.",
+     "direction": "Stocks whose abnormal turnover is tightly coupled to large idiosyncratic moves do better.",
+     "factors": [
+       {"name": "VOL_MOVE_COUPLING", "expression": "ts_corr(abs((returns - mkt_ret)), log((dollar_volume / ema(dollar_volume, 60))), 60)", "how": "Time-series correlation of absolute relative return with abnormal traded value."},
+       {"name": "VOL_RANGE_COUPLING", "expression": "ts_corr(log((high / low)), log((dollar_volume / ema(dollar_volume, 20))), 120)", "how": "Uses the intraday range, which captures moves that reverse within the day."},
+       {"name": "VOL_MOVE_COUPLING_IVOL", "expression": "(ts_corr(abs((returns - mkt_ret)), log((dollar_volume / ema(dollar_volume, 60))), 60) * rank(ts_std((returns - mkt_ret), 60)))", "how": "Weights the coupling by idiosyncratic volatility, where the distinction between information and churning matters most."}
+     ]},
+    {"id": "H9", "addresses": "new (retail sentiment beta)",
+     "mechanism": "Breadth counts how many stocks rise, which tracks broad retail sentiment, while the equal-weighted return measures how far they move. A stock that beats the pool on broad up days and lags on narrow days is carried by retail sentiment, and it is overpriced when sentiment is high. A stock that outperforms on narrow days is supported by concentrated institutional money. The overpricing is largest while breadth sentiment improves.",
+     "direction": "Stocks whose relative returns move against breadth do better, especially when breadth has improved.",
+     "factors": [
+       {"name": "BREADTH_BETA", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 120))", "how": "Correlation of market-relative return with daily breadth over 120 days."},
+       {"name": "BREADTH_BETA_SENTIMENT", "expression": "-(((rank(ts_corr((returns - mkt_ret), mkt_breadth, 120)) - 0.5) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250))))", "how": "Breadth beta, signed by the change in breadth sentiment relative to its one-year baseline."},
+       {"name": "BREADTH_BETA_LONG", "expression": "-(ts_corr((returns - mkt_ret), (mkt_breadth - ema(mkt_breadth, 20)), 250))", "how": "Uses breadth surprises relative to their recent norm over a one-year window."}
+     ]},
+    {"id": "H10", "addresses": "correlation with the pool is positive and volatility relative to the pool is negative, especially in low-liquidity and high-volatility stocks",
+     "mechanism": "In retail-driven names much of the daily comovement with the market is herding noise: the crowd buys or dumps everything on the same day and reverses within days, so the daily correlation is high and the weekly correlation is lower. In institutionally priced names comovement reflects shared fundamentals and persists at weekly horizons. Weekly correlation higher than daily correlation marks fundamental, institutional comovement, which the daily-correlation factors in the model do not separate.",
+     "direction": "Stocks whose correlation with the pool is higher on 5-day returns than on daily returns do better.",
+     "factors": [
+       {"name": "WEEKLY_MINUS_DAILY_CORR", "expression": "(ts_corr(ts_sum(returns, 5), ts_sum(mkt_ret, 5), 120) - ts_corr(returns, mkt_ret, 120))", "how": "Difference between 5-day and 1-day return correlation with the pool over 120 days."},
+       {"name": "WEEKLY_MINUS_DAILY_CORR_IDX", "expression": "(ts_corr(ts_sum(returns, 5), ts_sum(index_ret, 5), 120) - ts_corr(returns, index_ret, 120))", "how": "The same comparison against the cap-weighted benchmark."},
+       {"name": "WEEKLY_MINUS_DAILY_CORR_LONG", "expression": "(ts_corr(delta(log(close), 10), ts_sum(mkt_ret, 10), 240) - ts_corr(returns, mkt_ret, 240))", "how": "Uses 10-day returns over a one-year window for a more stable estimate."}
+     ]}
+  ]
+}
