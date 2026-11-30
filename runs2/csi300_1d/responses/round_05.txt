@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "5-day and 1-day return: continuation in low-volatility stocks (+0.013), reversal in high-volatility and high-liquidity stocks (-0.008/-0.014)",
+     "mechanism": "In calm, institution-held stocks, short-term relative moves come from institutions splitting large orders over many days, so the move continues while the order is still being worked. In volatile stocks the same moves are retail noise and attention flows that revert. The model fits one average short-term reversal and misses that its sign depends on the volatility regime of the stock.",
+     "direction": "Low-volatility stocks with recent relative gains and high-volatility stocks with recent relative losses",
+     "factors": [
+       {"name": "VOLCOND_REL5", "expression": "((0.5 - rank(ts_std(returns, 60))) * (rank(ts_sum((returns - mkt_ret), 5)) - 0.5))", "how": "Flips the sign of the 5-day market-relative return by the stock's 60-day volatility rank."},
+       {"name": "RANGECOND_RET10", "expression": "((0.5 - rank(ts_mean(log((high / low)), 20))) * (rank(ts_sum(returns, 10)) - 0.5))", "how": "Uses the daily range instead of return volatility as the regime and a 10-day horizon."},
+       {"name": "IVOLCOND_DECAY", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * (rank(decay_linear((returns - mkt_ret), 10)) - 0.5))", "how": "Conditions a recency-weighted relative return on idiosyncratic volatility."}
+     ]},
+    {"id": "H2", "addresses": "Close location in range: positive in low liquidity (+0.009) and low volatility (+0.014), negative in high liquidity (-0.006)",
+     "mechanism": "In thinly traded stocks a strong close reflects a patient informed buyer still accumulating, and the price keeps adjusting over the next days. In liquid stocks a strong close is late-session retail and momentum pressure that reverts. The model treats close strength the same in all stocks.",
+     "direction": "Illiquid or calm stocks that close near their highs; liquid stocks that close near their lows",
+     "factors": [
+       {"name": "LIQCOND_CLOSELOC", "expression": "((0.5 - rank(ts_mean(dollar_volume, 60))) * (rank(ts_mean(((close - low) / max((high - low), (0.001 * close))), 10)) - 0.5))", "how": "Signs the 10-day close location by the stock's liquidity rank."},
+       {"name": "VOLCOND_CLOSELOC", "expression": "((0.5 - rank(ts_std(returns, 60))) * (rank(ts_mean(((close - low) / max((high - low), (0.001 * close))), 10)) - 0.5))", "how": "Signs the same close location by the volatility rank instead."},
+       {"name": "LIQCOND_INTRADAY5", "expression": "((0.5 - rank(ts_mean(dollar_volume, 60))) * (rank(ts_mean(log((close / open)), 5)) - 0.5))", "how": "Uses the 5-day intraday return as the measure of session buying pressure."}
+     ]},
+    {"id": "H3", "addresses": "Limit-up closes over 60 days negative in all years, strongest among low recent return (-0.013) and in rising markets (-0.014)",
+     "mechanism": "After a limit-up episode the chasers who bought near the top are trapped; once the price has given back part of the move they sell on every rebound to break even, and the informed holders who distributed into the spike do not return. A stock with past limit-ups that has already fallen is therefore not cheap but carries a supply overhang. The model sees recent returns and accepted limit counts, not the combination of a past spike with a giveback.",
+     "direction": "Stocks without recent limit-ups, or whose limit-up gains have held; underperformance of past limit-up stocks that have fallen back",
+     "factors": [
+       {"name": "LIMIT_GIVEBACK", "expression": "-((ts_sum(limit_up, 60) * (1 - rank(ts_sum(returns, 20)))))", "how": "Counts recent limit-ups weighted by how badly the stock has done over the last month."},
+       {"name": "LIMIT_DRAWDOWN", "expression": "-((ts_sum(limit_up, 120) * log((ts_max(close, 60) / close))))", "how": "Weights limit-up counts by the drawdown from the 60-day peak, the size of the trapped position."},
+       {"name": "LIMIT_RELLOSS", "expression": "-((decay_linear(limit_up, 60) * (1 - rank(ts_sum((returns - mkt_ret), 10)))))", "how": "Recency-weighted limit-ups combined with recent market-relative losses."}
+     ]},
+    {"id": "H4", "addresses": "new",
+     "mechanism": "Retail investors trade much more in rallies than in declines, so stocks whose turnover rises with the market are retail-attention names that get overbid in up-markets. Stocks whose turnover rises when the market falls have institutional holders and liquidity providers who absorb selling. The model sees volume levels, not how a stock's activity co-moves with the market.",
+     "direction": "Stocks whose trading activity rises on market down days rather than up days",
+     "factors": [
+       {"name": "DV_MKT_CORR", "expression": "-(ts_corr(log(dollar_volume), mkt_ret, 60))", "how": "Correlation of the stock's traded value with the market return over 60 days, negated."},
+       {"name": "VOLRATIO_BREADTH_CORR", "expression": "-(ts_corr((volume / ts_mean(volume, 20)), mkt_breadth, 60))", "how": "Correlation of abnormal volume with daily market breadth."},
+       {"name": "DV_MKTTREND_CORR", "expression": "-(ts_corr(log(dollar_volume), ts_sum(mkt_ret, 5), 120))", "how": "Correlation of traded value with the weekly market trend over a longer window."}
+     ]},
+    {"id": "H5", "addresses": "Daily range 20-day mean negative, strongest in high liquidity (-0.015) and rising markets (-0.016)",
+     "mechanism": "Large liquid stocks are normally priced by institutions and move in narrow ranges; when one trades with wide ranges it has become a retail theme vehicle where speculative day-trading dominates. Because such stocks absorb retail money easily, the overpricing is larger and lasts longer. The model's volatility features do not distinguish wide ranges in large liquid names from the normal wide ranges of small ones.",
+     "direction": "Narrow-range liquid stocks; underperformance of wide-range liquid stocks",
+     "factors": [
+       {"name": "RANGE_X_LIQ", "expression": "-((rank(ts_mean(log((high / low)), 20)) * rank(ts_mean(dollar_volume, 60))))", "how": "Product of range rank and liquidity rank, so only wide ranges in liquid stocks score low."},
+       {"name": "RANGE_X_LIQ_HOT", "expression": "-(((rank(ts_mean(log((high / low)), 20)) * rank(ts_mean(dollar_volume, 60))) * ts_mean(mkt_breadth, 20)))", "how": "Scales the interaction by recent breadth, when retail theme trading is strongest."},
+       {"name": "RANGEZ_X_LIQ120", "expression": "-((zscore(ts_mean(log((high / low)), 10)) * rank(ts_mean(dollar_volume, 120))))", "how": "Uses a shorter range window and a longer liquidity window with a z-scored range."}
+     ]},
+    {"id": "H6", "addresses": "Intraday return 20-day mean negative in falling markets (-0.010) and positive in rising markets (+0.003)",
+     "mechanism": "In falling markets retail investors buy the dip during the session while institutions sell at the open and overnight. The intraday strength is temporary support from retail that gives way when the selling resumes the next morning. In rising markets intraday strength is more often real demand, so the sign of the effect depends on market state.",
+     "direction": "Stocks with weak intraday returns during market declines",
+     "factors": [
+       {"name": "INTRADAY_X_WEAKBREADTH", "expression": "((0.5 - rank(ts_mean(log((close / open)), 20))) * (0.5 - ts_mean(mkt_breadth, 20)))", "how": "Signs the intraday return rank by how weak market breadth has been."},
+       {"name": "INTRADAY_X_MKTDOWN", "expression": "((0.5 - rank(ts_mean(log((close / open)), 10))) * -(ts_sum(mkt_ret, 20)))", "how": "Uses the 20-day market return as the state variable and a 10-day intraday mean."},
+       {"name": "DIPBUY_INTRADAY", "expression": "-(ts_sum(where((mkt_ret < 0), log((close / open)), 0), 40))", "how": "Sums intraday returns only on market down days, the session buying when the market falls."}
+     ]},
+    {"id": "H7", "addresses": "new (related to volatility relative to the pool and correlation with the pool patterns)",
+     "mechanism": "On days with violent market moves retail attention spikes and flows go to the most talked-about names, so stocks that outperform or move most on such days are attention magnets. They become overpriced relative to stocks that move quietly with the market and give the gain back. The model sees average correlation and volatility, not how a stock behaves conditional on market turbulence.",
+     "direction": "Stocks whose relative return and idiosyncratic moves do not rise on turbulent market days",
+     "factors": [
+       {"name": "REL_ON_TURBULENT", "expression": "-(ts_corr((returns - mkt_ret), abs(mkt_ret), 60))", "how": "Correlation of market-relative return with the size of the market move."},
+       {"name": "REL_ON_BIGDAYS", "expression": "-(ts_mean(where((abs(mkt_ret) > 0.015), (returns - mkt_ret), 0), 120))", "how": "Average relative return on days when the market moved more than 1.5 percent."},
+       {"name": "IDIO_ON_TURBULENT", "expression": "-(ts_corr(abs((returns - mkt_ret)), abs(mkt_ret), 120))", "how": "Whether idiosyncratic move size rises with market turbulence."}
+     ]},
+    {"id": "H8", "addresses": "Distance to the 250-day high positive in Y2-Y4, strongest in high liquidity (+0.020) and low recent return (+0.017)",
+     "mechanism": "Fund managers sell large liquid losers for window dressing and drawdown control, and because these stocks are easy to sell they are sold first and hardest. The selling pushes liquid, calm stocks far below their highs for non-fundamental reasons, and they recover once it ends. The accepted factor ties this to market correlation; liquidity and low volatility are separate markers of institutional ownership.",
+     "direction": "Liquid, low-volatility stocks trading far below their annual high",
+     "factors": [
+       {"name": "OFFHIGH_X_LIQ", "expression": "(rank((ts_max(high, 250) / close)) * rank(ts_mean(dollar_volume, 60)))", "how": "Distance to the annual high weighted by liquidity rank."},
+       {"name": "NEARLOW_X_LIQ", "expression": "-((rank((close / ts_min(low, 250))) * rank(ts_mean(dollar_volume, 60))))", "how": "Proximity to the annual low in liquid stocks, the other end of the anchor."},
+       {"name": "OFFHIGH_X_LOWVOL", "expression": "(rank((ts_max(high, 250) / close)) * (1 - rank(ts_std(returns, 60))))", "how": "Distance to the high in calm stocks, where a large drawdown is least likely fundamental."}
+     ]},
+    {"id": "H9", "addresses": "new",
+     "mechanism": "A stock that keeps making new highs on below-average turnover is being pushed up by a thin stream of retail buyers without new informed demand, and the move reverses once they stop. New highs on heavy turnover reflect information arriving and broad participation, and they persist. The model sees momentum and volume ratios separately, not the volume behind breakouts.",
+     "direction": "Stocks whose breakouts came on heavy volume; underperformance of stocks making new highs on thin volume",
+     "factors": [
+       {"name": "THIN_BREAKOUTS20", "expression": "-(ts_sum(((close >= ts_max(close, 20)) * (dollar_volume < ts_mean(dollar_volume, 20))), 60))", "how": "Counts 20-day highs made on below-average traded value in the last 60 days."},
+       {"name": "THIN_BREAKOUTS60", "expression": "-(ts_sum(((close >= ts_max(close, 60)) * (volume < ts_median(volume, 60))), 120))", "how": "Same idea on 60-day highs and a longer counting window."},
+       {"name": "BREAKOUT_VOL_BALANCE", "expression": "(ts_sum(((close >= ts_max(close, 20)) * (dollar_volume > (2 * ts_mean(dollar_volume, 60)))), 60) - ts_sum(((close >= ts_max(close, 20)) * (dollar_volume < ts_mean(dollar_volume, 60))), 60))", "how": "Heavy-volume breakouts minus thin-volume breakouts."}
+     ]},
+    {"id": "H10", "addresses": "1-day and 5-day return negative in Y1 and in high-liquidity stocks; extends the herding mechanism of S2_04_18 to short-term moves",
+     "mechanism": "On one-sided herding days retail flows buy or dump stocks indiscriminately, so idiosyncratic moves made on those days reflect flow pressure rather than news and revert. Relative moves made on mixed-breadth days are more likely informed. The model fits one short-term reversal and does not know on which kind of day the move happened.",
+     "direction": "Stocks that lost relative to the market on herding days",
+     "factors": [
+       {"name": "HERD_REV5", "expression": "-(((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * ts_mean(abs((mkt_breadth - 0.5)), 5)))", "how": "Weekly relative return reversal scaled by how one-sided breadth was that week."},
+       {"name": "HERD_REV1", "expression": "-(((rank((returns - mkt_ret)) - 0.5) * abs((mkt_breadth - 0.5))))", "how": "Daily relative return reversal scaled by that day's breadth imbalance."},
+       {"name": "HERD_WEIGHTED_REL10", "expression": "-(ts_sum(((returns - mkt_ret) * abs((mkt_breadth - 0.5))), 10))", "how": "Sums relative returns weighted day by day by breadth imbalance, so moves on herding days count most."}
+     ]}
+  ]
+}
