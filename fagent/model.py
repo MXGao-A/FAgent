@@ -48,9 +48,10 @@ def lgb_predict(ws, lib: dict[str, str], segments=("valid", "test"), params: dic
     return lgb_fit_predict(ws, lib, ws.segment["train"], ws.segment["valid"], [ws.segment[s] for s in segments], params)
 
 
-def lgb_fit_predict(ws, lib: dict[str, str], train: np.ndarray, valid: np.ndarray, predict: list[np.ndarray],
+def lgb_fit_predict(ws, lib: dict[str, str], train: np.ndarray, valid: np.ndarray | None, predict: list[np.ndarray],
                     params: dict | None = None) -> tuple[np.ndarray, int]:
-    """Fit LightGBM on the ``train`` rows, early-stop on the ``valid`` rows, predict the rows in each ``predict`` mask."""
+    """Fit LightGBM on the ``train`` rows, early-stop on the ``valid`` rows, predict the rows in each ``predict`` mask.
+    With ``valid=None`` the model is trained for exactly ``params["num_boost_round"]`` rounds."""
     import lightgbm as lgb
     day = ws.day
     lab = ws.label.astype(np.float64)
@@ -75,6 +76,15 @@ def lgb_fit_predict(ws, lib: dict[str, str], train: np.ndarray, valid: np.ndarra
     x, r = block(train, True)
     dtr = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), params=p, free_raw_data=True).construct()   # params: same binning as lgb.train
     del x
+    if valid is None:                                   # fixed number of rounds, no early stopping
+        booster = lgb.train(p, dtr, num_boost_round=rounds)
+        del dtr
+        pred = np.full(len(day), np.nan)
+        for m in predict:
+            x, r = block(m, False)
+            pred[r] = booster.predict(x)
+            del x
+        return pred, rounds
     x, r = block(valid, True)
     dva = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), reference=dtr, params=p, free_raw_data=True).construct()
     del x

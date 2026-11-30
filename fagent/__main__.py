@@ -8,6 +8,8 @@
     python -m fagent select-k                   validation vs test, and the portfolio size chosen on validation
     python -m fagent significance               paired Newey-West tests between libraries
     python -m fagent marginal ...               replay screened candidates with the marginal-value rule
+    python -m fagent study2 ...                 study 2: search guided by where the model is wrong
+    python -m fagent study2-final ...           study 2: validation and the one test evaluation
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ COMMANDS = {
     "demo": "fagent.demo", "mine": "fagent.mine", "evaluate": "fagent.evaluate", "summary": "fagent.analysis.summary",
     "portfolio": "fagent.analysis.portfolio", "select-k": "fagent.analysis.select_k",
     "significance": "fagent.analysis.significance", "marginal": "fagent.marginal",
+    "study2": "fagent.study2.search", "study2-final": "fagent.study2.final",
 }
 
 
