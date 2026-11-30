@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N171", "note": "DV rank std was a repeat; DV rank floor gap and range have IC 0.03-0.04 in 2019-2020 but the residual flips in 2021 (-0.010 to -0.013). Liquidity-rank stability is absorbed by DV_LEVEL and volume-std features."},
+    {"node": "N172", "note": "VWAP mid-position and upper-shadow share flip sign; lower-shadow rank has stable negative IC but the long side is negative in 2019-2020. Long-run candle-shape averages are not usable."},
+    {"node": "N173", "note": "Return-attention rank correlation flips, the lead version is weak (0.009) and the up-day DV share is redundant with a -12 bp 2020 long side. Attention-return alignment adds nothing."},
+    {"node": "N174", "note": "All 52-week high/low anchoring measures flip sign in 2020 (positive) versus 2019/2021 (negative); annual anchoring is regime-dependent."},
+    {"node": "N175", "note": "Style-spread correlation and beta flip in 2021, rank-breadth correlation flips; exposure to the large-small spread is not stably priced."},
+    {"node": "N176", "note": "All three range-event factors were structural copies of RANGE (similarity 1.00); any formula built on (high-low)/open is blocked."},
+    {"node": "N177", "note": "Vol regime 20/250 and abs-rank shift have strong IC (0.02-0.047) but are short-only; vol trend is redundant. Rising-risk regimes identify losers, not winners."},
+    {"node": "N178", "note": "Rank-market correlation instability and up/down rank asymmetry flip; the product with rank-std stability was a copy. Rank stability does not combine with market-exposure symmetry."},
+    {"node": "N179", "note": "All three were invalid: nested 60-day baselines inside 250-day windows exceed the 252-day look-back. Need total nested window <= 252."},
+    {"node": "N180", "note": "Lagged rank median and skew have IC 0.03-0.04 and long side but residual flips (absorbed by LAGGED_RANK_MEAN120); quiet upside share was invalid by look-back."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The frequency with which a stock beats the market (win rate), as opposed to the size of its excess return, measures steady incremental demand; a high win rate with a modest mean signals persistent buying, not lottery jumps.",
+      "reason": "Win rate is insensitive to single large moves that the Alpha158 momentum and volatility features are dominated by, so it captures a breadth-of-days dimension of relative strength.",
+      "factors": [
+        {"name": "WINRATE_MKT120", "expression": "ts_mean((returns > mkt_ret), 120)", "mechanism": "Counts the share of the last 120 days the stock beat the equal-weighted pool; stocks that win often rather than big carry steady demand that persists into the next week."},
+        {"name": "WINRATE_LAG200", "expression": "delay(ts_mean((returns > mkt_ret), 200), 20)", "mechanism": "Win rate over months 1-10 skipping the last month avoids short-term reversal, so top stocks are intermediate-horizon consistent winners."},
+        {"name": "WINRATE_MINUS_RANKMEAN120", "expression": "(ts_mean((returns > index_ret), 120) - ts_mean(rank(returns), 120))", "mechanism": "Win frequency above what the mean daily rank implies means gains are many small wins and losses are few large ones, a pattern of quiet accumulation that should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's cross-sectional liquidity rank relative to its cross-sectional movement rank over months measures how much trading is needed to move the price (rank-space depth), which is a different, scale-free view of illiquidity.",
+      "reason": "Deep stocks (high liquidity rank relative to move rank) are held by stable investors and are less exposed to retail-driven overshoots, so they earn better forward returns among small caps; rank-space averaging avoids the level effects that absorbed Amihud.",
+      "factors": [
+        {"name": "RANK_DEPTH120", "expression": "ts_mean((rank(dollar_volume) - rank(abs(returns))), 120)", "mechanism": "High values mean the stock trades a lot relative to how much it moves; such deep names suffer fewer overshoots and should beat shallow ones."},
+        {"name": "RANK_ABSRET_UPPERQ120_NEG", "expression": "-(ts_quantile(rank(abs(returns)), 120, 0.9))", "mechanism": "A low 90th percentile of the absolute-move rank marks stocks that rarely rank among the day's biggest movers, avoiding lottery names whose subsequent returns are poor."},
+        {"name": "DEPTH_SHIFT20_120", "expression": "(ts_mean((rank(dollar_volume) - rank(abs(returns))), 20) - ts_mean((rank(dollar_volume) - rank(abs(returns))), 120))", "mechanism": "Rising depth means more volume is being absorbed without price moves, consistent with patient accumulation that precedes gains."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the close lands within the daily range, ranked across stocks and averaged over months, measures persistent end-of-day buying pressure by institutions.",
+      "reason": "Alpha158 uses close location only on the current day or short windows; a long-horizon cross-sectional rank of close location is a different time scale and removes market-wide intraday patterns.",
+      "factors": [
+        {"name": "CLOSE_LOC_RANK120", "expression": "ts_mean(rank(((close - low) / ((high - low) + (0.001 * close)))), 120)", "mechanism": "Stocks that consistently close near their highs relative to peers have steady late-session demand, which persists into following days."},
+        {"name": "CLOSE_LOC_RANK_STD120_NEG", "expression": "-(ts_std(rank(((close - low) / ((high - low) + (0.001 * close)))), 120))", "mechanism": "A stable close-location rank marks dependable buyers rather than erratic flows; stable names avoid the noisy losers."},
+        {"name": "CLOSE_LOC_RANK_LAG100", "expression": "delay(ts_mean(rank(((close - low) / ((high - low) + (0.001 * close)))), 100), 20)", "mechanism": "Skipping the last month isolates slow-moving close-pressure persistence from short-term reversal, so top names are intermediate-term accumulators."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The average pain of being under water (depth and duration of drawdowns over months), rather than the worst drawdown, measures how much trapped supply overhangs a stock.",
+      "reason": "Stocks that spend much time far below recent highs face selling from trapped holders at break-even, while stocks that recover quickly have strong demand; average-depth measures differ from min-based DRAWDOWN_DEPTH120 and from short-window price position.",
+      "factors": [
+        {"name": "ULCER_INDEX120_NEG", "expression": "-(sqrt(ts_mean(signed_power(((close / ts_max(close, 60)) - 1), 2), 120)))", "mechanism": "Lower root-mean-square drawdown means less trapped supply, so top-ranked stocks have less overhead selling pressure."},
+        {"name": "UNDERWATER_TIME120_NEG", "expression": "-(ts_mean((close < (0.9 * ts_max(close, 60))), 120))", "mechanism": "A small share of days spent more than 10% below the 60-day high identifies resilient stocks whose dips are bought quickly."},
+        {"name": "PAIN_TO_GAIN120", "expression": "(ts_mean((returns - mkt_ret), 120) / (sqrt(ts_mean(signed_power(((close / ts_max(close, 60)) - 1), 2), 120)) + 0.01))", "mechanism": "Excess drift per unit of drawdown pain rewards smooth, efficient winners and penalises volatile recoveries."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of how close-to-close returns load on the market, the cross-sectional rank of the intraday session return (open to close) over months reveals persistent session-time demand from informed traders, separate from overnight retail flow.",
+      "reason": "Intraday session strength in rank space at a 120-day scale is not represented by the one-day ROC0 or beta features, and stable intraday winners are accumulated by institutions.",
+      "factors": [
+        {"name": "INTRADAY_RANK_MEAN120", "expression": "ts_mean(rank((close / open)), 120)", "mechanism": "Stocks whose session returns rank high across peers for months are bought during trading hours by informed money and should keep outperforming."},
+        {"name": "INTRADAY_RANK_STD120_NEG", "expression": "-(ts_std(rank((close / open)), 120))", "mechanism": "A stable intraday rank means predictable, low-noise session flows; such stocks avoid the erratic losers."},
+        {"name": "INTRADAY_RANK_LOWQ120", "expression": "ts_quantile(rank((close / open)), 120, 0.1)", "mechanism": "A high floor of the intraday rank means the stock is rarely sold hard within the session, signalling absence of distribution."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, price-level events (new 60-day highs and lows) and their frequency over half a year mark discrete information arrivals whose balance predicts drift.",
+      "reason": "The count of breakouts versus breakdowns is a discrete trend-quality measure not captured by continuous ROC or price-position features, and frequent new highs with few new lows indicate persistent demand.",
+      "factors": [
+        {"name": "NEW_HIGH_FREQ120", "expression": "ts_mean((close >= ts_max(close, 60)), 120)", "mechanism": "Stocks that set many 60-day closing highs over six months have repeated positive news flow and should continue to outperform."},
+        {"name": "NEW_LOW_FREQ120_NEG", "expression": "-(ts_mean((close <= ts_min(close, 60)), 120))", "mechanism": "Few new 60-day lows signals absence of persistent bad news, so top-ranked stocks avoid ongoing decliners."},
+        {"name": "NET_BREAKOUT_LAG100", "expression": "delay(ts_mean(((close >= ts_max(close, 60)) - (close <= ts_min(close, 60))), 100), 20)", "mechanism": "Net breakout balance skipping the last month captures intermediate-term event momentum without short-term reversal."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, how often a stock sat in the extreme top or bottom of the daily cross-section over the year (tail-rank frequency) measures lottery versus neglected character.",
+      "reason": "Frequent extreme winners attract lottery demand and are overpriced, while stocks rarely in the bottom tail are steady; counts of tail days differ from mean rank and from return quantiles.",
+      "factors": [
+        {"name": "TOP_TAIL_FREQ_LAG200_NEG", "expression": "-(delay(ts_mean((rank(returns) > 0.9), 200), 20))", "mechanism": "Stocks that were rarely among the top 10% daily movers are not lottery stocks, so they avoid the overpricing reversal and outperform."},
+        {"name": "BOTTOM_TAIL_FREQ_LAG200_NEG", "expression": "-(delay(ts_mean((rank(returns) < 0.1), 200), 20))", "mechanism": "Stocks rarely among the bottom 10% movers have no persistent selling and are stable winners."},
+        {"name": "TAIL_BALANCE250", "expression": "(ts_mean((rank(returns) > 0.9), 250) - ts_mean((rank(returns) < 0.1), 250))", "mechanism": "More top-tail than bottom-tail days over the year marks stocks whose extreme moves are mostly positive news, a sign of fundamental improvement."}
+      ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N107",
+      "hypothesis": "The shape of the annual excess-return distribution scaled by total risk (tails per unit of volatility) separates idiosyncratic jump risk from ordinary diffusion.",
+      "reason": "Combining the idio-risk view with tail shape: scale-free tails are not captured by volatility levels, and stocks whose upside tail is small relative to their volatility are not lottery-priced.",
+      "factors": [
+        {"name": "SCALED_UPPER_TAIL250_NEG", "expression": "-((ts_quantile((returns - index_ret), 250, 0.97) / (ts_std(returns, 250) + 1e-06)))", "mechanism": "A small upper tail relative to volatility means the stock lacks lottery jumps, so it avoids the overpricing that hurts jump stocks."},
+        {"name": "SCALED_LOWER_TAIL250", "expression": "(ts_quantile((returns - index_ret), 250, 0.03) / (ts_std(returns, 250) + 1e-06))", "mechanism": "A mild lower tail relative to volatility indicates low crash risk, and such stocks earn steadier forward returns."},
+        {"name": "TAIL_ASYM250", "expression": "((ts_quantile((returns - index_ret), 250, 0.97) + ts_quantile((returns - index_ret), 250, 0.03)) / (ts_std(returns, 250) + 1e-06))", "mechanism": "Upside-skewed tails per unit risk are lottery features that are overpriced; the predictive sign should rank symmetric or left-tailed names as winners."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N169",
+      "hypothesis": "The stability of a stock's attention (monthly abnormal-volume rank) and of its return rank on attention days identifies stocks with a dependable investor base.",
+      "reason": "Rank-stability worked for returns; applying it to attention and to attention-day returns brings in volume events at a monthly scale that Alpha158 volume ratios do not cover.",
+      "factors": [
+        {"name": "ATTN_RANK_INSTAB120_NEG", "expression": "-(ts_std(ts_mean(rank((volume / ts_mean(volume, 20))), 20), 120))", "mechanism": "Stable monthly abnormal-volume ranks mean attention is steady rather than bursty; such stocks avoid hype cycles and outperform."},
+        {"name": "ATTN_DAY_RANK_MEAN120", "expression": "(ts_sum(where((volume > (1.5 * ts_mean(volume, 20))), rank(returns), 0), 120) / (ts_sum((volume > (1.5 * ts_mean(volume, 20))), 120) + 1))", "mechanism": "The average return rank on abnormal-volume days shows whether attention brings buyers or sellers; the predictive sign picks stocks whose spikes are not overreactions."},
+        {"name": "ATTN_DAY_RANK_STD120_NEG", "expression": "-(ts_std(where((volume > ts_mean(volume, 20)), rank(returns), ts_mean(rank(returns), 20)), 120))", "mechanism": "Low dispersion of return ranks on above-average-volume days means attention produces consistent, informed responses, which persist."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N35",
+      "hypothesis": "Whether a stock's trading activity moves with market-wide conditions (systematic attention) and how stable that link is separates idiosyncratic information flow from index-driven churn.",
+      "reason": "Stocks whose attention is tied to market breadth are traded as beta vehicles by retail flows, while stocks with idiosyncratic attention and a stable link are informed-trading names; this crosses volume events with exposure stability.",
+      "factors": [
+        {"name": "ATTN_BREADTH_CORR120", "expression": "ts_corr(rank(dollar_volume), mkt_breadth, 120)", "mechanism": "A high correlation between the stock's liquidity rank and breadth means it attracts flows in broad rallies; the predictive sign selects names whose attention is idiosyncratic."},
+        {"name": "ATTN_INDEX_CORR120", "expression": "ts_corr((volume / ts_mean(volume, 20)), index_ret, 120)", "mechanism": "Abnormal volume that rises with the benchmark marks momentum-chasing flows, while volume independent of the index reflects stock-specific information."},
+        {"name": "ATTN_ABSINDEX_LINK_INSTAB120_NEG", "expression": "-(ts_std(ts_corr(dollar_volume, abs(index_ret), 20), 120))", "mechanism": "A stable link between trading value and index moves signals a dependable investor base; stable names should beat those with erratic attention regimes."}
+      ]}
+  ]
+}
