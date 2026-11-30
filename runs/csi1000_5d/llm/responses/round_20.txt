@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N181", "note": "Win-rate versus market or index flips sign across years (2020 positive, 2019/2021 negative or near zero); the frequency of beating the market is not a stable signal."},
+    {"node": "N182", "note": "Liquidity-minus-movement rank depth is weak (0.007); the upper quantile of absolute-return rank and the depth shift have stable IC (0.02-0.04) but are short-only. They identify losers, not winners."},
+    {"node": "N183", "note": "Close-location rank mean and its lag flip sign; close-location rank instability has a stable IC and long side but the residual is not significant (redundant with Alpha158 candle features)."},
+    {"node": "N184", "note": "The ulcer index came out empty and pain-to-gain was too complex (depth 9); under-water time flips in 2021. Drawdown-duration measures are regime-dependent."},
+    {"node": "N185", "note": "Intraday-session rank mean flips; rank std and low quantile have stable IC (0.024-0.042) but are short-only. Stability of the intraday rank only flags losers."},
+    {"node": "N186", "note": "60-day new-high and new-low frequencies and the lagged net breakout all flip in 2021 after a positive 2020; price-level breakout events are regime-dependent."},
+    {"node": "N187", "note": "Lagged top-tail frequency came out empty (constant); bottom-tail frequency and tail balance flip in 2021. Extreme cross-sectional rank frequencies add nothing."},
+    {"node": "N188", "note": "The vol-scaled annual upper tail has a strong IC (0.024-0.054) but the residual flips (absorbed by ANNUAL_UPPER_TAIL250_NEG); the lower tail is weak and the tail asymmetry is redundant."},
+    {"node": "N189", "note": "Attention-rank instability flips, attention-day rank mean is weak, and attention-day rank std is a strong IC but redundant with RANK_RET_STD60_NEG; attention conditioning adds no new signal here."},
+    {"node": "N190", "note": "Correlations of activity with breadth and the index flip in 2021, and the stability of the volume-|index| link is weak; systematic attention is not stably priced."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Limit-down events and how stocks behave near the lower price limit mark distress and speculative two-way trading. Stocks that rarely hit limit-down, or that get rescued when they approach it, are better supported.",
+      "reason": "A-share price limits create discrete, non-linear events that continuous price-volume features cannot represent. Limit-down hits signal forced selling and retail panic that keep hurting returns, while intraday rescues from near the limit reveal informed support buying.",
+      "factors": [
+        {"name": "LIMITDOWN_COUNT250_NEG", "expression": "-(ts_sum(limit_down, 250))", "mechanism": "Counts limit-down closes over a year and negates the count, so stocks with no distress events rank top and avoid the continued underperformance of panic-sold names."},
+        {"name": "LIMITDOWN_RESCUE120", "expression": "ts_sum(where(((low / delay(close, 1)) < 0.905), (1 - limit_down), 0), 120)", "mechanism": "Counts days the stock traded near the lower limit but did not close there, so stocks whose plunges are repeatedly bought back by support buyers rank top."},
+        {"name": "TWO_WAY_LIMIT120_NEG", "expression": "-((ts_sum(limit_up, 120) * ts_sum(limit_down, 120)))", "mechanism": "Penalises stocks that hit both limits within half a year, a hallmark of manipulated or speculative names, so calm stocks without two-way limit events rank top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing age is a lifecycle state: younger listed companies carry IPO-related speculative overpricing and supply overhangs (lock-up expiries), so their recent run-ups and attention surges reverse more than those of mature firms.",
+      "reason": "Age is a field no Alpha158 feature uses. Lock-up expiries and the fading of IPO speculation create predictable selling pressure in young stocks that is unrelated to their price-volume history.",
+      "factors": [
+        {"name": "AGE_LOG", "expression": "log((age + 1))", "mechanism": "Ranks stocks by log listing age, so seasoned firms without IPO overhang and lock-up supply rank top."},
+        {"name": "YOUNG_EXRET120", "expression": "where((age < 750), ts_sum((returns - mkt_ret), 120), 0)", "mechanism": "Isolates the half-year excess return of stocks listed less than about three years, where speculative run-ups reverse, so after the sign flip young recent losers and mature stocks rank top."},
+        {"name": "YOUNG_DV_SURGE", "expression": "where((age < 750), (ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1)), 0)", "mechanism": "Measures the attention surge only in young stocks, where volume bursts mark speculative episodes and lock-up selling, so after the sign flip stocks without such surges rank top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The overnight session (close to next open) and the trading session reflect different investor clienteles. A stock's persistent cross-sectional overnight rank, and the tug-of-war between its overnight and intraday ranks, reveal sentiment-driven overnight demand that later reverses.",
+      "reason": "Overnight returns are driven by retail and news-driven orders and intraday returns by institutions. Persistent overnight premia signal overpricing, and a strong overnight-intraday offset signals arbitrage pressure, neither of which close-to-close features show.",
+      "factors": [
+        {"name": "OVERNIGHT_RANK_MEAN120", "expression": "ts_mean(rank((log(open) - log(delay(close, 1)))), 120)", "mechanism": "Averages the stock's daily cross-sectional overnight-gap rank over half a year, so after the sign flip stocks without a persistent sentiment-driven overnight premium rank top."},
+        {"name": "OVERNIGHT_RANK_STD120_NEG", "expression": "-(ts_std(rank((log(open) - log(delay(close, 1)))), 120))", "mechanism": "Negates the volatility of the overnight rank, so stocks whose opening prices are rarely jolted by overnight news or retail orders rank top as stable, under-speculated names."},
+        {"name": "OVERNIGHT_INTRADAY_TUG120", "expression": "ts_corr(rank((log(open) - log(delay(close, 1)))), rank((close / open)), 120)", "mechanism": "Measures whether intraday trading reverses or confirms the overnight move, so stocks where institutions do not fight the overnight clientele (or the reverse, after the sign flip) rank top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the volume-weighted price sits relative to the open, the high and the low, averaged over a quarter, shows whether the bulk of trading happens at the top or the bottom of the session, revealing persistent buying or distribution.",
+      "reason": "VWAP relative to the session's extremes captures where volume trades, not where the close lands. Distribution at the highs (VWAP far below the high) and accumulation near the lows are institutional footprints that candle features based on open and close miss.",
+      "factors": [
+        {"name": "VWAP_OPEN_DRIFT60", "expression": "ts_mean(((vwap / open) - 1), 60)", "mechanism": "Averages how far the volume-weighted price lies above the open, so stocks where volume persistently trades above the open (steady intraday buying) rank top, or the reverse after the sign flip."},
+        {"name": "HIGH_VWAP_REJECT60_NEG", "expression": "-(ts_mean(((high / vwap) - 1), 60))", "mechanism": "Negates the average distance from VWAP to the high, so stocks whose intraday spikes are not sold into (little distribution at the highs) rank top."},
+        {"name": "VWAP_LOW_SUPPORT_RANK120", "expression": "ts_mean(rank((vwap / low)), 120)", "mechanism": "Averages the cross-sectional rank of VWAP above the low, so stocks where most volume trades well above the session low, meaning dips are thinly traded and quickly absorbed, rank top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of how returns load on the market, the way excess returns are accumulated matters: momentum built from many small market-beating days (continuous information) persists, while momentum from a few large jumps (discrete information) reverses, as in the frog-in-the-pan effect.",
+      "reason": "Investors under-react to information that arrives gradually and over-react to salient jumps. Information discreteness uses sign counts rather than magnitudes, so it is unlike volatility and beta features.",
+      "factors": [
+        {"name": "INFO_DISCRETENESS120", "expression": "(sign(ts_sum((returns - mkt_ret), 120)) * (ts_mean(((returns - mkt_ret) < 0), 120) - ts_mean(((returns - mkt_ret) > 0), 120)))", "mechanism": "Signed share of days against the direction of the half-year excess return; a low value means continuous accumulation, so after the sign flip stocks whose drift came from many small steps rank top."},
+        {"name": "INFO_DISCRETENESS_LAG200", "expression": "delay((sign(ts_sum((returns - index_ret), 200)) * (ts_mean(((returns - index_ret) < 0), 200) - ts_mean(((returns - index_ret) > 0), 200))), 20)", "mechanism": "The same discreteness measured over the year before the last month against the index, which skips short-term reversal so the long-run continuity of information is isolated."},
+        {"name": "SMOOTH_EXCESS_DRIFT120", "expression": "(ts_mean((returns - mkt_ret), 120) / (ts_mean(abs((returns - index_ret)), 120) + 0.0001))", "mechanism": "Divides the mean excess return by the mean absolute index-relative move, so stocks with steady drift relative to their daily churn rank top as gradual-information winners."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, price-limit touch events matter: days when the stock touched the upper limit intraday but failed to seal it (a broken board) reveal exhausted speculative demand, whereas sealed limits show strong conviction.",
+      "reason": "Broken limit-up boards are well-known A-share retail-speculation events in which early buyers are trapped, and they predict subsequent weakness. The intraday high relative to the prior close is not used by any volume-ratio feature.",
+      "factors": [
+        {"name": "BROKEN_LIMIT_COUNT120", "expression": "ts_sum(where(((high / delay(close, 1)) > 1.095), (1 - limit_up), 0), 120)", "mechanism": "Counts days the stock touched the upper limit but closed below it, so after the sign flip stocks without trapped-buyer episodes rank top."},
+        {"name": "LIMIT_SEAL_RATE250", "expression": "(ts_sum(limit_up, 250) / (ts_sum(((high / delay(close, 1)) > 1.095), 250) + 1))", "mechanism": "Share of upper-limit touches that sealed at the close, so stocks whose limit attempts hold, a sign of conviction rather than exhausted speculation, rank top, or the reverse after the sign flip."},
+        {"name": "LIMIT_TOUCH_GIVEBACK60", "expression": "ts_sum(where(((high / delay(close, 1)) > 1.095), ((close / high) - 1), 0), 60)", "mechanism": "Sums how much of the limit-touch high was given back by the close over a quarter, so stocks with small or no give-backs rank top and heavily dumped touches rank bottom."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the raw long-run return, the gap between the price and the volume-weighted average cost of the past year's holders (capital-gains overhang) drives selling pressure through the disposition effect.",
+      "reason": "Holders sitting on gains sell too early and holders sitting on losses hold on, so stocks with large unrealised gains are held back. Weighting by traded volume makes the reference price a cost basis, unlike close-only momentum.",
+      "factors": [
+        {"name": "CAPITAL_GAINS_OVERHANG250", "expression": "((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Measures the price above the annual volume-weighted cost basis, so stocks whose holders sit on modest unrealised gains rank top, or deep-loss stocks after the sign flip."},
+        {"name": "LAGGED_OVERHANG230", "expression": "((delay(close, 20) / delay((ts_sum((vwap * volume), 230) / (ts_sum(volume, 230) + 1)), 20)) - 1)", "mechanism": "The overhang measured a month ago, skipping the short-term reversal window, so the persistent disposition-driven drift is isolated from weekly noise."},
+        {"name": "COST_BASIS_SHIFT60_250", "expression": "(((ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Compares the recent quarter's cost basis with the annual one, so stocks where new holders bought in at higher prices (a rising holder base) rank top, or the reverse after the sign flip."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N35",
+      "hypothesis": "The market co-movement measured on low-volume days relative to a median baseline, and its stability, shows how much of a stock's systematic exposure is attention-free. Stocks whose quiet-day link to the market is strong and stable are dependable holdings.",
+      "reason": "The quiet-day index correlation already works. Using a median baseline, comparing it with all-day co-movement and measuring its stability adds the stability ingredient of N35 without reusing over-used sub-formulas.",
+      "factors": [
+        {"name": "QUIET_MINUS_ALL_CORR180", "expression": "(ts_corr(where((volume < ts_median(volume, 60)), returns, 0), where((volume < ts_median(volume, 60)), mkt_ret, 0), 180) - ts_corr(returns, mkt_ret, 180))", "mechanism": "Measures how much stronger the market link is on quiet days than overall, so stocks whose co-movement does not depend on attention bursts rank top."},
+        {"name": "QUIET_INDEX_CORR_INSTAB120_NEG", "expression": "-(ts_std(ts_corr(where((volume < ts_median(volume, 60)), returns, 0), where((volume < ts_median(volume, 60)), index_ret, 0), 20), 120))", "mechanism": "Negates the volatility of the monthly quiet-day index correlation, so stocks with a steady attention-free market link rank top."},
+        {"name": "QUIET_INDEX_CORR_FLOOR120", "expression": "ts_min(ts_corr(where((volume < ts_median(volume, 60)), returns, 0), where((volume < ts_median(volume, 60)), index_ret, 0), 40), 120)", "mechanism": "Takes the worst 40-day quiet-day index correlation over half a year, so stocks that never decouple from the market on quiet days rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N35",
+      "hypothesis": "The stability of a stock's cross-sectional rank in idiosyncratic volatility and in index co-movement, rather than their levels or raw time-series instability, identifies stocks with a dependable risk profile.",
+      "reason": "Rank-based stability measures have worked (monthly rank instability was accepted), while raw beta instability was absorbed. Ranking the monthly risk measures before taking their dispersion removes market-wide volatility regimes.",
+      "factors": [
+        {"name": "IDIO_VOL_RANK_INSTAB120_NEG", "expression": "-(ts_std(rank(ts_std((returns - index_ret), 20)), 120))", "mechanism": "Negates how much the stock's monthly idiosyncratic-volatility rank wanders over half a year, so stocks with a stable risk position in the cross-section rank top."},
+        {"name": "INDEX_CORR_RANK_INSTAB120_NEG", "expression": "-(ts_std(rank(ts_corr(returns, index_ret, 20)), 120))", "mechanism": "Negates the dispersion of the monthly index-correlation rank, so stocks whose systematic exposure keeps the same cross-sectional position rank top as dependable holdings."},
+        {"name": "INDEX_CORR_FLOOR60_120", "expression": "ts_min(ts_corr(returns, index_ret, 60), 120)", "mechanism": "Worst quarterly index correlation over half a year, so stocks that never fully decouple into idiosyncratic, news-driven episodes rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N107", "second_parent": "N35",
+      "hypothesis": "The stability of the monthly return-distribution shape (monthly upper tails and worst monthly median rank), rather than the annual shape itself, separates consistent winners from episodic lottery stocks.",
+      "reason": "The annual upper tail and the rank quantiles work but are absorbed at the annual level. Measuring how the monthly tail and median vary across months adds the stability dimension that the annual statistics lack.",
+      "factors": [
+        {"name": "MONTHLY_MAX_INSTAB200_NEG", "expression": "-(ts_std(ts_max((returns - index_ret), 20), 200))", "mechanism": "Negates the variability of the monthly maximum index-relative return, so stocks without sporadic lottery-like spikes rank top."},
+        {"name": "MONTHLY_UPQ_RANK_INSTAB120_NEG", "expression": "-(ts_std(ts_quantile(rank(returns), 20, 0.9), 120))", "mechanism": "Negates the instability of the monthly 90th-percentile return rank, so stocks whose good days are consistently good, not episodic, rank top."},
+        {"name": "WORST_MONTH_MEDIAN_RANK120", "expression": "ts_min(ts_median(rank(returns), 20), 120)", "mechanism": "Takes the worst monthly median cross-sectional return rank over half a year, so stocks that never have a broadly bad month rank top as consistent performers."}
+      ]
+    }
+  ]
+}
