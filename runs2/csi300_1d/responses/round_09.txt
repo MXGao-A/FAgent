@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day and 5-day return: negative in low liquidity (-0.015, -0.016), positive in high liquidity (+0.006, +0.011)",
+     "mechanism": "In thinly traded names, short-term relative moves come from temporary retail order imbalances that nobody arbitrages quickly, so they overshoot and revert. In liquid names, the same moves usually come from institutions splitting large orders over several days, so they continue. The model applies one average short-term reversal to everyone, so it under-reverses illiquid names and over-reverses liquid ones.",
+     "direction": "Illiquid short-term losers and liquid short-term winners",
+     "factors": [
+       {"name": "REV5_BY_LIQ", "expression": "-((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (0.5 - rank(ts_mean(dollar_volume, 20))))", "how": "The 5-day relative return gets a reversal weight in illiquid stocks and a continuation weight in liquid ones."},
+       {"name": "REV1_BY_LIQ", "expression": "-((rank((returns - mkt_ret)) - 0.5) * (0.5 - rank(ts_mean(dollar_volume, 60))))", "how": "Same test at the 1-day horizon, with a longer liquidity window."},
+       {"name": "REV3_BY_AMIHUD", "expression": "((rank(ts_sum((returns - mkt_ret), 3)) - 0.5) * (0.5 - rank(ts_mean((abs(returns) / dollar_volume), 20))))", "how": "Uses price impact (Amihud) instead of traded value: reversal where impact is high, continuation where it is low."}
+     ]},
+    {"id": "H2", "addresses": "correlation with the pool: positive in low liquidity (+0.011) and low volatility (+0.013), near zero in high liquidity",
+     "mechanism": "Among small, thinly traded stocks, the ones that move with the market are held and priced by index and institutional money, while the idiosyncratic ones are retail story stocks and pump targets that end up overpriced. In large liquid names everyone is institutionally priced, so co-movement carries little information there. The value of market linkage depends on liquidity, and the model sees the two only separately.",
+     "direction": "Illiquid and calm stocks that are highly correlated with the market",
+     "factors": [
+       {"name": "CORR_ILLIQ", "expression": "(rank(ts_corr(returns, mkt_ret, 60)) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Market correlation counts only to the extent that the stock is illiquid."},
+       {"name": "CORR_LOWVOL", "expression": "(rank(ts_corr(returns, mkt_ret, 60)) * (1 - rank(ts_std(returns, 60))))", "how": "Market correlation weighted by how calm the stock is."},
+       {"name": "CORR120_ILLIQ", "expression": "(ts_corr(returns, mkt_ret, 120) * (1 - rank(ts_mean(dollar_volume, 120))))", "how": "A slower version with the raw 120-day correlation, scaled by illiquidity."}
+     ]},
+    {"id": "H3", "addresses": "new",
+     "mechanism": "Market breadth measures how many stocks rise, which tracks broad retail sentiment, while the equal-weighted return is driven by the size of the moves. Stocks whose relative returns follow breadth are retail-sentiment names that get bid up when the crowd is optimistic and give it back later. The model sees market beta, but not this sentiment beta or how it interacts with the current sentiment level.",
+     "direction": "Stocks with low sensitivity to breadth beyond their market sensitivity, especially after high-breadth periods",
+     "factors": [
+       {"name": "BREADTH_BETA_EXCESS", "expression": "-((ts_corr(returns, mkt_breadth, 60) - ts_corr(returns, mkt_ret, 60)))", "how": "Penalises stocks whose returns follow the count of rising stocks more than the market return."},
+       {"name": "REL_BREADTH_BETA_STATE", "expression": "((rank(ts_corr((returns - mkt_ret), mkt_breadth, 60)) - 0.5) * (0.5 - ts_mean(mkt_breadth, 20)))", "how": "Relative-return sensitivity to breadth predicts underperformance after high breadth and outperformance after low breadth."},
+       {"name": "REL_BREADTH_BETA_120", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 120))", "how": "An unconditional, slower version of the relative sentiment beta."}
+     ]},
+    {"id": "H4", "addresses": "traded value (size proxy) flips sign by year (-0.019 Y1, +0.014 Y2, +0.010 Y4)",
+     "mechanism": "Institutional flows rotate between large-cap blue chips and small caps in waves that last weeks to months (for example the 2017 'white horse' rally), and fund allocation decisions chase the style that has been winning. The large-minus-small spread (index_ret - mkt_ret) is therefore persistent, and stocks exposed to the winning style keep outperforming. The model has no notion of the current style regime, so a size exposure looks right in some years and wrong in others.",
+     "direction": "Stocks exposed to the style (large vs small) that has recently been winning",
+     "factors": [
+       {"name": "STYLE_BETA_TIMING", "expression": "((rank(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60)) - 0.5) * ts_sum((index_ret - mkt_ret), 20))", "how": "Each stock's loading on the large-minus-small spread, times the spread's recent trend."},
+       {"name": "STYLE_COV_SIGN", "expression": "((rank(ts_cov(returns, (index_ret - mkt_ret), 120)) - 0.5) * sign(ts_sum((index_ret - mkt_ret), 60)))", "how": "A slower covariance loading, timed by the sign of the 60-day style return."},
+       {"name": "SIZE_STYLE_TIMING", "expression": "((rank(ts_mean(dollar_volume, 60)) - 0.5) * ts_sum((index_ret - mkt_ret), 10))", "how": "Uses traded value as the style exposure and a short window for the style trend."}
+     ]},
+    {"id": "H5", "addresses": "new",
+     "mechanism": "When a stock keeps making new lows while turnover shrinks, the forced and panic sellers are gone and the remaining holders refuse to sell at those prices; the decline continues only because there is no buyer. Once a small amount of demand appears, the price snaps back because supply is exhausted. New lows on heavy volume, by contrast, still have active sellers.",
+     "direction": "Stocks making new lows on below-normal turnover",
+     "factors": [
+       {"name": "QUIET_NEW_LOWS", "expression": "ts_sum(((close <= ts_min(close, 20)) * (dollar_volume < ts_mean(dollar_volume, 60))), 60)", "how": "Counts recent 20-day lows set on below-average turnover."},
+       {"name": "QUIET_MINUS_LOUD_LOWS", "expression": "(ts_sum(((close <= ts_min(close, 20)) * (dollar_volume < ts_mean(dollar_volume, 60))), 60) - ts_sum(((close <= ts_min(close, 20)) * (dollar_volume > (2 * ts_mean(dollar_volume, 60)))), 60))", "how": "Contrasts new lows on thin turnover with new lows on heavy turnover."},
+       {"name": "LOW_TURNOVER_DEFICIT", "expression": "ts_sum(where((close <= ts_min(close, 60)), clip((ts_mean(dollar_volume, 60) / dollar_volume), 0, 5), 0), 40)", "how": "Weights each 60-day low by how far turnover fell short of its norm on that day."}
+     ]},
+    {"id": "H6", "addresses": "intraday return 20-day mean negative in falling markets (-0.011) but not in rising ones (+0.002); extends S2_01_06",
+     "mechanism": "In weak markets retail investors sell during the session, and only informed holders keep buying at the open and overnight, so a split of positive overnight and negative intraday returns signals accumulation more clearly then. In strong markets everybody buys and the split is mostly noise. The accepted overnight-intraday factor is unconditional, so it misses this state dependence.",
+     "direction": "Stocks with overnight strength and intraday weakness, especially after weak markets",
+     "factors": [
+       {"name": "ON_ID_CORR_STATE", "expression": "(-(ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 20)) * (0.5 - ts_mean(mkt_breadth, 10)))", "how": "The overnight-intraday anti-correlation is weighted up after low breadth and flipped after high breadth."},
+       {"name": "ON_MINUS_ID_FALLING", "expression": "((rank(ts_mean((log((open / delay(close, 1))) - log((close / open))), 20)) - 0.5) * max(-(ts_sum(mkt_ret, 20)), 0))", "how": "The overnight-minus-intraday return spread counts only after market declines."},
+       {"name": "ON_ID_DOWN_DAYS", "expression": "ts_mean(where((mkt_ret < 0), (log((open / delay(close, 1))) - log((close / open))), 0), 60)", "how": "Measures overnight versus intraday returns on market down days only."}
+     ]},
+    {"id": "H7", "addresses": "return from 120 to 20 days ago positive while the 20-day return is not: horizon structure the 5-60 day features do not reach",
+     "mechanism": "Retail investors extrapolate long, persistent trends over the past year and overreact to them, so stocks that were big relative winners 6-12 months ago are overpriced and the stories behind them fade, while long-term losers are oversold. Alpha158 features stop at 60 days and the accepted momentum factors stop at about 140 days, so the long-term reversal component is invisible to the model.",
+     "direction": "Stocks that underperformed the market 6 to 12 months ago",
+     "factors": [
+       {"name": "LT_REVERSAL", "expression": "-(delay(ts_sum((returns - mkt_ret), 120), 120))", "how": "Negative relative return over days 120-240 ago."},
+       {"name": "LT_MINUS_MT", "expression": "-((ts_sum((returns - mkt_ret), 250) - ts_sum((returns - mkt_ret), 60)))", "how": "Relative return over the year excluding the most recent quarter."},
+       {"name": "LT_PRICE_REV", "expression": "-(log((delay(close, 120) / delay(close, 250))))", "how": "A raw price version of the 6-12 month reversal."}
+     ]},
+    {"id": "H8", "addresses": "new",
+     "mechanism": "Some flows recur on fixed weekly and monthly cycles: retail trading habits on particular weekdays, weekly margin settlement, monthly fund subscriptions and payroll inflows, and month-end window dressing. Stocks that drew these flows tend to draw them again at the same lag, so a stock's past relative return at multiples of a week or month predicts its return on the target day. Price-volume features over continuous windows average this periodicity away.",
+     "direction": "Stocks that outperformed on the same weekday or the same point of the month in previous cycles",
+     "factors": [
+       {"name": "WEEKLY_SEASONALITY", "expression": "(((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) + delay((returns - mkt_ret), 13)) + delay((returns - mkt_ret), 18))", "how": "Sums relative returns at 5, 10, 15 and 20 trading days before the target day."},
+       {"name": "MONTHLY_SEASONALITY", "expression": "(((delay((returns - mkt_ret), 19) + delay((returns - mkt_ret), 40)) + delay((returns - mkt_ret), 61)) + delay((returns - mkt_ret), 82))", "how": "Sums relative returns about 1, 2, 3 and 4 months before the target day."},
+       {"name": "WEEKLY_SEAS_SIGN", "expression": "(((sign(delay((returns - mkt_ret), 3)) + sign(delay((returns - mkt_ret), 8))) + sign(delay((returns - mkt_ret), 13))) + sign(delay((returns - mkt_ret), 18)))", "how": "A robust sign-count version of the weekly pattern that ignores outliers."}
+     ]},
+    {"id": "H9", "addresses": "close location in the day's range: positive in high liquidity (+0.013), negative in low liquidity (-0.006)",
+     "mechanism": "In liquid stocks, a strong close reflects institutional buying in the late session and closing auction that continues the next day. In illiquid stocks, a strong close is easily produced by a few retail or marking orders on a thin book and reverts. The model sees close location and liquidity separately, not their interaction.",
+     "direction": "Liquid stocks that close near their highs, and illiquid stocks that close near their lows",
+     "factors": [
+       {"name": "CLV_BY_LIQ", "expression": "((rank(ts_mean(((close - low) / max((high - low), (0.001 * close))), 10)) - 0.5) * (rank(ts_mean(dollar_volume, 20)) - 0.5))", "how": "The 10-day mean close location is signed by the liquidity rank."},
+       {"name": "CLOSE_VWAP_BY_LIQ", "expression": "((rank(ts_mean(log((close / vwap)), 5)) - 0.5) * (rank(ts_mean(dollar_volume, 60)) - 0.5))", "how": "Close versus VWAP, with continuation in liquid and reversal in illiquid stocks."},
+       {"name": "CLV_BY_AMIHUD", "expression": "((rank(ts_mean(((close - low) / max((high - low), (0.001 * close))), 5)) - 0.5) * (0.5 - rank(ts_mean((abs(returns) / dollar_volume), 60))))", "how": "Same interaction with price impact as the liquidity measure."}
+     ]},
+    {"id": "H10", "addresses": "distance to the 250-day high positive in most subsets, strongest in high liquidity and low recent return",
+     "mechanism": "Stocks trading just above their annual low have completed a long decline: stop-loss and margin-call sellers are done, and fund managers who dumped them for drawdown control have no more to sell. Retail investors avoid them because they anchor on the falling trend, so they trade below value until institutions return, and this works best in liquid names that institutions can buy back. The accepted factors use the distance to the annual high, not the position relative to the annual low.",
+     "direction": "Stocks close to their 250-day low, especially liquid ones",
+     "factors": [
+       {"name": "NEAR_ANNUAL_LOW", "expression": "-(log((close / ts_min(low, 250))))", "how": "Stocks closer to their 250-day low get higher scores."},
+       {"name": "NEAR_LOW_LIQUID", "expression": "((1 - rank(log((close / ts_min(low, 250))))) * rank(ts_mean(dollar_volume, 60)))", "how": "Closeness to the annual low counts more in liquid stocks."},
+       {"name": "ANNUAL_RANGE_POS", "expression": "-(((close - ts_min(low, 250)) / max((ts_max(high, 250) - ts_min(low, 250)), (0.001 * close))))", "how": "A low position inside the full annual range predicts outperformance."}
+     ]}
+  ]
+}
