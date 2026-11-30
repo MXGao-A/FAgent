@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N51", "note": "Productive once: DV_LEVEL_NEG60 joined with stable IC (0.031-0.036), positive long side every year and residual IC ~0.01; Amihud illiquidity flips sign and DV_CV120 has a strong long side in 2019-2020 but its residual flips in 2021. Size-like liquidity level works, liquidity risk does not."},
+    {"node": "N52", "note": "All one-year trend and annual range-position measures flip sign (2020 positive, 2019/2021 negative); slow momentum is not a stable signal in CSI 1000."},
+    {"node": "N53", "note": "LONG_REVERSAL_60_250 joined with the strongest residual IC in the library (-0.01 to -0.03) and a long side every year; same-calendar-window seasonality and 250-day trend quality are weak. Long-run reversal, not seasonality, is the working ingredient."},
+    {"node": "N54", "note": "Volatility and range term structures (20 vs 250 days) have strong negative IC but are short-only; SKEW250 has a long side but residual IC below 0.005. Annual-norm risk ratios sit on the short side."},
+    {"node": "N55", "note": "Lead-lag of excess returns with the market or the style spread is weak (|IC| < 0.01) or flips; stocks do not usefully lead the pool."},
+    {"node": "N56", "note": "Idiosyncratic shock timing is short-only, shock asymmetry flips sign, and the jump net count is redundant with a 2020 long-side failure; news-shock proxies from returns add nothing."},
+    {"node": "N57", "note": "Changes in price-volume coupling and index-versus-pool affinity flip sign; the index-affinity shift is a structural copy of CORR_INDEX120."},
+    {"node": "N58", "note": "Risk-scaled spike-day max excess return has a long side in every year (11-16 bp) but residual is weak in 2020; rank products that reuse a library factor are flagged unoriginal, and dry-up interactions are redundant."},
+    {"node": "N59", "note": "Idiosyncratic or down-market lottery measures are weak (|IC| ~0.006-0.011); rank products with library ingredients are structural copies. Conditioning lottery on low co-movement does not help."},
+    {"node": "N60", "note": "Correlation volatility is redundant, range-market decoupling flips sign, and the product with RANGE_VOLVOL/CORR_DECOUPLE is unoriginal; exposure instability is already captured by CORR_DECOUPLE20_120."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistent intraday rejection at the highs (long upper shadows) over a quarter reveals overhead supply, while persistent lower shadows reveal absorbed selling; the long-horizon average of candle shape is a slow supply-demand signal not represented by 1-day candle features.",
+      "reason": "Alpha158 only uses single-day candle shapes (KUP, KLOW, KSFT); a 60-120 day average measures a persistent order-flow imbalance at the price extremes, which should forecast drift as supply is exhausted or demand keeps absorbing.",
+      "factors": [
+        {"name": "UPSHADOW_MEAN60", "expression": "-(ts_mean(((high - max(open, close)) / close), 60))", "mechanism": "Averages the upper-shadow length over 60 days and negates it, so top-ranked stocks are those rarely rejected at their highs and without overhead selling pressure, which should keep drifting up."},
+        {"name": "SHADOW_IMBALANCE120", "expression": "ts_mean((((min(open, close) - low) - (high - max(open, close))) / close), 120)", "mechanism": "Lower minus upper shadow averaged over 120 days measures how often dips are bought versus rallies sold; top stocks show persistent dip absorption, a sign of latent demand that should support returns."},
+        {"name": "CLOSE_LOC_MEAN60", "expression": "ts_mean((((2 * close) - high) - low) / ((high - low) + (0.001 * close)), 60)", "mechanism": "The 60-day mean close location within the daily range captures who wins the session on average; stocks closing consistently near their highs have sustained end-of-day demand and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-limit history over a year is a slow speculation and distress label: stocks that repeatedly hit limit-up attract lottery demand and are overpriced, and stocks with repeated limit-downs carry distress, so stocks with a clean limit history earn more.",
+      "reason": "Limit events are a China-specific discrete event field absent from Alpha158, and an annual count is far slower than the 5-60 day features, so its information should survive the residual test.",
+      "factors": [
+        {"name": "LIMITUP_COUNT250_NEG", "expression": "-(ts_sum(limit_up, 250))", "mechanism": "Counts limit-up closes over a year and negates the count, so top stocks have attracted little speculative limit-chasing and avoid the overpricing reversal of lottery names."},
+        {"name": "LIMITDOWN_COUNT250_NEG", "expression": "-(ts_sum(limit_down, 250))", "mechanism": "Counts limit-down closes over a year and negates the count, so top stocks have no history of distress or forced selling and avoid the continued underperformance of crash-prone names."},
+        {"name": "LIMIT_ACTIVITY_RATIO120", "expression": "-((ts_sum((limit_up + limit_down), 120) + 1) / (ts_sum((limit_up + limit_down), 250) + 1))", "mechanism": "The share of the year's limit events falling in the last 120 days, negated, ranks highest the stocks whose speculative episodes are fading, which should be past their attention-driven overpricing."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Slow information diffusion: stocks whose prices respond to market news with a lag (high correlation with yesterday's market return) or show positive daily autocorrelation of excess returns over half a year are neglected and earn a delay premium.",
+      "reason": "Price-delay measures (Hou-Moskowitz) use lagged market returns at a 120-day scale, which neither Alpha158 nor the library's contemporaneous correlation factors contain.",
+      "factors": [
+        {"name": "DELAY_MKT_CORR120", "expression": "ts_corr(returns, delay(mkt_ret, 1), 120)", "mechanism": "Correlation of today's stock return with yesterday's pool return measures how slowly news is priced in; top-ranked high-delay stocks are neglected and earn the delay premium."},
+        {"name": "DELAY_INDEX_CORR120", "expression": "ts_corr((returns - mkt_ret), delay(index_ret, 1), 120)", "mechanism": "Correlation of today's excess return with yesterday's benchmark return captures lagged catch-up to large-cap moves; top stocks still absorbing index news should continue to drift with it."},
+        {"name": "EXRET_AUTOCORR120_NEG", "expression": "-(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120))", "mechanism": "Negated lag-1 autocorrelation of excess returns over 120 days ranks highest stocks whose daily moves overshoot and reverse, i.e. liquid, efficiently traded names that are not dominated by momentum-chasing herds."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Path efficiency at the quarterly scale: a 60-day move achieved with little back-and-forth (high efficiency ratio) reflects informed, persistent demand, whereas the same move through choppy noise is driven by noise traders and fades.",
+      "reason": "The efficiency ratio divides net displacement by total path length, which mixes momentum and volatility nonlinearly in a way Alpha158's separate momentum and volatility features cannot reconstruct linearly.",
+      "factors": [
+        {"name": "EFF_RATIO60", "expression": "((close - delay(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + (0.0001 * close)))", "mechanism": "Net 60-day price change over the sum of absolute daily changes ranks highest stocks with smooth, efficient up-trends, which reflect persistent informed demand and should continue."},
+        {"name": "EXRET_EFF_RATIO120", "expression": "(ts_sum((returns - mkt_ret), 120) / (ts_sum(abs((returns - mkt_ret)), 120) + 1e-06))", "mechanism": "The same efficiency idea on 120-day excess returns removes the market path, so top stocks outperform the pool steadily rather than through a few noisy bursts and should keep outperforming."},
+        {"name": "SIGNED_TREND_R2_60", "expression": "(sign(ts_slope(close, 60)) * ts_rsquare(close, 60))", "mechanism": "The R-squared of a 60-day linear trend signed by its slope measures how cleanly the price trends; top stocks have orderly up-trends that are less likely to reverse than noisy ones."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of return co-movement with the market, commonality in trading activity matters: stocks whose turnover and range surge with market-wide euphoria (broad breadth, large market moves) are held by herding retail flow and are overpriced, while stocks whose activity is idiosyncratic are fairly priced.",
+      "reason": "Attention commonality uses traded value and range against market breadth and absolute market moves, different fields from return betas, and identifies crowded retail exposure that should reverse.",
+      "factors": [
+        {"name": "DV_BREADTH_CORR120_NEG", "expression": "-(ts_corr((dollar_volume / (ts_mean(dollar_volume, 20) + 1)), mkt_breadth, 120))", "mechanism": "Negated correlation of abnormal traded value with market breadth ranks highest stocks whose trading does not swell on broad rallies, i.e. free of herding flow that inflates and then deflates prices."},
+        {"name": "DV_MKTABS_CORR120_NEG", "expression": "-(ts_corr((dollar_volume / (ts_mean(dollar_volume, 60) + 1)), abs(mkt_ret), 120))", "mechanism": "Negated correlation of abnormal traded value with the size of market moves ranks highest stocks whose activity is driven by their own news rather than market-wide sentiment shocks, which should be less overpriced."},
+        {"name": "RANGE_INDEXABS_CORR120", "expression": "ts_corr(((high - low) / close), abs(index_ret), 120)", "mechanism": "Correlation of the daily range with large-cap index move size measures whether a stock's risk is systematic; top stocks have risk tied to the broad market rather than idiosyncratic speculation and earn the systematic premium."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of the stock's own volume events, market-breadth extremes are events: how a stock behaves on panic days (almost everything falling) and euphoric days (almost everything rising) reveals whether its holders are committed or speculative.",
+      "reason": "Breadth extremes are a different market field from mkt_ret thresholds and isolate sentiment days; stocks that hold up in panics have committed holders and those that lag in euphoria are not overbought, both of which predict higher returns.",
+      "factors": [
+        {"name": "PANIC_DAY_EXRET120", "expression": "ts_sum(where((mkt_breadth < 0.25), (returns - mkt_ret), 0), 120)", "mechanism": "Sums excess returns on days when fewer than a quarter of stocks rose; top stocks held up in panics, showing committed demand that should carry forward."},
+        {"name": "EUPHORIA_DAY_EXRET120_NEG", "expression": "-(ts_sum(where((mkt_breadth > 0.75), (returns - mkt_ret), 0), 120))", "mechanism": "Negated excess return on broad-rally days ranks highest stocks that did not chase euphoric sessions, so they carry no sentiment-driven overpricing to unwind."},
+        {"name": "BREADTH_DEFENSIVENESS120", "expression": "(ts_mean(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 120) - ts_mean(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 120))", "mechanism": "Panic-day minus euphoria-day excess return measures sentiment-asymmetric behaviour; top stocks are defensive in fear and calm in greed, a low-sentiment-beta profile that should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N35", "second_parent": "",
+      "hypothesis": "Frog-in-the-pan: information that arrives continuously in many small steps is under-reacted to, while the same return from a few big days is fully priced; momentum built from a high share of small same-direction days continues.",
+      "reason": "Information discreteness uses the count of up versus down excess-return days relative to the return sign, a counting statistic not present in Alpha158 magnitude features or the library's correlation measures.",
+      "factors": [
+        {"name": "FROG_CONT60", "expression": "(sign(ts_sum((returns - mkt_ret), 60)) * (ts_mean((returns > mkt_ret), 60) - ts_mean((returns < mkt_ret), 60)))", "mechanism": "Signs the excess-day balance by the 60-day excess-return direction, so top stocks gained through many small outperforming days (continuous information) that investors under-react to."},
+        {"name": "CONT_MOM120", "expression": "(rank(ts_sum((returns - mkt_ret), 120)) * rank(ts_mean(sign((returns - mkt_ret)), 120)))", "mechanism": "Rank product of 120-day excess return and the share of outperforming days ranks highest stocks whose outperformance is both large and broadly spread across days, the continuous momentum that persists."},
+        {"name": "MEDIAN_EXRET120", "expression": "ts_median((returns - mkt_ret), 120)", "mechanism": "The median daily excess return over 120 days ignores jump days and measures the typical day's drift; top stocks outperform on ordinary days, a steady flow of news that should continue."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N53",
+      "hypothesis": "Long-run reversal is strongest when attention has collapsed: annual losers whose trading has dried up are neglected and oversold and rebound, while annual-scale attention shocks mark speculative episodes whose price level fades.",
+      "reason": "Combines the working long-run reversal of N53 with volume-event information measured on an annual baseline, a time scale beyond the 60-day volume features in Alpha158 and the library.",
+      "factors": [
+        {"name": "LONGLOSER_X_NEGLECT", "expression": "(rank(-((delay(close, 20) / delay(close, 250)) - 1)) * rank((ts_mean(dollar_volume, 250) / (ts_mean(dollar_volume, 20) + 1))))", "mechanism": "Rank product of long-run losses (skipping a month) and the drop in traded value versus the annual norm puts on top neglected annual losers whose selling has exhausted, which should rebound."},
+        {"name": "SPIKE_COUNT250_NEG", "expression": "-(ts_sum((volume > (3 * ts_mean(volume, 250))), 250))", "mechanism": "Negated count of days with volume above three times the annual average ranks highest stocks without repeated speculative attention bursts, avoiding the overpricing that reverses after them."},
+        {"name": "PRICE_VS_SPIKE_PEAK250", "expression": "-((close / (ts_max(where((volume > (2 * ts_mean(volume, 120))), close, 0), 250) + (0.0001 * close))) - 1)", "mechanism": "Measures how far the price sits below the highest price reached on an attention-spike day in the past year, negated, so top stocks are far below their hype peak and are positioned for long-run reversal."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N35", "second_parent": "N19",
+      "hypothesis": "Overnight and intraday legs couple to the market differently: stocks whose overnight gaps are driven by market news but whose daytime trading is idiosyncratic are priced by informed overnight flow, while stocks whose gap behaviour is decoupling from the market are being repriced by stock-specific news.",
+      "reason": "Measures market co-movement (the working N35 ingredient) separately on the overnight leg (the N19 ingredient), information hidden in close-to-close correlations used by the library.",
+      "factors": [
+        {"name": "GAP_MKT_CORR60", "expression": "ts_corr(((open - delay(close, 1)) / close), mkt_ret, 60)", "mechanism": "Correlation of overnight gaps with the same day's pool return measures how much a stock's opening repricing is market-driven; top stocks are priced through systematic news rather than overnight retail speculation and earn the systematic premium."},
+        {"name": "GAP_CORR_DECOUPLE20_120", "expression": "(ts_corr(((open - delay(close, 1)) / close), mkt_ret, 20) - ts_corr(((open - delay(close, 1)) / close), mkt_ret, 120))", "mechanism": "A rise in recent gap co-movement versus its half-year norm ranks highest stocks re-joining market-driven pricing after an idiosyncratic episode, which, like CORR_DECOUPLE, should precede outperformance."},
+        {"name": "GAP_SHARE_EXRET_CORR60_NEG", "expression": "-(ts_corr(((open - delay(close, 1)) / close), (returns - mkt_ret), 60))", "mechanism": "Negated correlation of gaps with the day's excess return ranks highest stocks whose outperformance is not made overnight, avoiding the overnight-sentiment premium that reverses during trading."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N40",
+      "hypothesis": "Volume-confirmed extremes scaled by normal risk carry the long side in capitulation: a large risk-scaled loss on a volume spike is forced selling that rebounds, while frequent risk-scaled gains on abnormal volume are lottery chasing.",
+      "reason": "N58 showed risk-scaled spike-day extremes have a long side; moving to the downside and to event counts gives a different structure from SPIKE_DAY_RET60 and LOTTERY_X_ATTENTION20.",
+      "factors": [
+        {"name": "SPIKE_CAPITULATION60", "expression": "-(ts_min(where((volume > (2 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 60) / (ts_std(returns, 120) + 1e-06))", "mechanism": "The worst excess return on a volume-spike day, scaled by normal volatility and negated, puts on top stocks with a recent forced-selling capitulation, whose price pressure should revert."},
+        {"name": "ATTN_JUMP_COUNT120_NEG", "expression": "-(ts_sum(((returns - mkt_ret) > (2 * ts_std((returns - mkt_ret), 120))) * (volume > (1.5 * ts_mean(volume, 60))), 120))", "mechanism": "Negated count of risk-scaled excess-return jumps that come with abnormal volume ranks highest stocks free of repeated lottery-chasing episodes, which avoids their later reversal."},
+        {"name": "MAXRET_PER_ATTENTION20", "expression": "(ts_max(returns, 20) / ((ts_max(volume, 20) / (ts_mean(volume, 120) + 1)) + 1))", "mechanism": "The largest recent gain divided by the size of the accompanying attention surge ranks highest gains achieved without crowding, i.e. information-driven moves that continue rather than lottery spikes that reverse."}
+      ]
+    }
+  ]
+}
