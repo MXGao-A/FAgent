@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "limit-up closes negative in all years, strongest after high recent return and in rising markets",
+      "mechanism": "A stock that trades up to its limit intraday but fails to close there (a 'broken' limit) shows that limit-chasing retail demand was met by large holders selling into it. The chasers who bought near the limit are left with losses, and the overhang of informed supply keeps pushing the price down for days. Unlike a sealed limit-up, the failed attempt is a clear sign of distribution that the model's features do not see.",
+      "direction": "stocks without recent failed limit-up attempts or long upper shadows on near-limit days do better; stocks with broken limits do worse",
+      "factors": [
+        {"name": "BROKEN_LIMIT_COUNT", "expression": "-(ts_sum(((high / delay(close, 1)) > 1.095) * (1 - limit_up), 20))", "how": "Counts days in the last month on which the intraday high reached the limit but the close did not, and expects them to underperform."},
+        {"name": "NEAR_LIMIT_FADE", "expression": "-(ts_sum(((high / delay(close, 1)) > 1.07) * log((high / close)), 20))", "how": "Sums the size of the fade from the high on days the stock came close to the limit, measuring how much chasing demand was absorbed by sellers."},
+        {"name": "BROKEN_LIMIT_HOTMKT", "expression": "-((ts_sum(((high / delay(close, 1)) > 1.095) * (1 - limit_up), 60) * ts_mean(mkt_breadth, 10)))", "how": "Scales the failed-limit count by recent market breadth, testing that the overhang matters most when retail chasing is widespread."}
+      ]},
+    {"id": "H2", "addresses": "daily range 20-day mean negative in Y1, Y3, Y4 and across liquidity and return groups",
+      "mechanism": "A long upper shadow means retail buyers pushed the price up during the session and informed holders sold into the rally, so supply sits just above the price. A long lower shadow means dips were bought by patient buyers. The model sees the whole range but not whether it came from rejected rallies or defended dips, and the persistent supply above the price makes stocks with repeated upper shadows lag.",
+      "direction": "stocks with short upper shadows and long lower shadows over the past month do better",
+      "factors": [
+        {"name": "UPPER_SHADOW_20", "expression": "-(ts_mean(log((high / max(open, close))), 20))", "how": "Averages the log upper shadow over 20 days and expects stocks with persistent rejected rallies to underperform."},
+        {"name": "SHADOW_ASYM_20", "expression": "-((ts_mean(log((high / max(open, close))), 20) - ts_mean(log((min(open, close) / low)), 20)))", "how": "Takes upper minus lower shadow, separating selling into strength from buying on weakness at a fixed range."},
+        {"name": "UPPER_SHADOW_WINNERS", "expression": "-((rank(ts_mean(log((high / max(open, close))), 20)) * rank(ts_sum(returns, 20))))", "how": "Concentrates the test on recent winners, where distribution into rallies by informed holders should be strongest."}
+      ]},
+    {"id": "H3", "addresses": "volatility relative to pool and daily range most negative among low recent return stocks (-0.021, -0.022) and low liquidity stocks",
+      "mechanism": "After a stock falls, retail bottom-fishers treat a volatile loser as a cheap lottery ticket and buy it, while short-sale constraints stop arbitrageurs from leaning against them. Volatile losers therefore stay overpriced and keep drifting down, while the same volatility in a winner is not mispriced. An unconditional volatility feature cannot express that the penalty only exists in losers.",
+      "direction": "recent losers with low idiosyncratic volatility, range and maximum daily gain do better than volatile losers",
+      "factors": [
+        {"name": "IVOL_LOSER", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) * rank(-(ts_sum((returns - mkt_ret), 20)))))", "how": "Interacts market-relative volatility with the size of the market-relative decline, so only volatile losers score badly."},
+        {"name": "RANGE_LOSER", "expression": "-((rank(ts_mean(log((high / low)), 20)) * rank(-(ts_sum(returns, 60)))))", "how": "Uses intraday range and a longer three-month loss to test the same lottery demand with a different volatility measure and horizon."},
+        {"name": "MAX_LOSER", "expression": "-((rank(ts_max((returns - mkt_ret), 20)) * rank(-(ts_sum((returns - mkt_ret), 20)))))", "how": "Uses the largest single-day market-relative gain, the lottery feature retail buyers chase, within recent losers."}
+      ]},
+    {"id": "H4", "addresses": "correlation with the pool positive in Y1, Y3, Y4; extends the downside co-movement idea of S2_01_01 to asymmetric risk",
+      "mechanism": "Institutional investors with drawdown limits dislike stocks that fall hard when the market falls but do not keep up when it rises, and demand a premium to hold them. Retail investors ignore this asymmetry and price stocks by total volatility. The model sees symmetric betas and correlations but not the asymmetry between down-market and up-market sensitivity, or co-skewness with market swings.",
+      "direction": "stocks with high downside relative to upside market sensitivity, and negative co-skewness, do better",
+      "factors": [
+        {"name": "DOWN_MINUS_UP_CORR", "expression": "(ts_corr(where((mkt_ret < 0), returns, 0), where((mkt_ret < 0), mkt_ret, 0), 120) - ts_corr(where((mkt_ret > 0), returns, 0), where((mkt_ret > 0), mkt_ret, 0), 120))", "how": "Compares correlation with the market on down days with that on up days over half a year."},
+        {"name": "DOWN_MINUS_UP_BETA", "expression": "((ts_cov(returns, min(mkt_ret, 0), 120) / ts_std(min(mkt_ret, 0), 120)) - (ts_cov(returns, max(mkt_ret, 0), 120) / ts_std(max(mkt_ret, 0), 120)))", "how": "Uses covariance with the negative and positive parts of the market return, so magnitude as well as co-movement enters."},
+        {"name": "NEG_COSKEW", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 120))", "how": "Measures co-skewness, whether the stock's relative return falls when the market makes large moves of either sign, which risk-averse holders should be paid for."}
+      ]},
+    {"id": "H5", "addresses": "return from 120 to 20 days ago and 20-day return: negative in Y1, positive Y2-Y4, and +0.013 after falling vs -0.002 after rising markets",
+      "mechanism": "After market declines, institutions keep their high-conviction winners and dump weak names, so relative winners continue. After market rallies, retail money rotates into beaten-down junk, which produces momentum crashes. The sign of intermediate momentum therefore depends on the recent market state, and the unconditional model averages it away.",
+      "direction": "intermediate-horizon relative winners after market declines, and relative losers after strong market rallies",
+      "factors": [
+        {"name": "MOM_X_MKT20", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * -(ts_sum(mkt_ret, 20)))", "how": "Multiplies the centered rank of skip-month relative momentum by minus the last month's market return, so momentum gets a positive weight only after declines."},
+        {"name": "MOM_X_BREADTH", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (0.5 - ts_mean(mkt_breadth, 20)))", "how": "Uses market breadth instead of return as the state variable, capturing broad retail rallies rather than index moves."},
+        {"name": "MOM_X_MKT60", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * -(ts_sum(mkt_ret, 60)))", "how": "Uses a three-month market state, testing whether the rotation effect is a slower regime rather than a short swing."}
+      ]},
+    {"id": "H6", "addresses": "new (traded value effect switches sign across years; liquidity-dependent errors)",
+      "mechanism": "When a stock's liquidity suddenly dries up, holders who need to trade must accept price concessions, and the stock is temporarily depressed. Illiquid names are also sold first in market stress (flight to liquidity) and recover when stress eases. The model sees turnover levels but not price impact per unit traded relative to the stock's own history, or how it interacts with the market state.",
+      "direction": "stocks whose price impact has risen relative to their own history, and illiquid stocks after market declines, do better",
+      "factors": [
+        {"name": "AMIHUD_SHOCK", "expression": "log((ts_mean((abs(returns) / dollar_volume), 20) / ts_mean((abs(returns) / dollar_volume), 120)))", "how": "Compares recent Amihud illiquidity with its half-year level to detect a liquidity shock that carries a premium."},
+        {"name": "AMIHUD_X_MKT", "expression": "((rank(ts_mean((abs(returns) / dollar_volume), 20)) - 0.5) * -(ts_sum(mkt_ret, 20)))", "how": "Gives illiquid stocks a positive weight after market declines (flight-to-liquidity recovery) and a negative weight after rallies."},
+        {"name": "AMIHUD_X_BREADTH", "expression": "((rank(ts_mean((abs(returns) / dollar_volume), 60)) - 0.5) * (0.5 - ts_mean(mkt_breadth, 10)))", "how": "Uses a slower illiquidity measure and breadth as the stress indicator."}
+      ]},
+    {"id": "H7", "addresses": "overnight gap 20-day mean positive in Y2-Y4 and in high liquidity stocks; intraday return mean negative in Y1, Y4",
+      "mechanism": "In liquid, institutionally held stocks, overnight and call-auction returns carry orders from informed institutions, while intraday moves reflect retail flow that pushes against them. The difference between cumulative overnight and intraday returns (a tug of war) reveals persistent institutional demand, which keeps paying off. S2_01_06 captures only the daily correlation of the two legs, not their cumulative imbalance.",
+      "direction": "stocks with high overnight relative to intraday returns, especially liquid ones",
+      "factors": [
+        {"name": "TUG_OF_WAR_60", "expression": "(ts_mean(log((open / delay(close, 1))), 60) - ts_mean(log((close / open)), 60))", "how": "Measures the cumulative imbalance between overnight and intraday returns over three months."},
+        {"name": "OVERNIGHT_X_LIQ", "expression": "(rank(ts_mean(dollar_volume, 60)) * rank(ts_mean(log((open / delay(close, 1))), 20)))", "how": "Concentrates overnight drift in liquid stocks, where the overnight leg is driven by institutions."},
+        {"name": "OVERNIGHT_CONSIST", "expression": "ts_mean(sign((log((open / delay(close, 1))) - log((close / open)))), 40)", "how": "Counts how often the overnight leg beats the intraday leg, a robust frequency version that ignores outlier days."}
+      ]},
+    {"id": "H8", "addresses": "return from 120 to 20 days ago positive in Y2-Y4 and in high liquidity; volume / 60-day average mixed",
+      "mechanism": "Relative winners that rose on quiet, normal turnover are neglected names where information diffuses slowly, so they keep drifting up. Winners whose turnover has surged relative to their own history are glamour stocks crowded by retail attention, and they reverse. The model sees momentum and short volume ratios but not momentum conditioned on long-horizon abnormal turnover.",
+      "direction": "relative winners with low abnormal turnover, and relative losers with high abnormal turnover",
+      "factors": [
+        {"name": "MOM_LOWTURN", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (0.5 - rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250)))))", "how": "Interacts skip-month relative momentum with recent turnover relative to its annual level."},
+        {"name": "MOM60_LOWTURN", "expression": "((rank(ts_sum((returns - mkt_ret), 60)) - 0.5) * (0.5 - rank((ts_mean(dollar_volume, 60) / ts_mean(dollar_volume, 250)))))", "how": "Uses the turnover during the same three months in which the momentum was earned."},
+        {"name": "TREND_LOWTURN", "expression": "((rank(ts_slope(log(close), 60)) - 0.5) * (0.5 - rank((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 120)))))", "how": "Replaces cumulative return with the fitted price trend and uses a short attention spike, testing the same quiet-versus-crowded distinction."}
+      ]},
+    {"id": "H9", "addresses": "1-day and 5-day return effects with opposite signs in low (+0.010) and high (-0.012) liquidity stocks",
+      "mechanism": "Some stocks incorporate their own news gradually, so their idiosyncratic returns are positively autocorrelated, while in others short moves are liquidity demand that market makers absorb and that reverses. The model applies one short-term reversal pattern to all stocks. A stock's own historical return autocorrelation tells whether its latest move should continue or reverse.",
+      "direction": "recent relative winners among stocks with positive own return autocorrelation, and recent relative losers among stocks with negative autocorrelation",
+      "factors": [
+        {"name": "AUTOCORR_X_MOVE5", "expression": "(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 60) * ts_sum((returns - mkt_ret), 5))", "how": "Signs the last week's relative return by the stock's own first-order autocorrelation of relative returns."},
+        {"name": "AUTOCORR_X_MOVE1", "expression": "(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120) * (returns - mkt_ret))", "how": "Uses a longer estimate and only the latest day's relative move, the horizon where liquidity reversal is strongest."},
+        {"name": "VARRATIO_X_MOVE5", "expression": "(((ts_std(ts_sum((returns - mkt_ret), 5), 120) / (ts_std((returns - mkt_ret), 120) * 2.236)) - 1) * ts_sum((returns - mkt_ret), 5))", "how": "Uses the 5-day variance ratio, which captures autocorrelation at all lags up to a week, to sign the weekly move."}
+      ]},
+    {"id": "H10", "addresses": "new (post-event drift; 120-20 day return positive in Y2-Y4)",
+      "mechanism": "Earnings releases and corporate news show up as days with abnormal volume or large opening gaps, and investors with limited attention underreact to them, so prices drift in the direction of the event for weeks. Returns on ordinary days are mostly noise. The model sees total momentum but cannot separate event-day returns, which carry information, from the rest.",
+      "direction": "stocks with positive market-relative returns on recent high-volume or large-gap event days",
+      "factors": [
+        {"name": "EVENT_VOL_DRIFT", "expression": "ts_sum(where((dollar_volume > (2 * ts_mean(dollar_volume, 60))), (returns - mkt_ret), 0), 60)", "how": "Sums market-relative returns only on days whose traded value is more than twice its three-month average."},
+        {"name": "EVENT_GAP_DRIFT", "expression": "ts_sum(where((dollar_volume > (2 * ts_mean(dollar_volume, 60))), log((open / delay(close, 1))), 0), 60)", "how": "Uses only the opening gap on abnormal-volume days, the part of the reaction set by overnight news."},
+        {"name": "BIG_GAP_DRIFT", "expression": "ts_sum(where((abs(log((open / delay(close, 1)))) > 0.03), (returns - mkt_ret), 0), 60)", "how": "Defines events by large overnight gaps instead of volume and sums the relative return on those days."}
+      ]}
+  ]
+}
