@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N121", "note": "Capital-gains overhang flips in 2020 at 120 and 250 days. The cost-basis shift is positive every year (0.009-0.028) but redundant with the momentum features. VWAP cost basis repeats trend, so prune."},
+    {"node": "N122", "note": "Variance ratios on raw and excess returns flip or are near zero (<0.005). Multi-day autocorrelation measured through variance ratios has no stable signal, so prune."},
+    {"node": "N123", "note": "The excess hit rate and the clipped excess momentum are strong raw (0.026-0.040) but redundant, and their residual flips in 2020-2021. Information discreteness is already in the momentum features. The sign-interaction form flips."},
+    {"node": "N124", "note": "The quiet-day excess return is redundant, the quiet-minus-loud form keeps its sign but is weak (0.0106), and the quiet-day rank flips. Splitting returns by volume regime does not add a stable long signal."},
+    {"node": "N125", "note": "Annual dollar-volume seasonality flips. The quarterly 52-day volume recurrence keeps its sign but is weak (0.0142, with 2020 near zero). Attention-event recurrence is a borderline ingredient only."},
+    {"node": "N126", "note": "Long-run growth in traded value flips. Turnover growth is negative every year but weak (0.0106). Investor-recognition trends are not a carrier, so prune."},
+    {"node": "N127", "note": "The ratio of range to close-to-close volatility flips. The range-to-excess-volatility form is positive in 2019-2020 but near zero in 2021 (0.0146). There is a borderline intraday-noise ingredient, but it is concentrated in two years."},
+    {"node": "N128", "note": "The seasonal hit rate (0.0127) and the seasonal median excess return (0.0148) keep their sign every year but stay just under the bar, and the top-half share is empty. The median carrier is the most robust seasonal carrier other than the ts_sum one and is worth crossing."},
+    {"node": "N129", "note": "Quiet-day momentum and the low-volume winner are strong raw (0.017-0.035) but redundant with momentum. One form was invalid because its look-back was over 252 days. Volume-conditioned momentum adds nothing beyond MOM_250_20."},
+    {"node": "N130", "note": "Seasonal volatility and range expectations are positive every year but weak (0.006-0.009). Seasonal excess scaled by volatility is stable (0.0137) but under the bar, which shows that volatility scaling helps seasonal carriers only slightly."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Stocks differ in their loading on the spread between the cap-weighted benchmark and the equal-weighted pool (the large-cap/core-asset style). A persistent style tilt captures institutional flow toward index heavyweights, which no price-volume feature measures directly.",
+      "reason": "Institutional and northbound flows into core assets arrive gradually. Stocks that co-move with the index-minus-pool spread keep receiving those flows, and per-stock price features do not see this market-relative style exposure.",
+      "factors": [
+        {"name": "IDX_TILT_CORR120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "This correlates a stock's excess return with the index-minus-pool spread, so the top-ranked stocks are the ones that move with core-asset flows, which tend to persist and lift them further."},
+        {"name": "IDX_TILT_BETA240", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 240) / ((ts_std((index_ret - mkt_ret), 240) * ts_std((index_ret - mkt_ret), 240)) + 1e-08))", "mechanism": "This is the one-year beta of the excess return on the style spread. A high beta means a structural heavyweight tilt that collects persistent institutional demand."},
+        {"name": "IDX_LAG_DAY_EXCESS120", "expression": "ts_mean(where((index_ret < mkt_ret), (returns - mkt_ret), 0), 120)", "mechanism": "This averages excess returns on days when the heavyweights lag the pool. Stocks that still beat the pool on those days have demand that does not depend on style, and that demand persists."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The serial correlation of a stock's own market-relative daily returns measures whether its price impact is transient (negative autocorrelation, liquidity-provision rebounds) or slowly absorbed (positive). Interacted with the latest move, it predicts the next move.",
+      "reason": "Alpha158 measures levels and windows of returns but not their lag-1 dependence structure. Stocks whose excess moves reliably revert after a drop offer a predictable rebound.",
+      "factors": [
+        {"name": "EXCESS_AC1_120", "expression": "ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120)", "mechanism": "This is the lag-1 autocorrelation of excess returns. Its predictive sign separates noisy, reverting names from names that absorb information smoothly, and the smooth names drift steadily."},
+        {"name": "EXCESS_AC5_240", "expression": "ts_corr(ts_mean((returns - mkt_ret), 5), delay(ts_mean((returns - mkt_ret), 5), 5), 240)", "mechanism": "This is the weekly-scale autocorrelation of excess returns over a year. Stocks whose weekly excess moves continue keep drifting, so the top ranks hold names that are still in a slow move."},
+        {"name": "AC_COND_REVERSAL", "expression": "(-1 * (ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120) * ts_mean((returns - mkt_ret), 3)))", "mechanism": "This multiplies the stock's own autocorrelation by its 3-day excess move to forecast the next move, so the top-ranked names are recent losers with reverting dynamics, or recent winners with persistent dynamics."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Days when the benchmark and market breadth diverge (the index rises on narrow breadth, or falls while most stocks rise) show which stocks the marginal investor really wants. Excess returns earned on divergence days reveal hidden demand.",
+      "reason": "Divergence days carry style rotation and flow information that is absent on normal days. A stock that outperforms during them shows demand that is robust to the rotation, and Alpha158, which ignores market state, cannot see it.",
+      "factors": [
+        {"name": "NARROW_RALLY_EXCESS120", "expression": "ts_mean(where(((index_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 120)", "mechanism": "This averages excess returns on days when the index rises but most stocks fall. Stocks that lead those narrow rallies are the focus of concentrated buying, which persists."},
+        {"name": "BROAD_DIP_EXCESS120", "expression": "ts_mean(where(((index_ret < 0) * (mkt_breadth > 0.5)), (returns - mkt_ret), 0), 120)", "mechanism": "This averages excess returns on days when the index falls while breadth is positive. Stocks that outperform when heavyweights are being sold have demand outside the index trade."},
+        {"name": "DIVERGENCE_EXCESS250", "expression": "ts_mean(where((((index_ret > 0) * (mkt_breadth < 0.5)) + ((index_ret < 0) * (mkt_breadth > 0.5))), (returns - mkt_ret), 0), 250)", "mechanism": "This pools all divergence days over one year to measure, more robustly, how well a stock does when market leadership is contested. The top ranks are stocks with persistent idiosyncratic demand."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The lead-lag link between abnormal volume and the next day's market-relative return measures whether a stock's volume carries informed order flow (volume leads gains) or attention chasing (gains lead volume).",
+      "reason": "Alpha158 measures contemporaneous price-volume correlation, not its lagged direction. Stocks whose volume precedes positive excess returns have informed buyers whose information is not yet in the price.",
+      "factors": [
+        {"name": "VOL_LEADS_RET120", "expression": "ts_corr(delay((volume / ts_mean(volume, 20)), 1), (returns - mkt_ret), 120)", "mechanism": "This correlates yesterday's abnormal volume with today's excess return. A high value means volume spikes are informed accumulation, so the stock's informed flow keeps pushing it up."},
+        {"name": "RET_LEADS_VOL120", "expression": "ts_corr(delay((returns - mkt_ret), 1), (volume / ts_mean(volume, 20)), 120)", "mechanism": "This measures whether gains attract next-day volume (retail attention chasing). The predictive sign is expected to favour stocks whose gains do not draw crowds, which avoids overpricing."},
+        {"name": "DV_RANK_LEAD120", "expression": "ts_corr(delay(delta(rank(dollar_volume), 1), 1), rank(returns), 120)", "mechanism": "This is the cross-sectional version: whether a rise in a stock's liquidity standing precedes a high return rank. Stocks where it does are tracked by informed traders."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of return recurrence, recurring weekly attention and activity cycles (volume, range and liquidity standing on the same weekday as the target day) predict how liquid and volatile the target day will be, which affects prices.",
+      "reason": "Weekly institutional rebalancing and retail habits make activity recur on the same weekday. A predictable activity surge on the target day brings price pressure that is independent of past returns.",
+      "factors": [
+        {"name": "WEEKDAY_VOL_SEASON", "expression": "((((delay(volume, 3) + delay(volume, 8)) + delay(volume, 13)) + delay(volume, 18)) / ((ts_mean(volume, 20) * 4) + 1))", "mechanism": "This measures volume on the target weekday in the past four weeks relative to normal volume. A high value predicts a recurring attention surge on the target day, whose sign the model can exploit."},
+        {"name": "WEEKDAY_RANGE_SEASON", "expression": "((((delay(((high - low) / close), 3) + delay(((high - low) / close), 8)) + delay(((high - low) / close), 13)) + delay(((high - low) / close), 18)) / ((ts_mean(((high - low) / close), 60) * 4) + 0.0001))", "mechanism": "This is the recurring weekday range relative to the 60-day norm. It flags stocks whose target weekday is systematically calm or wild, and calm recurring days favour steady gains."},
+        {"name": "WEEKDAY_DVRANK_SEASON", "expression": "(((((delay(rank(dollar_volume), 3) + delay(rank(dollar_volume), 8)) + delay(rank(dollar_volume), 13)) + delay(rank(dollar_volume), 18)) / 4) - ts_mean(rank(dollar_volume), 60))", "mechanism": "This measures how much the stock's liquidity standing rises on the target weekday compared with its average. Recurring weekly flow into a stock brings price pressure on that day."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of how persistent volume is, where the volume trades within the day's range matters: volume-weighted close location (money flow) separates accumulation (closes near highs on heavy volume) from distribution.",
+      "reason": "Alpha158 uses single-day candle shape without volume weighting. Sustained heavy-volume closes near the high show institutional accumulation that has not finished, which supports future gains.",
+      "factors": [
+        {"name": "CMF60", "expression": "(ts_sum(((((close - low) - (high - close)) / ((high - low) + 0.0001)) * volume), 60) / (ts_sum(volume, 60) + 1))", "mechanism": "This is the Chaikin money flow over 60 days. Stocks whose heavy-volume days close near the high are being accumulated, and the ongoing buying lifts them."},
+        {"name": "CMF_MINUS_CLV120", "expression": "((ts_sum(((((close - low) - (high - close)) / ((high - low) + 0.0001)) * volume), 120) / (ts_sum(volume, 120) + 1)) - ts_mean((((close - low) - (high - close)) / ((high - low) + 0.0001)), 120))", "mechanism": "This isolates the volume-weighting premium: closes near the high that come specifically on heavy days. That marks informed accumulation rather than plain candle shape."},
+        {"name": "CLOSE_LOC_VOL_CORR120", "expression": "ts_corr(((close - low) / ((high - low) + 0.0001)), (volume / ts_mean(volume, 20)), 120)", "mechanism": "This correlates close location with abnormal volume. A positive value means volume surges end in strength (buyers absorb supply), which predicts winners."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Instead of the volatility regime, the noise in where the close prints relative to the day's VWAP measures closing-auction pressure and price inefficiency. Persistent close-above-VWAP shows steady late buying, and erratic deviations show a noisy, manipulated close.",
+      "reason": "The close-to-VWAP gap is driven by late-session institutional execution and closing-auction games, which daily-bar volatility features do not separate out.",
+      "factors": [
+        {"name": "CLOSE_VWAP_MEAN120", "expression": "ts_mean(((close / vwap) - 1), 120)", "mechanism": "This is the persistent tendency to close above the day's average price. It reflects steady late-session buying by institutions that are still building positions, which supports future returns."},
+        {"name": "CLOSE_VWAP_STD60", "expression": "ts_std(((close / vwap) - 1), 60)", "mechanism": "This is the dispersion of the close around VWAP. Erratic closes mark noisy, speculative trading, so its predictive sign favours stocks with orderly closes."},
+        {"name": "CLOSE_VWAP_NOISE_SHARE60", "expression": "(ts_mean(abs(((close / vwap) - 1)), 60) / (ts_std(returns, 60) + 0.0001))", "mechanism": "This is the share of daily volatility that comes from the close-to-VWAP deviation. Low-share stocks have price moves driven by fundamental information rather than closing noise."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N33", "second_parent": "N10",
+      "hypothesis": "Consistent cross-sectional outperformance is most informative when it does not come with persistent, crowded trading. Stocks that rank high often while their liquidity standing is unstable, or that win on low-attention days, are underpriced winners.",
+      "reason": "Crowded, steadily traded winners are already priced. Consistency achieved without crowding points to underreaction, and the volume-persistence leg is measured on ranks, which avoids Alpha158 volume ratios.",
+      "factors": [
+        {"name": "HITRATE_MINUS_VRANK_PERSIST120", "expression": "(rank(ts_mean((returns > mkt_ret), 120)) - rank(ts_corr(rank(volume), delay(rank(volume), 1), 120)))", "mechanism": "This combines a high excess hit rate with low persistence of the volume rank, so the top ranks are consistent winners that are not crowded, and they keep outperforming."},
+        {"name": "QUIET_TOPRANK_FREQ120", "expression": "ts_mean(((rank(returns) > 0.5) * (rank(dollar_volume) < delay(rank(dollar_volume), 1))), 120)", "mechanism": "This counts days when a stock ranks in the top half by return while its liquidity standing falls. That is outperformance without attention, which is underreacted to."},
+        {"name": "RANKRET_PERSIST_X_HIT120", "expression": "(ts_corr(rank(returns), delay(rank(returns), 1), 120) * (ts_mean((returns > mkt_ret), 120) - 0.5))", "mechanism": "This multiplies the persistence of the return rank by the sign of consistency, so the top stocks are steady winners whose standing carries over from day to day."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N62", "second_parent": "N9",
+      "hypothesis": "Year-ago seasonal strength, measured robustly with the median excess return, is more reliable for stocks that are now in a calm or compressing volatility regime, where the recurring flow is not swamped by noise.",
+      "reason": "SEASON_MEDIAN_EXCESS228 and the vol-scaled seasonal factor both kept their sign but were just under the bar. Pairing the robust median carrier with volatility calmness should raise the signal-to-noise ratio without reusing the over-used ts_sum carrier.",
+      "factors": [
+        {"name": "SEASON_MED_PER_VOL228", "expression": "(delay(ts_median((returns - mkt_ret), 20), 228) / (ts_std(returns, 60) + 0.005))", "mechanism": "This scales the year-ago median excess return by current volatility, so the top ranks are seasonally strong stocks whose recurring flow will dominate their present noise."},
+        {"name": "SEASON_MED_COMPRESS", "expression": "(rank(delay(ts_median((returns - mkt_ret), 20), 228)) - rank((ts_std(returns, 10) / (ts_std(returns, 120) + 1e-06))))", "mechanism": "This combines seasonal strength with volatility compression, favouring stocks entering their strong season from a calm base. Those stocks tend to break out upward."},
+        {"name": "SEASON_HIT_LOW_IDIO", "expression": "(rank(delay(ts_mean((returns > mkt_ret), 20), 228)) - rank(ts_std((returns - mkt_ret), 120)))", "mechanism": "This combines a year-ago seasonal hit rate with low idiosyncratic volatility, so recurring outperformance is picked among stable names, where it is less likely to be noise."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N62", "second_parent": "N5",
+      "hypothesis": "Seasonal strength measured by the robust year-ago median excess return is confirmed when the stock is also near its 52-week high or ranks high in its own one-year price range. Each leg is stable but weak alone, and they should add up.",
+      "reason": "The seasonal median (0.0148) and 52-week-high proximity (0.0119) both keep their sign but come from different mechanisms (recurring flows and anchoring underreaction), so a rank sum should clear the bar while staying distinct from MOM_250_20 and ANNUAL_SEASON_RANK.",
+      "factors": [
+        {"name": "SEASON_MED_PLUS_52WH", "expression": "(rank(delay(ts_median((returns - mkt_ret), 20), 228)) + rank((close / ts_max(high, 250))))", "mechanism": "The top ranks are stocks entering a seasonally strong window while trading near their annual high, where anchoring makes investors underreact. Both effects point to gains."},
+        {"name": "SEASON_HIT_PLUS_52WH", "expression": "(rank(delay(ts_mean((returns > mkt_ret), 20), 228)) + rank((close / ts_max(high, 250))))", "mechanism": "This uses the seasonal hit rate as the carrier with the 52-week anchor, favouring consistent seasonal winners at their highs, which keep drifting up."},
+        {"name": "SEASON_MED_PLUS_PRICERANK", "expression": "(rank(delay(ts_median((returns - mkt_ret), 20), 228)) + rank(ts_rank(close, 250)))", "mechanism": "This combines the seasonal median with where today's close sits in its one-year distribution, so the top ranks are trend leaders that are also seasonally favoured."}
+      ]
+    }
+  ]
+}
