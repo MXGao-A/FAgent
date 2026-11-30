@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N41", "note": "Gap-up hold and gap-down fill ratios flip sign (2021 negative for both), and gap-conditioned session follow-through is a structural copy of ROC0. How gaps resolve carries no stable premium among CSI 300 names; close the branch."},
+    {"node": "N42", "note": "Listing age, lockup windows and young-stock turnover decay are all weak (|IC| < 0.017) and flip. Index members are mostly seasoned, so age effects are too sparse to use; close the branch."},
+    {"node": "N43", "note": "Synchronicity R2 and idiosyncratic variance share flip. The 20-vs-120-day decoupling is negative in every year (0.02) but redundant against Alpha158 and the library. Return-market co-movement level adds nothing stable."},
+    {"node": "N44", "note": "Capital-gains overhang and cost-basis migration are very strong in 2020 (0.05-0.058) but negative in 2021, the same break as other long-horizon price-level signals. The volume-weighted cost basis is another momentum proxy."},
+    {"node": "N45", "note": "Short-horizon liquidity-provision reversals are weak (quiet reversal 0.0075, loud continuation 0.0146) and the turnover-scaled reversal is redundant with a 2021 flip in residual. One-week reversal is already spanned by Alpha158 ROC/RSV."},
+    {"node": "N46", "note": "Style-divergence days (index vs equal-weight gap) give large 2019 IC (0.05-0.06) but produce NaN in 2020 (too few events) and flip in 2021. The large-cap-style tilt is a regime bet, not a stable stock signal."},
+    {"node": "N47", "note": "Raw and up-market close-vs-VWAP averages flip in 2021, but the 20-vs-120-day change in close-VWAP rank (CLOSE_VWAP_TREND) is negative in every year and was accepted. Recent end-of-day buying pressure relative to its own norm predicts reversal; the change, not the level, is informative."},
+    {"node": "N48", "note": "Last year's same-window range variability flips; seasonal volatility ratio is redundant; seasonal range excess is short-only. Annual seasonality of volatility does not transfer the success of seasonal returns."},
+    {"node": "N49", "note": "Adding volume-market synchronisation to year-scale price rank does not fix the 2021 break (two flips), and the triple combination is redundant. Synchronisation does not condition long-horizon strength."},
+    {"node": "N50", "note": "Last year's same-window relative return on strong-breadth days (SEASONAL_UPBREADTH_REL) was accepted with positive IC, long bp and residual in all three years, the cleanest factor so far. Seasonal volume sync flips and big-day seasonal is weak. Seasonal returns conditioned on broad market participation are the working ingredient."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Returns earned overnight and returns earned during the session come from different clienteles (overnight: institutional and news-driven demand; intraday: retail and arbitrage). Persistent overnight strength over several months marks sustained demand that keeps paying, while intraday-earned gains reverse.",
+      "reason": "The overnight/intraday decomposition at 60-120 days (tug of war) is a documented anomaly and Alpha158 only sees single-day open/close shape, not its long-horizon cumulative split.",
+      "factors": [
+        {"name": "OVERNIGHT_SUM120", "expression": "ts_sum(((open - delay(close, 1)) / delay(close, 1)), 120)", "mechanism": "Cumulates 120 days of overnight returns; stocks with persistent overnight buying reflect steady informed demand that should continue to be rewarded."},
+        {"name": "TUG_OF_WAR60", "expression": "(rank(ts_sum(((open - delay(close, 1)) / delay(close, 1)), 60)) - rank(ts_sum(((close - open) / open), 60)))", "mechanism": "Ranks overnight minus intraday cumulative return over 60 days; top stocks gained overnight without intraday chasing, the clientele split that predicts continuation."},
+        {"name": "OVERNIGHT_RANK_PERSIST120", "expression": "ts_mean(rank(((open - delay(close, 1)) / delay(close, 1))), 120)", "mechanism": "Average cross-sectional rank of the overnight gap over 120 days, robust to outliers; stocks repeatedly opening strong relative to peers have persistent demand."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price impact per unit of traded value (Amihud illiquidity) and its change measure how fragile a stock's price is; a deterioration in liquidity relative to the stock's own year signals withdrawal of liquidity providers and precedes underperformance, while improving liquidity precedes gains.",
+      "reason": "Alpha158 normalises volume by its own averages but never relates absolute returns to traded value, so price impact is outside its span.",
+      "factors": [
+        {"name": "AMIHUD_TREND20_240", "expression": "-((ts_mean((abs(returns) / (dollar_volume + 1)), 20) / (ts_mean((abs(returns) / (dollar_volume + 1)), 240) + 1e-15)))", "mechanism": "Negated ratio of recent to yearly price impact; top stocks have become more liquid than usual, which attracts capital and supports prices."},
+        {"name": "AMIHUD_RANK120", "expression": "rank(ts_mean((abs(returns) / (dollar_volume + 1)), 120))", "mechanism": "Cross-sectional rank of 120-day price impact; less liquid index members earn an illiquidity premium, so top-ranked illiquid names should outperform (sign learned)."},
+        {"name": "IMPACT_ASYM60", "expression": "(rank((ts_sum(where((returns < 0), -(returns), 0), 60) / (ts_sum(where((returns < 0), dollar_volume, 0), 60) + 1))) - rank((ts_sum(where((returns > 0), returns, 0), 60) / (ts_sum(where((returns > 0), dollar_volume, 0), 60) + 1))))", "mechanism": "Down-day impact rank minus up-day impact rank; top stocks fall easily but rise only with heavy buying, i.e. absorbing demand is large, which should recover; sign confirms the direction."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Co-skewness: stocks whose relative return rises when the market makes large moves in either direction act as convexity (volatility) hedges and are priced at a premium, while stocks that underperform in big-move days carry negative co-skewness and earn higher returns.",
+      "reason": "Relative return against |market return| is a market-relative nonlinear exposure that linear momentum, volatility and price-volume correlations in Alpha158 do not represent, and it differs from the accepted volume-|mkt| correlation.",
+      "factors": [
+        {"name": "COSKEW_REL120", "expression": "ts_corr((returns - mkt_ret), abs(mkt_ret), 120)", "mechanism": "Correlation of relative return with absolute market moves over 120 days; ranks stocks by convexity exposure, whose premium is predicted by the coskewness literature."},
+        {"name": "COSKEW_IDX120", "expression": "ts_corr((returns - index_ret), abs(index_ret), 120)", "mechanism": "Same convexity measure relative to the benchmark index; top-ranked stocks by the predictive sign carry the priced tail exposure."},
+        {"name": "BIGMOVE_REL_SHARE250", "expression": "(ts_sum(where((abs(mkt_ret) > 0.015), (returns - mkt_ret), 0), 250) - ts_sum(where((abs(mkt_ret) < 0.005), (returns - mkt_ret), 0), 250))", "mechanism": "Relative return earned on big-move days minus quiet days over a year; separates gains from market-turbulence exposure versus calm drift, with calm-day earners expected to persist."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Whether a stock's market-relative gains were made on heavy or light trading reveals who drove them: gains concentrated on high-value days are informed and institutional, gains on thin days are noise that reverses.",
+      "reason": "Value-weighted minus equal-weighted relative drift over 120 days is a long-horizon volume-return interaction; Alpha158 only uses 5-60 day correlations of price and volume changes, not dollar-weighted idiosyncratic returns.",
+      "factors": [
+        {"name": "DV_WEIGHTED_REL_DRIFT120", "expression": "((ts_sum(((returns - mkt_ret) * dollar_volume), 120) / (ts_sum(dollar_volume, 120) + 1)) - ts_mean((returns - mkt_ret), 120))", "mechanism": "Dollar-weighted minus plain mean relative return; top stocks earned their excess return on heavy days, indicating informed accumulation that continues."},
+        {"name": "DV_WEIGHTED_REL_DRIFT60", "expression": "((ts_sum(((returns - mkt_ret) * volume), 60) / (ts_sum(volume, 60) + 1)) - ts_median((returns - mkt_ret), 60))", "mechanism": "Volume-weighted minus median relative return over 60 days; robust version showing whether heavy-volume days carry the stock's relative gains."},
+        {"name": "HEAVY_DAY_UP_SHARE120", "expression": "(ts_sum(where((returns > mkt_ret), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Share of 120-day traded value that occurred on days the stock beat the pool; high share means money flowed in on outperforming days, a demand signal for future winners."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon price strength, how strongly trading activity responds to the stock's own idiosyncratic price moves measures attention-driven retail participation; stocks whose turnover reacts little to their idiosyncratic moves are held by patient investors and outperform.",
+      "reason": "This uses dollar volume against idiosyncratic absolute returns at 20-60 days, a volume-elasticity dimension unrelated to price level or yearly rank, and different from the library's volume-vs-market sync.",
+      "factors": [
+        {"name": "DV_IDIOMOVE_CORR60", "expression": "-(ts_corr(dollar_volume, abs((returns - mkt_ret)), 60))", "mechanism": "Negated correlation of traded value with idiosyncratic move size; top stocks are not attention-traded, avoiding the retail overpricing that later reverses."},
+        {"name": "DV_UPDOWN_ELASTIC60", "expression": "(ts_corr(dollar_volume, where((returns < mkt_ret), (mkt_ret - returns), 0), 60) - ts_corr(dollar_volume, where((returns > mkt_ret), (returns - mkt_ret), 0), 60))", "mechanism": "Volume response to relative drops minus response to relative gains; top stocks trade heavily on drops (capitulation absorbed) and lightly on gains (no chasing), a setup for recovery."},
+        {"name": "ATTENTION_ELASTIC_CHANGE", "expression": "(ts_corr(dollar_volume, abs((returns - mkt_ret)), 120) - ts_corr(dollar_volume, abs((returns - mkt_ret)), 20))", "mechanism": "Drop in volume-move elasticity from the 120-day to the 20-day window; top stocks are losing speculative attention, which predicts less overpricing and better returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of long-horizon volume shocks, the participation of a stock in broad market rallies at a one-to-three-month scale shows whether it is held by the marginal buyer of the whole market; stocks that lag on broad-breadth days but hold up on narrow days are being accumulated against the crowd.",
+      "reason": "Breadth-conditioned relative returns at current (non-seasonal) horizons use the mkt_breadth field, which Alpha158 lacks, and the seasonal version was the cleanest accepted factor, suggesting breadth conditioning separates flows.",
+      "factors": [
+        {"name": "NARROW_DAY_REL60", "expression": "(ts_sum(where((mkt_breadth < 0.4), (returns - mkt_ret), 0), 60) / (ts_sum((mkt_breadth < 0.4), 60) + 1))", "mechanism": "Average relative return on weak-breadth days over 60 days; top stocks are bought when most stocks fall, showing determined demand that persists."},
+        {"name": "BREADTH_REL_GAP120", "expression": "(rank(ts_sum(where((mkt_breadth < 0.4), (returns - mkt_ret), 0), 120)) - rank(ts_sum(where((mkt_breadth > 0.6), (returns - mkt_ret), 0), 120)))", "mechanism": "Narrow-day minus broad-day relative return ranks; top stocks earn alpha when the market is weak and lag in beta rallies, an idiosyncratic-demand profile that should continue."},
+        {"name": "BREADTH_SENSITIVITY60", "expression": "-(ts_cov((returns - mkt_ret), mkt_breadth, 60) / (ts_std(mkt_breadth, 60) * ts_std(mkt_breadth, 60) + 1e-06))", "mechanism": "Negated slope of relative return on breadth; top stocks are counter-breadth names whose returns do not depend on broad risk appetite."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N16", "second_parent": "",
+      "hypothesis": "Instead of volume co-moving with market moves, a stock's return sensitivity to the benchmark index versus the equal-weighted pool separates large-cap institutional style exposure from broad-pool exposure; changes in that relative loading mark style rotation into the stock.",
+      "reason": "Uses return-based betas to two different market aggregates over 60-250 days and their change, a market-relative dimension that Alpha158 cannot form because it has no market fields.",
+      "factors": [
+        {"name": "INDEX_VS_POOL_BETA_CHG", "expression": "((ts_cov(returns, index_ret, 60) / (ts_std(index_ret, 60) * ts_std(index_ret, 60) + 1e-08)) - (ts_cov(returns, index_ret, 250) / (ts_std(index_ret, 250) * ts_std(index_ret, 250) + 1e-08)))", "mechanism": "Rise in index beta from the year to the last quarter; top stocks are being pulled into the index-tracking flow, which brings persistent passive and institutional demand."},
+        {"name": "INDEX_POOL_CORR_GAP120", "expression": "(ts_corr(returns, index_ret, 120) - ts_corr(returns, mkt_ret, 120))", "mechanism": "How much more a stock tracks the cap-weighted index than the equal-weighted pool; top stocks behave like index heavyweights, favoured by institutional flows."},
+        {"name": "DOWN_BETA_GAP250", "expression": "(ts_corr(where((mkt_ret < 0), returns, 0), where((mkt_ret < 0), mkt_ret, 0), 250) - ts_corr(where((mkt_ret > 0), returns, 0), where((mkt_ret > 0), mkt_ret, 0), 250))", "mechanism": "Downside minus upside market correlation over a year; stocks with high downside co-movement carry priced crash risk and should earn a premium (sign learned)."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N30", "second_parent": "N47",
+      "hypothesis": "End-of-day buying pressure that occurs on quiet, below-normal-volume days reflects patient accumulation (gradual underreaction), while closing pressure on heavy days is attention-driven and reverses.",
+      "reason": "Combines the quiet-volume conditioning that worked for long-horizon strength with the close-vs-VWAP pressure signal, an interaction not in Alpha158 or in the level-based CLOSE_VWAP_TREND.",
+      "factors": [
+        {"name": "QUIET_CLOSE_PRESSURE60", "expression": "(ts_sum(where((volume < ts_mean(volume, 120)), ((close - vwap) / vwap), 0), 60) - ts_sum(where((volume > ts_mean(volume, 120)), ((close - vwap) / vwap), 0), 60))", "mechanism": "Close-above-VWAP pressure on quiet days minus heavy days; top stocks are marked up quietly rather than in crowded sessions, signalling accumulation that continues."},
+        {"name": "HEAVY_DAY_CLOSE_FADE120", "expression": "-((ts_sum(where((volume > (1.5 * ts_mean(volume, 120))), rank(((close - vwap) / vwap)), 0), 120) / (ts_sum((volume > (1.5 * ts_mean(volume, 120))), 120) + 1)))", "mechanism": "Negated average close-VWAP rank on heavy days; top stocks did not see crowded closing run-ups that later reverse."},
+        {"name": "QUIET_YEAR_VWAP_RANK", "expression": "(rank(ts_rank(vwap, 250)) - rank(ts_mean(where((volume > ts_mean(volume, 60)), ((close - vwap) / vwap), 0), 20)))", "mechanism": "Year-scale VWAP rank minus recent heavy-day closing pressure; top stocks are strong over the year without recent crowded markups."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N29", "second_parent": "N47",
+      "hypothesis": "Intermediate idiosyncratic momentum persists when it was earned during the session's volume-weighted trading rather than through end-of-day markups; momentum built on closing pressure is window-dressing that reverses.",
+      "reason": "Pairs the price-strength ingredient (idiosyncratic momentum, lottery penalty) with the close-VWAP pressure ingredient, aiming at the 2021 momentum break that came from crowded, marked-up winners.",
+      "factors": [
+        {"name": "VWAP_MOM_NO_MARKUP", "expression": "(rank(((delay(vwap, 5) / delay(vwap, 120)) - 1)) - rank(ts_mean(((close - vwap) / vwap), 60)))", "mechanism": "VWAP-based 5-120 day momentum rank minus average closing markup; top stocks rose on volume-weighted prices without end-of-day inflation, a cleaner trend."},
+        {"name": "IDIO_MOM_CLOSE_DISCIPLINE", "expression": "(rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - rank(ts_std(((close - vwap) / vwap), 60)))", "mechanism": "Idiosyncratic 120-20 day momentum rank minus volatility of closing deviation; top stocks have trend without erratic closing auctions, reflecting institutional holding."},
+        {"name": "VWAP_YEAR_POS_MINUS_PRESSURE", "expression": "(rank((vwap / ts_max(vwap, 250))) - rank(ts_sum(((close - vwap) / vwap), 20)))", "mechanism": "Proximity of VWAP to its yearly high minus recent cumulative closing pressure; top stocks are near highs on traded prices, not on marked-up closes."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N16", "second_parent": "N50",
+      "hypothesis": "Annual flow calendars (dividend, earnings, index rebalancing) repeat through how a stock trades in market-wide risk-on episodes: last year's same-window volume and return behaviour on broad-breadth days predicts this year's participation.",
+      "reason": "Combines the accepted seasonal strong-breadth ingredient with market-synchronised activity, using different core subtrees (volume, ranks, weak-breadth) to avoid copying SEASONAL_UPBREADTH_REL.",
+      "factors": [
+        {"name": "SEASONAL_UPBREADTH_VOLSHARE", "expression": "(delay(ts_sum(where((mkt_breadth > 0.6), dollar_volume, 0), 20), 230) / (delay(ts_sum(dollar_volume, 20), 230) + 1))", "mechanism": "Last year's same-window share of traded value on strong-breadth days; top stocks attracted money in broad rallies at this time of year, a recurring flow that should repeat."},
+        {"name": "SEASONAL_UPBREADTH_RANKRET", "expression": "delay(ts_mean(where((mkt_breadth > 0.6), rank(returns), 0.5), 20), 230)", "mechanism": "Last year's average cross-sectional return rank on strong-breadth days in the same window; robust rank version of seasonal broad-rally leadership, expected to recur."},
+        {"name": "SEASONAL_BREADTH_CORR", "expression": "delay(ts_corr((returns - mkt_ret), mkt_breadth, 20), 230)", "mechanism": "Last year's same-window correlation of relative return with breadth; stocks that led when participation widened at this calendar point should lead again."}
+      ]
+    }
+  ]
+}
