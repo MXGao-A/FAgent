@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N151", "note": "Limit-event counts and post-limit-up excess are negative every year but weak (0.003-0.011). The limit-down recency form is near zero. Limit flags are rare inside CSI 300, so they serve only as a conditioning ingredient, not as a carrier."},
+    {"node": "N152", "note": "Coskewness flips (2020 negative), the beta-gap form is too complex (47 nodes), and the crash-day form is invalid because its look-back is 500 days. Systematic skewness gives no valid stable form, so prune."},
+    {"node": "N153", "note": "Max drawdown over 120 days is positive every year (0.010-0.021) but short-only, with a negative long side in 2019. Extreme ordering and depth times recovery are weak. Drawdown shape works for avoiding losers, not for picking winners."},
+    {"node": "N154", "note": "The DV-rank shift is negative every year (0.015-0.023) but short-only, and DV-rank stability is redundant. Attention-share changes mostly flag losers and are already in the volume features."},
+    {"node": "N155", "note": "Stress-regime excess flips, the stress-calm gap is negative every year but weak (0.0107), and the 250-day form is invalid because of nested look-back. Regime-conditioned excess is a borderline ingredient."},
+    {"node": "N156", "note": "Rank slopes of range, DV and absolute return are weak or flip (<0.008). The slope carrier only works on return standing, not on volatility or liquidity standing, so prune."},
+    {"node": "N157", "note": "The up-day DV share flips at 60 days. Its 20-120 shift is negative every year (0.015-0.022) but fully redundant. The directional volume split repeats the price-volume features."},
+    {"node": "N158", "note": "Calm-regime versions of the rank slope are structural copies of RANK_SLOPE120. The low-vol acceleration gate is weak (0.0104). Multiplying or adding a vol term does not create a new factor, so a vol-related ingredient has to enter inside the rank."},
+    {"node": "N159", "note": "Combining the seasonal median with 12-1 momentum gives copies of MOM_250_20, and the trend-position product is near zero. Seasonality and long momentum do not confirm each other, so prune."},
+    {"node": "N160", "note": "The year-ago 40-day standing minus current standing keeps its sign (0.008-0.020) but its residual flips. The rank-combination forms are copies. Seasonal standing against current standing is redundant with reversal features."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight returns (close to next open) and intraday returns (open to close) come from different investor clienteles in A-shares (retail overnight orders versus institutional intraday trading). A persistent tilt toward intraday gains relative to overnight gains marks institutional accumulation.",
+      "reason": "Retail-driven overnight gaps tend to reverse, while intraday drift built by informed traders persists. The daily-bar Alpha158 features mix the two legs and do not separate them over long windows.",
+      "factors": [
+        {"name": "INTRA_MINUS_OVERNIGHT60", "expression": "ts_sum((close - open) / open, 60) - ts_sum((open - delay(close, 1)) / delay(close, 1), 60)", "mechanism": "Sums intraday gains minus overnight gaps over 60 days; stocks at the top gain during trading hours rather than through gaps, which signals informed demand that persists."},
+        {"name": "OVERNIGHT_RANK_MEAN120", "expression": "ts_mean(rank((open - delay(close, 1)) / delay(close, 1)), 120)", "mechanism": "Measures how often the stock's overnight gap ranks high across the index over 120 days; a predictive sign that is negative should put stocks without chronic retail overnight overpricing on top."},
+        {"name": "OVERNIGHT_MKT_CORR60", "expression": "ts_corr((open - delay(close, 1)) / delay(close, 1), mkt_ret, 60)", "mechanism": "Measures whether the stock's overnight gaps track the market's day; stocks whose gaps are driven by their own news rather than by the market rank apart from beta-driven names."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The asymmetry of the tails of a stock's market-relative daily returns (big up days versus big down days) captures lottery demand and crash risk that mean and variance features miss.",
+      "reason": "Investors overpay for right-tail lottery stocks and underprice stocks with thin downside tails. Quantile tails differ from the std and skew in Alpha158.",
+      "factors": [
+        {"name": "TAIL_ASYM60", "expression": "ts_quantile(returns - mkt_ret, 60, 0.9) + ts_quantile(returns - mkt_ret, 60, 0.1)", "mechanism": "The upper decile plus the (negative) lower decile of excess returns is positive for right-skewed stocks; with a negative sign, the top holds stocks without lottery premium and with mild downside."},
+        {"name": "MAX_EXCESS20", "expression": "ts_max(returns - mkt_ret, 20) / (ts_quantile(returns - mkt_ret, 120, 0.9) + 0.01)", "mechanism": "Measures the largest recent excess day relative to the stock's own usual upper tail; a recent abnormal lottery spike signals overpricing, so low values should outperform."},
+        {"name": "DOWNTAIL_DEPTH120", "expression": "ts_quantile(returns - mkt_ret, 120, 0.05) - ts_median(returns - mkt_ret, 120)", "mechanism": "Measures how far the bad-day tail sits below the typical excess day; stocks with shallow downside tails carry less crash risk and are underpriced by lottery-seeking investors."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Failed breakouts, where the day's high pierces a recent resistance level but the close falls back below it, flag supply at that level. Breakouts that hold flag real demand.",
+      "reason": "Event flags built on intraday highs against rolling resistance carry information about how breakouts were absorbed, which price-position features measured only at the close do not represent.",
+      "factors": [
+        {"name": "FAILED_BREAKOUT120", "expression": "ts_mean((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(high, 20), 1)), 120)", "mechanism": "The frequency of days with an intraday breakout above the 20-day high that closed back below it; stocks that seldom fail lack overhead supply and should outperform (negative sign)."},
+        {"name": "HELD_MINUS_FAILED120", "expression": "ts_sum((close > delay(ts_max(high, 20), 1)), 120) - ts_sum((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(high, 20), 1)), 120)", "mechanism": "The number of breakouts that held at the close minus the number that failed; a high net count means buyers absorbed supply at resistance, which predicts continuation."},
+        {"name": "FAILED_BREAKDOWN120", "expression": "ts_mean((low < delay(ts_min(low, 20), 1)) * (close > delay(ts_min(low, 20), 1)), 120)", "mechanism": "The frequency of intraday breaks below support that recovered by the close; a high frequency shows hidden demand at support, so these stocks should beat the average."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price delay: stocks whose returns respond to the benchmark with a lag, not on the same day, are slow to incorporate market-wide information.",
+      "reason": "The Hou-Moskowitz delay measure captures information-diffusion frictions, and the Alpha158 features, built only from the stock's own price and volume, do not include it.",
+      "factors": [
+        {"name": "INDEX_LAG_CORR120", "expression": "ts_corr(returns, delay(index_ret, 1), 120)", "mechanism": "Correlation of today's return with yesterday's index return; stocks that lag the index absorb news slowly, and the sign shows whether that friction is rewarded or penalised."},
+        {"name": "PRICE_DELAY120", "expression": "ts_corr(returns, delay(mkt_ret, 1), 120) - ts_corr(returns, mkt_ret, 120)", "mechanism": "Lagged minus same-day correlation with the pool return is a delay score; the sign picks stocks whose information environment is favourable."},
+        {"name": "LAG_EXCESS_LOAD60", "expression": "ts_cov(returns - mkt_ret, delay(index_ret, 1), 60) / (ts_std(index_ret, 60) * ts_std(index_ret, 60) + 1e-06)", "mechanism": "The beta of excess return on yesterday's index move; stocks with high lagged beta keep catching up after index rallies, which predicts relative performance in the next days."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of the seasonality of close-to-close returns, recurring annual events (dividend gaps, shareholder meetings, earnings releases) show up in the intraday and overnight legs and in limit events during the year-ago version of the coming window.",
+      "reason": "Event-driven recurrence in distinct fields (open gaps, intraday drift, limit flags) is unlikely to correlate with the existing return-seasonality factors.",
+      "factors": [
+        {"name": "SEASON_INTRADAY228", "expression": "delay(ts_mean((close - open) / open, 20), 228)", "mechanism": "The stock's intraday drift in the same 20-day window one year ago; recurring institutional buying around annual events repeats, so a high year-ago intraday drift predicts outperformance."},
+        {"name": "SEASON_OVERNIGHT228", "expression": "delay(ts_mean((open - delay(close, 1)) / delay(close, 1), 20), 228)", "mechanism": "The year-ago overnight gap in the coming window captures recurring announcement-driven gaps; the sign shows whether recurring news is positive."},
+        {"name": "SEASON_LIMITUP228", "expression": "delay(ts_sum(limit_up - limit_down, 20), 228)", "mechanism": "Net limit events in the year-ago version of the coming window flag recurring catalyst periods; stocks with past seasonal limit-ups tend to attract the same flows again."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of the trajectory of average cross-sectional standing, the shape of its distribution matters: how often a stock lands in the extreme top or bottom deciles, and whether its typical day differs from its mean standing.",
+      "reason": "Extreme-decile frequency captures attention and lottery episodes, and the gap between the median and the mean of standing captures whether performance comes from a few days or from steady strength. Neither is a mean or slope of rank.",
+      "factors": [
+        {"name": "EXTREME_DECILE_FREQ120", "expression": "ts_mean((rank(returns) > 0.9) + (rank(returns) < 0.1), 120)", "mechanism": "The share of days spent in either extreme decile measures attention-grabbing behaviour; with a negative sign, stocks that rarely hit the extremes should outperform."},
+        {"name": "TOP_MINUS_BOTTOM_DECILE120", "expression": "ts_mean((rank(returns) > 0.9) - (rank(returns) < 0.1), 120)", "mechanism": "Extreme winning days minus extreme losing days over 120 days; the sign shows whether lumpy extreme strength continues or reverses."},
+        {"name": "RANK_MEDIAN_MINUS_MEAN120", "expression": "ts_median(rank(returns), 120) - ts_mean(rank(returns), 120)", "mechanism": "A median standing above the mean means steady typical-day strength dragged down by a few bad days; such stocks have quiet persistent demand and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of how persistent trading is, market depth (traded value absorbed per unit of price range) and its change measure liquidity provision. Stocks whose depth improves become cheaper to trade and attract capital.",
+      "reason": "Depth combines dollar volume with range in a ratio that Alpha158 does not form. Suspension history is an event flag of governance or news risk.",
+      "factors": [
+        {"name": "DEPTH_SHIFT20_120", "expression": "log(ts_mean(dollar_volume, 20) / (ts_mean(high - low, 20) / ts_mean(close, 20) + 0.0001)) - log(ts_mean(dollar_volume, 120) / (ts_mean(high - low, 120) / ts_mean(close, 120) + 0.0001))", "mechanism": "The change in traded value per unit of relative range, from 120 days to 20 days; improving depth means liquidity is supplied without moving price, so these stocks should outperform."},
+        {"name": "DEPTH_RANK60", "expression": "rank(ts_median(dollar_volume, 60)) - rank(ts_median((high - low) / close, 60))", "mechanism": "The cross-sectional standing of traded value minus the standing of range is a robust depth rank; deep, calm stocks carry a liquidity premium in the opposite direction from illiquid ones."},
+        {"name": "SUSPEND_COUNT250", "expression": "ts_sum(suspended, 250) + ts_sum(limit_down, 250)", "mechanism": "Counts suspension and limit-down days over the past year as distress or governance events; stocks with clean histories should outperform (negative sign)."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N145", "second_parent": "N9",
+      "hypothesis": "A change in cross-sectional standing means more when the standing is measured on volatility-scaled returns, so that the inflection reflects risk-adjusted strength. Vol enters inside the rank, not as a multiplier.",
+      "reason": "N158 showed that external vol multipliers create copies. Ranking vol-scaled excess returns changes the ingredient, and the correlation between standing and the vol regime is a new interaction.",
+      "factors": [
+        {"name": "VOLADJ_RANK_ACCEL60", "expression": "ts_mean(rank((returns - mkt_ret) / (ts_std(returns, 60) + 0.0001)), 60) - delay(ts_mean(rank((returns - mkt_ret) / (ts_std(returns, 60) + 0.0001)), 60), 60)", "mechanism": "Acceleration of standing on risk-adjusted excess returns between consecutive quarters; the sign from N145 (reversal of inflection) applied to risk-adjusted standing picks stocks whose rise is not driven by vol."},
+        {"name": "RANK_MINUS_RANGE_SLOPE120", "expression": "ts_slope(ts_mean(rank(returns) - rank((high - low) / close), 10), 120)", "mechanism": "The trend of return standing net of range standing; it rises when a stock gains standing without becoming more volatile, which separates quality inflections from noise."},
+        {"name": "STANDING_VOL_CORR120", "expression": "ts_corr(ts_mean(rank(returns), 10), ts_std(returns, 20), 120)", "mechanism": "Whether the stock's standing rises together with its own volatility; stocks that gain standing in calm phases (negative correlation) show cleaner demand and should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N9", "second_parent": "N5",
+      "hypothesis": "Long-horizon trend strength is more reliable when it is earned with low or falling volatility: a risk-adjusted trend and a smooth trend in a contracting vol regime.",
+      "reason": "Volatility-scaled momentum and trend R-squared gated by the vol regime combine two working ingredients in ratio forms that are not linear in the Alpha158 inputs.",
+      "factors": [
+        {"name": "EXCESS_IR230_SKIP20", "expression": "delay(ts_mean(returns - mkt_ret, 230), 20) / (delay(ts_std(returns - mkt_ret, 230), 20) + 0.0001)", "mechanism": "The 12-1 information ratio of excess returns rewards stocks whose year-long outperformance was steady rather than volatile; such trends persist."},
+        {"name": "TREND_R2_VOLCONTRACT", "expression": "ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120)) * (ts_std(returns, 120) / (ts_std(returns, 20) + 0.0001))", "mechanism": "A signed trend R-squared scaled by vol contraction; smooth uptrends that are calming predict continuation, while noisy or expanding-vol trends are penalised."},
+        {"name": "HIGH52_MINUS_VOLREGIME", "expression": "rank(close / ts_max(close, 250)) - rank(ts_std(returns, 20) / (ts_std(returns, 250) + 0.0001))", "mechanism": "Nearness to the 52-week high minus the short-to-long vol ratio; stocks near highs with quiet recent vol are anchored winners without the uncertainty that causes reversals."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N62", "second_parent": "N145",
+      "hypothesis": "The inflection of cross-sectional standing recurs annually: a stock whose standing accelerated in the year-ago version of the coming window tends to repeat that move.",
+      "reason": "Seasonal recurrence and rank inflection both carry stable signs. Measuring the year-ago change in standing, rather than its level, gives a seasonal ingredient that the level-based seasonal factors do not hold.",
+      "factors": [
+        {"name": "SEASON_RANK_SLOPE", "expression": "delay(ts_slope(ts_mean(rank(returns), 5), 15), 230)", "mechanism": "The slope of standing during the year-ago version of the coming weeks; recurring flows that lifted standing then should lift it again, so a high value predicts outperformance."},
+        {"name": "SEASON_RANK_CHANGE", "expression": "delay(ts_mean(rank(returns), 10), 230) - delay(ts_mean(rank(returns), 10), 240)", "mechanism": "The year-ago change in 10-day standing across the coming window boundary captures a recurring inflection that seasonal levels miss."},
+        {"name": "SEASON25_MINUS_TREND120", "expression": "delay(ts_mean(rank(returns), 25), 226) - ts_mean(rank(returns), 120)", "mechanism": "Year-ago seasonal standing in the coming window relative to the current half-year standing; stocks expected to beat their current pace on recurring flows should outperform."}
+      ]
+    }
+  ]
+}
