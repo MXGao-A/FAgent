@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N41", "note": "Quiet-day returns alone are weak (|IC| ~0.01-0.014, positive sign), but the loud-minus-quiet return spread was accepted with negative IC and residual in all years (weakest 2021), so the volume-conditioned split matters more than quiet-day drift itself."},
+    {"node": "N42", "note": "Volume-price divergence flips sign; dollar-volume trend residual has strong raw IC (-0.052 in 2019) but no long side in 2020-2021; volume slope x flat price is redundant, so slow activity build-up is a short-side or spanned signal."},
+    {"node": "N43", "note": "Downside share and tail asymmetry have raw IC ~0.02 but near-zero mixed residuals and a negative 2020 long side; downside market beta is weak, so crash-risk measures are spanned by Alpha158 volatility."},
+    {"node": "N44", "note": "The 20-day idiosyncratic cumulative return z-scored over 120 days was accepted (residual -0.003 to -0.014) despite weak long bp in 2020-2021; the 5-day scaled version is short-only and the worst-day ratio is weak, so slower idiosyncratic overshoot works better."},
+    {"node": "N45", "note": "Volume concentration measures (peak share, Q90/median, HHI) have raw IC -0.02 to -0.04 with good 2019-2020 long bp, but residuals are mixed and fade in 2021; concentration is spanned by Alpha158 volume-std features and VSTD5_RATIO."},
+    {"node": "N46", "note": "VWAP placement relative to the open has raw IC ~-0.03 but residual is mixed or zero; the late-minus-early spread is short-only, so intraday volume timing via VWAP is already captured by candle and VWAP_CLOSE_GAP_STD60."},
+    {"node": "N47", "note": "Relative performance on index crash or rally days and on breadth extremes is weak (|IC| < 0.01) or sign-unstable; asymmetric capture of extreme market days carries no stable information."},
+    {"node": "N48", "note": "Post-resumption volume share is weak, post-resumption return is empty (too few events), and young down-volume share is weak; suspension aftermath is too sparse in CSI 1000 to be a factor."},
+    {"node": "N49", "note": "Large idiosyncratic shock frequency has strong raw IC (-0.04) and positive long bp but residual fades to zero in 2021; post-limit-up idiosyncratic drift is short-only, so near-limit shocks are spanned by LIMITUP_FREQ60 and volatility."},
+    {"node": "N50", "note": "Correlation seasoning (20 vs 120-day market correlation) has strong raw IC and long bp but mixed residual; young-listing index correlation and age x drift are unstable or weak, so co-movement seasoning is spanned by IDIO_SHARE60."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price behaviour at horizons longer than Alpha158 covers (6-12 months) carries anchoring and intermediate-momentum information: distance in time from the 52-week high and the smoothness of the one-year trend.",
+      "reason": "Alpha158 stops at 60 days, so 250-day trend shape and skip-month momentum are information the model lacks; investors anchor to annual highs and underreact to steady long trends.",
+      "factors": [
+        {"name": "MOM_240_20", "expression": "(log(delay(close, 20)) - log(delay(close, 240)))", "mechanism": "Measures the 11-month return skipping the latest month, so the top-ranked stocks are intermediate-horizon winners whose trend continues without short-term reversal contamination."},
+        {"name": "DAYS_SINCE_HIGH250", "expression": "ts_argmax(close, 250)", "mechanism": "Counts how far back in the 250-day window the yearly peak sits, separating stocks near fresh annual highs from those long past their peak, so that the predictive end picks stocks whose anchoring to the old high has faded."},
+        {"name": "TREND_R2_SIGNED250", "expression": "(ts_rsquare(log(close), 250) * sign(ts_slope(log(close), 250)))", "mechanism": "Scores how orderly the one-year trend is, signed by its direction, so the top-ranked stocks have smooth long uptrends that reflect gradually absorbed information."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regimes, meaning recent volatility relative to its own long-run level and the instability of volatility itself, mark transitions in risk that the market prices with a lag.",
+      "reason": "Alpha158 contains volatility levels but not term-structure ratios against a 120-250 day baseline or vol-of-vol, so regime changes are a different time scale.",
+      "factors": [
+        {"name": "RANGE_TERM10_120", "expression": "(ts_mean(((high - low) / close), 10) / (ts_mean(((high - low) / close), 120) + 1e-12))", "mechanism": "Compares the last two weeks' average range with the half-year norm, so the predictive end picks stocks whose risk has calmed (or expanded) relative to their own history rather than in absolute level."},
+        {"name": "VOL_OF_VOL60", "expression": "(ts_std(ts_std(returns, 5), 60) / (ts_mean(ts_std(returns, 5), 60) + 1e-12))", "mechanism": "Measures how unstable weekly volatility is over three months, so the predictive end picks stocks with steady risk profiles that are not subject to speculative bursts."},
+        {"name": "VOL_TERM20_250", "expression": "(ts_std(returns, 20) / (ts_std(returns, 250) + 1e-12))", "mechanism": "Ratio of one-month to one-year return volatility flags a regime shift in risk, and the predictive end picks stocks whose current volatility is low relative to their annual baseline."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price impact per unit of traded value (Amihud illiquidity), its recent change and its asymmetry between up and down moves reveal liquidity premia and the direction of order-flow pressure.",
+      "reason": "Alpha158 uses volume ratios normalised by the stock's own history but never price impact per traded value, so liquidity cost and buy/sell impact asymmetry are not represented.",
+      "factors": [
+        {"name": "AMIHUD60", "expression": "log((ts_mean((abs(returns) / (dollar_volume + 1)), 60) + 1e-12))", "mechanism": "Average absolute return per unit traded value over 60 days measures illiquidity, and the more illiquid stocks should earn a liquidity premium in the top bucket."},
+        {"name": "AMIHUD_CHANGE20_120", "expression": "log(((ts_mean((abs(returns) / (dollar_volume + 1)), 20) + 1e-12) / (ts_mean((abs(returns) / (dollar_volume + 1)), 120) + 1e-12)))", "mechanism": "Compares recent to half-year price impact, and stocks whose liquidity is improving (falling impact) should attract flows and outperform."},
+        {"name": "AMIHUD_UP_DOWN60", "expression": "(ts_mean(where((returns > 0), (returns / (dollar_volume + 1)), 0), 60) / (ts_mean(where((returns < 0), ((-returns) / (dollar_volume + 1)), 0), 60) + 1e-12))", "mechanism": "Ratio of up-move to down-move price impact shows whether buying moves the price more easily than selling (thin supply), so the predictive end picks stocks facing asymmetric buy pressure."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Return seasonality at short cycles extends beyond raw returns: the idiosyncratic and intraday components repeat on the same weekday, and a 10-day (bi-weekly) cycle reflects recurring flows.",
+      "reason": "WEEKLY_SEASON5 was accepted with high turnover and residual in all years, showing that cyclic lags carry information Alpha158 lacks; other components and cycles are untested.",
+      "factors": [
+        {"name": "IDIO_WEEKLY_SEASON5", "expression": "((((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) + (delay((returns - mkt_ret), 13) + delay((returns - mkt_ret), 18))) + delay((returns - mkt_ret), 23)) / 5)", "mechanism": "Averages the market-relative return on the same weekday as the target day over five weeks, so the predictive end picks stocks whose recurring weekday idiosyncratic flows point up for the target day."},
+        {"name": "INTRA_WEEKLY_SEASON3", "expression": "(((delay(((close - open) / open), 3) + delay(((close - open) / open), 8)) + delay(((close - open) / open), 13)) / 3)", "mechanism": "Averages the open-to-close return on the target weekday over three weeks, testing whether intraday trading patterns recur weekly and picking stocks with a favourable recurring session."},
+        {"name": "BIWEEKLY_SEASON4", "expression": "(((delay(returns, 8) + delay(returns, 18)) + (delay(returns, 28) + delay(returns, 38))) / 4)", "mechanism": "Averages returns exactly 10, 20, 30 and 40 days before the target day, so the predictive end picks stocks whose bi-weekly recurring flow cycle favours the target day."}
+      ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the level of idiosyncratic moves, the shape and regime of idiosyncratic risk (skewness, short-versus-long idiosyncratic volatility, and whether idiosyncratic moves are volume-backed) reveals lottery demand and informed trading.",
+      "reason": "Higher moments, regime ratios and volume coupling of idiosyncratic returns use different statistics and fields than cumulative idiosyncratic z-scores, so they should be weakly correlated with the parent.",
+      "factors": [
+        {"name": "IDIO_SKEW120", "expression": "ts_skew((returns - mkt_ret), 120)", "mechanism": "Positive idiosyncratic skewness marks lottery-like stocks that retail overprices, so the predictive end picks low-skew stocks that are not overpriced."},
+        {"name": "IDIO_VOL_TERM20_120", "expression": "(ts_std((returns - mkt_ret), 20) / (ts_std((returns - mkt_ret), 120) + 1e-12))", "mechanism": "A rise in recent idiosyncratic risk relative to its half-year norm flags a stock-specific news or speculation regime, and the predictive end picks stocks whose idiosyncratic risk is subsiding."},
+        {"name": "IDIO_VOLUME_CORR40", "expression": "ts_corr((returns - mkt_ret), (volume / ts_mean(volume, 20)), 40)", "mechanism": "Correlation between market-relative returns and relative volume tests whether idiosyncratic gains come with heavy trading (informed accumulation) or not, ranking stocks by the quality of their idiosyncratic moves."}
+      ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of discrete limit events, the persistence of trading activity (volume autocorrelation and the long-run turnover change against a one-year baseline) separates sustained interest from one-off attention spikes.",
+      "reason": "Volume autocorrelation and a 250-day volume baseline use time scales and statistics absent from Alpha158 (volume ratios up to 60 days) and do not depend on price-limit events.",
+      "factors": [
+        {"name": "VOL_AUTOCORR60", "expression": "ts_corr(volume, delay(volume, 1), 60)", "mechanism": "High day-to-day volume persistence indicates a steady clientele rather than attention bursts, so the predictive end picks stocks whose activity is not driven by transient spikes."},
+        {"name": "VOL_RATIO5_250", "expression": "(ts_mean(volume, 5) / (ts_mean(volume, 250) + 1e-12))", "mechanism": "Compares this week's volume with the one-year average to capture long-horizon attention shifts, and the predictive end picks stocks that are not crowded relative to their annual norm."},
+        {"name": "VOL_LONG_AUTOCORR120", "expression": "ts_corr(log((volume + 1)), delay(log((volume + 1)), 5), 120)", "mechanism": "Weekly-lag persistence of log volume over half a year measures how slowly activity shocks decay, ranking stocks by whether their trading interest is durable."}
+      ]},
+    {"op": "mutate", "parent": "N2", "second_parent": "",
+      "hypothesis": "Instead of the overnight/intraday split, the persistent shape of daily candles (lower shadows showing dip buying, upper-versus-lower shadow balance, and variability of the close within the range) reveals sustained support or supply over months.",
+      "reason": "Alpha158 candle features are single-day only; 60-day averages and dispersion of shadow structure capture a slow intraday order-book signal that uses high and low rather than the open gap.",
+      "factors": [
+        {"name": "LOWER_SHADOW60", "expression": "ts_mean(((min(open, close) - low) / close), 60)", "mechanism": "A persistently long lower shadow shows buyers repeatedly absorbing intraday dips, so stocks with strong recurring support should rank at the predictive end."},
+        {"name": "SHADOW_BALANCE60", "expression": "ts_mean((((high - max(open, close)) - (min(open, close) - low)) / close), 60)", "mechanism": "Upper minus lower shadow over 60 days measures whether supply caps rallies more than demand supports dips, and the predictive end picks stocks with net intraday support."},
+        {"name": "CLOSE_LOC_STD60", "expression": "ts_std((((2 * close) - high) - low) / close, 60)", "mechanism": "Variability of where the close lands within the range measures how contested end-of-day pricing is, so the predictive end picks stocks with consistent closing behaviour."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N41",
+      "hypothesis": "Limit-up closes reached on below-normal volume (sealed boards with little selling) reflect strong information and locked supply, whereas limit-ups on heavy volume are contested retail frenzies; quiet limit-downs mark trapped sellers.",
+      "reason": "LIMITUP_FREQ60 counts all limit events equally; splitting them by the volume regime that worked in LOUD_MINUS_QUIET_RET60 separates information-driven from speculative limits.",
+      "factors": [
+        {"name": "QUIET_LIMITUP120", "expression": "ts_sum(where((volume < ts_mean(volume, 20)), limit_up, 0), 120)", "mechanism": "Counts limit-ups achieved on light volume, which indicate sealed boards and strong conviction, ranking stocks by information-driven limit events."},
+        {"name": "LOUD_MINUS_QUIET_LIMITUP120", "expression": "(ts_sum(where((volume > ts_mean(volume, 20)), limit_up, 0), 120) - ts_sum(where((volume < ts_mean(volume, 20)), limit_up, 0), 120))", "mechanism": "Net excess of heavy-volume over light-volume limit-ups measures speculative contested limits, and the predictive end avoids frenzy-driven names in favour of quietly sealed ones."},
+        {"name": "QUIET_LIMITDOWN120", "expression": "ts_sum(where((volume < ts_mean(volume, 20)), limit_down, 0), 120)", "mechanism": "Light-volume limit-downs mean sellers were locked out, leaving overhang supply, so the predictive end picks stocks free of trapped selling pressure."}
+      ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N41",
+      "hypothesis": "Idiosyncratic overshoots that happen on heavy-volume days are attention-driven and revert, whereas those on quiet days reflect slow information diffusion; scaling the volume-conditioned idiosyncratic move by idiosyncratic risk isolates the overreaction.",
+      "reason": "IDIO_CUM_ZSCORE20_120 and LOUD_MINUS_QUIET_RET60 each worked; conditioning the risk-scaled idiosyncratic move on volume regime should separate the reverting part from the persistent part.",
+      "factors": [
+        {"name": "LOUD_IDIO_Z20_60", "expression": "(ts_sum(where((volume > ts_mean(volume, 20)), (returns - mkt_ret), 0), 20) / (ts_std((returns - mkt_ret), 60) + 1e-12))", "mechanism": "Risk-scaled idiosyncratic return earned on heavy-volume days over a month captures attention overshoot, and the predictive end picks stocks that were sold down loudly and should rebound."},
+        {"name": "QUIET_IDIO_Z20_60", "expression": "(ts_sum(where((volume < ts_mean(volume, 20)), (returns - mkt_ret), 0), 20) / (ts_std((returns - mkt_ret), 60) + 1e-12))", "mechanism": "Risk-scaled idiosyncratic return on light-volume days captures slowly diffusing information, so the predictive end picks stocks with quiet idiosyncratic strength that persists."},
+        {"name": "LOUD_IDIO_ZSCORE60_120", "expression": "ts_zscore(ts_sum(where((volume > ts_mean(volume, 20)), (returns - mkt_ret), 0), 60), 120)", "mechanism": "Z-scores the three-month heavy-volume idiosyncratic return against its own history, picking stocks whose attention-driven moves are unusually negative relative to normal and due to revert."}
+      ]},
+    {"op": "crossover", "parent": "N2", "second_parent": "N7",
+      "hypothesis": "How volume couples with overnight versus intraday returns shows which clientele drives the trading: volume that accompanies overnight gaps reflects retail speculation, while volume that accompanies intraday gains reflects institutional accumulation.",
+      "reason": "Previous splits used volume shares on gap days; correlations and volume-weighted overnight returns over 40-60 days measure the strength of the coupling, a different statistic not in Alpha158 (which correlates close with volume only).",
+      "factors": [
+        {"name": "OVERNIGHT_VOL_CORR60", "expression": "ts_corr(((open - delay(close, 1)) / delay(close, 1)), (volume / ts_mean(volume, 20)), 60)", "mechanism": "A high correlation between overnight gaps and relative volume marks speculation-driven gapping, so the predictive end picks stocks whose overnight moves are not chased by heavy trading."},
+        {"name": "INTRA_VOL_CORR60", "expression": "ts_corr(((close - open) / open), (volume / ts_mean(volume, 20)), 60)", "mechanism": "Correlation of intraday returns with relative volume tests whether daytime buying is volume-backed accumulation, ranking stocks by informed intraday demand."},
+        {"name": "VW_OVERNIGHT40", "expression": "(ts_sum((((open - delay(close, 1)) / delay(close, 1)) * volume), 40) / (ts_sum(volume, 40) + 1e-12))", "mechanism": "Volume-weighted average overnight return over 40 days emphasises gaps on heavy days, which reflect retail overnight demand, so the predictive end picks stocks without overpriced overnight speculation."}
+      ]}
+  ]
+}
