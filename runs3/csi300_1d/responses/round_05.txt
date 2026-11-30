@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "volatility relative to the pool is negative (Y1 -0.034), strongest in low-liquidity stocks (-0.013) and after rising markets (-0.017)",
+     "mechanism": "Short selling in A-shares is limited to a margin list and is expensive, so when optimists and pessimists disagree the price reflects the optimists. The overpricing is largest where arbitrage is hardest, in the less liquid members, and where disagreement is fresh, so it unwinds slowly as the disagreement fades. Accepted lottery factors use idiosyncratic volatility alone and do not condition on how hard it is to arbitrage.",
+     "direction": "low idiosyncratic volatility stocks among the less liquid members, especially after market rallies",
+     "factors": [
+       {"name": "IDIO_VOL_ILLIQ", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) * (1 - rank(ts_mean(dollar_volume, 60)))))", "how": "Idiosyncratic volatility counts only to the degree that the stock is illiquid, the interaction that short-sale constraints predict."},
+       {"name": "IDIO_VOL_TURNOVER_SURGE", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) * rank((ts_mean(volume, 20) / ts_mean(volume, 250)))))", "how": "Disagreement shows up as high idiosyncratic volatility together with abnormally high turnover, and the pair predicts low returns."},
+       {"name": "IDIO_VOL_ILLIQ_RALLY", "expression": "((-(rank(ts_std((returns - mkt_ret), 20))) * (1 - rank(ts_mean(dollar_volume, 60)))) * (ts_sum(mkt_ret, 20) > 0))", "how": "The same illiquid-disagreement signal, active only after a 20-day market rise when optimistic demand is largest."}
+     ]},
+    {"id": "H2", "addresses": "Y1 has negative unexplained return on all momentum descriptors (5d, 20d, 120-20d, distance to high), so the model overstates persistence in some regimes",
+     "mechanism": "Investors extrapolate long runs of good or bad performance into valuations. Six to twelve months later fundamentals mean-revert and the excess unwinds. This overreaction sits at a longer horizon than the 20-120 day continuation in the accepted factors, so stale winners whose gains came 6-12 months ago underperform fresh winners.",
+     "direction": "stocks with poor market-relative returns 6-12 months ago, and winners whose outperformance is recent rather than stale",
+     "factors": [
+       {"name": "LT_RESID_REVERSAL", "expression": "-(ts_sum(delay((returns - mkt_ret), 120), 130))", "how": "The market-relative return from 250 to 120 days ago, sign flipped, tests long-horizon overreaction."},
+       {"name": "LT_PRICE_REVERSAL", "expression": "-(log((delay(close, 120) / delay(close, 250))))", "how": "The same window measured as a raw price ratio, which keeps the stock's beta exposure."},
+       {"name": "FRESH_VS_STALE", "expression": "(rank(ts_sum(delay((returns - mkt_ret), 20), 100)) - rank(ts_sum(delay((returns - mkt_ret), 120), 130)))", "how": "Contrasts intermediate continuation with long-horizon reversal, favouring stocks whose relative strength is recent."}
+     ]},
+    {"id": "H3", "addresses": "new",
+     "mechanism": "On herding days, when nearly all members rise or fall together, most trading is driven by the market factor (ETF flows, sentiment), so a stock that moves against that tide reveals strong firm-specific order flow from informed traders. That information is absorbed slowly. Relative moves on quiet, mixed-breadth days are mostly liquidity noise.",
+     "direction": "stocks that outperformed the pool on days of extreme breadth",
+     "factors": [
+       {"name": "HERD_DAY_IDIO", "expression": "ts_sum(((returns - mkt_ret) * abs((mkt_breadth - 0.5))), 20)", "how": "Market-relative returns weighted by how one-sided market breadth was that day."},
+       {"name": "HERD_DAY_SIGN", "expression": "ts_mean((sign((returns - mkt_ret)) * (abs((mkt_breadth - 0.5)) > 0.3)), 40)", "how": "Counts how often the stock beat the pool on strongly one-sided days, which ignores the size of each move."},
+       {"name": "HERD_MINUS_QUIET", "expression": "(ts_sum(((returns - mkt_ret) * (abs((mkt_breadth - 0.5)) > 0.25)), 40) - ts_sum(((returns - mkt_ret) * (abs((mkt_breadth - 0.5)) < 0.1)), 40))", "how": "Relative moves on herding days minus relative moves on mixed days, contrasting informative moves with reverting noise."}
+     ]},
+    {"id": "H4", "addresses": "correlation with the pool is positive in the unexplained return, and volatile stocks do worse after rising markets",
+     "mechanism": "Retail sentiment traders respond to how many stocks are rising (the red-green board, trending lists) rather than to the size of the cap-weighted index move. Stocks whose returns load on breadth beyond what the index explains are therefore held by sentiment traders. They are bid up when the mood is good and the premium decays.",
+     "direction": "stocks with a low sensitivity of their market-relative return to breadth",
+     "factors": [
+       {"name": "BREADTH_LOADING_GAP", "expression": "-((ts_corr(returns, mkt_breadth, 60) - ts_corr(returns, index_ret, 60)))", "how": "How much more the stock co-moves with breadth than with the index."},
+       {"name": "RESID_BREADTH_CORR", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 60))", "how": "The correlation of the market-relative return with breadth, a direct measure of sentiment exposure."},
+       {"name": "RESID_BREADTH_HOT", "expression": "(-(ts_corr((returns - mkt_ret), mkt_breadth, 60)) * ema(mkt_breadth, 10))", "how": "Sentiment exposure scaled by recent breadth, so the signal is strongest when sentiment is high."}
+     ]},
+    {"id": "H5", "addresses": "daily range and volatility are negative after rising markets and positive after falling markets",
+     "mechanism": "Leverage-constrained retail investors and funds that are judged on relative performance chase high-beta stocks in rallies to get market exposure, which overprices them. After selloffs, de-leveraging has pushed high-beta stocks too low. Accepted factors condition total or range volatility on the market state, but beta, the exposure to the market itself, is a different quantity.",
+     "direction": "low-beta stocks after rallies, high-beta stocks after selloffs",
+     "factors": [
+       {"name": "BETA_SENTIMENT", "expression": "(-(rank(ts_cov(returns, mkt_ret, 60))) * (ts_mean(mkt_breadth, 20) - 0.5))", "how": "Ranked 60-day market covariance, signed and scaled by 20-day average breadth."},
+       {"name": "BETA_INDEX_STATE", "expression": "where((ts_sum(index_ret, 20) > 0), -(rank(ts_cov(returns, mkt_ret, 120))), rank(ts_cov(returns, mkt_ret, 120)))", "how": "Long-window beta that switches sign with the sign of the benchmark's 20-day move."},
+       {"name": "BETA_DRIFT_RALLY", "expression": "(-((rank(ts_cov(returns, mkt_ret, 20)) - rank(ts_cov(returns, mkt_ret, 250)))) * (ts_sum(mkt_ret, 10) > 0))", "how": "A recent rise in beta during a rally marks stocks into which leveraged money has just rotated."}
+     ]},
+    {"id": "H6", "addresses": "20-day and 5-day returns negative in Y1 and after rising markets while the 120-20 day return is positive: the shape of the price path matters",
+     "mechanism": "Late in a trend, trend-followers and retail momentum chasers pile in, so the trend steepens beyond what the underlying news supports, and an accelerating price path marks this overshoot, which reverts. A steady trend that is not accelerating reflects slow diffusion of news and continues.",
+     "direction": "stocks whose recent price slope is flatter than their longer trend",
+     "factors": [
+       {"name": "TREND_ACCEL", "expression": "-((ts_slope(log(close), 20) - ts_slope(log(delay(close, 20)), 60)))", "how": "The recent 20-day log-price slope minus the slope of the preceding 60 days."},
+       {"name": "TREND_ACCEL_RANK", "expression": "-((rank(ts_slope(log(close), 20)) - rank(ts_slope(log(close), 120))))", "how": "Ranks the short-trend slope against the long-trend slope, so steepening trends score low."},
+       {"name": "TREND_ACCEL_HOT", "expression": "(-((ts_slope(log(close), 20) - ts_slope(log(delay(close, 20)), 60))) * ema(mkt_breadth, 10))", "how": "Acceleration scaled by market breadth, since chasing is strongest in hot markets."}
+     ]},
+    {"id": "H7", "addresses": "new (extends the volume-event idea of S3_03_15 to the split of volume between up and down days)",
+     "mechanism": "Heavy volume on down days marks forced or exhausted sellers (margin calls, redemptions), whose selling pressure is temporary. Heavy volume on up days marks retail chasing, which overshoots. Where volume falls relative to price direction carries information beyond the count of up days and the size of the moves.",
+     "direction": "stocks whose trading volume is concentrated on down days (capitulation)",
+     "factors": [
+       {"name": "DOWN_VOLUME_SHARE", "expression": "(ts_sum((volume * (returns < 0)), 20) / ts_sum(volume, 20))", "how": "The share of 20-day volume traded on down days."},
+       {"name": "UNDERPERF_VOLUME_SHARE", "expression": "(ts_sum((volume * (returns < mkt_ret)), 40) / ts_sum(volume, 40))", "how": "The share of volume traded on days the stock lagged the pool, which takes out market moves."},
+       {"name": "VOLUME_TILT_NET", "expression": "((ts_sum((volume * (returns < mkt_ret)), 40) / ts_sum(volume, 40)) - ts_mean((returns < mkt_ret), 40))", "how": "The down-day volume share minus the fraction of down days, isolating where volume concentrates from how often the stock fell."}
+     ]},
+    {"id": "H8", "addresses": "after falling markets the 120-20 day return is positive (+0.015), and distance to the 250-day high is positive in Y2 and Y5",
+     "mechanism": "Margin calls and redemptions in market crashes force holders to dump stocks regardless of value. Stocks that have recovered strongly from such a forced low show that the decline was liquidity-driven, and value buyers keep closing the gap. Stocks still sitting at their lows carry real bad news.",
+     "direction": "stocks that fell deeply and have since bounced well off their low",
+     "factors": [
+       {"name": "CRASH_REBOUND", "expression": "((close / ts_min(low, 60)) * (ts_min(low, 60) < (0.75 * ts_max(high, 120))))", "how": "The rebound from the 60-day low, counted only for stocks whose low was at least 25% below their 120-day high."},
+       {"name": "LOW_VS_HIGH_POSITION", "expression": "((close / ts_min(close, 60)) - (ts_max(close, 60) / close))", "how": "A symmetric measure of how far the price has moved off its 60-day low compared with how far it sits below its 60-day high."},
+       {"name": "REBOUND_IN_BEAR", "expression": "where((ts_sum(mkt_ret, 60) < 0), rank((close / ts_min(low, 60))), 0.5)", "how": "The rebound from the low, active only when the pool fell over 60 days, which is when forced selling is common."}
+     ]},
+    {"id": "H9", "addresses": "correlation with the pool (60d) is positive in the unexplained return (Y1 +0.030, Y4 +0.016), stronger in low-liquidity and low-volatility stocks",
+     "mechanism": "In less liquid members, prices that barely co-move with the market (low synchronicity) are driven by local speculation, concentrated holders and sometimes manipulation rather than by priced information. That speculative premium decays. High-synchronicity stocks are priced by diversified institutions.",
+     "direction": "stocks with high return correlation with the pool, especially among less liquid members",
+     "factors": [
+       {"name": "SYNC_ILLIQ", "expression": "(ts_corr(returns, mkt_ret, 120) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "120-day correlation with the pool, weighted toward illiquid members where the mechanism should be strongest."},
+       {"name": "SYNC_LONG", "expression": "ts_corr(returns, mkt_ret, 250)", "how": "Long-horizon synchronicity as a slowly moving trait, which differs from the accepted short-minus-long change in correlation."},
+       {"name": "SYNC_LOWVOL", "expression": "(rank(ts_corr(returns, mkt_ret, 120)) * (1 - rank(ts_std(returns, 60))))", "how": "Synchronicity within low-volatility stocks, where the diagnostic gap is largest."}
+     ]},
+    {"id": "H10", "addresses": "new",
+     "mechanism": "A sustained price trend needs a growing base of new buyers. A multi-month rise on shrinking traded value means only the existing holders are pushing it, so it fades. A trend with rising participation reflects broadening institutional adoption and persists. Alpha158 price-volume correlations only reach 60 days and use raw volume levels, not the trend of participation.",
+     "direction": "stocks whose price trend over months is confirmed by rising traded value",
+     "factors": [
+       {"name": "TREND_PARTICIPATION", "expression": "(ts_slope(log(close), 120) * sign(ts_slope(log(ema(dollar_volume, 20)), 120)))", "how": "The 120-day price slope, signed by whether smoothed traded value is trending up or down."},
+       {"name": "PRICE_VALUE_CORR_LONG", "expression": "ts_corr(log(close), log(ema(dollar_volume, 20)), 120)", "how": "Long-horizon correlation between the price level and smoothed traded value."},
+       {"name": "CONFIRMED_TREND_RANK", "expression": "(rank(ts_slope(log(close), 120)) * rank(ts_slope(log(ema(dollar_volume, 20)), 120)))", "how": "Ranked interaction of the price trend and the participation trend."}
+     ]}
+  ]
+}
