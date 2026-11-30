@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N231", "note": "Style-spread correlation and beta are positive in 2019-2020 (0.017-0.024) but flip in 2021; the 60-vs-250 shift is consistent but weak (0.008). Large-cap style loading is regime-dependent, so prune."},
+    {"node": "N232", "note": "Volume feedback to the previous-day return flips in 2021 in raw and asymmetric forms, and the excess form is near zero (0.004). Feedback trading carries no stable signal, so prune."},
+    {"node": "N233", "note": "Excess-return autocorrelation flips; weekly autocorrelation and the variance ratio are negative every year but weak (0.005-0.007). Serial dependence is too weak, so prune."},
+    {"node": "N234", "note": "Vol-adjusted 120-day trend residual was accepted (negative every year, 0.021-0.023, positive long bp). Signed R2 is weak at 120 days and redundant at 250 days. Trend residual level is the working ingredient, not trend fit quality."},
+    {"node": "N235", "note": "Max drawdown is positive every year (0.010-0.021) but short-only (2019 long bp -3.9); vol-adjusted drawdown and worst 10-day excess are consistent but weak (0.010-0.012). Drawdown resilience flags losers only, so prune."},
+    {"node": "N236", "note": "LMSW volume-return continuation measures are negative but weak (0.005-0.007) and the high-vs-low volume gap flips. Volume information content is not a carrier, so prune."},
+    {"node": "N237", "note": "Frog-in-the-pan information discreteness flips sign in every variant (120 and 250 days, raw and excess). FIP does not work in CSI 300, so prune."},
+    {"node": "N238", "note": "Seasonal volatility and range ahead are positive but weak (0.007-0.008), and the idiosyncratic form is zero in 2021. Seasonal volatility does not carry signal, so prune."},
+    {"node": "N239", "note": "Attention-minus-volume-persistence was a structural copy of VOL_AUTOCORR120; the vol-cluster form is strong raw (0.014-0.029) but redundant; lingering market attention is negative and just weak (0.012). Market attention needs a partner not already in Alpha158 or the library."},
+    {"node": "N240", "note": "Attention inflection is positive every year (0.015) with good long bp, but its residual flips in 2020; standing on big days is near zero; attention minus rank slope is short-only. Attention change over time is close but redundant."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Gap-fill behaviour: stocks whose opening gaps are repeatedly filled during the session (gap up then trade below the prior close, or gap down then trade above it) have prices set by noisy auction orders that informed intraday traders correct.",
+      "reason": "Repeated failure of up-gaps signals overpricing at the open by retail demand, while repeated recovery of down-gaps signals hidden buying support; the balance of the two is an intraday-structure event flag that Alpha158 bar features do not count.",
+      "factors": [
+        {"name": "GAPUP_FAIL_RATE120", "expression": "ts_mean((open > delay(close, 1)) * (low < delay(close, 1)), 120)", "mechanism": "Counts how often an up-gap is fully erased intraday; stocks whose gaps keep failing face persistent supply, so the low-ranked (flipped sign) stocks should outperform."},
+        {"name": "GAP_FILL_BALANCE120", "expression": "ts_mean((open < delay(close, 1)) * (high > delay(close, 1)), 120) - ts_mean((open > delay(close, 1)) * (low < delay(close, 1)), 120)", "mechanism": "Down-gap recoveries minus up-gap failures measures net intraday support against the auction; top-ranked stocks have buyers absorbing weak opens and should outperform."},
+        {"name": "GAPDOWN_RECOVER_XS120", "expression": "ts_mean(rank((open < delay(close, 1)) * (close > delay(close, 1))), 120)", "mechanism": "Cross-sectional standing in full down-gap recoveries (open below, close above the prior close) marks stocks with resilient demand, which should keep outperforming."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume spikiness: whether a stock's trading is concentrated in a few burst days or spread evenly over a quarter separates event-driven speculative attention from steady institutional trading.",
+      "reason": "Concentrated bursts of volume reflect retail attention shocks that are followed by overpricing and reversal, while evenly spread volume is typical of steady accumulation; Alpha158 measures volume ratios and std over 5-60 days but not concentration or burst counts at 120 days.",
+      "factors": [
+        {"name": "VOL_MAX_SHARE60", "expression": "ts_max(volume, 60) / (ts_sum(volume, 60) + 1)", "mechanism": "Share of the quarter's volume traded on its single busiest day; stocks with low concentration (flipped sign) have steady demand and should outperform."},
+        {"name": "VOL_BURST_COUNT120", "expression": "ts_sum(volume > (2 * ts_mean(volume, 60)), 120)", "mechanism": "Counts volume-burst days over half a year as an attention event flag; stocks with few bursts avoid attention-driven overpricing and should outperform."},
+        {"name": "DV_BURST_EXCESS120", "expression": "ts_sum((dollar_volume > (2 * ts_mean(dollar_volume, 60))) * (returns - mkt_ret), 120)", "mechanism": "Sums market-relative returns earned on traded-value burst days; stocks whose bursts came with gains are overpriced by attention, so the low-ranked stocks should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regime: the term structure of idiosyncratic risk (recent month versus the past year) and the asymmetry between upside and downside idiosyncratic moves tell whether a stock is entering a calmer or more turbulent regime.",
+      "reason": "A stock whose idiosyncratic volatility has fallen below its yearly norm is past its news shock and returns to being priced by fundamentals, while upside-skewed idiosyncratic risk is overpaid by lottery demand; the 250-day scale is beyond Alpha158's 60-day window.",
+      "factors": [
+        {"name": "IDIOVOL_TERM20_250", "expression": "ts_std((returns - mkt_ret), 20) / (ts_std((returns - mkt_ret), 250) + 0.001)", "mechanism": "Ratio of one-month to one-year idiosyncratic volatility; low-ranked (calming) stocks under flipped sign should outperform as risk premia normalise."},
+        {"name": "IDIO_SEMIVOL_GAP250", "expression": "(ts_std(max((returns - mkt_ret), 0), 250) - ts_std(min((returns - mkt_ret), 0), 250)) / (ts_std((returns - mkt_ret), 250) + 0.001)", "mechanism": "Upside minus downside idiosyncratic semivolatility, scaled by total; stocks with downside-dominated risk are underpriced relative to lottery stocks and should outperform."},
+        {"name": "RANGE_TERM10_250", "expression": "ts_mean(high / low, 10) / (ts_mean(high / low, 250) + 0.0001)", "mechanism": "Recent range relative to its yearly level detects a regime change in intraday turbulence; calm-regime stocks (low rank, flipped) should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capture asymmetry against the benchmark: how much of the index's up-day gains versus down-day losses a stock captures measures whether it is a quality defensive name or a high-beta speculative one.",
+      "reason": "Stocks with high up-capture and low down-capture are favoured by institutions and keep outperforming, while symmetric high-beta names are overpriced by leverage-constrained investors; this market-relative conditioning is not in Alpha158.",
+      "factors": [
+        {"name": "CAPTURE_GAP120", "expression": "ts_sum(returns * (index_ret > 0), 120) / (ts_sum(index_ret * (index_ret > 0), 120) + 0.001) - ts_sum(returns * (index_ret < 0), 120) / (ts_sum(index_ret * (index_ret < 0), 120) - 0.001)", "mechanism": "Up-capture ratio minus down-capture ratio versus the index; top-ranked stocks gain more when the index rises than they lose when it falls and should outperform."},
+        {"name": "DOWNDAY_EXCESS_MEAN120", "expression": "ts_sum((returns - index_ret) * (index_ret < 0), 120) / (ts_sum(index_ret < 0, 120) + 1)", "mechanism": "Average return over the index on index down days measures defensive resilience; top-ranked stocks are held by patient holders and should outperform."},
+        {"name": "UPDAY_EXCESS_XS120", "expression": "ts_mean(rank(returns) * (index_ret > 0), 120) - ts_mean(rank(returns) * (index_ret < 0), 120)", "mechanism": "Cross-sectional standing on index up days minus standing on down days isolates participation in rallies; top-ranked stocks lead market advances and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, herding sensitivity: how a stock's market-relative return behaves on days when breadth is extreme (almost all stocks moving together) shows whether it is a herding target or an independent name.",
+      "reason": "On herding days prices are driven by flows rather than news; stocks that systematically outperform when breadth is extreme are being bought by momentum flows that later reverse, while stocks behaving independently are priced on fundamentals.",
+      "factors": [
+        {"name": "HERD_EXCESS_CORR120", "expression": "ts_corr((returns - mkt_ret), abs(mkt_breadth - 0.5), 120)", "mechanism": "Correlation of excess return with the extremity of breadth; low-ranked stocks (flipped) are not herding targets and should outperform."},
+        {"name": "HERD_DAY_EXCESS120", "expression": "ts_sum((returns - mkt_ret) * (abs(mkt_breadth - 0.5) > 0.3), 120) / (ts_sum(abs(mkt_breadth - 0.5) > 0.3, 120) + 1)", "mechanism": "Average excess return on herding days; stocks that lag on these flow days are fundamentally priced and should outperform once flows recede."},
+        {"name": "BREADTH_SENS_GAP120", "expression": "ts_corr(returns - mkt_ret, mkt_breadth, 120) - ts_corr(returns - mkt_ret, mkt_ret, 120)", "mechanism": "Sensitivity of excess return to participation minus sensitivity to the market move separates breadth-driven names from size of move; top-ranked stocks benefit from broad participation and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N193", "second_parent": "",
+      "hypothesis": "Instead of what drives volume, where volume trades within the day's range: a VWAP sitting above the range midpoint shows that most value changed hands near the highs (buyers paying up), a VWAP near the lows shows distribution or forced selling.",
+      "reason": "The location of VWAP in the range is a volume-weighted intraday-structure signal that bar shape (open, high, low, close) alone cannot reveal; persistent trading near the lows marks temporary selling pressure that reverses, while trading near the highs marks crowded buying.",
+      "factors": [
+        {"name": "VWAP_RANGE_POS60", "expression": "ts_mean((vwap - (high + low) / 2) / (high - low + 0.001 * close), 60)", "mechanism": "Average position of VWAP relative to the range midpoint; low-ranked stocks (flipped sign) traded heavily near lows under temporary pressure and should rebound."},
+        {"name": "VWAP_RANGE_POS_XS120", "expression": "ts_mean(rank((vwap - low) / (high - low + 0.001 * close)), 120)", "mechanism": "Cross-sectional standing of VWAP location over half a year captures persistent buyer or seller dominance; the predictive end should outperform."},
+        {"name": "VWAP_POS_EXCESS_CORR120", "expression": "ts_corr((vwap - low) / (high - low + 0.001 * close), delay(returns - mkt_ret, 1), 120)", "mechanism": "Whether volume shifts toward the highs after market-beating days measures chasing; low-correlation stocks are not chased and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of close-to-close standing, opening-auction standing: where a stock opens relative to the day's VWAP, ranked across the index, measures systematic over- or under-pricing in the call auction.",
+      "reason": "Retail orders concentrate in the opening auction; stocks that consistently open above the day's VWAP are overpriced by retail enthusiasm that is corrected during the session and beyond, while those opening below VWAP are cheaply priced at the open.",
+      "factors": [
+        {"name": "OPEN_VWAP_RANK60", "expression": "ts_mean(rank(open / vwap), 60)", "mechanism": "Standing of the open versus VWAP over a quarter; low-ranked (flipped) stocks are under-priced at the auction and should outperform."},
+        {"name": "OPEN_VWAP_RANK_SHIFT", "expression": "ts_mean(rank(open / vwap), 20) - ts_mean(rank(open / vwap), 120)", "mechanism": "Recent change in auction standing relative to its half-year norm detects new retail enthusiasm; stocks with falling auction premium should outperform."},
+        {"name": "CLOSE_OPEN_VWAP_GAP120", "expression": "ts_mean(rank(close / vwap) - rank(open / vwap), 120)", "mechanism": "Close standing minus open standing against VWAP measures whether the session repairs the auction price; the predictive end marks stocks whose informed intraday flow dominates and should outperform."}
+      ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N193",
+      "hypothesis": "Attention recurs at calendar lags: abnormal trading activity a stock showed in the coming window one year ago (earnings, dividend and index-review seasons) forecasts recurring attention, and the year-ago excess return earned when the market was active shows who benefits.",
+      "reason": "Recurring flows from annual events repeat at the same calendar time; predicting attention ahead is information that current-volume features cannot contain.",
+      "factors": [
+        {"name": "SEASON_VOL_AHEAD", "expression": "delay(ts_mean(volume, 20), 228) / (ts_mean(volume, 240) + 1)", "mechanism": "Year-ago volume in the coming window relative to the yearly average forecasts a recurring attention event; the predictive end should outperform as the event repeats."},
+        {"name": "SEASON_DV_STANDING_GAP", "expression": "delay(ts_mean(rank(dollar_volume), 20), 228) - ts_mean(rank(dollar_volume), 60)", "mechanism": "Year-ago traded-value standing ahead minus current standing forecasts an upcoming rise in liquidity standing; stocks expected to attract flows should outperform."},
+        {"name": "SEASON_ACTIVE_EXCESS", "expression": "delay(ts_sum((returns - mkt_ret) * (volume > ts_mean(volume, 20)), 20), 228)", "mechanism": "Year-ago excess return earned on high-volume days in the coming window flags recurring news that moved the stock; stocks with positive seasonal event returns should repeat them."}
+      ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N145",
+      "hypothesis": "Seasonal standing is more informative as a trajectory: the change in a stock's cross-sectional standing one year ago across the coming window, and its contrast with the current half-year standing, forecast recurring inflections.",
+      "reason": "If annual events move the stock in a recurring direction, the year-ago change in standing across the coming dates is a cleaner forecast than the level, and the contrast with current standing removes slow momentum already in the library.",
+      "factors": [
+        {"name": "SEASON_RANK_INFLECT", "expression": "delay(decay_linear(rank(returns), 20), 222) - delay(decay_linear(rank(returns), 20), 242)", "mechanism": "Year-ago standing in the coming window minus standing just before it measures a recurring seasonal improvement; top-ranked stocks should improve again."},
+        {"name": "SEASON_MINUS_CURRENT_RANK", "expression": "delay(ts_mean(rank(returns), 25), 225) - ts_mean(rank(returns), 120)", "mechanism": "Seasonal standing ahead minus current half-year standing isolates the calendar-specific part; stocks with seasonal strength beyond their trend should outperform."},
+        {"name": "SEASON_RANK_CONFIRM", "expression": "delay(ts_mean(rank(returns), 15), 230) * (ts_mean(rank(returns), 5) < ts_mean(rank(returns), 60))", "mechanism": "Year-ago standing ahead, kept only when current short-term standing has dipped below its quarterly level, picks seasonal winners at a temporary low that should rebound."}
+      ]},
+    {"op": "crossover", "parent": "N193", "second_parent": "N33",
+      "hypothesis": "Stocks whose trading activity responds to market-wide moves and whose own activity and volatility shocks do not persist are traded by liquidity-motivated rather than speculative investors and earn a premium.",
+      "reason": "Market-driven attention is a strong raw ingredient (N239, N240) but is redundant alone; interacting it with weekly volume persistence and volatility clustering, using volume ratios instead of log volume, targets the part not in Alpha158.",
+      "factors": [
+        {"name": "MKTATTN_MINUS_WEEKPERSIST", "expression": "ts_corr(volume / ts_mean(volume, 20), abs(index_ret), 120) - ts_corr(volume / ts_mean(volume, 20), delay(volume / ts_mean(volume, 20), 5), 120)", "mechanism": "Market-driven attention minus weekly persistence of abnormal volume; top-ranked stocks trade on market news rather than self-reinforcing speculation and should outperform."},
+        {"name": "MKTATTN_X_NOCLUSTER", "expression": "rank(ts_corr(dollar_volume / ts_mean(dollar_volume, 20), abs(mkt_ret), 60)) * rank(-ts_corr(abs(returns), delay(abs(returns), 1), 120))", "mechanism": "Interaction of market-driven traded value with absence of volatility clustering selects stocks with liquidity-motivated trading and no speculative vol bursts, which should outperform."},
+        {"name": "MKTATTN_VOLPERSIST_GAP_DV", "expression": "ts_corr(dollar_volume / ts_mean(dollar_volume, 20), abs(index_ret), 120) * (1 - ts_corr(dollar_volume / ts_mean(dollar_volume, 20), delay(dollar_volume / ts_mean(dollar_volume, 20), 1), 120))", "mechanism": "Market attention in traded value scaled down by day-to-day persistence of abnormal traded value; top-ranked stocks react to the market without lingering speculation and should outperform."}
+      ]}
+  ]
+}
