@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N71", "note": "Capital-gains overhang flips sign in every form (CGO_VW250 [-0.003, 0.021, -0.001], VW_EW_COST_GAP120 flips in 2021). The signal is 2020-only, so prune the cost-basis branch."},
+    {"node": "N72", "note": "Style loading on index-minus-pool returns flips in 2021 (0.017, 0.023, -0.008), and the timed version is weak (0.0066). Benchmark style rotation is regime-dependent, so prune."},
+    {"node": "N73", "note": "Variance ratios are weak (0.006) or flip, and the intraday noise ratio flips in 2019. Price efficiency through variance ratios has no signal on CSI 300, so prune."},
+    {"node": "N74", "note": "Attention-rank growth is negative in every year but weak (0.012). TURNOVER_MEDIAN_RATIO250 is strong (-0.016) but short-only. Rising attention marks losers, not winners."},
+    {"node": "N75", "note": "Volume and idio-vol seasonality are positive in every year but weak. QUARTER_VOLUME_SEASON (0.0138, 2020 at 0.006) is closest to the bar. Seasonal activity is an ingredient only."},
+    {"node": "N76", "note": "Llorente-style volume-return continuation is weak (0.005) or flips in all three framings. Prune."},
+    {"node": "N77", "note": "CLOSE_VWAP_SHIFT is strong and stable (0.018, long side positive every year) but redundant (its 2021 residual is about 0). CLOSE_VWAP_DISP60 is stable but weak (0.0135). Close-vs-VWAP is mostly absorbed by Alpha158."},
+    {"node": "N78", "note": "Seasonal market sensitivity is weak (down-market season 0.0054) or flips (seasonal breadth corr, signed weekday). Conditioning seasonality on the market adds noise, so keep seasonality in its plain or de-trended form."},
+    {"node": "N79", "note": "CORR_REGIME_SHIFT is strong (0.015, long side positive every year) but redundant (residual about 0 in 2020-2021). IDIO_VOL_REGIME is short-only. Range-market sensitivity is weak. Vol-regime changes are absorbed by Alpha158."},
+    {"node": "N80", "note": "Trend-plus-steady-volume composites are strong raw (0.017-0.019) but redundant, because the momentum leg is already in MOM_250_20/XS_RANK_MEAN120 and Alpha158. Prune composites with a long-trend leg."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Improving liquidity, meaning falling price impact per unit of traded value against the stock's own past or against peers, comes before inflows from institutions and lowers required returns going forward.",
+     "reason": "Liquidity trends are a priced state variable that Alpha158 volume ratios do not capture, because those ratios ignore the price move each unit of value causes.",
+     "factors": [
+       {"name": "IMPACT_TREND20_240", "expression": "-(ts_mean(abs(returns) / sqrt(dollar_volume + 1), 20) / (ts_mean(abs(returns) / sqrt(dollar_volume + 1), 240) + 1e-09))", "mechanism": "A square-root price-impact proxy over the last month, relative to its year average, ranks highest the stocks whose liquidity has improved most, and those should attract flows and outperform."},
+       {"name": "RANGE_PER_LIQUIDITY_RANK60", "expression": "-ts_mean(rank((high - low) / vwap) - rank(dollar_volume), 60)", "mechanism": "Stocks whose intraday range is small relative to how much they trade, compared with peers, are deep and efficiently priced, so the top ranks hold liquid, low-impact names that institutions keep buying."},
+       {"name": "IMPACT_RANK_SHIFT", "expression": "ts_mean(rank(dollar_volume) - rank(abs(returns)), 20) - ts_mean(rank(dollar_volume) - rank(abs(returns)), 120)", "mechanism": "A rising gap between a stock's traded-value rank and its absolute-move rank means more value now trades with less price disruption, which marks improving depth and future winners."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Some stocks lead the market: their moves today predict tomorrow's market or breadth, because informed traders act in them first. Leaders carry information and continue to outperform.",
+     "reason": "Lead-lag structure is the reverse of the price-delay branch (N64, which tested laggards), and no Alpha158 feature uses lagged cross-correlation with market fields.",
+     "factors": [
+       {"name": "LEAD_MKT_CORR120", "expression": "ts_corr(delay(returns - mkt_ret, 1), mkt_ret, 120)", "mechanism": "A high correlation between a stock's excess return yesterday and the market today marks an information leader, whose early price discovery should earn a premium."},
+       {"name": "LEAD_MINUS_LAG_INDEX60", "expression": "ts_corr(delay(returns, 1), index_ret, 60) - ts_corr(returns, delay(index_ret, 1), 60)", "mechanism": "The net lead (the stock leads the index minus the index leads the stock) ranks first the stocks where news is priced first, and those should outperform the followers."},
+       {"name": "LEAD_BREADTH_COV120", "expression": "ts_cov(delay(rank(returns), 1), mkt_breadth, 120)", "mechanism": "Stocks whose relative strength comes before broad advances are bought early by informed money, so the top ranks hold names with ongoing informed demand."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Trend efficiency (net price progress divided by the total distance travelled) separates orderly accumulation from noisy drift. Efficient paths reflect steady informed buying and keep going.",
+     "reason": "Path efficiency normalises by the stock's own day-to-day travel instead of volatility or by time-regression fit, which differs from the Alpha158 ROC, RSQR and slope features.",
+     "factors": [
+       {"name": "PRICE_EFFICIENCY60", "expression": "(close - delay(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + 1e-06)", "mechanism": "The Kaufman efficiency ratio is highest for stocks that rose in a straight line, a sign of persistent informed demand, so they should keep outperforming."},
+       {"name": "RANK_PATH_EFFICIENCY60", "expression": "ts_sum(rank(returns) - 0.5, 60) / (ts_sum(abs(rank(returns) - 0.5), 60) + 1e-06)", "mechanism": "In rank space, efficiency measures how consistently a stock sits above the median instead of how far it moved, so top names are steady relative winners and not lottery spikes."},
+       {"name": "EFFICIENCY_SHIFT20_120", "expression": "(close - delay(close, 20)) / (ts_sum(abs(delta(close, 1)), 20) + 1e-06) - (close - delay(close, 120)) / (ts_sum(abs(delta(close, 1)), 120) + 1e-06)", "mechanism": "Recent trend efficiency above the half-year norm catches stocks whose accumulation is becoming more orderly, which comes before continued gains."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Volume-weighted close location (money flow) shows whether heavy-volume sessions end near the high (buying pressure) or near the low (distribution), which is different from unweighted candle shapes.",
+     "reason": "Alpha158 candle features are unweighted daily shapes. Weighting close location by volume isolates the sessions where large money acted.",
+     "factors": [
+       {"name": "MONEY_FLOW60", "expression": "ts_sum(((2 * close - high - low) / (high - low + 1e-06)) * volume, 60) / (ts_sum(volume, 60) + 1)", "mechanism": "Chaikin money flow ranks highest the stocks whose high-volume days closed near the high, a sign of sustained accumulation that should go on lifting prices."},
+       {"name": "CLOSE_LOC_VOLUME_CORR60", "expression": "ts_corr((2 * close - high - low) / (high - low + 1e-06), volume / (ts_mean(volume, 20) + 1), 60)", "mechanism": "A positive link between abnormal volume and a strong close means heavy sessions are buying sessions, so the top names are under accumulation."},
+       {"name": "MONEY_FLOW_PRICE_GAP", "expression": "rank(ts_sum(((2 * close - high - low) / (high - low + 1e-06)) * volume, 20) / (ts_sum(volume, 20) + 1)) - rank(ts_sum(returns - mkt_ret, 20))", "mechanism": "Strong money flow without a matching excess return marks accumulation the price has not yet reflected, so those stocks should catch up."}
+     ]},
+    {"op": "mutate", "parent": "N62", "second_parent": "",
+     "hypothesis": "Calendar recurrence also shows at monthly and semi-annual lags (Keloharju-style), and seasonality is cleaner once the stock's recent rank level is removed, so it does not just reproduce short-term reversal.",
+     "reason": "Monthly and half-year lags reflect different recurring flows (month-end rebalancing, interim reports), and taking out recent rank removes the part Alpha158 reversal features already hold.",
+     "factors": [
+       {"name": "MONTHLY_RANK_SEASON", "expression": "delay(rank(returns), 20) + delay(rank(returns), 41) + delay(rank(returns), 62) + delay(rank(returns), 83)", "mechanism": "Stocks that ranked high on the same day of the trading month over the past four months face recurring monthly flows and should rank high again on the target day."},
+       {"name": "SEMIANNUAL_RANK_SEASON", "expression": "delay(decay_linear(rank(returns), 20), 104)", "mechanism": "Relative strength in the window six months before the coming period catches semi-annual reporting and rebalancing cycles, so the top names should repeat their outperformance."},
+       {"name": "ANNUAL_INTRADAY_SEASON", "expression": "delay(ts_mean(zscore((close - vwap) / vwap), 20), 228) - ts_mean(zscore((close - vwap) / vwap), 20)", "mechanism": "Closing pressure in the same month a year ago, net of current closing pressure, flags recurring late-session institutional demand that has not shown up yet, which should lift those stocks."}
+     ]},
+    {"op": "mutate", "parent": "N33", "second_parent": "",
+     "hypothesis": "Instead of how persistent a stock's own activity is, how far its trading activity moves with market-wide events (liquidity commonality) shows whether its volume is driven by idiosyncratic information or by systematic flows.",
+     "reason": "Stocks whose volume spikes are their own, not tied to market moves, trade on firm-specific information, and liquidity commonality is a priced risk that Alpha158 does not measure.",
+     "factors": [
+       {"name": "VOL_MKT_COMMONALITY120", "expression": "-ts_corr(volume / (ts_mean(volume, 20) + 1), abs(mkt_ret), 120)", "mechanism": "Low co-movement of abnormal volume with market turbulence marks information-driven trading and low liquidity risk, so the top names should outperform."},
+       {"name": "VOL_BREADTH_CORR120", "expression": "ts_corr(volume / (ts_mean(volume, 20) + 1), mkt_breadth, 120)", "mechanism": "Stocks whose activity rises on broad up-days are bought in rallies and not dumped in sell-offs, which shows demand that persists."},
+       {"name": "DV_RANK_MKT_CORR60", "expression": "ts_corr(rank(dollar_volume), mkt_ret, 60)", "mechanism": "A stock whose share of traded value rises when the market rises draws risk-on capital, and that relative inflow should carry into outperformance."}
+     ]},
+    {"op": "mutate", "parent": "N9", "second_parent": "",
+     "hypothesis": "Instead of the level or regime of volatility, how volatility splits matters: upside against downside idiosyncratic deviation, intraday against total variance, and VWAP smoothness against close noise each show who is trading and how.",
+     "reason": "The direction and timing of variance separate informed accumulation from noise, and Alpha158 only holds total volatility levels.",
+     "factors": [
+       {"name": "DOWN_UP_SEMIVOL60", "expression": "-(ts_std(min(returns - mkt_ret, 0), 60) / (ts_std(max(returns - mkt_ret, 0), 60) + 1e-06))", "mechanism": "Stocks whose idiosyncratic swings are mostly upward have favourable news flow and little forced selling, so they should outperform."},
+       {"name": "INTRADAY_VAR_SHARE60", "expression": "ts_std((close - open) / open, 60) / (ts_std(returns, 60) + 1e-06)", "mechanism": "A high share of variance made during the session, not overnight, points to continuous price discovery by active traders, and that information then gets priced in."},
+       {"name": "VWAP_SMOOTHNESS20", "expression": "-(ts_std(vwap / delay(vwap, 1) - 1, 20) / (ts_std(returns, 20) + 1e-06))", "mechanism": "When VWAP moves smoothly while the close is noisy, the underlying demand is steady and close noise is transient, so the top-ranked stocks rebound to their fair-value path."}
+     ]},
+    {"op": "crossover", "parent": "N9", "second_parent": "N10",
+     "hypothesis": "Consistent cross-sectional outperformance is most informative when it comes with volatility compression: steady relative winners in a calming regime are accumulated quietly, not chased.",
+     "reason": "Mixing rank consistency with a vol-compression measure screens out lottery-like winners, which earlier rounds showed to be losers.",
+     "factors": [
+       {"name": "RANK_IR20", "expression": "(ts_mean(rank(returns), 20) - 0.5) / (ts_std(rank(returns), 20) + 0.05)", "mechanism": "A high monthly mean rank with low rank dispersion marks stocks that win every day by a little, a quiet form of strength that persists."},
+       {"name": "HITRATE_VOL_COMPRESS", "expression": "rank(ts_mean(rank(returns) > 0.5, 60)) + rank(ts_std(returns - mkt_ret, 120) / (ts_std(returns - mkt_ret, 20) + 1e-06))", "mechanism": "Stocks that beat the median often while their idiosyncratic volatility contracts are accumulated without excitement, so they rank first and should keep outperforming."},
+       {"name": "CALM_DAY_HITRATE120", "expression": "ts_mean(where((high - low) / vwap < ts_median((high - low) / vwap, 60), rank(returns) > 0.5, 0.5), 120)", "mechanism": "Frequent above-median ranks on the stock's own narrow-range days show demand that does not need volatility to show itself, which marks durable winners."}
+     ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N3",
+     "hypothesis": "Seasonal return patterns are cleaner measured against the market and net of the stock's normal relative drift, so the residual calendar effect is not just persistent beta or momentum.",
+     "reason": "Removing the stock's average relative performance and its recent rank level leaves only the recurring calendar part, which should be orthogonal to Alpha158 and to MOM_250_20.",
+     "factors": [
+       {"name": "SEASON_EXCESS_DETRENDED", "expression": "delay(ts_sum(returns - index_ret, 20), 228) - 20 * ts_mean(returns - index_ret, 250)", "mechanism": "Excess return over the benchmark in the same month last year, minus the stock's average monthly excess, isolates recurring seasonal outperformance that should repeat."},
+       {"name": "WEEKDAY_RANK_NET_REVERSAL", "expression": "(delay(rank(returns), 3) + delay(rank(returns), 8) + delay(rank(returns), 13) + delay(rank(returns), 18)) - 4 * ts_mean(rank(returns), 20)", "mechanism": "Same-weekday relative strength net of the month's average rank removes the reversal component, so the top names have a pure weekday flow that should recur on the target day."},
+       {"name": "ANNUAL_SEASON_INDEX_COV", "expression": "delay(ts_cov(returns - mkt_ret, index_ret, 20), 228)", "mechanism": "Stocks that led on strong index days in the same month a year ago take recurring benchmark-driven inflows, and those should repeat in the coming month."}
+     ]},
+    {"op": "crossover", "parent": "N33", "second_parent": "N10",
+     "hypothesis": "Persistence of cross-sectional standing (do relative winners stay winners from one day to the next) and whether relative winners attract follow-on trading show stable demand, not one-off moves.",
+     "reason": "Rank autocorrelation measures how persistent relative performance is, not how big it is, which Alpha158 momentum and reversal features do not separate.",
+     "factors": [
+       {"name": "RANK_RET_AUTOCORR120", "expression": "ts_corr(rank(returns), delay(rank(returns), 1), 120)", "mechanism": "Positive day-to-day persistence of a stock's cross-sectional rank means its relative demand is serially correlated, so the current relative strength carries forward."},
+       {"name": "WIN_STREAK_BALANCE120", "expression": "ts_mean((rank(returns) > 0.5) * (delay(rank(returns), 1) > 0.5), 120) - ts_mean((rank(returns) < 0.5) * (delay(rank(returns), 1) < 0.5), 120)", "mechanism": "Stocks with more back-to-back winning days than back-to-back losing days have persistent buying pressure, so they rank first and should outperform."},
+       {"name": "WINNER_ATTENTION_FOLLOW60", "expression": "ts_corr(delay(rank(returns), 1), rank(dollar_volume) - delay(rank(dollar_volume), 1), 60)", "mechanism": "When relative winning is followed by a rising share of traded value, the stock attracts follow-on participation, and that sustains its outperformance."}
+     ]}
+  ]
+}
