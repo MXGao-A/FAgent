@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N261", "note": "Gap-fill rate flips in 2021 and both gap/intraday forms were judged identical to ROC0; overnight-gap structure collapses onto the open-close body and carries no separate signal."},
+    {"node": "N262", "note": "Panic-day excess return is positive in all three years but weak (0.004-0.035, mean 0.014); euphoria-day and index-crash versions flip. Defensive behaviour on extreme days is real only in 2020."},
+    {"node": "N263", "note": "Volume autocorrelation, DV floor ratio and DV trend slope have usable raw IC (up to 0.056) but residuals flip or sit below 0.005; persistence of trading activity is absorbed by volume and DV-level features."},
+    {"node": "N264", "note": "Signed trend R2 is weak and R2 ratio flips; the detrended residual has strong IC (0.019-0.048) but is short-only (2020 long side -20 bp). Trend quality flags losers, not winners."},
+    {"node": "N265", "note": "Lagged market/index correlations and the price-delay ratio either flip in 2021 or have zero residual; lead-lag market response is not a stable long signal in CSI 1000."},
+    {"node": "N266", "note": "Dry-up age flips, volume-vs-price bottom lag is weak (0.011) and heavy-volume down-day frequency flips; timing of volume troughs adds nothing."},
+    {"node": "N267", "note": "DV and range year-over-year shifts have positive IC but are short-only; volatility trend slope is redundant. Long-horizon reversal in risk/attention does not pick winners."},
+    {"node": "N268", "note": "Rank products of thin tail and correlation stability flip around zero; downside correlation is stable (0.020-0.027) but redundant with CORR_INDEX120. Multiplying two library ideas destroys their signal."},
+    {"node": "N269", "note": "Steady-loser product and lagged rank information ratio are weak (0.012-0.015); quiet-day rank mean with a 20-day baseline is redundant with QUIET_DAY_RANK_MEAN120."},
+    {"node": "N270", "note": "Heavy-day market correlation is stable but redundant (residual flips in 2021), spike-age x correlation is a copy of VOL_SPIKE_AGE60 and dry-up-day beta flips; conditional market co-movement is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Investors anchor on the 52-week high and low: stocks near their annual high are under-reacted to good news, and the timing of the annual high tells whether the stock is in an ongoing advance or a stale peak.",
+      "reason": "The 52-week-high anchoring effect works on a 250-day scale that the 5-60 day Alpha158 price-position features do not cover, and it is distinct from cumulative-return momentum.",
+      "factors": [
+        {"name": "HIGH52_PROXIMITY", "expression": "close / ts_max(high, 250)", "mechanism": "Ratio of the close to the annual high; stocks pressing against their 52-week high are anchored-underpriced and should keep drifting up as resistance breaks."},
+        {"name": "ANNUAL_HIGH_AGE250", "expression": "ts_argmax(high, 250)", "mechanism": "Days since the annual high was set; a recent high (low value) marks a live advance, while an old high marks a stale peak with overhead supply, so after sign flipping the long side holds fresh-high stocks."},
+        {"name": "ANNUAL_RANGE_POSITION", "expression": "(close - ts_min(low, 250)) / ((ts_max(high, 250) - ts_min(low, 250)) + (0.001 * close))", "mechanism": "Location of the close inside the year's full high-low span; it ranks stocks by where they sit relative to both annual anchors, a long-horizon RSV not present in Alpha158's 60-day maximum."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The volatility term structure (current volatility relative to the stock's own annual norm) marks regime shifts: compressed volatility precedes calm accumulation, while volatility far above its yearly norm signals distress or speculation.",
+      "reason": "Alpha158 measures volatility levels up to 60 days but never relative to a year-long baseline, so a short-to-annual ratio is a different time scale of the same risk information.",
+      "factors": [
+        {"name": "VOL_TERM20_250", "expression": "ts_std(returns, 20) / (ts_std(returns, 250) + 1e-06)", "mechanism": "Monthly volatility divided by annual volatility; stocks whose volatility is below their own norm are in a calm regime and, after flipping to the predictive sign, should outperform speculative stocks with elevated short-term risk."},
+        {"name": "RANGE_TERM20_250", "expression": "ts_mean(log(high / low), 20) / (ts_mean(log(high / low), 250) + 1e-06)", "mechanism": "Same term-structure idea using the intraday range, which is a cleaner volatility estimator; compressed ranges relative to the year mark quiet accumulation before up-moves."},
+        {"name": "VOL_REGIME_RANK220", "expression": "ts_rank(ts_std(returns, 20), 220)", "mechanism": "Percentile of current monthly volatility within its own last 220 days; low percentiles identify stocks in their quietest regime, which tend to be the stable winners in a long-only book."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing age is a firm-maturity signal: recently listed stocks in China carry IPO-premium overvaluation that decays for years, and young stocks that are still speculative underperform seasoned ones.",
+      "reason": "The age field is unused in the library and in Alpha158, and the post-IPO underperformance of A-shares is a documented slow-moving effect.",
+      "factors": [
+        {"name": "LOG_AGE", "expression": "log(age + 1)", "mechanism": "Log of trading days since listing; seasoned stocks should beat young listings whose IPO premium is still unwinding, so the long side holds mature names."},
+        {"name": "YOUNG_STOCK_DRAWDOWN", "expression": "where((age < 750), (close / ts_max(close, 250)), 1)", "mechanism": "For stocks listed under about three years, the distance below the annual peak; young stocks still near their highs carry unwound IPO premium while seasoned stocks get a neutral value, separating the IPO-decay group."},
+        {"name": "YOUTH_X_LOTTERY", "expression": "rank(-(log(age + 1))) * rank(ts_max(returns, 60))", "mechanism": "Interaction of youth and recent maximum daily return; young lottery-like stocks are the most overpriced, so after flipping the sign the top bucket holds old, non-lottery stocks."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the open sits inside the day's bar shows who controls the session: stocks that frequently open at the day's high are sold all day by informed holders, while those that open at the low are bought all day.",
+      "reason": "Alpha158 encodes open relative to close and shadows relative to close, but not the open's position at the bar extremes, which is a direct intraday order-flow footprint.",
+      "factors": [
+        {"name": "OPEN_AT_HIGH_FREQ120", "expression": "ts_mean((open > (0.998 * high)), 120)", "mechanism": "Fraction of days in half a year where the open was the day's high; persistent selling from the open marks distribution, so stocks with low frequency should outperform."},
+        {"name": "OPEN_AT_LOW_FREQ120", "expression": "ts_mean((open < (1.002 * low)), 120)", "mechanism": "Fraction of days where the open was the day's low; persistent buying from the open marks accumulation, so high-frequency stocks should outperform."},
+        {"name": "INTRADAY_ASYM_RANK120", "expression": "ts_mean((rank(log(high / open)) - rank(log(open / low))), 120)", "mechanism": "Cross-sectional rank of the upside excursion from the open minus the downside excursion, averaged over 120 days; stocks that consistently explore upward from the open relative to peers have persistent intraday demand."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of return beta, exposure to market volatility (how a stock's intraday range and absolute moves rise with market turbulence) is priced: stocks whose risk spikes with market stress carry variance-risk exposure distinct from return beta.",
+      "reason": "Volatility beta uses ranges and absolute returns rather than signed returns, so it should be weakly correlated with return beta and idiosyncratic volatility while capturing crash sensitivity.",
+      "factors": [
+        {"name": "RANGE_MKTVOL_CORR120", "expression": "ts_corr(log(high / low), abs(mkt_ret), 120)", "mechanism": "Correlation of the stock's daily range with the market's absolute move; stocks whose risk is driven by market turbulence rather than their own news load on variance risk, and the predictive side should hold the low-loading names."},
+        {"name": "ABSRET_INDEX_VOL_CORR250", "expression": "ts_corr(abs(returns), abs(index_ret), 250)", "mechanism": "Annual correlation of absolute stock and index moves; a year-long volatility comovement that separates market-variance-driven stocks from idiosyncratic ones."},
+        {"name": "RANGE_BREADTH_CORR120", "expression": "ts_corr(log(high / low), abs((mkt_breadth - 0.5)), 120)", "mechanism": "Correlation of range with one-sided breadth days (market-wide herding); stocks whose range swells on herding days are crowd-driven and should underperform, so the long side holds independent stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, range-compression events (narrow-range bars and volatility squeezes) mark coiled supply and demand; the direction of the preceding trend at the squeeze determines the breakout.",
+      "reason": "Volatility contraction is a price-range event independent of volume shocks, and its interaction with trend direction is an event flag that linear Alpha158 features do not form.",
+      "factors": [
+        {"name": "NARROW_RANGE_FREQ60", "expression": "ts_mean(((high / low) < delay(ts_min((high / low), 7), 1)), 60)", "mechanism": "Frequency of NR7-style bars (narrowest range in a week) over a quarter; stocks that repeatedly coil are quietly absorbed by patient buyers and should outperform."},
+        {"name": "SQUEEZE_RANK120", "expression": "ts_rank(ts_mean(log(high / low), 5), 120)", "mechanism": "Percentile of the weekly average range in its half-year history; a squeeze (low percentile) precedes calm drift, so after sign flipping the long side holds currently compressed stocks."},
+        {"name": "SQUEEZE_X_TREND20", "expression": "where((ts_mean(log(high / low), 5) < ts_quantile(log(high / low), 120, 0.2)), ((close / delay(close, 20)) - 1), 0)", "mechanism": "Monthly return measured only while the stock is in a range squeeze; an up-trend into compression signals controlled accumulation that resolves upward, giving top ranks to coiled risers."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, the width of the annual price span and the order of the year's peak and trough matter: stocks with huge annual swings are lottery-like and overpriced, and the sequence (crash then recovery versus peak then decline) shows the phase of the cycle.",
+      "reason": "High-low extremes over a year and their timing use different fields (high, low) and a different statistic than close-to-close reversal, so they should correlate weakly with the parent.",
+      "factors": [
+        {"name": "ANNUAL_SPAN250_NEG", "expression": "-(log(ts_max(high, 250) / ts_min(low, 250)))", "mechanism": "Negative log of the year's full price span; stocks with narrow annual swings are non-lottery and should outperform the speculative wide-swing names."},
+        {"name": "SPAN_RATIO60_250", "expression": "log(ts_max(high, 60) / ts_min(low, 60)) / (log(ts_max(high, 250) / ts_min(low, 250)) + 1e-06)", "mechanism": "Share of the annual span explored in the last quarter; it tells whether the year's action is recent or old, and stocks whose swings are quieting relative to the year should be on the long side."},
+        {"name": "PEAK_TROUGH_ORDER250", "expression": "sign((ts_argmin(low, 250) - ts_argmax(high, 250)))", "mechanism": "Plus one when the annual high is more recent than the annual low (recovering phase), minus one otherwise; stocks past their trough and making highs are in the up-phase of their cycle and should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N107",
+      "hypothesis": "Market exposure is asymmetric across the tails of the market distribution: stocks that lose little on the market's worst days but participate on its best days have a favourable payoff shape that investors underprice.",
+      "reason": "Combining beta (N4) with distribution shape (N107) gives tail-conditional exposure, which plain beta and the stock's own tail quantiles do not measure.",
+      "factors": [
+        {"name": "MKT_LOWER_TAIL_EXRET120", "expression": "ts_sum(where((mkt_ret < ts_quantile(mkt_ret, 120, 0.1)), (returns - mkt_ret), 0), 120) / (ts_sum((mkt_ret < ts_quantile(mkt_ret, 120, 0.1)), 120) + 1)", "mechanism": "Average excess return on the market's worst decile of days in half a year; defensive stocks that hold up in market selloffs should keep outperforming."},
+        {"name": "MKT_UPPER_TAIL_EXRET120", "expression": "ts_sum(where((mkt_ret > ts_quantile(mkt_ret, 120, 0.9)), (returns - mkt_ret), 0), 120) / (ts_sum((mkt_ret > ts_quantile(mkt_ret, 120, 0.9)), 120) + 1)", "mechanism": "Average excess return on the market's best decile of days; high-capture stocks are lottery-like rally chasers, so the predictive sign should favour low-capture names."},
+        {"name": "UPDOWN_BETA_ASYM250", "expression": "ts_cov(returns, max(mkt_ret, 0), 250) / (abs(ts_cov(returns, min(mkt_ret, 0), 250)) + 1e-08)", "mechanism": "Ratio of upside to downside market covariance over a year; it separates convex from concave market exposure, and the predictive side should hold stocks with favourable asymmetry."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N35",
+      "hypothesis": "Whether a stock's trading activity is driven by the market or by its own news, and how stable that driver is, separates crowd-driven attention from information-driven attention.",
+      "reason": "Combining volume attention (N17) with stability of market exposure (N35) yields volume-to-market-move coupling and its stability, which no library factor or Alpha158 feature computes.",
+      "factors": [
+        {"name": "VOL_MKTMOVE_CORR120", "expression": "ts_corr(volume, abs(mkt_ret), 120)", "mechanism": "Correlation of the stock's volume with the market's absolute move; stocks traded mainly when the whole market moves have passive, crowd-driven attention and lack idiosyncratic news flow, which identifies the predictive side."},
+        {"name": "VOL_MKTMOVE_CORR_STAB120_NEG", "expression": "-(ts_std(ts_corr(volume, abs(mkt_ret), 20), 120))", "mechanism": "Negative instability of the monthly volume-market coupling; stocks with a stable attention regime are steadier and should beat those whose trading driver keeps switching."},
+        {"name": "ATTENTION_DECOUPLE_CORR120", "expression": "ts_corr((ts_mean(volume, 5) / ts_mean(volume, 60)), ts_corr(returns, mkt_ret, 20), 120)", "mechanism": "Whether volume surges coincide with the stock decoupling from the market (negative) or recoupling (positive); surges with decoupling mark stock-specific news being absorbed, a different attention type than raw spikes."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N107", "second_parent": "N169",
+      "hypothesis": "The annual distribution of a stock's cross-sectional standing at weekly and monthly scales reveals lottery behaviour that daily return tails miss: stocks with extreme best months or frequent top-percentile days are overpriced.",
+      "reason": "Combining annual tail shape (N107) with rank-based dispersion (N169) gives rank-scale tails and extreme-rank frequencies, which are robust to market-wide volatility and not in Alpha158.",
+      "factors": [
+        {"name": "BEST_MONTH_RANK230_NEG", "expression": "-(ts_max(ts_mean(rank(returns), 20), 230))", "mechanism": "Negative of the best rolling monthly average rank in the year; stocks without a lottery-like hot month are not overpriced by speculators and should outperform."},
+        {"name": "WEEKLY_RANK_SKEW240_NEG", "expression": "-(ts_skew(ts_mean(rank(returns), 5), 240))", "mechanism": "Negative skew of weekly average ranks over a year; right-skewed relative performance is a lottery feature that is overpriced, so the long side holds left-skewed or symmetric stocks."},
+        {"name": "EXTREME_RANK_BALANCE250", "expression": "ts_mean((rank(returns) > 0.95), 250) - ts_mean((rank(returns) < 0.05), 250)", "mechanism": "Frequency of top-5% days minus bottom-5% days over a year; it measures tail balance in relative terms, separating stocks that win through rare jumps from those that avoid crashes, and the predictive sign picks the latter."}
+      ]
+    }
+  ]
+}
