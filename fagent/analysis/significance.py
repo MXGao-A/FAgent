@@ -9,8 +9,9 @@ period, each averaged over the 5 LightGBM seeds:
 The mean daily difference is tested with a Newey-West (Bartlett, 10 lags) standard error, because daily returns
 and ICs are autocorrelated. Holm's correction adjusts the p-values for running all the comparisons together.
 
-    python -m fagent significance             ->  results/significance.md
-    python -m fagent significance --marginal  ->  results/significance_marginal.md
+    python -m fagent significance   ->  results/significance.md
+
+(The tests of the archived original-rule study are in archive/original_rule_results/.)
 """
 from __future__ import annotations
 
@@ -26,18 +27,10 @@ from ..evaluate import RESULTS, SEEDS, load_pred, pred_path, result_key
 from ..workspace import make_workspace
 from .portfolio import daily_csv_path
 
-PAIRS = {   # (library, baseline) per universe
-    "csi300": [("Alpha158 + LLM", "Alpha158"), ("Alpha158 + LLM", "Alpha158 + Random"), ("Alpha158 + LLM", "Alpha158 + GP"),
-               ("Alpha158 + Random", "Alpha158"), ("Alpha158 + GP", "Alpha158")],
-    "csi1000": [("Alpha158 + LLM", "Alpha158"), ("Alpha158 + LLM", "Alpha158 + GP"), ("Alpha158 + GP", "Alpha158")],
-}
-MARGINAL_PAIRS = {   # libraries rebuilt with the marginal-value rule (fagent.marginal)
-    "csi300": [("Alpha158 + LLM (marginal)", "Alpha158"), ("Alpha158 + LLM (marginal)", "Alpha158 + Random (marginal)"),
-               ("Alpha158 + LLM (marginal)", "Alpha158 + GP (marginal)"), ("Alpha158 + LLM (marginal, strict)", "Alpha158")],
-    "csi1000": [("Alpha158 + LLM (marginal)", "Alpha158"), ("Alpha158 + LLM (marginal)", "Alpha158 + GP (marginal)"),
-                ("Alpha158 + LLM (marginal, strict)", "Alpha158"),
-                ("Alpha158 + LLM (marginal, strict)", "Alpha158 + GP (marginal, strict)")],
-}
+PAIRS = [   # (library, baseline); a pair is skipped where a library was not evaluated
+    ("Alpha158 + LLM", "Alpha158"), ("Alpha158 + LLM", "Alpha158 + GP"), ("Alpha158 + GP", "Alpha158"),
+    ("Alpha158 + LLM (mined on 1d)", "Alpha158"), ("Alpha158 + LLM (mined on 1d)", "Alpha158 + LLM"),
+]
 
 
 def newey_west(x: pd.Series, lags: int = 10) -> tuple[float, float, int]:
@@ -84,18 +77,17 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="python -m fagent significance")
     ap.add_argument("--out", default=str(RESULTS / "significance.md"))
     ap.add_argument("--no-ic", action="store_true", help="skip the Rank IC tests (they load the market data)")
-    ap.add_argument("--marginal", action="store_true", help="test the marginal-value libraries instead")
     args = ap.parse_args(argv)
     rows = []
-    if args.marginal and args.out == str(RESULTS / "significance.md"):
-        args.out = str(RESULTS / "significance_marginal.md")
-    for pool, pairs in (MARGINAL_PAIRS if args.marginal else PAIRS).items():
+    for pool in config.POOL_START:
         for h, hz in config.HORIZONS.items():
             if not args.no_ic:
                 ws = make_workspace(pool, hz)
                 ws.unlock("test")
                 label = ws.to_frame(ws.label, "test")
-            for a, b in pairs:
+            for a, b in PAIRS:
+                if not all(daily_csv_path(result_key("local", pool, h, x, "lgb", s)).exists() for x in (a, b) for s in SEEDS):
+                    continue
                 d, t, n = newey_west(seed_mean_excess(pool, h, a) - seed_mean_excess(pool, h, b))
                 rows.append({"pool": pool, "horizon": h, "comparison": f"{a} − {b}", "metric": "excess / yr",
                              "difference": d * 238, "t": t, "p": p_value(t), "days": n})
