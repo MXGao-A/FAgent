@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N31", "note": "Path efficiency is weak (|IC| ~0.012, fading to 0.004 in 2021) and its short-minus-long shift is sign-unstable; the volume-weighted direction version has IC ~0.02 but zero residual, so trend quality is spanned by Alpha158 momentum and volatility."},
+    {"node": "N32", "note": "Weekly seasonality (5-day lag cycle) was accepted with residual IC in all years and high turnover, which makes it different from the slow library factors; the monthly cycle is sign-unstable, and the intraday weekly variant was too deep, so only short-cycle return seasonality works."},
+    {"node": "N33", "note": "Exposure to the large-minus-small spread (correlation, beta) and the breadth-idiosyncratic correlation all change sign across years; style-swing exposure is regime-dependent and not a stable direction."},
+    {"node": "N34", "note": "Breakout volume share has IC ~-0.018 but zero residual, breakdown volume share is just below the threshold and follow-through is weak; 20-day breakout events are spanned by Alpha158 price-position and volume features."},
+    {"node": "N35", "note": "Volume-trough frequency, days since the volume minimum and the dollar-volume floor ratio are all sign-unstable (they turn in 2021), so neglect or illiquidity states do not give a reliable signal."},
+    {"node": "N36", "note": "Where the open sits in the prior range, the balance of gaps through the range, and inside-day frequency all have |IC| < 0.01 and flip sign; open placement relative to the prior range carries no information."},
+    {"node": "N37", "note": "Close-to-close vs Parkinson ratio is consistently negative but just below the threshold (0.0137); body/range and range-move correlation are weak or unstable, so intraday noise structure is close to useful only in the volatility-ratio form."},
+    {"node": "N38", "note": "Making spike rejection idiosyncratic or conditioning it on weak markets keeps raw IC (~-0.033) and long bp but leaves residual IC ~0 next to SPIKE_REJECT60; the spike family is saturated."},
+    {"node": "N39", "note": "Defensive-accumulation and idiosyncratic volume-direction splits have strong raw IC (up to -0.042) and positive long bp but residuals of -0.002 to -0.006 that fall short, so they are explained by UP_VOL_SHARE40, IDIO_SHARE60 and Alpha158."},
+    {"node": "N40", "note": "Multiplying age into spike or high-retreat factors is either structurally identical to library factors or weak; the young max-drop interaction has IC -0.031 but a residual that flips in 2021, so age conditioning of intraday retreats is exhausted."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Returns earned on quiet (below-normal volume) days come from slow information diffusion and persist, whereas returns earned on loud (high-volume) days come from attention and noise trading and reverse.",
+      "reason": "Separating returns by their volume regime picks out the informed part of past performance, which raw momentum or reversal features mix together.",
+      "factors": [
+        {"name": "QUIET_DAY_RET60", "expression": "ts_sum(where((volume < ts_median(volume, 20)), returns, 0), 60)", "mechanism": "Sums returns made only on below-median-volume days over 60 days; stocks that drift up without attention reflect underreacted information and should keep outperforming."},
+        {"name": "LOUD_MINUS_QUIET_RET60", "expression": "(ts_mean(where((volume > ts_mean(volume, 20)), returns, 0), 60) - ts_mean(where((volume < ts_mean(volume, 20)), returns, 0), 60))", "mechanism": "Contrasts high-volume-day and low-volume-day average returns; a negative sign means stocks whose gains came on quiet days rather than on hyped days are the winners."},
+        {"name": "QUIET_IDIO_RET60", "expression": "ts_sum(where((volume < ts_median(volume, 20)), (returns - mkt_ret), 0), 60)", "mechanism": "Uses market-relative returns on quiet days, so the top-ranked stocks are those with stock-specific gains accumulated without attention, a cleaner proxy of slow-diffusing good news."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A rise in trading activity over months that has not yet shown up in price (volume up over a 20/120 horizon while the 20-day return stays flat or negative) marks quiet accumulation that resolves upward.",
+      "reason": "Alpha158 volume ratios stop at 60 days and are not combined with price; a long-scale volume trend set against the price trend is a different interaction.",
+      "factors": [
+        {"name": "VOL_PRICE_DIVERGE20_120", "expression": "(rank((ts_mean(volume, 20) / (ts_mean(volume, 120) + 1e-12))) - rank(ts_sum(returns, 20)))", "mechanism": "High when activity has risen relative to its 120-day norm while the price has lagged in the cross-section; accumulation without price response should be followed by gains."},
+        {"name": "DV_TREND_RESI120", "expression": "ts_resi(log((dollar_volume + 1)), 120)", "mechanism": "Measures how far today's traded value sits from its own 120-day log-linear trend; extreme values mark attention spikes or droughts on a time scale beyond the standard volume features."},
+        {"name": "VOL_SLOPE_X_FLAT_PRICE", "expression": "(rank(ts_slope(log((volume + 1)), 120)) * (1 - rank(abs(ts_sum(returns, 60)))))", "mechanism": "Picks stocks with a rising long-run volume trend whose price has moved little over 60 days, the signature of accumulation before a re-rating."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Crash risk, meaning how much of a stock's volatility is on the downside and how fat its left tail is relative to its right tail over half a year, is mispriced by investors who chase upside.",
+      "reason": "Alpha158 measures total volatility over at most 60 days; the split into downside and upside over 120 days, and the market-down beta, describe tail composition and are not in it.",
+      "factors": [
+        {"name": "DOWNSIDE_SHARE120", "expression": "(ts_std(min(returns, 0), 120) / (ts_std(returns, 120) + 1e-12))", "mechanism": "The share of volatility from down days; stocks whose risk is mostly upside are overpriced lottery-like names, so after a sign flip the predictive direction selects the winners."},
+        {"name": "TAIL_ASYM120", "expression": "(ts_quantile(returns, 120, 0.95) + ts_quantile(returns, 120, 0.05))", "mechanism": "Compares the 95% and 5% return quantiles; a positive skew of the tails marks lottery demand that underperforms, and a balanced or left-skewed profile marks stocks that earn the premium."},
+        {"name": "MKT_DOWN_BETA120", "expression": "(ts_cov(returns, min(mkt_ret, 0), 120) / ((ts_std(min(mkt_ret, 0), 120) * ts_std(min(mkt_ret, 0), 120)) + 1e-12))", "mechanism": "Downside beta to the pool on falling-market days; stocks that hold up when the market drops carry defensive demand and outperform per unit of risk."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Short-term idiosyncratic moves scaled by the stock's own idiosyncratic risk overshoot and revert; a stock that is far below its usual market-relative path is temporarily mispriced.",
+      "reason": "Raw reversal in Alpha158 ignores both the market component and the stock's own noise level; a risk-scaled, market-relative extremity is a different measure.",
+      "factors": [
+        {"name": "IDIO_REV_Z5_60", "expression": "(ts_sum((returns - mkt_ret), 5) / (ts_std((returns - mkt_ret), 60) + 1e-12))", "mechanism": "The 5-day market-relative return in units of 60-day idiosyncratic volatility; after flipping, the most oversold stocks relative to their own noise rebound."},
+        {"name": "IDIO_CUM_ZSCORE20_120", "expression": "ts_zscore(ts_sum((returns - mkt_ret), 20), 120)", "mechanism": "Where the current 20-day idiosyncratic return sits within its own 120-day history; unusually poor relative months revert, so the selected stocks are those at a historical low point."},
+        {"name": "IDIO_WORST_DAY20", "expression": "(ts_min((returns - mkt_ret), 20) / (ts_std((returns - mkt_ret), 120) + 1e-12))", "mechanism": "The worst market-relative day in a month in units of long-run idiosyncratic risk; an isolated overreaction relative to the stock's normal noise reverses."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of price-limit events, how concentrated a stock's trading is in time (a few huge days versus steady flow) shows whether interest is one-off attention or sustained institutional demand.",
+      "reason": "It uses only volume and dollar volume, not price limits, and measures the shape of the volume distribution rather than its level or trend, which Alpha158 does not capture.",
+      "factors": [
+        {"name": "VOL_PEAK_SHARE60", "expression": "(ts_max(volume, 60) / (ts_sum(volume, 60) + 1e-12))", "mechanism": "The share of 60-day volume traded on the single busiest day; low concentration means steady demand, and those stocks should outperform the one-off attention names."},
+        {"name": "DV_Q90_MEDIAN120", "expression": "(ts_quantile(dollar_volume, 120, 0.9) / (ts_median(dollar_volume, 120) + 1e-12))", "mechanism": "The upper tail of traded value relative to the typical day over half a year; a thin tail marks stable liquidity and less speculative churning, which is associated with better returns."},
+        {"name": "VOL_HHI20", "expression": "(ts_sum((volume * volume), 20) / ((ts_sum(volume, 20) * ts_sum(volume, 20)) + 1e-12))", "mechanism": "A Herfindahl index of daily volume within a month; evenly spread trading is a sign of persistent accumulation rather than bursts of retail attention."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N2", "second_parent": "",
+      "hypothesis": "Instead of splitting returns at the open, the position of VWAP between the open and the close shows when in the day volume traded, early at opening prices or late near the close, which separates impulsive from deliberate flow.",
+      "reason": "It uses vwap against open and close, not the overnight gap, and measures the timing of volume inside the day, which candle features do not represent.",
+      "factors": [
+        {"name": "VWAP_OPEN_DRIFT40", "expression": "ts_mean(((vwap / open) - 1), 40)", "mechanism": "The average distance of VWAP above the open; persistently trading far above the open shows impulsive morning chasing, and stocks without it should do better."},
+        {"name": "LATE_MINUS_EARLY40", "expression": "ts_mean((((close / vwap) - 1) - ((vwap / open) - 1)), 40)", "mechanism": "Contrasts the close-versus-VWAP move with the VWAP-versus-open move; late-day strength relative to early trading reflects informed closing demand that carries into the next days."},
+        {"name": "VWAP_OPEN_STD60", "expression": "ts_std(((vwap / open) - 1), 60)", "mechanism": "The instability of where volume trades relative to the open; erratic intraday flow marks speculative stocks, so after a sign flip calm stocks are favoured."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of average co-movement, the asymmetric capture of the benchmark's extreme days (relative performance on the index's worst versus best days) reveals convexity that investors pay for or avoid.",
+      "reason": "It conditions on rare extreme index days over 120 days, a different time scale and event structure from beta or idiosyncratic share over 60 days.",
+      "factors": [
+        {"name": "INDEX_CRASH_RESILIENCE120", "expression": "ts_sum(where((index_ret < -0.015), (returns - index_ret), 0), 120)", "mechanism": "The excess return on days the benchmark falls more than 1.5%; stocks that hold up in sell-offs are supported by real demand and should outperform."},
+        {"name": "INDEX_RALLY_CAPTURE120", "expression": "ts_sum(where((index_ret > 0.015), (returns - index_ret), 0), 120)", "mechanism": "The excess return on strong benchmark days; heavy upside chasing marks high-beta speculation that later underperforms, so after a sign flip the predictive direction favours steady names."},
+        {"name": "BREADTH_EXTREME_CAPTURE120", "expression": "(ts_sum(where((mkt_breadth < 0.25), (returns - mkt_ret), 0), 120) - ts_sum(where((mkt_breadth > 0.75), (returns - mkt_ret), 0), 120))", "mechanism": "Resilience on broad-decline days minus excess return on broad-rally days; defensive convexity relative to breadth extremes identifies stocks with persistent buyers."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N12",
+      "hypothesis": "Volume asymmetry around trading interruptions is informative: how much volume and return a stock posts in the days after resuming from suspension, and how down-volume behaves in recent listings, shows whether supply or demand dominates after an information event.",
+      "reason": "N7's up/down volume splits worked, and N12 showed that suspensions and age are useful as conditioning variables; resumption-conditioned volume is a different event structure.",
+      "factors": [
+        {"name": "POST_RESUME_VOL_SHARE120", "expression": "(ts_sum(where((delay(suspended, 1) > 0), volume, 0), 120) / (ts_sum(volume, 120) + 1e-12))", "mechanism": "The share of volume traded on days right after a suspension; heavy post-resumption trading signals information releases being absorbed, which tends to precede underperformance."},
+        {"name": "POST_RESUME_RET120", "expression": "ts_sum(where((delay(suspended, 1) > 0), returns, 0), 120)", "mechanism": "The return on resumption days; strong reactions to suspended news are overreactions by constrained traders and reverse, so mild reactions are favoured."},
+        {"name": "YOUNG_DOWN_VOL_SHARE20", "expression": "((ts_sum(where((returns < 0), volume, 0), 20) / (ts_sum(volume, 20) + 1e-12)) * (age < 500))", "mechanism": "Down-day volume share counted only for stocks listed less than about two years; heavy selling volume in young names is lock-up and IPO-holder supply, and young names without it are the better picks."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N4",
+      "hypothesis": "Large idiosyncratic shocks that are near limit size, and the market-relative drift after limit-up closes, separate stock-specific information from market-driven limit events.",
+      "reason": "N1 found limit events are stable negative predictors but too sparse for the long side, and N4 found the idiosyncratic component carries information; continuous idiosyncratic shock measures give a denser cross-section.",
+      "factors": [
+        {"name": "IDIO_SHOCK_FREQ120", "expression": "ts_mean((abs((returns - mkt_ret)) > 0.07), 120)", "mechanism": "How often a stock moves more than 7% against the market over half a year; frequent idiosyncratic jumps attract lottery demand, so after a sign flip rarely shocked stocks are the long side."},
+        {"name": "POST_LIMITUP_IDIO_DRIFT120", "expression": "ts_sum(where((delay(limit_up, 1) > 0), (returns - mkt_ret), 0), 120)", "mechanism": "Market-relative returns on days after a limit-up; continuation after limit-ups marks real information and reversal marks hype, which helps tell which limit stocks keep winning."},
+        {"name": "IDIO_UP_SHOCK_NET120", "expression": "(ts_mean(((returns - mkt_ret) > 0.06), 120) - ts_mean(((returns - mkt_ret) < -0.06), 120))", "mechanism": "The balance of large positive and negative idiosyncratic days; a net excess of up-jumps is overpriced retail speculation, and stocks with balanced or negative jump balance outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N12",
+      "hypothesis": "Newly listed stocks integrate into the market gradually; how fast their co-movement with the benchmark rises (seasoning) and their market-relative drift over the first years mark when retail-driven pricing gives way to institutional pricing.",
+      "reason": "N4's market co-movement and N12's age conditioning both carry information; the change in correlation as a stock seasons is a time structure neither family uses.",
+      "factors": [
+        {"name": "CORR_SEASONING20_120", "expression": "(ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120))", "mechanism": "Rising short-term correlation relative to long-term shows a stock becoming part of the market's common flow; stocks that are integrating attract institutional demand and outperform."},
+        {"name": "YOUNG_INDEX_CORR60", "expression": "where((age < 500), ts_corr(returns, index_ret, 60), 0)", "mechanism": "Benchmark correlation counted only for young listings; young stocks that already track the index have left the speculative IPO phase and avoid its typical underperformance."},
+        {"name": "AGE_X_IDIO_DRIFT120", "expression": "(rank(age) * rank(ts_mean((returns - mkt_ret), 120)))", "mechanism": "Combines seasoning with half-year market-relative drift; established stocks with steady relative strength have information-driven trends, while young names' relative strength is speculative."}
+      ]
+    }
+  ]
+}
