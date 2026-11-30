@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N101", "note": "Amihud asymmetry and instability flip sign across years; the 20/120 Amihud shift has rising IC (0.020-0.047) but no long side in 2019-2020 and zero residual. Illiquidity structure is absorbed by DV_LEVEL_NEG60 and Alpha158 volume/volatility."},
+    {"node": "N102", "note": "Volatility compression has stable IC but is short-only (top quintile -3 to -15 bp); downside variance share is redundant; range-to-close vol is a copy of RANGE. Volatility regimes add nothing on the long side."},
+    {"node": "N103", "note": "Unfilled true gaps have small, mostly stable IC (0.016-0.026) but residual ~0; the gap-day excess return is weak. Gap events are absorbed by existing volatility and reversal features."},
+    {"node": "N104", "note": "Volume- or attention-conditioned short reversal is weak (0.010) or redundant, and range scaling is a copy of RANGE. Short-term reversal is fully covered by ROC5 family and Alpha158."},
+    {"node": "N105", "note": "Idiosyncratic vol-of-vol flips in 2021, shock clustering has IC in 2019-2020 but residual and long side fail in 2021, intraday-market correlation is a copy of ROC0. Risk uncertainty is not stable."},
+    {"node": "N106", "note": "Range-shock count has strong stable IC (0.033-0.044) and long side every year but zero residual; range-shock excess return is short-only and close location is redundant. Range events are already in Alpha158 volatility."},
+    {"node": "N107", "note": "Productive: ANNUAL_UPPER_TAIL250_NEG joined (IC 0.038-0.049, small positive residual); tail asymmetry is short-only and annual range width redundant. The annual upper tail of excess returns is the working ingredient."},
+    {"node": "N108", "note": "Systematic loser is a copy of CORR_INDEX120, quiet loser residual flips in 2021, idio-scaled long reversal is unstable. Conditioning long reversal on risk type adds nothing."},
+    {"node": "N109", "note": "Annual-seasonality attention and return factors all flip sign; the seasonal attention gap has IC but is short-only in 2020-2021. Calendar seasonality is not usable in CSI 1000 at 5 days."},
+    {"node": "N110", "note": "Seasonality net of trend or conditioned on losers flips sign in every variant; seasonality is dead and should not be revisited."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price delay: neglected stocks incorporate market-wide information with a lag, so their returns load on yesterday's market return and breadth; this slow adjustment reflects investor neglect that carries a premium (Hou-Moskowitz delay).",
+      "reason": "Lagged market loading measures information friction, which none of the contemporaneous beta, correlation or Alpha158 features capture.",
+      "factors": [
+        {"name": "LAG_MKT_CORR60", "expression": "ts_corr(returns, delay(mkt_ret, 1), 60)", "mechanism": "Correlation of today's stock return with yesterday's pool return measures how slowly the stock absorbs market news; neglected, slow-adjusting stocks should earn a friction premium."},
+        {"name": "LAG_MKT_CORR2_120", "expression": "(ts_corr(returns, delay(mkt_ret, 1), 120) + ts_corr(returns, delay(mkt_ret, 2), 120))", "mechanism": "Summed one- and two-day lagged correlations over half a year give a smoother delay measure; high-delay stocks are under-followed and should outperform once information is absorbed."},
+        {"name": "LAG_BREADTH_CORR60", "expression": "ts_corr(returns, delay(mkt_breadth, 1), 60)", "mechanism": "Loading on yesterday's market breadth captures delayed participation in broad moves; the predictive sign selects stocks whose lagged response marks neglect rather than momentum chasing."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock behaves on broad-participation days (very high or very low breadth) reveals idiosyncratic demand: stocks that hold up in broad sell-offs or lag in broad rallies are mispriced relative to their typical market response.",
+      "reason": "Breadth-conditioned excess returns are a non-linear, market-relative feature that linear beta, correlation and Alpha158 momentum do not represent.",
+      "factors": [
+        {"name": "BROAD_RALLY_EXRET120", "expression": "ts_sum(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 120)", "mechanism": "Sum of excess returns on days when over 70% of the pool rose; stocks left behind in broad rallies (or that overshoot) should mean-revert in the predictive direction."},
+        {"name": "BROAD_SELLOFF_EXRET120", "expression": "ts_sum(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 120)", "mechanism": "Sum of excess returns on broad sell-off days measures defensive demand; stocks with committed holders that resist indiscriminate selling should outperform."},
+        {"name": "BREADTH_EXRET_CORR120", "expression": "ts_corr((returns - mkt_ret), mkt_breadth, 120)", "mechanism": "Correlation of excess return with breadth captures non-linear participation in broad moves beyond equal-weighted beta; the top-ranked side holds stocks whose idiosyncratic return is not driven by crowd participation."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The lead-lag structure between volume and returns reveals who trades: when abnormal volume predicts the next day's return, informed traders are present; when past moves drive the next day's volume, trend-chasing retail flow dominates; persistent trading value reflects steady institutional flow.",
+      "reason": "Alpha158 only has contemporaneous price-volume correlations; lagged cross-correlations and volume autocorrelation are different information.",
+      "factors": [
+        {"name": "VOL_LEADS_RET60", "expression": "ts_corr(delay((volume / ts_mean(volume, 20)), 1), returns, 60)", "mechanism": "Correlation of yesterday's relative volume with today's return measures informed volume; stocks where volume precedes positive returns should keep benefiting from informed buying."},
+        {"name": "RET_LEADS_VOL60", "expression": "ts_corr(abs(delay(returns, 1)), (volume / ts_mean(volume, 20)), 60)", "mechanism": "Correlation of yesterday's absolute move with today's relative volume measures attention-chasing flow; stocks with less chasing should be less overpriced and outperform."},
+        {"name": "DV_AUTOCORR60", "expression": "ts_corr(dollar_volume, delay(dollar_volume, 1), 60)", "mechanism": "Autocorrelation of trading value separates steady flow from episodic bursts at the daily scale; the predictive side picks stocks with stable, institution-like trading."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality over the half-year scale: a move made efficiently (low path noise) reflects gradual information diffusion, while a choppy path reflects noise trading; the efficiency of the path, not its direction, predicts returns.",
+      "reason": "Path efficiency at 120 days is a ratio of net to gross movement that is neither momentum nor volatility and lies outside Alpha158's 5-60 day window.",
+      "factors": [
+        {"name": "PATH_EFFICIENCY120", "expression": "(abs(ts_sum(returns, 120)) / (ts_sum(abs(returns), 120) + 1e-06))", "mechanism": "Kaufman efficiency ratio of net to gross return over 120 days; stocks with noisy, inefficient paths are dominated by noise traders and the predictive sign selects the cleaner side."},
+        {"name": "EXCESS_PATH_EFFICIENCY60", "expression": "(ts_sum((returns - mkt_ret), 60) / (ts_sum(abs(returns), 60) + 1e-06))", "mechanism": "Signed market-relative drift per unit of gross movement measures how cleanly a stock outperformed; it tests whether efficient relative moves continue or revert at 5 days."},
+        {"name": "SIGNED_TREND_R2_120", "expression": "(ts_rsquare(close, 120) * sign(ts_slope(close, 120)))", "mechanism": "Fit of a linear trend to half-year prices signed by its direction captures trend quality at a scale beyond Alpha158's 60 days; top-ranked stocks are those whose trend shape predicts continuation or reversal stably."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of return exposure to the market, attention exposure matters: stocks whose trading activity and intraday range surge on days of large market moves or broad rallies are crowd-driven and overpriced.",
+      "reason": "This uses volume and range against market variables rather than return covariance, so it is unlikely to correlate with beta or idiosyncratic volatility.",
+      "factors": [
+        {"name": "VOL_MKTMOVE_CORR60", "expression": "ts_corr((volume / ts_mean(volume, 20)), abs(mkt_ret), 60)", "mechanism": "Correlation of relative volume with the size of the pool's move measures how much trading is driven by market events; low-sensitivity stocks have stock-specific holders and should outperform."},
+        {"name": "RANGE_INDEXMOVE_CORR60", "expression": "ts_corr((high / low), abs(index_ret), 60)", "mechanism": "Correlation of the daily high-low ratio with absolute index moves captures systematic intraday risk; stocks whose range is driven by index swings carry crowded exposure."},
+        {"name": "DV_BREADTH_CORR60", "expression": "ts_corr(dollar_volume, mkt_breadth, 60)", "mechanism": "Correlation of trading value with breadth identifies stocks traded mostly in broad rallies (retail chasing); the predictive sign favours stocks whose trading is not crowd-timed."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, microstructure noise at the close matters: when close-to-close returns are noisier than VWAP-to-VWAP returns, or the close drifts away from the volume-weighted price trend, end-of-day price pressure creates transitory mispricing.",
+      "reason": "Comparing close-based and VWAP-based returns isolates closing-auction noise, which differs from volume spikes and from the level of close versus VWAP.",
+      "factors": [
+        {"name": "CLOSE_NOISE60", "expression": "(ts_std(returns, 60) / (ts_std(((vwap / delay(vwap, 1)) - 1), 60) + 1e-06))", "mechanism": "Ratio of close-return to VWAP-return volatility measures how much of the price variance is closing noise; noisy-close stocks are mispriced at the close and the predictive side holds cleaner stocks."},
+        {"name": "VWAP_CLOSE_MOM_GAP20", "expression": "((vwap / delay(vwap, 20)) - (close / delay(close, 20)))", "mechanism": "Difference between 20-day VWAP momentum and close momentum measures accumulated closing pressure; stocks whose close lagged their traded price should catch up."},
+        {"name": "RET_AUTOCORR60", "expression": "ts_corr(returns, delay(returns, 1), 60)", "mechanism": "First-order autocorrelation of daily returns measures bid-ask bounce and liquidity-provision noise versus slow diffusion; the predictive sign picks stocks with favourable price-formation quality."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the size of long-run drift, its timing matters: how long ago a stock made its annual low and high, and how much of the year it spent below its monthly trend, describe where it is in a recovery cycle.",
+      "reason": "Timing and occupancy measures use price extremes and trend crossings rather than cumulative return, so they are not re-parameterised long reversal.",
+      "factors": [
+        {"name": "DAYS_SINCE_ANNUAL_LOW", "expression": "ts_argmin(close, 250)", "mechanism": "Position of the annual closing low in the window; stocks whose low is long past have completed capitulation and should outperform those still making new lows (or the reverse, as the sign decides)."},
+        {"name": "ANNUAL_EXTREME_ORDER", "expression": "((ts_argmax(close, 250) - ts_argmin(close, 250)) / 250)", "mechanism": "Order of the annual high and low tells whether the stock is in a fall-then-recovery or rise-then-fall cycle; the predictive side picks the phase that continues."},
+        {"name": "BELOW_TREND_SHARE200", "expression": "ts_mean((close < ts_mean(close, 20)), 200)", "mechanism": "Fraction of the last 200 days spent below the 20-day average measures persistent weakness occupancy; it tests whether long-run neglected stocks rebound independent of drift size."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N107",
+      "hypothesis": "The annual tail of returns matters most relative to risk and in relation to the market's own tails: a large upper tail per unit of idiosyncratic risk marks lottery overpricing, and returns on the market's extreme days show tail dependence that is priced.",
+      "reason": "Combines the working annual upper-tail ingredient with idiosyncratic risk scaling and market-conditioned tail exposure.",
+      "factors": [
+        {"name": "TAIL_TO_IDIOVOL250_NEG", "expression": "-((ts_quantile((returns - mkt_ret), 250, 0.97) / (ts_std((returns - mkt_ret), 250) + 1e-06)))", "mechanism": "The annual 97th-percentile excess return scaled by annual excess volatility is a tail-heaviness measure; stocks without lottery-like spikes relative to their risk should outperform."},
+        {"name": "MKT_CRASH_EXRET120", "expression": "ts_sum(where((mkt_ret < ts_quantile(mkt_ret, 120, 0.1)), (returns - mkt_ret), 0), 120)", "mechanism": "Excess return on the pool's worst 10% days measures downside tail dependence; stocks that hold up in market crashes have resilient demand and should outperform."},
+        {"name": "MKT_BOOM_EXRET120", "expression": "ts_sum(where((mkt_ret > ts_quantile(mkt_ret, 120, 0.9)), (returns - mkt_ret), 0), 120)", "mechanism": "Excess return on the pool's best 10% days measures upside tail participation; high-beta-in-booms stocks are speculative and the predictive side favours less crowded names."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N107", "second_parent": "N35",
+      "hypothesis": "Changes in the tail shape of excess returns, like changes in co-movement, signal regime shifts: a stock whose recent upper tail exceeds its annual norm, or which both lacks annual tails and is decoupling from the index, is being repriced.",
+      "reason": "Merges the annual upper-tail level with the decoupling idea of comparing short and long windows.",
+      "factors": [
+        {"name": "TAIL_SHIFT20_250", "expression": "(ts_quantile((returns - mkt_ret), 20, 0.9) - ts_quantile((returns - mkt_ret), 250, 0.9))", "mechanism": "Recent minus annual 90th-percentile excess return measures a fresh burst of upside tails; the predictive side separates new lottery attention from quiet stocks."},
+        {"name": "TAIL_X_INDEX_DECOUPLE", "expression": "(rank(-(ts_quantile((returns - mkt_ret), 250, 0.97))) * rank((ts_corr(returns, index_ret, 20) - ts_corr(returns, index_ret, 250))))", "mechanism": "Interaction of a thin annual upper tail with rising short-term index correlation selects non-lottery stocks re-integrating with the market, which should outperform."},
+        {"name": "TAIL_INSTABILITY120", "expression": "ts_std(ts_quantile((returns - mkt_ret), 20, 0.9), 120)", "mechanism": "Volatility of the rolling monthly upper tail over half a year measures episodic speculation; stocks with stable tails are less prone to overpricing."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N107",
+      "hypothesis": "Upper tails of returns are most overpriced when they come with attention: the largest excess return on an extreme-volume day, the tail of the volume distribution, and the share of trading done on top-tail return days all measure attention-driven lottery demand.",
+      "reason": "Combines volume-spike events with the annual tail-shape ingredient while avoiding the over-used 2x60 spike sub-formula.",
+      "factors": [
+        {"name": "SPIKE_TAIL120_NEG", "expression": "-(ts_max(where((volume > (3 * ts_mean(volume, 120))), (returns - mkt_ret), 0), 120))", "mechanism": "Largest excess return on a 3x-volume day over half a year marks attention-driven lottery spikes; stocks without such spikes should outperform as spiked ones revert."},
+        {"name": "VOLUME_TAIL120", "expression": "ts_quantile((volume / (ts_mean(volume, 120) + 1)), 120, 0.95)", "mechanism": "The 95th percentile of relative volume measures how extreme a stock's attention bursts are; the predictive side selects stocks with less episodic attention."},
+        {"name": "TAIL_DAY_DV_SHARE120", "expression": "(ts_sum(where(((returns - mkt_ret) > ts_quantile((returns - mkt_ret), 120, 0.9)), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Share of trading value done on the stock's top-decile excess-return days measures how much trading chases upside tails; high shares mark lottery demand and the low side should outperform."}
+      ]
+    }
+  ]
+}
