@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N161", "note": "The 120-day overnight rank mean was accepted (positive every year, residual 0.005-0.008). Intraday minus overnight is a structural copy of ROC0, and the overnight-market correlation flips in 2021. Overnight standing works as a slow cross-sectional rank, not as a market link."},
+    {"node": "N162", "note": "Tail asymmetry and downtail depth flip sign. Max excess relative to its own tail is negative every year (0.015-0.020) but short-only. Tail shape of excess returns flags losers only, so prune."},
+    {"node": "N163", "note": "The failed-breakout frequency is positive every year but weak (0.011, mostly from 2020). Held-minus-failed and failed-breakdown flip. Breakout-failure events are too rare in CSI 300 to carry a signal, so prune."},
+    {"node": "N164", "note": "Price delay and index-lag correlation are negative every year but weak (0.011-0.014), and the lag-excess loading is weaker. Slow incorporation of market news is a borderline ingredient, not a carrier."},
+    {"node": "N165", "note": "Seasonal intraday is a copy of ROC0. Seasonal overnight is positive every year but weak (0.012), and seasonal limit events are weak. Annual recurrence of event-type fields does not pass the bar on its own."},
+    {"node": "N166", "note": "Extreme-decile frequency and the top-minus-bottom split flip (2020 opposite), and median-minus-mean rank is a copy of XS_RANK_MEAN120. The shape of the rank distribution adds nothing, so prune."},
+    {"node": "N167", "note": "The depth rank (liquidity minus range rank) is positive every year but just under the bar (0.0142). The depth shift and suspension counts are weak. Level of market depth is a borderline ingredient; its change is not."},
+    {"node": "N168", "note": "The vol-adjusted rank acceleration is negative every year with a good long side in 2021, but its residual is near zero. Range-netted rank slope flips and standing-vol correlation is weak. Vol scaling inside the rank does not add new information."},
+    {"node": "N169", "note": "Excess IR with a 20-day skip flips in 2021. Trend R2 times vol contraction is weak (0.012), and 52-week high minus vol regime is redundant. Risk-adjusted long trends are already in the momentum features."},
+    {"node": "N170", "note": "Year-ago rank slope and rank change flip in 2021, and the seasonal-minus-trend form is a copy. Annual recurrence of standing inflection has no signal, so prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Investors anchor on their purchase price: the gap between the current price and the volume-weighted average cost basis of recent holders (capital gains overhang) predicts returns, because holders with gains sell early (disposition effect) and depress prices that later recover.",
+      "reason": "A volume-weighted cost basis built from VWAP and volume over 120-250 days is a different object from the equal-weighted moving averages and price positions in Alpha158, so it can carry residual information about pending selling pressure.",
+      "factors": [
+        {"name": "CGO120", "expression": "((close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) - 1)", "mechanism": "Measures the unrealised gain relative to the 120-day volume-weighted cost basis; stocks with large overhang have absorbed disposition selling and should continue to drift up, so the top-ranked stocks outperform."},
+        {"name": "CGO250", "expression": "((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Uses the one-year turnover-weighted cost basis to capture the slow disposition overhang of long-term holders; stocks far above their holders' basis have the least supply overhang, so they should lead."},
+        {"name": "COST_BASIS_SHIFT20_250", "expression": "(((ts_sum((vwap * volume), 20) / (ts_sum(volume, 20) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Compares where recent buyers paid with where the yearly holder base paid; a rising cost basis means new money is accepting higher prices, a sign of accumulation that should precede gains."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How the continuous session treats the overnight gap (filling it or extending it) reveals whether the gap came from informed overnight news or from noise traders at the open.",
+      "reason": "Gap-fill behaviour is an interaction between two sessions that the bar-level Alpha158 features do not represent; stocks whose gaps are extended during the day are incorporating information, and that drift should continue.",
+      "factors": [
+        {"name": "GAP_INTRADAY_CORR60", "expression": "ts_corr(((open - delay(close, 1)) / delay(close, 1)), ((close - open) / open), 60)", "mechanism": "A positive correlation means intraday trading confirms the overnight gap (informed gaps), a negative one means gaps are faded; stocks with confirmed gaps have informed demand and should outperform."},
+        {"name": "GAP_REVERSAL_FREQ120", "expression": "ts_mean(((((open - delay(close, 1)) / delay(close, 1)) * ((close - open) / open)) < 0), 120)", "mechanism": "Counts how often the session reverses the gap; frequent reversals mark noise-driven opens, so after flipping to its predictive sign the top names are the stocks whose gaps are trusted by the market."},
+        {"name": "UP_GAP_FOLLOW120", "expression": "(ts_sum(where((((open - delay(close, 1)) / delay(close, 1)) > 0.01), ((close - open) / open), 0), 120) / (ts_sum((((open - delay(close, 1)) / delay(close, 1)) > 0.01), 120) + 1))", "mechanism": "Averages the intraday move on days after an up gap; stocks whose up gaps keep rising during the session have real buying behind good news, so they should keep winning."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's slow cross-sectional standing in where it closes against the day's volume-weighted price shows persistent end-of-day institutional demand, in the same way that the accepted overnight rank mean captures a slow clientele signal.",
+      "reason": "Close-versus-VWAP and open-to-VWAP ranks averaged over 120 days are intraday-structure signals on a long time scale; Alpha158 has only the current VWAP ratio, not its long-run cross-sectional standing.",
+      "factors": [
+        {"name": "CLOSE_VWAP_RANK_MEAN120", "expression": "ts_mean(rank((close / vwap)), 120)", "mechanism": "Stocks that close above their VWAP more often than peers over half a year show persistent late-day buying by informed investors, so they should outperform."},
+        {"name": "OPEN_VWAP_RANK_MEAN120", "expression": "ts_mean(rank(((vwap - open) / open)), 120)", "mechanism": "Measures whether the bulk of trading happens above the open relative to peers; persistent buying during the session after the open signals steady demand and should lead to higher returns."},
+        {"name": "UPPER_WICK_RANK_MEAN120", "expression": "ts_mean(rank(((high - max(open, close)) / open)), 120)", "mechanism": "A persistently high cross-sectional rank of upper wicks shows recurring supply that caps rallies; after flipping to its predictive sign the top names are stocks without overhead selling, which should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing exactly at the day's high or low is a discrete event flag of end-of-day order imbalance; how often it happens shows persistent one-sided demand that is not yet in prices.",
+      "reason": "Event frequencies are step-like counts that the continuous Alpha158 close-location features (KSFT, RSV) smooth away; repeated closes at the high signal institutional accumulation.",
+      "factors": [
+        {"name": "CLOSE_AT_HIGH_FREQ60", "expression": "ts_mean(((high - close) < (0.002 * close)), 60)", "mechanism": "Counts days that close within 0.2% of the high; frequent strong closes mark buyers who are willing to pay up into the close, so these stocks should continue upward."},
+        {"name": "CLOSE_AT_LOW_FREQ60", "expression": "ts_mean(((close - low) < (0.002 * close)), 60)", "mechanism": "Counts days that close at the low, a sign of persistent selling into the close; after flipping the sign the top names are stocks without end-of-day dumping, which should outperform."},
+        {"name": "CLOSE_EXTREME_NET120", "expression": "ts_mean((((high - close) < (0.002 * close)) - ((close - low) < (0.002 * close))), 120)", "mechanism": "Nets strong-close events against weak-close events over half a year; a positive balance shows sustained one-sided demand at the close, so top-ranked stocks should earn higher returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of annual and weekly recurrence, recurring flows at monthly and quarterly cycles (salary-driven fund subscriptions, month-end window dressing, quarterly reporting) create return patterns at lags of about 21 and 63 trading days.",
+      "reason": "Monthly and quarterly lags are a time scale not used by the library's annual or weekday seasonality factors, nor by the 5-60 day momentum features, which average all days instead of picking the matching calendar days.",
+      "factors": [
+        {"name": "MONTH_SEASON_RANK", "expression": "((delay(rank(returns), 19) + delay(rank(returns), 40)) + delay(rank(returns), 61))", "mechanism": "Sums the stock's cross-sectional standing on the same trading day of the previous three months; stocks that repeatedly do well at this point of the month should do so again as the same flows recur."},
+        {"name": "QUARTER_SEASON_RANK", "expression": "((delay(ts_mean(rank(returns), 5), 59) + delay(ts_mean(rank(returns), 5), 122)) + delay(ts_mean(rank(returns), 5), 185))", "mechanism": "Averages the standing in the week around the same point of the previous three quarters; recurring quarterly reporting and window-dressing flows should repeat, so these top names lead."},
+        {"name": "WEEKDAY_GAP_SEASON", "expression": "(((delay(((open - delay(close, 1)) / delay(close, 1)), 3) + delay(((open - delay(close, 1)) / delay(close, 1)), 8)) + delay(((open - delay(close, 1)) / delay(close, 1)), 13)) + delay(((open - delay(close, 1)) / delay(close, 1)), 18))", "mechanism": "Sums the overnight gap on the same weekday as the target day over four weeks; recurring weekday overnight demand from retail clienteles should repeat, so stocks with strong same-weekday gaps should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of the slope of average return standing, the position of current standing within its own history and the trajectory of the overnight clientele's standing measure whether relative strength is building or fading.",
+      "reason": "A time-series rank of standing over a year and the slope of overnight-gap standing use a different field and a longer time scale than both the library rank slope and the Alpha158 momentum features.",
+      "factors": [
+        {"name": "STANDING_HIST_RANK240", "expression": "ts_rank(ts_mean(rank(returns), 10), 240)", "mechanism": "Places the stock's current two-week standing within its own past year; standing at an unusual extreme relative to its own history signals a change in its investor base, and after sign flipping the top names should outperform."},
+        {"name": "OVERNIGHT_RANK_SLOPE120", "expression": "ts_slope(ts_mean(rank(((open - delay(close, 1)) / delay(close, 1))), 10), 120)", "mechanism": "Measures whether the stock's standing in overnight gaps is trending up; rising overnight demand from news-driven investors should continue to support returns."},
+        {"name": "STANDING_TROUGH_AGE120", "expression": "ts_argmin(ts_mean(rank(returns), 10), 120)", "mechanism": "Counts how long ago the standing hit its half-year trough; a recent trough means the stock is just recovering from relative weakness, and the predictive sign picks the stocks whose recovery should continue."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of the persistence of activity, the transmission of information between sessions (whether intraday or closing pressure carries into the next overnight gap) separates informed demand from transient noise.",
+      "reason": "Cross-session lead-lag correlations use open, close and VWAP in a way that Alpha158 does not, and they measure the speed of price discovery rather than activity levels.",
+      "factors": [
+        {"name": "INTRA_TO_GAP_CORR120", "expression": "ts_corr(((open - delay(close, 1)) / delay(close, 1)), delay(((close - open) / open), 1), 120)", "mechanism": "A positive correlation means intraday moves continue into the next open (informed flow not yet absorbed); after sign flipping the top names are stocks whose price discovery favours further gains."},
+        {"name": "GAP_AUTOCORR120", "expression": "ts_corr(((open - delay(close, 1)) / delay(close, 1)), delay(((open - delay(close, 1)) / delay(close, 1)), 1), 120)", "mechanism": "Measures whether overnight gaps persist from day to day, a sign of steady overnight order flow; stocks with persistent overnight demand should outperform."},
+        {"name": "CLOSEPRESS_TO_GAP_CORR120", "expression": "ts_corr(((open - delay(close, 1)) / delay(close, 1)), delay((close / vwap), 1), 120)", "mechanism": "Tests whether closing above VWAP is followed by a higher open; stocks whose late buying is confirmed overnight have informed buyers, so they should earn higher returns."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N5", "second_parent": "N3",
+      "hypothesis": "Long-horizon strength is more durable when it is idiosyncratic, earned in falling markets or with low market beta, instead of being a by-product of market exposure.",
+      "reason": "The library's 12-1 momentum and Alpha158 momentum mix market beta with stock-specific strength; conditioning on the market part isolates firm-specific information that diffuses slowly.",
+      "factors": [
+        {"name": "DOWNMKT_EXCESS_MOM12_1", "expression": "delay(ts_mean(where((mkt_ret < 0), (returns - mkt_ret), 0), 230), 20)", "mechanism": "Averages excess returns on down-market days over the past year skipping the last month; stocks that held up in falling markets have real support and should keep outperforming."},
+        {"name": "HIGH52_LOW_BETA", "expression": "(rank((close / ts_max(close, 250))) - rank((ts_cov(returns, mkt_ret, 120) / ((ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120)) + 1e-06))))", "mechanism": "Ranks stocks near their 52-week high with low market beta; their strength is stock-specific and underpriced by beta-seeking investors, so they should outperform."},
+        {"name": "IDIO_MOM12_1", "expression": "(rank(((delay(close, 20) / delay(close, 250)) - 1)) * rank((1 - ts_corr(returns, mkt_ret, 120))))", "mechanism": "Combines 12-1 momentum with low correlation to the market, picking stocks whose trend comes from firm news that diffuses slowly, so the top names should continue to win."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N145", "second_parent": "N9",
+      "hypothesis": "The trajectory of cross-sectional standing is more informative when it is measured on the downside part of returns or tested for smoothness, because a calm and steady improvement in standing reflects gradual information arrival.",
+      "reason": "N158 and N168 showed that vol terms must enter inside the rank or as trajectory quality, not as multipliers; downside-standing slopes and standing-trend R2 are distinct from the plain rank slope.",
+      "factors": [
+        {"name": "DOWNSIDE_RANK_SLOPE120", "expression": "ts_slope(ts_mean(rank(min(returns, 0)), 10), 120)", "mechanism": "Tracks whether the stock's losses are becoming smaller relative to peers; shrinking downside standing means the selling is ending, and the predictive sign picks stocks about to outperform."},
+        {"name": "VOLSCALED_RANK_SLOPE120", "expression": "ts_slope(ts_mean(rank((returns / (ts_std(returns, 20) + 0.001))), 10), 120)", "mechanism": "Uses the slope of standing in risk-scaled returns so that high-vol stocks do not dominate; stocks whose risk-adjusted standing is changing steadily should follow the sign of the change."},
+        {"name": "STANDING_TREND_R2", "expression": "(ts_rsquare(ts_mean(rank(returns), 10), 120) * sign(ts_slope(ts_mean(rank(returns), 10), 120)))", "mechanism": "Signs the smoothness of the standing trajectory by its direction; a smooth, steady change in standing reflects gradual information diffusion, so its predictive sign picks the next winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N33", "second_parent": "N9",
+      "hypothesis": "Volatility clustering at the weekly scale, and whether abnormal volume leads volatility, separate information-driven volatility regimes from noise-driven ones.",
+      "reason": "Alpha158 measures volatility levels and price-volume correlations, but not how persistent weekly volatility is or whether volume shocks predict the next day's absolute move.",
+      "factors": [
+        {"name": "WEEKLY_VOL_PERSIST120", "expression": "ts_corr(ts_std(returns, 5), delay(ts_std(returns, 5), 5), 120)", "mechanism": "Measures whether weekly volatility regimes persist; stocks with stable, predictable risk carry less uncertainty premium mispricing, and the predictive sign picks the stocks that should outperform."},
+        {"name": "VOLUME_LEADS_VOL120", "expression": "ts_corr(abs(returns), delay((volume / ts_mean(volume, 60)), 1), 120)", "mechanism": "Tests whether yesterday's abnormal volume precedes today's large move, a mark of informed trading ahead of news; the predictive sign picks stocks whose volatility is information-driven in the winning direction."},
+        {"name": "RANGE_MINUS_RET_CLUSTER120", "expression": "(ts_corr(((high - low) / open), delay(((high - low) / open), 1), 120) - ts_corr(abs(returns), delay(abs(returns), 1), 120))", "mechanism": "Compares how persistent intraday range is with how persistent close-to-close moves are; persistent intraday churn without persistent net moves marks noise trading, so after sign flipping the top names should outperform."}
+      ]
+    }
+  ]
+}
