@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N121", "note": "Seasonal beat frequency is weak (0.012) and seasonal close strength flips in 2021; the aligned 10-day seasonal relative sum has strong raw IC but its residual flips in 2019 against SEASONAL_REL_RET20. Seasonality is captured by the two library factors; close the branch."},
+    {"node": "N122", "note": "Strong-close habits (upper-half close, close at high, upper-shadow frequency) are weak (<=0.012) or flip. Close location within the range carries no stable year-scale premium; close the branch."},
+    {"node": "N123", "note": "Idiosyncratic crash frequency gap keeps a positive sign every year with positive long bp but is redundant (residual 2019 near 0); seasoned-no-crash flips and seasoned-limit-free is weak (0.013). Crash avoidance is spanned by volatility features."},
+    {"node": "N124", "note": "Cross-sectional rank stability flips in 2021; rank information-ratio gap is strong (0.048) but residual flips in 2020; rank-return/value correlation is short-only. Rank-based return habits are copies of beat frequency."},
+    {"node": "N125", "note": "Upper-zone and above-month-mean frequency gaps are strong in 2019 but redundant with negative 2021 long bp; weekly beat frequency gap is short-only. Price-zone habits are momentum proxies already spanned."},
+    {"node": "N126", "note": "Volume-weighted return tilt is consistently negative but short-only (2020 long bp -12); range-adjusted relative gap is redundant and DV-weighted drift flips. Heavy-volume-day gains are not a long-side signal."},
+    {"node": "N127", "note": "Drawdown resilience (worst monthly drawdown, worst relative month) flips; drawdown frequency gap is negative every year but fully redundant. Drawdown depth is a volatility/reversal proxy; close the branch."},
+    {"node": "N128", "note": "Large-margin beat and beat-streak gaps are strong raw (0.040, 0.043 in 2019) but residuals flip; down-day rise frequency is short-only. Qualifying the beats does not add beyond INDEX_BEAT_FREQ250."},
+    {"node": "N129", "note": "VWAP breakouts are a redundant copy of BREAKOUT_FREQ_GAP230 and two follow-through forms exceeded the 252-day look-back. Breakout confirmation variants are saturated; keep total look-back under 252."},
+    {"node": "N130", "note": "REL_MONTH_POS_FREQ_GAP accepted (residual 0.012, 0.008, 0.005, very low turnover); quarter rank habit gap is redundant and beat habit minus recent position flips. The 230/20 frequency gap works best on a smoothed (monthly) relative-strength ingredient."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Shifts in a stock's share of market attention, measured as its cross-sectional traded-value rank over a year versus the last month, predict returns: names whose liquidity rank has recently fallen below their habitual level are neglected and recover, while sudden attention surges are crowded.",
+      "reason": "Alpha158 volume ratios are within-stock and short-horizon; a cross-sectional liquidity rank at the year scale captures relative attention and investor-base change that those features do not represent.",
+      "factors": [
+        {"name": "DV_RANK_GAP230", "expression": "(ts_mean(rank(dollar_volume), 230) - ts_mean(rank(dollar_volume), 20))", "mechanism": "Positive values mean the stock's traded-value rank in the pool fell below its yearly habit, so top-ranked stocks are temporarily neglected names whose attention and price should revert upward."},
+        {"name": "DV_RANK_INSTABILITY120", "expression": "ts_std(rank(dollar_volume), 120)", "mechanism": "Measures how erratic a stock's relative liquidity rank is over half a year; after flipping to the predictive sign, stocks with stable attention (steady institutional holders) should rank top and outperform episodic speculative names."},
+        {"name": "LIQ_RANK_MINUS_RANGE230", "expression": "(rank(ts_mean(rank(dollar_volume), 230)) - rank(ts_mean(((high - low) / close), 230)))", "mechanism": "Top-ranked stocks are habitually liquid yet calm over the year, i.e. deep markets with low noise, which carry a quality-liquidity premium rather than a speculative one."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's volatility placement relative to the pool is persistent; when its cross-sectional range rank moves temporarily away from its yearly habit, the deviation reverts and so do the associated price effects.",
+      "reason": "Alpha158 volatility features are absolute and at most 60 days; a cross-sectional volatility rank versus its own year-scale norm isolates volatility regime shocks specific to the stock.",
+      "factors": [
+        {"name": "RANGE_RANK_GAP230", "expression": "(ts_mean(rank(((high - low) / close)), 230) - ts_mean(rank(((high - low) / close)), 20))", "mechanism": "Positive values mean the stock is unusually calm relative to the pool versus its yearly norm; after sign flipping, top stocks are those in a volatility compression that tends to precede orderly gains."},
+        {"name": "CALM_DAY_FREQ_GAP", "expression": "(ts_mean((rank(((high - low) / close)) < 0.3), 230) - ts_mean((rank(((high - low) / close)) < 0.3), 20))", "mechanism": "Counts days in the pool's calmest 30% over the year minus the last month, so top stocks are habitually calm names that have recently been disturbed and should settle back with a rebound."},
+        {"name": "VOL_RANK_SLOPE120", "expression": "ts_slope(rank(ts_std(returns, 20)), 120)", "mechanism": "The trend of the stock's monthly-volatility rank over half a year; after sign flipping, top stocks are those whose relative risk is steadily falling, a sign of de-risking holder bases that is followed by outperformance."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Year-scale coupling between price level and traded value distinguishes trend-following participation (value rises with price) from distribution or quiet accumulation, which Alpha158's 5-60 day price-volume correlations do not see.",
+      "reason": "At the 250-day scale the correlation reflects how the holder base reacts to price trends, a slow-moving characteristic that is unlikely to be spanned by short-window CORR features.",
+      "factors": [
+        {"name": "PV_LEVEL_CORR250", "expression": "ts_corr(close, log((dollar_volume + 1)), 250)", "mechanism": "High values mean trading value chases price over the year; after sign flipping, top stocks are those where prices move without crowd chasing (quiet accumulation), which avoids the reversal of attention-driven names."},
+        {"name": "PV_CORR_GAP250_20", "expression": "(ts_corr(close, volume, 250) - ts_corr(close, volume, 20))", "mechanism": "Compares the habitual price-volume coupling with the last month, so top-ranked stocks show a recent break from their participation pattern that predicts the next week's direction."},
+        {"name": "RET_VALUE_CHANGE_CORR250", "expression": "ts_corr(returns, delta(log((dollar_volume + 1)), 1), 250)", "mechanism": "Measures whether rising value days are up days over a year; after sign flipping, top stocks are those where volume increases do not accompany up moves, i.e. less speculative buying pressure and less subsequent reversal."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery preference: stocks with positively skewed, upside-heavy idiosyncratic return distributions over a year are overpriced by retail investors, while stocks whose idiosyncratic risk is mostly downside-free are underpriced.",
+      "reason": "Alpha158 has no higher moments; year-scale idiosyncratic skewness and semi-volatility asymmetry are classic lottery and downside-risk premia distinct from momentum and volatility levels.",
+      "factors": [
+        {"name": "IDIO_SKEW250", "expression": "ts_skew((returns - mkt_ret), 250)", "mechanism": "High idiosyncratic skew marks lottery-like stocks; after flipping to the predictive (negative) sign, top stocks are low-skew names that are not bid up by lottery demand and earn higher subsequent returns."},
+        {"name": "IDIO_SEMIVOL_RATIO250", "expression": "(ts_std(min((returns - mkt_ret), 0), 250) / (ts_std(max((returns - mkt_ret), 0), 250) + 1e-06))", "mechanism": "Ratio of downside to upside idiosyncratic volatility; the predictive sign selects stocks whose risk profile is priced either as protective or as underappreciated downside compensation."},
+        {"name": "WEEKLY_SKEW245", "expression": "ts_skew(pct_change(close, 5), 245)", "mechanism": "Skewness of overlapping weekly returns over a year captures lottery features at the holding-period scale; after sign flipping, top stocks lack jackpot-like weekly moves and avoid the overpricing that follows."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of continuity of relative price gains, continuity of participation: a stock whose traded value is steady day to day over a year has a stable, patient holder base, and recent departures from that steadiness mark temporary liquidity shocks that revert.",
+      "reason": "This uses volume/value fields rather than returns, and the year scale differs from Alpha158's 5-60 day volume ratios, so it should be weakly correlated with beat-frequency factors.",
+      "factors": [
+        {"name": "STEADY_VALUE_FREQ_GAP", "expression": "(ts_mean((dollar_volume > ts_median(dollar_volume, 20)), 230) - ts_mean((dollar_volume > ts_median(dollar_volume, 20)), 20))", "mechanism": "Compares how often value exceeds its monthly median over the year versus the last month; the predictive sign selects stocks whose recent participation has dipped relative to habit, which recovers with price."},
+        {"name": "VALUE_CV250", "expression": "(ts_std(dollar_volume, 250) / (ts_mean(dollar_volume, 250) + 1))", "mechanism": "Year-scale coefficient of variation of traded value; after sign flipping, top stocks have steady liquidity (few bursts of speculative trading) and earn a stability premium."},
+        {"name": "QUIET_DAY_FREQ_GAP", "expression": "(ts_mean((volume < (0.7 * ts_mean(volume, 20))), 230) - ts_mean((volume < (0.7 * ts_mean(volume, 20))), 20))", "mechanism": "Frequency of very quiet sessions over the year minus the last month; the predictive sign picks stocks whose recent quietness deviates from habit, signalling neglect or exhaustion of sellers before a rebound."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of the close relative to VWAP, where in the day's price range the volume traded: when the volume-weighted price habitually sits in the upper part of the high-low range, buyers absorb supply at high prices, revealing persistent demand.",
+      "reason": "VWAP location within the range uses high and low together with vwap, an intraday-structure measure not in Alpha158 (which uses close-based candle ratios), and avoids the over-used close-vwap ratio.",
+      "factors": [
+        {"name": "VWAP_RANGE_POS_GAP", "expression": "(ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 230) - ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 20))", "mechanism": "Long-run minus recent location of VWAP in the daily range; top stocks habitually trade volume high in the range but recently traded lower, a temporary demand pause that reverts."},
+        {"name": "VWAP_ABOVE_MID_FREQ_GAP", "expression": "(ts_mean((vwap > ((high + low) / 2)), 230) - ts_mean((vwap > ((high + low) / 2)), 20))", "mechanism": "Frequency gap of days where most volume traded above the range midpoint; the long-minus-short template rewards a persistent demand habit while fading recent crowding."},
+        {"name": "VWAP_MID_TILT120", "expression": "ts_mean(((vwap - ((high + low) / 2)) / close), 120)", "mechanism": "Average tilt of volume-weighted trading toward the top of the range over half a year; the predictive sign selects stocks where buyers consistently pay up intraday, indicating informed accumulation."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of the level of a stock's own long-horizon strength, its relation to market breadth: stocks that outperform when few stocks rise (narrow markets) are favoured by institutions, while stocks that only outperform in broad rallies are retail beta plays.",
+      "reason": "mkt_breadth is a market field absent from Alpha158; conditioning relative returns on breadth separates defensive institutional demand from speculative crowd exposure.",
+      "factors": [
+        {"name": "BREADTH_REL_COV250", "expression": "ts_cov((returns - mkt_ret), mkt_breadth, 250)", "mechanism": "Covariance of relative returns with breadth over a year; after sign flipping, top stocks outperform in narrow markets and do not depend on broad speculative rallies."},
+        {"name": "NARROW_MINUS_BROAD_REL250", "expression": "(ts_mean(where((mkt_breadth < 0.4), (returns - mkt_ret), 0), 250) - ts_mean(where((mkt_breadth > 0.6), (returns - mkt_ret), 0), 250))", "mechanism": "Relative return earned on narrow days minus broad days; top stocks are leaders that hold up when the crowd sells and lag only mildly in rallies, a quality-demand signature."},
+        {"name": "BREADTH_RET_CORR120", "expression": "ts_corr(returns, mkt_breadth, 120)", "mechanism": "Half-year correlation of the stock's return with breadth rather than with average return; after sign flipping, top stocks move with idiosyncratic demand rather than with the retail crowd."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N30",
+      "hypothesis": "Intermediate momentum measured in volume-weighted prices persists when it was built without traded-value shocks: steady VWAP drift on ordinary-volume days reflects patient institutional accumulation.",
+      "reason": "Combines VWAP-based momentum (session trading rather than closing prints) with the absence of volume spikes, both ingredients that worked in the library, using the skip-month structure to avoid reversal.",
+      "factors": [
+        {"name": "VWAP_MOM_NO_SPIKE", "expression": "(rank(((delay(vwap, 20) / delay(vwap, 200)) - 1)) - rank(ts_sum((volume > (2 * ts_mean(volume, 120))), 120)))", "mechanism": "Top stocks have strong skip-month VWAP momentum and few volume spikes, so their gains came from steady buying that tends to continue."},
+        {"name": "QUIET_DAY_REL_DRIFT150", "expression": "delay(ts_sum(where((volume < ts_mean(volume, 60)), (returns - mkt_ret), 0), 150), 20)", "mechanism": "Sums market-relative returns earned only on below-average volume days, skipping the last month; top stocks drifted up quietly, a signature of under-the-radar accumulation that persists."},
+        {"name": "VWAP_MOM_VALUE_STABLE", "expression": "(rank(((delay(vwap, 20) / delay(vwap, 220)) - 1)) - rank((ts_std(dollar_volume, 120) / (ts_mean(dollar_volume, 120) + 1))))", "mechanism": "Top stocks combine long VWAP momentum with stable traded value, separating durable trend from attention-driven bursts that reverse."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N65", "second_parent": "N29",
+      "hypothesis": "Long-horizon strength is most persistent when it is continuous at the monthly scale: a high share of positive monthly relative returns, a positive median monthly relative return, and proximity to the year's high without lottery-like single days.",
+      "reason": "REL_MONTH_POS_FREQ_GAP showed that smoothed monthly relative strength measured as a frequency works; combining it with year-high proximity or a single-day spike penalty adds the long-horizon strength ingredient.",
+      "factors": [
+        {"name": "REL_MONTH_POS_X_NEAR_HIGH", "expression": "(rank(ts_mean((ts_sum((returns - mkt_ret), 20) > 0), 230)) - rank((ts_max(close, 230) / close)))", "mechanism": "Top stocks spent most of the year with positive monthly relative returns and trade near their yearly closing high, i.e. continuous, not yet exhausted strength."},
+        {"name": "MEDIAN_MONTH_REL230", "expression": "ts_median(ts_sum((returns - mkt_ret), 20), 230)", "mechanism": "The median rolling monthly relative return over a year is robust to single bursts, so top stocks have strength built continuously that tends to persist."},
+        {"name": "REL_MONTH_POS_MINUS_MAXDAY", "expression": "(rank(ts_mean((ts_sum((returns - mkt_ret), 20) > 0), 230)) - rank(ts_max((returns - mkt_ret), 120)))", "mechanism": "Top stocks have frequent positive relative months without an extreme single relative day, avoiding lottery reversal while keeping continuous strength."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N65", "second_parent": "N95",
+      "hypothesis": "Habitual new highs are most informative when they are reached by creeping, continuous gains rather than jumps: a stock that keeps setting new monthly closing highs on small daily moves has steady demand.",
+      "reason": "Merges the continuity ingredient (many small gains) with the breakout-frequency ingredient using the long-minus-short template, with breakout definitions different from the over-used ones.",
+      "factors": [
+        {"name": "CREEP_HIGH_FREQ_GAP", "expression": "(ts_mean(((close >= ts_max(close, 20)) * (returns < 0.03)), 230) - ts_mean(((close >= ts_max(close, 20)) * (returns < 0.03)), 20))", "mechanism": "Counts monthly closing highs reached with a daily gain below 3% over the year minus the last month; top stocks habitually creep to new highs and have not recently overheated."},
+        {"name": "RISING_CEILING_FREQ_GAP", "expression": "(ts_mean((ts_max(close, 20) > delay(ts_max(close, 20), 5)), 225) - ts_mean((ts_max(close, 20) > delay(ts_max(close, 20), 5)), 20))", "mechanism": "Frequency with which the monthly high rose over the past week, year minus recent; top stocks have a persistently rising ceiling, a continuous trend habit that persists."},
+        {"name": "REL_POS_AT_HIGH_FREQ_GAP", "expression": "(ts_mean(((ts_sum((returns - mkt_ret), 20) > 0) * (close >= ts_max(close, 60))), 190) - ts_mean(((ts_sum((returns - mkt_ret), 20) > 0) * (close >= ts_max(close, 60))), 20))", "mechanism": "Counts quarterly highs set while the monthly relative return is positive, year minus recent; top stocks set market-relative-confirmed highs habitually without recent crowding."}
+      ]
+    }
+  ]
+}
