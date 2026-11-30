@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day and 5-day return signs flip between liquidity groups (high liquidity -0.011/-0.010, low liquidity +0.008/+0.005): whether a move continues or reverses depends on the stock",
+      "mechanism": "High-volume moves are driven either by informed trading, which continues as the information spreads, or by hedging and liquidity trades, which reverse (Llorente-Michaely-Saar-Wang). Which kind dominates is a fairly stable trait of each stock and shows up in how its past high-volume moves were followed. A stock-level average of reversal or continuation cannot capture this; the interaction of a recent move with the stock's own history of volume-weighted continuation can.",
+      "direction": "Stocks whose past high-volume moves tended to continue, after a recent move in the same direction (and stocks with reversing history after a move the other way)",
+      "factors": [
+        {"name": "LLORENTE_CONT", "expression": "(ts_sum((returns - mkt_ret), 3) * ts_corr(delay(((returns - mkt_ret) * ts_zscore(volume, 20)), 1), (returns - mkt_ret), 120))", "how": "Multiplies the recent relative move by the stock's historical correlation between yesterday's volume-weighted move and today's move."},
+        {"name": "LLORENTE_RANK", "expression": "((rank(ts_sum(((returns - mkt_ret) * ts_zscore(volume, 20)), 3)) - 0.5) * ts_corr(delay(((returns - mkt_ret) * ts_zscore(volume, 20)), 1), (returns - mkt_ret), 120))", "how": "Uses the ranked recent volume-weighted move, so only moves on abnormal volume are signed by the stock's continuation trait."},
+        {"name": "LLORENTE_HIGHVOL", "expression": "((ts_sum((returns - mkt_ret), 3) * (ts_mean(volume, 3) > ts_mean(volume, 60))) * ts_corr(delay((returns - mkt_ret), 1), (returns - mkt_ret), 120))", "how": "Applies the stock's own relative-return autocorrelation only to recent moves made on above-normal volume."}
+      ]},
+    {"id": "H2", "addresses": "Volatility and range load negatively after rising markets (-0.009/-0.013) and positively after falling markets (+0.010/+0.009); the accepted factors use market direction, here the state is market turbulence",
+      "mechanism": "When market volatility jumps above its normal level, margin-funded traders, quant funds and risk-budgeted funds cut gross exposure, and they sell their most volatile holdings first because those use up the most risk budget. This forced de-risking pushes volatile names below fair value, and they rebound once volatility settles. In calm markets the same names attract lottery demand and are overpriced.",
+      "direction": "High-volatility stocks when market volatility is high relative to its long-run level; low-volatility stocks in calm markets",
+      "factors": [
+        {"name": "TURB_IDIOVOL_FLIP", "expression": "where((ts_std(mkt_ret, 10) > ts_std(mkt_ret, 120)), rank(ts_std((returns - mkt_ret), 20)), (1 - rank(ts_std((returns - mkt_ret), 20))))", "how": "Goes long idiosyncratic volatility in turbulent regimes and short it in calm regimes."},
+        {"name": "TURB_RANGE", "expression": "(((ts_std(mkt_ret, 10) / ts_std(mkt_ret, 120)) - 1) * zscore(ts_mean(log((high / low)), 10)))", "how": "Scales the stock's recent intraday range by how far market volatility sits above its 120-day level, continuously."},
+        {"name": "TURB_BETA_RISK", "expression": "(((ts_std(mkt_ret, 5) / ts_std(mkt_ret, 60)) - 1) * zscore((ts_corr(returns, mkt_ret, 60) * ts_std(returns, 60))))", "how": "Tests whether the systematic-risk part (beta) of volatility is what gets dumped and rebounds during volatility spikes."}
+      ]},
+    {"id": "H3", "addresses": "new (index-vs-pool flow pressure; correlation with the pool +0.023 in Y1 and +0.012 in high-volatility stocks suggests flow-driven comovement is mispriced)",
+      "mechanism": "CSI 300 ETF creations, index futures arbitrage and northbound baskets buy and sell the cap-weighted index as a block, pushing up stocks that load on the index-minus-equal-weight spread whenever that spread rallies. This is non-fundamental price pressure that market makers absorb and that reverses over the next days as the flow stops. The size of the reversal depends on the stock's exposure to the spread, which a plain beta does not measure.",
+      "direction": "Stocks with low exposure to the index-minus-pool spread after the index has beaten the equal-weighted pool, and high-exposure stocks after it lagged",
+      "factors": [
+        {"name": "ETF_FLOW_REVERT", "expression": "(-(ts_sum((index_ret - mkt_ret), 5)) * zscore(ts_corr(returns, (index_ret - mkt_ret), 120)))", "how": "Interacts the recent 5-day index-minus-pool spread with each stock's correlation to that spread, signed for reversal."},
+        {"name": "ETF_FLOW_COV", "expression": "(-(ts_sum((index_ret - mkt_ret), 10)) * zscore(ts_cov(returns, (index_ret - mkt_ret), 120)))", "how": "Uses covariance (exposure size, not only fit) to the spread and a 10-day pressure window."},
+        {"name": "ETF_FLOW_SIZE", "expression": "where((ts_sum((index_ret - mkt_ret), 5) > 0), -(rank(ts_mean(dollar_volume, 60))), rank(ts_mean(dollar_volume, 60)))", "how": "Uses traded value as a crude proxy for index weight and bets on reversal of the most recent large-versus-small flow."}
+      ]},
+    {"id": "H4", "addresses": "low recent return and falling-market groups: the model cannot tell supported laggards from those still being sold; close location in the range is weak by itself",
+      "mechanism": "Patient institutions building positions in a laggard place passive bids below the market and absorb intraday selloffs, so the stock repeatedly recovers from its intraday lows even while it lags. Persistent long lower shadows during a relative decline therefore show hidden demand, and the price recovers once the sellers are absorbed. Laggards that close near their lows have no such buyer.",
+      "direction": "Recent relative losers with repeated intraday recoveries from the low (long lower shadows, closes high in the range on down days)",
+      "factors": [
+        {"name": "LOSER_LOWER_SHADOW", "expression": "((ts_sum((returns - mkt_ret), 20) < 0) * ts_mean(((min(open, close) - low) / ((high - low) + (0.001 * close))), 20))", "how": "Average lower-shadow share of the daily range over 20 days, counted only for 20-day relative losers."},
+        {"name": "DOWNDAY_CLOSE_LOC", "expression": "(ts_sum((((close - low) / ((high - low) + (0.001 * close))) * (returns < mkt_ret)), 20) / (ts_sum((returns < mkt_ret), 20) + 1))", "how": "Average close location in the day's range on the days the stock underperformed the pool."},
+        {"name": "SUPPORT_X_LAG", "expression": "(-(rank(ts_sum((returns - mkt_ret), 20))) * rank(ts_mean(((min(open, close) - low) / close), 20)))", "how": "Continuous interaction of relative weakness with the average lower-shadow length."}
+      ]},
+    {"id": "H5", "addresses": "low recent return group and the 20-day return sign instability across years (-0.019 Y1, +0.012 Y2): losers mix liquidity-driven and information-driven declines",
+      "mechanism": "A decline concentrated in one or two days of heavy selling usually reflects forced or panicked liquidity selling (margin calls, redemptions, limit-down queues), which reverses. A decline built from many small down days reflects information that institutions trade on gradually, and it keeps going (frog-in-the-pan at the short horizon for losers). The accepted continuous-information factor is long-horizon and symmetric; the short-horizon loser side is missing.",
+      "direction": "Losers whose decline came in a few sharp days do better; losers that declined steadily do worse",
+      "factors": [
+        {"name": "LOSER_JUMP_SHARE", "expression": "((ts_sum((returns - mkt_ret), 20) < 0) * (ts_min((returns - mkt_ret), 20) / (ts_sum((returns - mkt_ret), 20) - 0.001)))", "how": "For 20-day relative losers, the share of the total decline taken by the single worst day."},
+        {"name": "LOSER_STEADY", "expression": "((ts_sum((returns - mkt_ret), 20) < 0) * -(ts_mean((returns < mkt_ret), 20)))", "how": "Penalises losers whose underperformance came on many days rather than a few."},
+        {"name": "LOSER_CRASH_SHARE_40", "expression": "((ts_sum((returns - mkt_ret), 40) < 0) * (ts_min(ts_sum((returns - mkt_ret), 3), 40) / (ts_sum((returns - mkt_ret), 40) - 0.001)))", "how": "Share of a 40-day relative decline taken by the worst 3-day episode."}
+      ]},
+    {"id": "H6", "addresses": "new",
+      "mechanism": "Recurring flows hit individual stocks on particular weekdays and at particular points in the month: weekly fund subscription and redemption processing, margin settlement, regular program rebalancing and monthly window dressing. Because the flows recur, a stock's return on the same weekday (or the same point in the month) in past periods predicts its return in the target window (Heston-Sadka seasonality), and no Alpha158 feature samples returns at these strides.",
+      "direction": "Stocks whose relative returns were high on the same weekday (or the same point in the month) as the target day",
+      "factors": [
+        {"name": "WEEKDAY_SEASON", "expression": "(((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) + delay((returns - mkt_ret), 13)) + delay((returns - mkt_ret), 18))", "how": "Sums the relative returns 5, 10, 15 and 20 trading days before the target day, which usually falls on the same weekday."},
+        {"name": "WEEKDAY_SEASON_EXCESS", "expression": "(((((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) + delay((returns - mkt_ret), 13)) + delay((returns - mkt_ret), 18)) / 4) - ts_mean(delay((returns - mkt_ret), 1), 20))", "how": "Takes the same-weekday average minus the all-day average, so it removes plain 20-day momentum and keeps only the weekday-specific part."},
+        {"name": "MONTH_SEASON", "expression": "(((delay((returns - mkt_ret), 19) + delay((returns - mkt_ret), 40)) + delay((returns - mkt_ret), 61)) + delay((returns - mkt_ret), 82))", "how": "Sums the relative returns about one, two, three and four months (21-day steps) before the target day, to test month-cycle flows."}
+      ]},
+    {"id": "H7", "addresses": "1-day and 5-day returns in high-liquidity stocks (-0.011/-0.010) and the negative 5-day loading in Y1: the model reads the size of recent moves but not their sequence",
+      "mechanism": "Retail traders use the representativeness heuristic and read a run of consecutive outperforming days as a hot hand. They chase streaks, and a run of losing days makes holders capitulate. The pressure comes from the run itself, not the cumulative return, so after a long streak the price has overshot and partly reverses.",
+      "direction": "Stocks on consecutive-underperformance streaks do better, those on outperformance streaks do worse",
+      "factors": [
+        {"name": "STREAK_REVERSAL", "expression": "-((ts_min((returns > mkt_ret), 4) - ts_min((returns < mkt_ret), 4)))", "how": "+1 after four straight underperforming days, -1 after four straight outperforming days, otherwise 0."},
+        {"name": "STREAK_FREQ", "expression": "-((ts_sum(ts_min((returns > mkt_ret), 3), 20) - ts_sum(ts_min((returns < mkt_ret), 3), 20)))", "how": "Counts the days in the last 20 that ended a 3-day winning streak minus those that ended a losing streak, a denser version of the streak signal."},
+        {"name": "STREAK_X_LIQ", "expression": "(-((ts_min((returns > mkt_ret), 3) - ts_min((returns < mkt_ret), 3))) * (1 - rank(ts_mean(dollar_volume, 20))))", "how": "Concentrates the streak-reversal bet in the less traded, more retail-held members."}
+      ]},
+    {"id": "H8", "addresses": "return from 120 to 20 days ago and distance to the 250-day high flip sign across years (-0.017 Y1, +0.020 Y2, +0.023 Y5): momentum quality is not separated",
+      "mechanism": "Intermediate momentum continues when it comes from slow institutional accumulation, which leaves steady, low-dispersion trading activity. It reverses when retail attention bursts drive it, which leaves erratic, spiky volume. Conditioning momentum on how stable trading activity is separates diffusion-driven trends from attention-driven ones. The accepted volume-stability factor has no momentum direction, and the accepted momentum factors carry no volume-quality condition.",
+      "direction": "Intermediate-term winners with stable trading activity, and losers with erratic, spiky volume",
+      "factors": [
+        {"name": "MOM_X_VOLSTABLE", "expression": "((rank(ts_sum(delay((returns - mkt_ret), 20), 120)) - 0.5) * (0.5 - rank(ts_std(log(volume), 60))))", "how": "Interacts skip-month 120-day relative momentum with the stability of log volume."},
+        {"name": "MOM_X_NOSPIKE", "expression": "((rank(ts_sum((returns - mkt_ret), 60)) - 0.5) * (0.5 - rank((ts_max(volume, 20) / ts_sum(volume, 20)))))", "how": "Interacts 60-day relative momentum with how little of recent volume came from one spike day."},
+        {"name": "TREND_X_DVSTABLE", "expression": "((rank(ts_slope(log(close), 120)) - 0.5) * (0.5 - rank(ts_std(log((dollar_volume / ts_mean(dollar_volume, 20))), 60))))", "how": "Uses the 120-day price slope and the dispersion of detrended traded value."}
+      ]},
+    {"id": "H9", "addresses": "rising-market group (limit-up -0.010, range -0.013, relative volatility -0.011): speculative leaders on lopsided market days are overpriced",
+      "mechanism": "When the average return is positive but fewer than half of the members rise, a handful of names carry the day on theme or rumour buying. These concentrated speculative spikes come from retail chasers, not broad information, and they reverse. Symmetrically, when the average falls while most members rise, a few idiosyncratic crashes, often forced selling, drag the mean down and those losers rebound.",
+      "direction": "Stocks that underperformed on lopsided days do better; those that led narrow rallies do worse",
+      "factors": [
+        {"name": "NARROW_RALLY_LEADER", "expression": "-(ts_sum(((returns - mkt_ret) * ((mkt_ret > 0) * (mkt_breadth < 0.5))), 10))", "how": "Sums relative returns over the last 10 days only on days with a positive mean return but breadth below one half, signed for reversal."},
+        {"name": "NARROW_INDEX_RALLY", "expression": "-(ts_sum(((returns - mkt_ret) * ((index_ret > 0) * (mkt_breadth < 0.45))), 20))", "how": "Uses index-up, breadth-down days (heavyweight-led rallies) over 20 days."},
+        {"name": "LOPSIDED_DAYS_REVERT", "expression": "-(ts_sum(((returns - mkt_ret) * (((mkt_ret > 0) * (mkt_breadth < 0.5)) + ((mkt_ret < 0) * (mkt_breadth > 0.5)))), 20))", "how": "Reverses relative moves on both kinds of lopsided day, narrow rallies and selloffs driven by a few names."}
+      ]},
+    {"id": "H10", "addresses": "volume / 60-day average volume loads with unstable sign (+0.012 Y3, -0.014 Y4): the accepted volume-event factors treat volume linearly or only above 2x, but information sits at moderate volume",
+      "mechanism": "Informed traders split their orders into medium-sized trading to avoid detection (stealth trading), so relative moves made on moderately elevated volume carry information that later prices continue to absorb. Moves on extreme volume are attention and liquidity events that overshoot and reverse, which the accepted factors already capture. The non-monotonic, middle-of-the-distribution signal is what is missing.",
+      "direction": "Stocks that outperformed on days of moderately (not extremely) elevated volume",
+      "factors": [
+        {"name": "STEALTH_MOVE", "expression": "ts_sum(((returns - mkt_ret) * ((ts_zscore(volume, 20) > 0.5) * (ts_zscore(volume, 20) < 1.5))), 20)", "how": "Cumulative relative return over 20 days counted only on days with volume z-score between 0.5 and 1.5."},
+        {"name": "STEALTH_MINUS_SPIKE", "expression": "(ts_sum(((returns - mkt_ret) * ((ts_zscore(volume, 20) > 0.5) * (ts_zscore(volume, 20) < 1.5))), 20) - ts_sum(((returns - mkt_ret) * (ts_zscore(volume, 20) > 2)), 20))", "how": "Contrasts moves on moderate volume (continuation) with moves on extreme volume (reversal)."},
+        {"name": "STEALTH_DV_40", "expression": "ts_sum(((returns - mkt_ret) * ((dollar_volume > ts_mean(dollar_volume, 60)) * (dollar_volume < (1.5 * ts_mean(dollar_volume, 60))))), 40)", "how": "Uses traded value between 1x and 1.5x its 60-day mean over a longer 40-day accumulation window."}
+      ]}
+  ]
+}
