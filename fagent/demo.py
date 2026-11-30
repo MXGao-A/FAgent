@@ -37,17 +37,17 @@ def main() -> None:
     ws = Workspace(panel, DEMO_SPLITS, horizon=1, label="close", locked=("test",))
     hz = config.HORIZONS["1d"]
     with tempfile.TemporaryDirectory() as tmp:
-        llm = Arm(Path(tmp) / "llm", new_state("llm", "csi300", hz))
+        llm = Arm(Path(tmp) / "llm", new_state("llm", "csi300", hz, rule="correlation"))
         prompt = build_prompt(llm)
         print(f"LLM prompt for round 1: {len(prompt):,} characters")
         r = llm_round(llm, ws, CANNED_REPLY)
         print(f"LLM round (canned reply): {r['statuses']} -> library {r['library_size']}")
 
-        rnd = Arm(Path(tmp) / "random", new_state("random", "csi300", hz))
+        rnd = Arm(Path(tmp) / "random", new_state("random", "csi300", hz, rule="correlation"))
         for _ in range(2):
             r = run_round(rnd, ws, random_proposals(rnd.round, rnd.per_round), {})
             print(f"random round {r['round']}: {r['statuses']} -> library {r['library_size']}")
-        gp = Arm(Path(tmp) / "gp", new_state("gp", "csi300", hz))
+        gp = Arm(Path(tmp) / "gp", new_state("gp", "csi300", hz, rule="correlation"))
         for _ in range(2):
             r = run_round(gp, ws, gp_proposals(gp.ledger, gp.round, gp.per_round), {})
             print(f"GP round {r['round']}: {r['statuses']} -> library {r['library_size']}")

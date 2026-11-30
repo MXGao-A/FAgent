@@ -39,7 +39,7 @@ def test_screen_statuses(ws):
 
 
 def test_llm_round(ws, tmp_path):
-    st = new_state("llm", "csi300", config.HORIZONS["1d"])
+    st = new_state("llm", "csi300", config.HORIZONS["1d"], rule="correlation")
     st["library"], st["origin"], st["family"] = dict(LIB), {k: "seed" for k in LIB}, {k: k for k in LIB}
     arm = Arm(tmp_path / "a", st)
     prompt = build_prompt(arm)
@@ -69,7 +69,7 @@ def test_control_generators_are_valid_and_deterministic():
 
 
 def test_control_round(ws, tmp_path):
-    arm = Arm(tmp_path / "r", new_state("random", "csi300", config.HORIZONS["1d"]))
+    arm = Arm(tmp_path / "r", new_state("random", "csi300", config.HORIZONS["1d"], rule="correlation"))
     r = run_round(arm, ws, random_proposals(arm.round, arm.per_round), {})
     assert r["n"] == config.SIZE.candidates and len(arm.ledger) == config.SIZE.candidates
 

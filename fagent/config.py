@@ -63,6 +63,7 @@ class ScreenRules:
     max_corr: float = 0.7               # rank correlation with any library factor
     family_corr: float = 0.5            # |corr| at or above this puts a factor in the other factor's family
     family_cap: int = 4                 # at most this many factors per family
+    min_residual_ic: float = 0.005      # marginal rule: residual IC vs Alpha158's principal components + library
     ban_min_count: int = 8              # a sub-formula used this often in the ledger ...
     ban_top: int = 15                   # ... and among the 15 most used is banned
 

@@ -5,13 +5,19 @@ On disk an arm is a folder:
     state.json      library, where each factor came from, its family, per-round statistics, the hypothesis tree
     ledger.jsonl    one line per candidate ever proposed, with every number the screen computed and its status
 
-A round takes a list of proposals, screens each one (fagent.screening), then adds the survivors strongest first,
-rejecting any that is too correlated with the library or whose family is already full.
+A round takes a list of proposals, screens each one (fagent.screening), then adds the survivors by the arm's library
+rule:
+    "marginal" (default for new arms): a survivor joins if its residual IC against Alpha158's principal components and
+               the factors accepted so far has one sign in 2019, 2020 and 2021 and averages >= RULES.min_residual_ic
+               (fagent.marginal.Basis); strongest residual first, each acceptance enters the regression at once.
+    "correlation" (the original rule): rank correlation < 0.7 with every library factor and at most 4 per family.
 """
 from __future__ import annotations
 
 import json
 import re
+
+import numpy as np
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -58,10 +64,10 @@ class Arm:
 
 
 def new_state(method: str, pool: str, horizon: config.Horizon, screen_end: str | None = None,
-              per_round: int | None = None, all_fields: bool = False) -> dict:
+              per_round: int | None = None, all_fields: bool = False, rule: str = "marginal") -> dict:
     """A fresh arm: QuantaAlpha's 20 seed factors, each its own family until families are assigned."""
     lib = dict(ALPHA158_20)
-    return {"method": method, "pool": pool, "horizon": horizon.days, "label": horizon.label,
+    return {"method": method, "rule": rule, "pool": pool, "horizon": horizon.days, "label": horizon.label,
             "start": config.POOL_START[pool], "screen_end": screen_end, "per_round": per_round, "all_fields": all_fields,
             "library": lib, "origin": {k: "seed" for k in lib}, "family": {k: k for k in lib}, "stats": {},
             "tree": {"R": {"parent": None, "hypothesis": "Alpha158(20) seed library (root)", "round": 0, "notes": [],
@@ -92,6 +98,62 @@ def update_tree(st: dict, results: list[dict]) -> None:
         node["best_score"] = max(node["best_score"], r.get("score") or 0.0)
 
 
+_BASIS: dict = {}
+
+
+def library_basis(ws, st: dict):
+    """The residual basis of the marginal rule for this workspace and library (built once per process, then kept in
+    step with the library)."""
+    from ..marginal import Basis
+    key = id(ws)
+    b = _BASIS.get(key)
+    if b is None or b[1] != len(st["library"]) - 1 and b[1] != len(st["library"]):
+        basis = Basis(ws)
+        for e in st["library"].values():
+            basis.add(basis.residual(basis.zcol(e)))
+        _BASIS[key] = [basis, len(st["library"])]
+        b = _BASIS[key]
+    return b
+
+
+def accept_marginal(arm: Arm, ws, screened: list[dict], rules: config.ScreenRules) -> list[str]:
+    st = arm.state
+    entry = library_basis(ws, st)
+    basis = entry[0]
+    scored = []
+    for r in screened:
+        z = basis.zcol(r["expression"])
+        ic = basis.residual_ic(basis.residual(z))
+        r["residual_ic"] = {f"v{y}": v for y, v in ic.items()}
+        r["score"] = round(float(abs(np.mean(list(ic.values())))), 5)       # GP and the tree use the residual strength
+        scored.append((r["score"], r, z))
+    accepted = []
+    for _, r, z in sorted(scored, key=lambda t: -t[0]):
+        res = basis.residual(z)
+        ic = basis.residual_ic(res)
+        r["residual_ic"] = {f"v{y}": v for y, v in ic.items()}
+        sign = np.sign(np.mean(list(r["rank_ic"].values())))
+        vals = np.array(list(ic.values())) * sign
+        if not (np.all(vals > 0) and vals.mean() >= rules.min_residual_ic):
+            r["status"], r["reason"] = "redundant", (f"residual IC {[round(v, 4) for v in ic.values()]} vs Alpha158 + library "
+                                                     f"(need one sign and mean >= {rules.min_residual_ic})")
+            continue
+        name = re.sub(r"\W", "_", r["name"] or f"F{arm.round}").upper()[:32] or f"F{arm.round}"
+        while name in st["library"]:
+            name += "_"
+        st["library"][name] = r["expression"]
+        st["origin"][name] = f"round {arm.round}"
+        st["family"][name] = name
+        st["stats"][name] = {"rank_ic": r["rank_ic"], "residual_ic": r["residual_ic"], "long_bp": r["long_bp"],
+                             "turnover": r["turnover"]}
+        r["status"], r["library_name"], r["family"] = "accepted", name, name
+        ws.column(r["expression"], persist=True)                         # accepted factors go to the disk cache
+        basis.add(res)
+        entry[1] = len(st["library"])
+        accepted.append(name)
+    return accepted
+
+
 def run_round(arm: Arm, ws, proposals: list[dict], meta: dict, rules: config.ScreenRules = config.RULES) -> dict:
     """Screen ``proposals``, add the qualifying ones to the library, log everything, save the arm."""
     t0 = time.time()
@@ -111,7 +173,10 @@ def run_round(arm: Arm, ws, proposals: list[dict], meta: dict, rules: config.Scr
         results.append(r)
 
     accepted = []
-    for r in sorted([r for r in results if r["status"] == "screened"], key=lambda r: -r["score"]):
+    if st.get("rule", "correlation") == "marginal":
+        accepted = accept_marginal(arm, ws, [r for r in results if r["status"] == "screened"], rules)
+    for r in ([] if st.get("rule", "correlation") == "marginal" else
+              sorted([r for r in results if r["status"] == "screened"], key=lambda r: -r["score"])):
         corr = {n: ws.similarity(r["expression"], e) for n, e in st["library"].items()}
         cn, cv = max(corr.items(), key=lambda kv: abs(kv[1]))
         r["max_corr"], r["max_corr_with"] = round(cv, 3), cn

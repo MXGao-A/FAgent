@@ -9,6 +9,7 @@ cached in memory and on disk, so a factor is computed only once per universe.
 from __future__ import annotations
 
 import hashlib
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +53,11 @@ class Workspace:
         self.segment = {k: np.asarray((d >= pd.Timestamp(a)) & (d <= pd.Timestamp(b))) for k, (a, b) in seg.items()}
         self._cols: dict[str, np.ndarray] = {}
         self._cache_dir = Path(cache_dir) if cache_dir else None
+        # persist=False: new columns are kept in a small in-memory LRU instead of the disk cache (a search screens
+        # thousands of candidates; only accepted factors are written to disk, with column(expr, persist=True))
+        self.persist = True
+        self._lru: "OrderedDict[str, np.ndarray]" = OrderedDict()
+        self.lru_size = 48
         if self._cache_dir:
             self._cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -62,18 +68,30 @@ class Workspace:
     def _take(self, frame: pd.DataFrame) -> np.ndarray:
         return frame.to_numpy(dtype=np.float32)[self._rows][self.day, self.stock]
 
-    def column(self, expr: str) -> np.ndarray:
+    def column(self, expr: str, persist: bool | None = None) -> np.ndarray:
         """Values of one factor on the sample table (cached in memory and, optionally, on disk)."""
         if expr.startswith("__raw:"):                                # injected column (used for null experiments)
             return self._cols[expr]
         key = dsl.to_string(dsl.parse(expr))
+        persist = self.persist if persist is None else persist
         if key not in self._cols:
             path = self._cache_dir / (hashlib.sha1(f"v{dsl.VERSION}:{key}".encode()).hexdigest()[:16] + ".npy") if self._cache_dir else None
             if path is not None and path.exists():
                 arr = np.load(path, mmap_mode="r")                # disk cache: keep memory flat
                 if len(arr) == len(self.day):
                     return arr
-            col = self._take(self.evaluator(key))
+            if path is not None and not persist:                  # search mode: small in-memory LRU only
+                if key in self._lru:
+                    self._lru.move_to_end(key)
+                    return self._lru[key]
+                col = self._take(self.evaluator(key))
+                self._lru[key] = col
+                while len(self._lru) > self.lru_size:
+                    self._lru.popitem(last=False)
+                return col
+            col = self._lru.pop(key, None)
+            if col is None:
+                col = self._take(self.evaluator(key))
             if path is not None:
                 np.save(path, col)
                 return np.load(path, mmap_mode="r")
