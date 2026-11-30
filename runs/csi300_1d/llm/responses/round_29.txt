@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N271", "note": "Close-vs-VWAP level forms flip (positive only in 2020); the 15-vs-120 shift is negative every year but weak (0.012). Closing pressure is a weak ingredient only, so prune."},
+    {"node": "N272", "note": "Amihud level and rank-gap forms are negative every year but weak (0.012-0.014) and fade in 2021; the 20-vs-250 shift flips. Illiquidity is consistent but below the strength bar."},
+    {"node": "N273", "note": "Capital gains overhang flips in 120- and 250-day forms; the 60-vs-250 cost-basis gap was a repeat. Disposition overhang does not carry a stable signal, so prune."},
+    {"node": "N274", "note": "Median and lower-quartile excess returns are positive every year but weak (0.012-0.013); the vol-scaled quantile asymmetry flips in 2021. Robust relative strength is a near-miss ingredient."},
+    {"node": "N275", "note": "Volume-spike excess returns are negative every year (0.012-0.020) but the strong form is redundant (residual flips) and the 60-day form was a repeat. Post-shock reversal is already spanned."},
+    {"node": "N276", "note": "Up-day traded-value share flips in level form; its 20-vs-120 shift is negative every year but fully redundant; the impact asymmetry was too complex. Directional money flow adds nothing, so prune."},
+    {"node": "N277", "note": "Excess-return dependence on prior market trend flips in correlation and sign-conditioned forms; the 250-day form broke the look-back limit. Market-state dependence carries no signal, so prune."},
+    {"node": "N278", "note": "Seasonal standing combined with volume or volatility non-persistence is strong raw (0.019-0.023) with positive long bp, but all residuals flip. The combination is spanned by ANNUAL_SEASON_RANK and VOL_AUTOCORR120."},
+    {"node": "N279", "note": "Up-vs-down index attention asymmetry flips in 2021 alone and with trend R2; trend R2 minus attention is weak (0.010). Directional attention is unstable, so prune."},
+    {"node": "N280", "note": "Vol clustering scaled by vol term is negative every year but weak (0.0144); weekly range and volume persistence forms flip. Persistence conditioned on vol regime is a near-miss only."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Frog-in-the-pan (Da-Gurun-Warachka): momentum built from many small steady gains (continuous information) persists, while momentum built from a few large jumps (discrete information) is noticed and priced quickly.",
+      "reason": "Investors under-react to information that arrives gradually, so stocks whose past winners came continuously keep drifting; information discreteness is a path property not represented by return level or volatility features.",
+      "factors": [
+        {"name": "FIP_ID250", "expression": "(sign(((delay(close, 20) / delay(close, 250)) - 1)) * delay((ts_mean((returns < 0), 230) - ts_mean((returns > 0), 230)), 20))", "mechanism": "Information discreteness signed by skip-20 yearly momentum is low when the trend was built from many same-direction days, so stocks with the lowest value (continuous winners) should outperform (negative sign)."},
+        {"name": "FIP_EXCESS120", "expression": "(sign(ts_mean((returns - mkt_ret), 120)) * (ts_mean((returns < mkt_ret), 120) - ts_mean((returns > mkt_ret), 120)))", "mechanism": "The market-relative version counts days beating versus lagging the pool, signed by the half-year excess drift; the lowest values are stocks outperforming through many small steady beats, which should keep winning."},
+        {"name": "MOM_PLUS_BEAT_SHARE", "expression": "(rank(((delay(close, 20) / delay(close, 250)) - 1)) + rank(delay(ts_mean((returns > mkt_ret), 230), 20)))", "mechanism": "Adds skip-20 momentum standing to the share of days the stock beat the pool, so top-ranked stocks are winners whose strength was frequent rather than lumpy and should continue to outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tug of war (Lou-Polk-Skouras): intraday and overnight returns are driven by different clienteles; in A-shares retail-driven intraday rallies tend to reverse while overnight-led returns persist.",
+      "reason": "A persistent intraday premium shows speculative intraday demand that mean-reverts; the long-horizon standing of intraday returns is a clientele characteristic that Alpha158's short-window candle features do not represent.",
+      "factors": [
+        {"name": "INTRADAY_RANK_MEAN120", "expression": "ts_mean(rank(((close / open) - 1)), 120)", "mechanism": "Averages the daily cross-sectional rank of open-to-close return over half a year; stocks with the lowest persistent intraday standing are not crowded by intraday speculators and should outperform (negative sign)."},
+        {"name": "INTRADAY_MINUS_TOTAL_RANK120", "expression": "ts_mean((rank(((close / open) - 1)) - rank(returns)), 120)", "mechanism": "Measures how much a stock's intraday standing exceeds its close-to-close standing, i.e. returns earned in session rather than overnight; the lowest values are overnight-led stocks that should outperform."},
+        {"name": "INTRADAY_SHIFT20_250", "expression": "(ts_mean(rank(((close / open) - 1)), 20) - ts_mean(rank(((close / open) - 1)), 250))", "mechanism": "A recent month of intraday standing far above its yearly norm marks a fresh speculative intraday episode that should reverse, so the lowest-ranked stocks should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price efficiency: stocks whose returns are serially correlated (trending at weekly scale, variance ratio above one) incorporate information slowly, and the direction of that inefficiency predicts the next move.",
+      "reason": "Return autocorrelation and the variance ratio describe how prices diffuse across horizons, a second-moment path property distinct from momentum levels and volatility levels in Alpha158.",
+      "factors": [
+        {"name": "EXCESS_AUTOCORR250", "expression": "ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 250)", "mechanism": "Yearly first-order autocorrelation of market-relative returns; strongly mean-reverting stocks are liquid and efficiently priced while positive autocorrelation flags slow diffusion, so the sign picks the side whose top quintile beats the average."},
+        {"name": "VARIANCE_RATIO5_120", "expression": "(ts_std(pct_change(close, 5), 120) / ((ts_std(returns, 120) * 2.236) + 0.0001))", "mechanism": "The ratio of weekly to scaled daily volatility exceeds one for stocks that trend within the week and is below one for noisy, overtraded stocks; the extreme with stable information diffusion should outperform."},
+        {"name": "WEEKLY_AUTOCORR240", "expression": "ts_corr(pct_change(close, 5), delay(pct_change(close, 5), 5), 240)", "mechanism": "Correlation of consecutive non-overlapping weekly returns over a year captures weekly-scale continuation versus reversal, a time scale the library lacks, and ranks stocks by the persistence of their weekly moves."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Betting-against-beta and price synchronicity: high-beta stocks are overbought by leverage-constrained investors, and stocks whose prices move in sync with the index carry little firm-specific information.",
+      "reason": "Beta and synchronicity are regression properties against the benchmark that no Alpha158 feature computes; low-beta, low-synchronicity stocks should earn better risk-adjusted next-day returns in a long-only top-50 book.",
+      "factors": [
+        {"name": "BETA250", "expression": "(ts_cov(returns, index_ret, 250) / ((ts_std(index_ret, 250) * ts_std(index_ret, 250)) + 1e-08))", "mechanism": "Yearly beta to the benchmark index; leverage-constrained demand inflates high-beta prices, so the lowest-beta stocks should outperform (negative sign)."},
+        {"name": "BETA_SHIFT60_250", "expression": "((ts_cov(returns, index_ret, 60) / ((ts_std(index_ret, 60) * ts_std(index_ret, 60)) + 1e-08)) - (ts_cov(returns, index_ret, 250) / ((ts_std(index_ret, 250) * ts_std(index_ret, 250)) + 1e-08)))", "mechanism": "A quarterly beta well above the yearly beta shows the stock recently turned into a market-sensitive speculative vehicle, so stocks whose beta fell should outperform (negative sign)."},
+        {"name": "SYNCHRONICITY250", "expression": "signed_power(ts_corr(returns, index_ret, 250), 2)", "mechanism": "The yearly R-squared against the index measures price synchronicity; low-synchronicity stocks are priced on firm-specific information, which the market under-reacts to, so they should outperform (negative sign)."}
+      ]},
+    {"op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, price stickiness: the share of days with near-zero price moves (Lesmond zero-return measure) captures trading frictions and neglect independent of volatility.",
+      "reason": "Neglected stocks with sticky prices update slowly and earn a neglect premium; counting near-zero days is an event-frequency statistic that standard volatility and volume ratios do not encode.",
+      "factors": [
+        {"name": "STICKY_SHARE120", "expression": "ts_mean((abs(returns) < 0.003), 120)", "mechanism": "Fraction of the last half-year with a daily move under 0.3%; sticky, neglected stocks carry a friction premium so the top-ranked should outperform."},
+        {"name": "STICKY_SHIFT20_120", "expression": "(ts_mean((abs(returns) < 0.003), 20) - ts_mean((abs(returns) < 0.003), 120))", "mechanism": "A month that is unusually quiet relative to the stock's half-year norm signals attention moving away before information is priced, so the most newly sticky stocks should outperform."},
+        {"name": "STICKY_BEYOND_VOL120", "expression": "(rank(ts_mean((abs(returns) < 0.003), 120)) - rank(ts_std(returns, 120)))", "mechanism": "Stickiness ranked net of volatility isolates frequent zero-move days that are not just low volatility, so top stocks are neglected rather than merely calm and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N193", "second_parent": "",
+      "hypothesis": "Instead of what drives volume, intraday excursion asymmetry from the open: whether a stock's session reaches further above the open than below shows which side sets the price during the day.",
+      "reason": "A persistent upward excursion from the open shows buyers probing higher during the session, independent of where it closes; this uses open-high-low structure over long windows that the candle features summarize only daily.",
+      "factors": [
+        {"name": "EXCURSION_ASYM60_VOLADJ", "expression": "(ts_mean((((high + low) / open) - 2), 60) / (ts_std(returns, 60) + 0.005))", "mechanism": "The range midpoint relative to the open, averaged over a quarter in volatility units, is high when the session repeatedly pushes upward from the open; persistent buying pressure should make the top stocks outperform."},
+        {"name": "EXCURSION_RANK120", "expression": "ts_mean(rank((log((high / open)) - log((open / low)))), 120)", "mechanism": "Half-year average standing of upward versus downward log excursion from the open ranks stocks by persistent intraday buying reach; the top-ranked should outperform."},
+        {"name": "EXCURSION_SHIFT20_120", "expression": "(ts_mean(rank((((high + low) / open) - 2)), 20) - ts_mean(rank((((high + low) / open) - 2)), 120))", "mechanism": "A recent rise in upward-excursion standing over its half-year norm marks newly arriving intraday buyers, so stocks with the largest shift should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of the trajectory of return standing, intraday support: how far a stock recovers from its session low relative to the prior close shows dip buyers absorbing selling.",
+      "reason": "Repeated recoveries from intraday lows reveal latent demand at lower prices, a support property measured by the lower shadow scaled by the previous close, not by return ranks.",
+      "factors": [
+        {"name": "LOW_RECOVERY_RANK120", "expression": "ts_mean(rank(((close - low) / delay(close, 1))), 120)", "mechanism": "Half-year standing of the recovery from the session low scaled by the prior close; stocks with persistent dip buying should outperform."},
+        {"name": "NET_SHADOW_RANK60", "expression": "ts_mean((rank(((close - low) / delay(close, 1))) - rank(((high - close) / delay(close, 1)))), 60)", "mechanism": "Lower-shadow minus upper-shadow standing over a quarter measures whether dips are bought more than rallies are sold, so top-ranked stocks have net support and should outperform."},
+        {"name": "LOW_RECOVERY_SHIFT20_250", "expression": "(ts_mean(rank(((close - low) / delay(close, 1))), 20) - ts_mean(rank(((close - low) / delay(close, 1))), 250))", "mechanism": "A month of dip-buying well above the stock's yearly norm marks newly arriving support, so the stocks with the largest shift should outperform."}
+      ]},
+    {"op": "crossover", "parent": "N33", "second_parent": "N5",
+      "hypothesis": "Trends built from frequent steady outperformance are more durable when the stock's trading activity does not persist, because the trend then reflects information rather than self-reinforcing attention.",
+      "reason": "Combining the frequency of beating the market (continuous trend) with low volume persistence targets steady winners without crowding, which neither MOM_250_20 nor VOL_AUTOCORR120 represents on its own.",
+      "factors": [
+        {"name": "BEAT_SHARE_MINUS_VOLPERSIST", "expression": "(rank(delay(ts_mean((returns > mkt_ret), 230), 20)) - rank(ts_corr(volume, delay(volume, 1), 120)))", "mechanism": "Top stocks beat the pool on many days over the skip-20 year and have non-persistent volume, so their strength is informational and should continue."},
+        {"name": "TREND_R2_X_NONCLUSTER120", "expression": "((ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120))) * (1 - ts_corr(signed_power(returns, 2), delay(signed_power(returns, 2), 1), 120)))", "mechanism": "Signed trend smoothness scaled by the absence of squared-return clustering ranks smooth uptrends without volatility bursts highest, and these should keep outperforming."},
+        {"name": "EXCESS_SIGN_PERSIST_TREND", "expression": "(ts_corr(sign((returns - mkt_ret)), delay(sign((returns - mkt_ret)), 1), 120) * sign(ts_mean((returns - mkt_ret), 120)))", "mechanism": "Persistence of the daily sign of excess returns, signed by the half-year excess drift, is high for stocks that outperform in runs; such persistent relative winners should continue."}
+      ]},
+    {"op": "crossover", "parent": "N33", "second_parent": "N9",
+      "hypothesis": "A change in the persistence of range shocks between the quarter and the year signals a shift in uncertainty regime, and stocks that become calm and non-persistent are re-rated upward.",
+      "reason": "The term structure of volatility persistence (not volatility level) captures whether uncertainty is becoming self-sustaining, which Alpha158 level and ratio features do not measure.",
+      "factors": [
+        {"name": "RANGE_PERSIST_TERM60_250", "expression": "(ts_corr(((high - low) / open), delay(((high - low) / open), 1), 60) - ts_corr(((high - low) / open), delay(((high - low) / open), 1), 250))", "mechanism": "Range autocorrelation rising above its yearly level marks uncertainty becoming persistent, so stocks with the lowest value (fading persistence) should outperform (negative sign)."},
+        {"name": "VOLPERSIST_X_RANGE_EXPANSION", "expression": "(ts_corr(volume, delay(volume, 1), 60) * (ts_mean(((high - low) / open), 20) / (ts_mean(((high - low) / open), 250) + 0.0001)))", "mechanism": "Persistent volume during a range expansion flags a lasting speculative episode, so the lowest-ranked stocks (quiet and non-persistent) should outperform (negative sign)."},
+        {"name": "DV_NONPERSIST_PLUS_CALM", "expression": "(rank(-(ts_corr(dollar_volume, delay(dollar_volume, 1), 250))) + rank(-((ts_std(returns, 20) / (ts_std(returns, 250) + 0.001)))))", "mechanism": "Top stocks have non-persistent traded value over a year and a volatility contraction, the combination of no crowding and falling uncertainty that should precede outperformance."}
+      ]},
+    {"op": "crossover", "parent": "N145", "second_parent": "N33",
+      "hypothesis": "Cross-sectional standing changes are more informative when the standing itself is not persistent and the stock's volume does not cluster, because then a deceleration reflects new information rather than inertia.",
+      "reason": "Standing inflection is negative-signed and volume persistence is negative-signed; joining them, and measuring the persistence of standing directly, targets stocks whose relative strength reverts without crowding.",
+      "factors": [
+        {"name": "INFLECT_X_VOLPERSIST", "expression": "((ts_mean(rank(returns), 60) - delay(ts_mean(rank(returns), 60), 60)) * (1 + ts_corr(volume, delay(volume, 1), 120)))", "mechanism": "Quarter-on-quarter standing acceleration amplified by volume persistence flags crowded accelerating names that reverse, so the lowest-ranked stocks should outperform (negative sign)."},
+        {"name": "INFLECT_RANK_PLUS_DVPERSIST", "expression": "(rank((ts_mean(rank(returns), 60) - delay(ts_mean(rank(returns), 60), 60))) + rank(ts_corr(dollar_volume, delay(dollar_volume, 1), 120)))", "mechanism": "Sum of standing-acceleration rank and traded-value persistence rank; the lowest values are decelerated, uncrowded stocks that should rebound (negative sign)."},
+        {"name": "STANDING_WEEKLY_PERSIST120", "expression": "ts_corr(rank(returns), delay(rank(returns), 5), 120)", "mechanism": "Correlation of a stock's daily standing with its standing a week earlier measures weekly persistence of relative strength; the sign chosen picks stocks whose standing is not inertial, which should outperform."}
+      ]}
+  ]
+}
