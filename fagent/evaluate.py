@@ -54,11 +54,11 @@ def _mined(lib: dict[str, str]) -> dict[str, str]:
 def libraries(pool: str, horizon: str, runs: Path = Path("runs")) -> dict[str, dict[str, str]]:
     """Every library evaluated for a universe and a horizon, name -> {factor name: expression}.
 
-    LLM / Random / GP are the searched libraries (QuantaAlpha's 20 seeds plus the factors that arm accepted);
-    "Alpha158 + X" adds X's mined factors to Alpha158. On CSI 300 all searches used the 1-day label, and their
-    libraries are evaluated on both horizons. On CSI 1000 each horizon has its own searches; the GP library is
-    cut at 5 rounds (1,000 candidates), the budget that matches the LLM's 900. "(round 11)" is the LLM library after
-    11 rounds, QuantaAlpha's budget.
+    LLM / GP are the searched libraries (QuantaAlpha's 20 seeds plus the factors that arm accepted with the
+    marginal-value rule applied live during the search); "Alpha158 + X" adds X's mined factors to Alpha158. Each
+    universe and label has its own searches; a library mined on the other label is evaluated as "(mined on 5d)".
+    "(strict)" is the replay of the same candidates with the stricter residual-IC bar (fagent.marginal --tag strict).
+    The study with the original correlation rule is archived in archive/original_rule_runs.
     """
     a158 = alpha158_full()
     libs = {"QuantaAlpha seeds": dict(ALPHA158_20), "Alpha158": a158}
@@ -69,26 +69,13 @@ def libraries(pool: str, horizon: str, runs: Path = Path("runs")) -> dict[str, d
         libs[name] = lib
         libs[f"Alpha158 + {name}"] = a158 | {n: e for n, e in _mined(lib).items() if n not in a158}
 
-    if pool == "csi300":
-        base = runs / "csi300_1d"
-        add("LLM", _arm_library(base / "llm"))
-        add("Random", _arm_library(base / "random"))
-        add("GP", _arm_library(base / "gp"))
-        add("LLM (round 11)", _arm_library(base / "llm", snapshot="state_round11.json"))
-        for arm in ("LLM", "Random", "GP"):                 # marginal-value rule (fagent.marginal)
-            add(f"{arm} (marginal)", _arm_library(base / arm.lower(), snapshot="state_marginal.json"))
-            add(f"{arm} (marginal, strict)", _arm_library(base / arm.lower(), snapshot="state_marginal_strict.json"))
-    else:
-        for h in config.HORIZONS:
-            base = runs / f"{pool}_{h}"
-            tag = "" if h == horizon else f" (mined on {h})"
-            add(f"LLM{tag}", _arm_library(base / "llm"))
-            add(f"GP{tag}", _arm_library(base / "gp", max_round=5))
+    for h in config.HORIZONS:
+        base = runs / f"{pool}_{h}"
+        tag = "" if h == horizon else f" (mined on {h})"
+        for arm in ("LLM", "GP"):
+            add(f"{arm}{tag}", _arm_library(base / arm.lower()))
             if h == horizon:
-                add("LLM (round 11)", _arm_library(base / "llm", snapshot="state_round11.json"))
-                for arm in ("LLM", "GP"):                   # marginal-value rule; GP already cut at 5 rounds
-                    add(f"{arm} (marginal)", _arm_library(base / arm.lower(), snapshot="state_marginal.json"))
-                    add(f"{arm} (marginal, strict)", _arm_library(base / arm.lower(), snapshot="state_marginal_strict.json"))
+                add(f"{arm} (strict)", _arm_library(base / arm.lower(), snapshot="state_marginal_strict.json"))
     return libs
 
 

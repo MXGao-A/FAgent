@@ -83,7 +83,7 @@ def test_result_keys_round_trip():
 
 def test_library_registry_uses_the_shipped_runs():
     libs = libraries("csi300", "1d")
-    assert {"Alpha158", "QuantaAlpha seeds", "LLM", "Random", "GP", "Alpha158 + LLM"} <= set(libs)
+    assert {"Alpha158", "QuantaAlpha seeds", "LLM", "GP", "Alpha158 + LLM", "LLM (mined on 5d)"} <= set(libs)
     assert len(libs["Alpha158"]) == 158 and len(libs["QuantaAlpha seeds"]) == 20
     assert set(libs["Alpha158"]) <= set(libs["Alpha158 + LLM"])
     c = libraries("csi1000", "1d")
