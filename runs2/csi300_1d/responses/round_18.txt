@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (related to the positive loading of correlation with the pool in Y1 and Y4 and in low-volatility stocks)",
+      "mechanism": "Price discovery for market-wide news starts in the stocks that informed institutions trade first: bellwethers whose relative moves today show up in the whole pool's return tomorrow. These leaders have an active institutional clientele that supplies support and order flow. Stocks that only follow the market with a lag are neglected names that retail investors trade. Accepted factors measure contemporaneous co-movement, not who leads.",
+      "direction": "Stocks whose returns lead the pool's next-day return do better than the model expects; laggards do worse.",
+      "factors": [
+        {"name": "LEAD_CORR_POOL", "expression": "ts_corr(delay((returns - mkt_ret), 1), mkt_ret, 120)", "how": "Correlates the stock's market-relative return yesterday with the pool's return today, over 120 days."},
+        {"name": "LEAD_MINUS_LAG", "expression": "(ts_corr(delay(returns, 1), mkt_ret, 120) - ts_corr(returns, delay(mkt_ret, 1), 120))", "how": "Takes how much the stock leads the market minus how much it lags it, which separates leaders from followers."},
+        {"name": "LEAD_CORR_INDEX", "expression": "ts_corr(delay((returns - mkt_ret), 1), index_ret, 250)", "how": "Tests whether the stock's relative move anticipates the cap-weighted benchmark over a full year."}
+      ]},
+    {"id": "H2", "addresses": "daily range negative, strongest in high-liquidity stocks, high recent return and after rising markets",
+      "mechanism": "Retail speculators trade most when the market rallies, so stocks whose daily ranges widen on market up days are vehicles for retail speculation and get overpriced. Stocks whose ranges widen when the market falls are traded by hedgers and institutions that rebalance under stress, and patient buyers absorb the selling. The model sees the level of the range, not when in the market cycle it widens. S2_15_36 links range to the stock's own relative return, not to the market.",
+      "direction": "Stocks whose ranges widen in market sell-offs rather than in rallies do better than the model expects.",
+      "factors": [
+        {"name": "RANGE_MKT_CORR", "expression": "-(ts_corr(log((high / low)), mkt_ret, 60))", "how": "Negative of the 60-day correlation between the stock's daily range and the pool's return."},
+        {"name": "RANGE_BREADTH_CORR", "expression": "-(ts_corr(log((high / low)), mkt_breadth, 120))", "how": "Uses breadth, the retail sentiment gauge, in place of the pool return, over 120 days."},
+        {"name": "RANGE_SHOCK_MKT5_CORR", "expression": "-(ts_corr((log((high / low)) / ema(log((high / low)), 20)), ts_sum(mkt_ret, 5), 90))", "how": "Correlates range relative to the stock's own norm with the market's 5-day move, so it captures range expansion during rallies."}
+      ]},
+    {"id": "H3", "addresses": "new",
+      "mechanism": "Following Llorente et al., relative moves on heavy volume continue in stocks where informed traders are active and reverse in stocks where volume reflects liquidity or retail hedging demand. Which type a stock is shows in its own history: whether yesterday's volume-weighted relative move predicted today's relative move. Combining that stock-specific coefficient with the latest volume-weighted move predicts whether the move continues, which neither a uniform reversal nor a uniform momentum feature in the model can capture.",
+      "direction": "Recent volume-backed relative winners in stocks with informed-continuation history, and recent volume-backed losers in stocks with reversal history, do better than the model expects.",
+      "factors": [
+        {"name": "LLORENTE_INTERACT", "expression": "(ts_corr(delay(((returns - mkt_ret) * log((volume / ts_mean(volume, 20)))), 1), (returns - mkt_ret), 120) * ts_sum(((returns - mkt_ret) * log((volume / ts_mean(volume, 20)))), 3))", "how": "Multiplies the stock's historical continuation coefficient for volume-weighted moves by its latest 3-day volume-weighted relative move."},
+        {"name": "LLORENTE_RANKED", "expression": "((rank(ts_corr(delay(((returns - mkt_ret) * (volume / ts_mean(volume, 20))), 1), (returns - mkt_ret), 120)) - 0.5) * (rank(((returns - mkt_ret) * (volume / ts_mean(volume, 20)))) - 0.5))", "how": "Uses a rank-based interaction of the continuation coefficient with today's volume-scaled relative return."},
+        {"name": "LLORENTE_COEF", "expression": "ts_corr(delay(((returns - mkt_ret) * log((dollar_volume / ema(dollar_volume, 20)))), 1), (returns - mkt_ret), 250)", "how": "Uses the continuation coefficient alone, as a marker of informed, institutionally traded stocks."}
+      ]},
+    {"id": "H4", "addresses": "distance to the 250-day high positive, strongest in high-liquidity stocks and after falling markets",
+      "mechanism": "Liquid stocks are the first ones funds sell to meet redemptions and drawdown limits, because selling them is cheap. A liquid stock far below its annual high was often sold for portfolio reasons rather than fundamentals, and it recovers as the forced selling ends. In illiquid stocks the same gap more often reflects real deterioration. The effect is largest after market declines, when this kind of liquidation is most common.",
+      "direction": "Liquid stocks trading far below their annual high do better than the model expects, especially after market declines and deteriorating breadth.",
+      "factors": [
+        {"name": "DIST_HIGH_X_LIQ", "expression": "(rank(log((ts_max(high, 250) / close))) * (rank(ts_mean(dollar_volume, 60)) - 0.5))", "how": "Takes distance below the annual high, signed by whether the stock is more or less liquid than the median."},
+        {"name": "DIST_HIGH_LIQ_AFTER_FALL", "expression": "(((rank(log((ts_max(high, 250) / vwap))) - 0.5) * (rank(ts_mean(dollar_volume, 120)) - 0.5)) * max(-(ts_sum(mkt_ret, 20)), 0))", "how": "Applies the liquidity-by-distance interaction only after the market has fallen over the last 20 days."},
+        {"name": "DIST_HIGH_LIQ_BREADTH", "expression": "(((rank(log((ts_max(high, 250) / close))) - 0.5) * (rank(ts_mean(dollar_volume, 60)) - 0.5)) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 10)))", "how": "Scales the interaction by how far breadth has deteriorated relative to its yearly baseline."}
+      ]},
+    {"id": "H5", "addresses": "return from 120 to 20 days ago positive in Y2-Y4 and low-volatility stocks; correlation with the pool positive",
+      "mechanism": "Intermediate momentum in institutionally priced, market-linked stocks reflects funds building positions slowly over months, so it continues. Momentum in idiosyncratic, retail-driven stocks comes from speculation and attention and reverses. The model sees momentum and co-movement separately, and accepted factors condition momentum on the market state but not on the stock's clientele.",
+      "direction": "Relative winners that co-move strongly with the market, and relative losers that are idiosyncratic, do better than the model expects.",
+      "factors": [
+        {"name": "MOM_X_MKTCORR", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (rank(ts_corr(returns, mkt_ret, 60)) - 0.5))", "how": "Interacts momentum that skips the last month with 60-day correlation with the pool."},
+        {"name": "MOM60_X_IDXCORR", "expression": "((rank(ts_sum((returns - mkt_ret), 60)) - 0.5) * (rank(ts_corr(returns, index_ret, 120)) - 0.5))", "how": "Uses 3-month relative momentum and correlation with the cap-weighted benchmark as the clientele marker."},
+        {"name": "MOM_X_LONGCORR", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 120), 20)) - 0.5) * (rank(ts_corr(returns, mkt_ret, 250)) - 0.5))", "how": "Uses a longer momentum window with a one-year correlation, a stable measure of clientele."}
+      ]},
+    {"id": "H6", "addresses": "new (extends the accepted periodic-flow mechanism of S2_09_26 and S2_11_29 to quarterly and annual cycles)",
+      "mechanism": "Mutual funds disclose holdings quarterly and window-dress at quarter-ends, insurers and wealth products rebalance quarterly, and report seasons and dividend schedules recur every year. Stocks that received this price pressure one quarter or one year ago tend to receive it again at the same phase, and then it reverses. Continuous-window features average this periodicity away, and the accepted lag factors cover only weekly and monthly lags.",
+      "direction": "Stocks that were relatively weak exactly one quarter, half-year or year ago do better than the model expects (as with the accepted lag factors, the expected sign is reversal).",
+      "factors": [
+        {"name": "LAG_QUARTER", "expression": "((delay((returns - mkt_ret), 61) + delay((returns - mkt_ret), 62)) + delay((returns - mkt_ret), 63))", "how": "Sums the relative returns exactly one quarter back (about 61 to 63 trading days)."},
+        {"name": "LAG_SEMI_ANNUAL", "expression": "((delay((returns - mkt_ret), 121) + delay((returns - mkt_ret), 181)) + delay((returns - mkt_ret), 242))", "how": "Sums the relative returns at two, three and four quarters back."},
+        {"name": "LAG_MULTI_MONTH", "expression": "((delay((returns - mkt_ret), 40) + delay((returns - mkt_ret), 80)) + delay((returns - mkt_ret), 100))", "how": "Sums the relative returns at the two-, four- and five-month phases of the monthly cycle not covered by accepted factors."}
+      ]},
+    {"id": "H7", "addresses": "new (related to the volatility relative to the pool being negative)",
+      "mechanism": "Retail day-traders watch intraday charts and are drawn to stocks that sometimes spike sharply during the session, which offer a lottery-like intraday payoff that is easy to trade under T+1 with existing holdings. Their demand overprices stocks with positively skewed intraday moves. The skew of close-to-close returns mixes in overnight news, which institutions price, while the intraday skew isolates the retail-session lottery.",
+      "direction": "Stocks with negatively skewed or symmetric intraday moves do better than the model expects; those with right-skewed intraday spikes do worse.",
+      "factors": [
+        {"name": "INTRADAY_SKEW", "expression": "-(ts_skew(log((close / open)), 60))", "how": "Negative of the 60-day skewness of open-to-close returns."},
+        {"name": "UPSPIKE_SKEW", "expression": "-(ts_skew((log((high / open)) - log((open / low))), 120))", "how": "Negative skewness of the upside reach minus the downside reach from the open, which captures intraday spikes even when they fade by the close."},
+        {"name": "INTRADAY_MINUS_OVERNIGHT_SKEW", "expression": "-((ts_skew(log((close / open)), 60) - ts_skew(log((open / delay(close, 1))), 60)))", "how": "Takes intraday skew in excess of overnight skew, to separate the retail-session lottery from news-driven jumps."}
+      ]},
+    {"id": "H8", "addresses": "new",
+      "mechanism": "When a rally's heaviest trading day comes well before its price peak, informed buyers acted early and the later highs are carried by a thinning stream of followers, while holders distribute into them. When the heaviest volume coincides with the price peak, the high was set by broad participation on news. The timing gap between peak volume and peak price shows whether a recent high has information behind it. S2_05_21 counts breakouts on low or high volume but ignores the timing of the volume peak.",
+      "direction": "Stocks whose recent price peak coincides with their volume peak do better than the model expects; stocks whose price peak came far from their volume peak do worse.",
+      "factors": [
+        {"name": "PEAK_TIMING_ALIGN", "expression": "-(abs((ts_argmax(dollar_volume, 60) - ts_argmax(close, 60))))", "how": "Negative of the distance in days between the 60-day volume peak and the 60-day price peak."},
+        {"name": "PEAK_TIMING_SIGNED", "expression": "(ts_argmax(dollar_volume, 60) - ts_argmax(close, 60))", "how": "Signed timing gap, which tests whether a volume peak coming before or after the price peak matters."},
+        {"name": "VOLUME_AT_HIGHS_CORR", "expression": "ts_corr((close / ts_max(close, 20)), (dollar_volume / ts_mean(dollar_volume, 60)), 60)", "how": "Correlates closeness to the recent high with abnormal traded value, which measures whether highs are made on heavy participation."}
+      ]},
+    {"id": "H9", "addresses": "new (related to the negative loading of 5-day and 1-day returns in Y1 and in high-liquidity stocks)",
+      "mechanism": "Retail investors are feedback traders: their buying rises the day after a stock outperforms, because they find it on gainers lists. A stock whose turnover reliably jumps after relative up days, and fades after down days, has a retail feedback clientele that keeps pushing it above value. Stocks whose turnover rises after relative down days have contrarian or institutional holders who absorb the selling. Accepted factors link volume to same-day returns or to the market, not to the stock's own previous-day move.",
+      "direction": "Stocks whose turnover does not rise after their own relative gains (or rises after losses) do better than the model expects.",
+      "factors": [
+        {"name": "TURNOVER_FEEDBACK", "expression": "-(ts_corr(log((dollar_volume / ema(dollar_volume, 20))), delay((returns - mkt_ret), 1), 60))", "how": "Negative correlation between today's abnormal traded value and yesterday's relative return."},
+        {"name": "TURNOVER_CHANGE_FEEDBACK", "expression": "-(ts_corr(delta(log(dollar_volume), 1), delay((returns - mkt_ret), 1), 120))", "how": "Uses the day-over-day change in traded value as the response, over 120 days."},
+        {"name": "FEEDBACK_X_BREADTH_UP", "expression": "-(((rank(ts_corr(log((volume / ema(volume, 20))), delay((returns - mkt_ret), 1), 60)) - 0.5) * max((ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)), 0)))", "how": "Applies the feedback measure only when breadth is improving and new retail money is arriving to act on it."}
+      ]},
+    {"id": "H10", "addresses": "volatility relative to the pool negative, strongest in low liquidity, high recent return and rising markets",
+      "mechanism": "In thinly traded names, a small group of speculators or promoters can push up a stock's price with volatile, idiosyncratic moves at little cost, and retail chasers join in. Such pumps in illiquid stocks overshoot more and revert harder than in liquid winners, because no arbitrageur can short them and only few holders can supply shares. Accepted range-in-winners factors ignore liquidity and price impact.",
+      "direction": "Illiquid, high-impact stocks with volatile recent relative gains do worse than the model expects; the rest do better.",
+      "factors": [
+        {"name": "ILLIQ_VOLATILE_WINNER", "expression": "-(((rank(ts_std((returns - mkt_ret), 20)) * rank(ts_sum((returns - mkt_ret), 20))) * (1 - rank(ts_mean(dollar_volume, 60)))))", "how": "Product of idiosyncratic volatility, 20-day relative gain and illiquidity."},
+        {"name": "IMPACT_RANGE_WINNER", "expression": "-(((rank(ts_mean(log((high / low)), 20)) * rank(ts_sum((returns - mkt_ret), 10))) * rank(ts_mean((abs(returns) / dollar_volume), 60))))", "how": "Uses range and price impact per unit traded in place of volatility and traded value."},
+        {"name": "ILLIQ_VOL_RALLY", "expression": "-((((rank(ts_std(returns, 20)) - 0.5) * (1 - rank(ts_mean(dollar_volume, 20)))) * max(ts_sum(mkt_ret, 10), 0)))", "how": "Restricts the volatility-in-illiquid-names effect to recent market rallies, when retail chasers are most active."}
+      ]}
+  ]
+}
