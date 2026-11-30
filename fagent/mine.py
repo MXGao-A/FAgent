@@ -58,6 +58,8 @@ def main(argv=None) -> None:
     ap.add_argument("--per-round", type=int, default=None, help="candidates per round (default 30)")
     ap.add_argument("--all-fields", action="store_true", help="random / GP: also generate from the context fields")
     ap.add_argument("--screen-end", default=None, help="cut the data at this date while screening (faster)")
+    ap.add_argument("--rule", default="marginal", choices=["marginal", "correlation"],
+                    help="library rule of a new arm (default: marginal value vs Alpha158 + library)")
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--file", help="respond: the model's reply")
     ap.add_argument("--data", default=str(config.DATA_DIR))
@@ -68,7 +70,7 @@ def main(argv=None) -> None:
         if arm.state:
             raise SystemExit(f"{args.run} already exists")
         arm.state = new_state(args.method, args.pool, config.HORIZONS[args.horizon], args.screen_end,
-                              args.per_round, args.all_fields)
+                              args.per_round, args.all_fields, rule=args.rule)
         arm.save()
         print("initialised", args.run)
         return
@@ -79,6 +81,8 @@ def main(argv=None) -> None:
         return
 
     ws = arm_workspace(arm, args.data)
+    if arm.state.get("rule") == "marginal":
+        ws.persist = False                     # candidates stay off the disk cache; accepted factors are written
     if args.command == "respond":
         show(respond(arm, ws, Path(args.file).read_text()))
     elif args.command == "auto":

@@ -108,7 +108,11 @@ def library_basis(ws, st: dict):
     key = id(ws)
     b = _BASIS.get(key)
     if b is None or b[1] != len(st["library"]) - 1 and b[1] != len(st["library"]):
-        basis = Basis(ws)
+        old, ws.persist = ws.persist, True               # Alpha158 and library columns are worth caching on disk
+        try:
+            basis = Basis(ws)
+        finally:
+            ws.persist = old
         for e in st["library"].values():
             basis.add(basis.residual(basis.zcol(e)))
         _BASIS[key] = [basis, len(st["library"])]

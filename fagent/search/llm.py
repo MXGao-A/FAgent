@@ -35,10 +35,20 @@ Setting (fixed):
   * single-factor Rank IC has the same sign in Y1, Y2, Y3 and mean magnitude >= {minic};
   * long side works: after flipping the factor to its predictive sign, the top 20% of stocks beat the day's average on
     average over Y1-Y3 (reported as "long bp", basis points per day);
-  * rank correlation with every library factor < {corr};
-  * its family is not full: a family is a group of factors with |rank correlation| >= {fcorr}; at most {fcap} per family.
-  Candidates that pass join strongest first.
+{library_rule}
 """
+
+RULE_CORRELATION = """  * rank correlation with every library factor < {corr};
+  * its family is not full: a family is a group of factors with |rank correlation| >= {fcorr}; at most {fcap} per family.
+  Candidates that pass join strongest first."""
+
+RULE_MARGINAL = """  * it adds information beyond what the model already has: its daily rank is regressed on the principal components of
+    the 158 standard Alpha158 price-volume features (momentum, reversal, volatility, volume ratios, price position,
+    price-volume correlations over 5-60 days) and on every factor already in the library; the residual's Rank IC
+    ("residual IC") must have the factor's sign in Y1, Y2 and Y3 and average >= {minres}.
+  Candidates that pass join strongest residual first, each one entering the regression before the next is tested.
+  Most formulas that look good on their own fail here because the standard features already contain them: aim for
+  information those features do not represent (other time scales, event flags, market-relative behaviour, interactions)."""
 
 TASK = """== Your task (round {round}) ==
 1. Notes: for each tree node expanded in the previous round, write one short evidence-based note.
@@ -49,7 +59,7 @@ TASK = """== Your task (round {round}) ==
      that uses different fields or a different time scale, so that its factors are unlikely to correlate with the
      parent's. Do not re-parameterise the parent.
    - crossover: combine the working ingredients of the two given nodes into one new hypothesis.
-   Look at the family table: full families are closed; under-represented themes (for example volume-price
+   Look at the library table: full families (original rule) are closed; under-represented themes (for example volume-price
    interaction, intraday structure open/high/low/close, liquidity, volatility regimes, gaps, trend quality,
    cross-sectional relative strength) are where new factors can still join.
 3. For every factor, "mechanism" must say in one sentence how the formula tests the hypothesis and why the
@@ -101,6 +111,7 @@ def family_table(st: dict) -> str:
         s = st["stats"].get(rep, {})
         ic = s.get("rank_ic")
         extra = (f" | Rank IC {list(ic.values())} | long bp {list(s['long_bp'].values())} | turnover {s['turnover']}"
+                 + (f" | residual IC {list(s['residual_ic'].values())}" if s.get("residual_ic") else "")
                  if ic else " | seed")
         full = " FULL" if len(members) >= RULES.family_cap else ""
         lines.append(f"  [{len(members)}{full}] {rep} = {st['library'][rep]}{extra}"
@@ -114,9 +125,11 @@ def build_prompt(arm: Arm) -> str:
     h, lab = st.get("horizon", 1), st.get("label") or "close"
     target = config.Horizon("", lab, h, 1, 0).describe()
     rebalance = "replace up to 5 names a day" if h == 1 else f"rebalance every {h} days, replacing up to 10 names"
+    marginal = st.get("rule", "correlation") == "marginal"
+    rule_text = (RULE_MARGINAL.format(minres=RULES.min_residual_ic) if marginal else
+                 RULE_CORRELATION.format(corr=RULES.max_corr, fcorr=RULES.family_corr, fcap=RULES.family_cap))
     parts = [SCENARIO.format(pool=pool, target=target, rebalance=rebalance, max_size=RULES.max_size, max_depth=RULES.max_depth,
-                             sim=RULES.max_struct_sim, minic=RULES.min_ic, corr=RULES.max_corr, fcorr=RULES.family_corr,
-                             fcap=RULES.family_cap),
+                             sim=RULES.max_struct_sim, minic=RULES.min_ic, library_rule=rule_text),
              "== Factor expression language ==\n" + dsl.reference()]
     n_fam = len(set(st["family"].values()))
     parts.append(f"== Library: {len(st['library'])} factors in {n_fam} families (family size, representative, stats) ==\n"
@@ -144,6 +157,8 @@ def build_prompt(arm: Arm) -> str:
                 s += f"; Rank IC {list(c['rank_ic'].values())}"
             if c.get("long_bp"):
                 s += f"; long bp {list(c['long_bp'].values())}; turnover {c.get('turnover')}"
+            if c.get("residual_ic") and c["status"] == "accepted":
+                s += f"; residual IC {list(c['residual_ic'].values())}"
             lines.append(s)
         parts.append(f"== Previous round ({arm.round - 1}) ==\n" + "\n".join(lines))
     sl = slots(st)
