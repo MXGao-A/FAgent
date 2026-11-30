@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N81", "note": "Liquidity improvement is weak. RANGE_PER_LIQUIDITY_RANK60 has the same sign every year but is just under the bar (0.0143). The impact-trend and impact-rank-shift forms are near zero (<0.008). Keep liquidity only as an ingredient, and use its level rather than its trend."},
+    {"node": "N82", "note": "All three lead-lag constructs flip in 2020 (LEAD_MKT_CORR120, LEAD_MINUS_LAG_INDEX60, LEAD_BREADTH_COV120). Market-leading behaviour has no stable signal, so prune."},
+    {"node": "N83", "note": "EFFICIENCY_SHIFT20_120 is strong raw (-0.016, same sign every year) but redundant (residual about 0). Plain price efficiency flips, and rank path efficiency is weak. Alpha158 already contains trend efficiency, so prune."},
+    {"node": "N84", "note": "Money flow flips in 2020, and the close-location/volume correlation is weak (0.006). The money-flow gap was too deep. Volume-weighted close location is not usable, so prune."},
+    {"node": "N85", "note": "The monthly lag flips. The semi-annual lag flips in 2019 but is strong in 2020-2021. Annual intraday seasonality is the same sign every year but weak (0.0129). Only the annual return lag works."},
+    {"node": "N86", "note": "VOL_MKT_COMMONALITY120 is the strongest raw signal this round (-0.020, same sign every year) but short-only. Breadth-volume correlation is weak, and rank dollar-volume/market correlation flips. Volume commonality flags losers."},
+    {"node": "N87", "note": "Down/up semivolatility is the same sign every year but weak (0.011). Intraday variance share duplicates ROC0, and VWAP smoothness flips. Splitting volatility adds little."},
+    {"node": "N88", "note": "RANK_IR20 is strong (-0.021) but short-only. The hit-rate plus vol-compression composite is short-only because of 2020. The calm-day hit rate flips. Consistency-of-outperformance signals mark losers, not winners."},
+    {"node": "N89", "note": "Detrended seasonal excess (0.010) and weekday rank net of reversal (0.011) keep their sign every year but are weak. The seasonal index covariance flips. De-trending the seasonal signal dilutes it."},
+    {"node": "N90", "note": "Rank autocorrelation is near zero. WIN_STREAK_BALANCE120 is stable but weak (-0.011). Attention-follow flips. Day-to-day persistence of relative standing carries little, so prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The absolute scale and the floor of a stock's trading (liquidity level, not liquidity ratios) are priced among CSI 300 members. Deep, steadily liquid and calm names attract institutional flows.",
+      "reason": "Alpha158 only contains volume ratios and correlations, never the cross-sectional level of traded value, so liquidity-level effects are new information for the model.",
+      "factors": [
+        {"name": "DV_LEVEL120", "expression": "rank(ts_mean(dollar_volume, 120))", "mechanism": "Ranks stocks by average traded value over six months. If institutions concentrate in the most liquid names, the top-ranked (deepest) stocks keep receiving inflows and outperform."},
+        {"name": "LIQUID_CALM60", "expression": "rank(ts_mean(dollar_volume, 60)) - rank(ts_std(returns, 60))", "mechanism": "Rewards stocks that are highly liquid yet low in volatility, a quality-like profile. Such stocks are preferred by long-only funds and should beat volatile, illiquid peers."},
+        {"name": "DV_FLOOR60", "expression": "rank(ts_min(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1))", "mechanism": "A high minimum-to-mean traded value means liquidity never dried up. Stocks with steady demand should outperform those prone to liquidity droughts."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of a stock's volume distribution (skew, concentration in a few days, heavy upper tail) separates stocks driven by sporadic attention bursts from stocks with even, information-light trading.",
+      "reason": "Attention bursts draw retail buying that later reverses. Alpha158 measures volume means and standard deviations over 5-60 days but not the skew or concentration of volume.",
+      "factors": [
+        {"name": "VOL_SKEW120", "expression": "ts_skew(volume, 120)", "mechanism": "High volume skew means activity comes in rare spikes. Once flipped to its predictive sign, the top stocks are those with balanced trading, which avoid post-attention reversals."},
+        {"name": "DV_CONCENTRATION20", "expression": "ts_max(dollar_volume, 20) / (ts_sum(dollar_volume, 20) + 1)", "mechanism": "Measures the share of the last month's traded value done on its busiest day. Low concentration marks steady accumulation rather than one-off events."},
+        {"name": "VOL_TAIL_RATIO60", "expression": "ts_quantile(volume, 60, 0.9) / (ts_median(volume, 60) + 1)", "mechanism": "The ratio of the 90th-percentile to median volume measures how heavy the upper tail of activity is, a robust attention-burst gauge that is independent of the volume level."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The day can be split into a morning push (VWAP relative to the open) and an afternoon finish (close relative to VWAP). The early session reflects overnight-informed orders and the late session reflects institutional execution, and their persistence and agreement carry information.",
+      "reason": "Alpha158 and the library use open, high, low and close candles but never compare VWAP with the open. The close-vs-VWAP level was absorbed, but the morning leg and how the two legs interact are untested.",
+      "factors": [
+        {"name": "MORNING_PUSH20", "expression": "ts_mean((vwap - open) / open, 20)", "mechanism": "Measures persistent buying after the open, which pulls the average trade price above the opening price. Steady early demand from informed buyers should lead to later gains."},
+        {"name": "SESSION_CONT_CORR60", "expression": "ts_corr((vwap - open) / open, (close - vwap) / vwap, 60)", "mechanism": "Tests whether afternoon trading confirms or reverses the morning move. Stocks whose sessions continue have orderly informed demand, while reversals mark noise trading."},
+        {"name": "MORNING_RANK_GAP20", "expression": "ts_mean(rank((vwap - open) / open) - rank((close - vwap) / vwap), 20)", "mechanism": "Compares the cross-sectional rank of the morning push with that of the afternoon finish. A stock bought early but sold into the close shows distribution, and the reverse shows accumulation."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Stocks differ in how their excess returns behave on large market moves in either direction (coskewness or crash sensitivity), separately from linear beta. Investors pay for stocks that do well in turbulent markets.",
+      "reason": "Linear beta flipped on CSI 300, but nonlinear exposure to the size of the market move is a separate risk dimension that is absent from Alpha158 and from the library's breadth correlation.",
+      "factors": [
+        {"name": "EXCESS_MKT_MAGNITUDE_CORR120", "expression": "ts_corr(returns - mkt_ret, abs(mkt_ret), 120)", "mechanism": "Positive values mean the stock beats the pool on big market days of either sign (positive coskewness). After sign flipping, the top group captures how this convexity is priced."},
+        {"name": "BIG_MKT_DAY_EXCESS120", "expression": "ts_mean(where(abs(mkt_ret) > ts_quantile(abs(mkt_ret), 120, 0.8), returns - mkt_ret, 0), 120)", "mechanism": "Averages excess return only on the largest market-move days. Stocks that stay resilient on turbulent days are favoured by investors and keep outperforming."},
+        {"name": "COSKEW_INDEX250", "expression": "ts_corr(returns, index_ret * index_ret, 250)", "mechanism": "Correlation with the squared benchmark return is a coskewness proxy. Stocks with negative coskewness should earn a premium, so their ranking predicts returns."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar seasonality, the drift after information events works on event time: excess returns on abnormal-volume days (earnings and news proxies) continue for weeks, like post-announcement drift.",
+      "reason": "Investors underreact to news on event days, so the sign of the excess return on a volume shock predicts drift. This uses volume-flagged events rather than fixed calendar lags.",
+      "factors": [
+        {"name": "EVENT_DAY_EXCESS60", "expression": "ts_sum(where(volume >= ts_max(volume, 60), returns - mkt_ret, 0), 60)", "mechanism": "Picks out the excess return on the stock's peak-volume day of the past quarter. A positive event reaction should keep drifting upward, so the top stocks outperform."},
+        {"name": "VOLSHOCK_DRIFT120", "expression": "ts_sum(where(volume > 3 * ts_mean(volume, 60), returns - mkt_ret, 0), 120)", "mechanism": "Adds up excess returns on extreme volume shocks over six months, which proxies cumulative news surprises with slow price adjustment."},
+        {"name": "VOLSHOCK_SIGN120", "expression": "ts_mean(where(volume > 2 * ts_median(volume, 60), sign(returns - mkt_ret), 0), 120)", "mechanism": "A direction count of event days that ignores their size. Stocks with mostly good-news events have positive fundamental momentum that the market prices slowly."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of how persistent trading is, a stock's listing seasoning (trading age) matters. Young listings carry IPO overpricing and speculative ownership that unwinds, while seasoned, uncrowded, calm stocks are steadier winners.",
+      "reason": "The age field is not in any Alpha158 feature or library factor. The long-run underperformance of IPOs and of high-turnover young stocks is well documented in A-shares.",
+      "factors": [
+        {"name": "AGE_RANK", "expression": "rank(log(age + 1))", "mechanism": "Ranks stocks by how long they have traded. Seasoned stocks avoid the post-IPO underperformance phase, so the top (oldest) stocks should beat recent listings."},
+        {"name": "AGE_MINUS_CROWDING", "expression": "rank(log(age + 1)) - rank(ts_mean(dollar_volume, 60) / (ts_mean(dollar_volume, 250) + 1))", "mechanism": "Favours mature stocks whose recent traded value is not inflated against their annual norm, which avoids crowded speculative names."},
+        {"name": "SEASONED_CALM120", "expression": "rank(log(age + 1)) - rank(ts_std(returns, 120))", "mechanism": "Combines seasoning with low half-year volatility to pick established, stable stocks that long-only institutions accumulate."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Instead of the volatility regime itself, the coupling between volume surges and range expansion shows whether price moves are information-driven (volume and range move together) or liquidity noise.",
+      "reason": "Under mixture-of-distributions theory, tight volume-volatility coupling marks informed trading and efficient pricing. Alpha158 links volume only to close changes, not to the intraday range scaled by VWAP.",
+      "factors": [
+        {"name": "VOL_RANGE_CORR120", "expression": "ts_corr(volume / (ts_mean(volume, 60) + 1), (high - low) / vwap, 120)", "mechanism": "High correlation means range widens only when volume arrives (news-driven). The stocks at the predictive end are those whose volatility is informationally backed."},
+        {"name": "VOL_RANGE_RANK_COV60", "expression": "ts_cov(rank(volume / (ts_mean(volume, 60) + 1)), rank((high - low) / vwap), 60)", "mechanism": "A cross-sectional version: does the stock's relative volume surge line up with its relative range? This removes market-wide volume and volatility swings."},
+        {"name": "VOLUME_AFTER_RANGE120", "expression": "ts_corr(volume / (ts_mean(volume, 60) + 1), delay((high - low) / vwap, 1), 120)", "mechanism": "Measures whether a wide range yesterday attracts volume today (attention chasing). Stocks that do not draw follow-on volume after volatile days avoid retail overpricing."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N9", "second_parent": "N5",
+      "hypothesis": "Long-horizon trends are more durable when built with low downside risk and when volatility is now compressing, not expanding. Risk-adjusted trend quality is a better carrier than raw momentum.",
+      "reason": "Plain momentum composites were redundant, but scaling momentum by downside excess volatility, or pairing trend smoothness with vol compression, measures trend quality that linear Alpha158 features cannot form.",
+      "factors": [
+        {"name": "DOWNVOL_SCALED_MOM", "expression": "(delay(close, 20) / delay(close, 240) - 1) / (ts_std(min(returns - mkt_ret, 0), 240) + 0.005)", "mechanism": "12-1 momentum per unit of downside idiosyncratic volatility. Top stocks rose without crash risk, so their trend is more likely to persist."},
+        {"name": "TREND_QUALITY_COMPRESSION", "expression": "rank(ts_rsquare(close, 120) * sign(ts_slope(close, 120))) - rank(ts_std(returns, 20) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Rewards smooth uptrends combined with short-term volatility compression, an orderly advance without an uncertainty shock that should continue."},
+        {"name": "MOM_MINUS_VOV", "expression": "rank(ts_mean(rank(returns), 120)) - rank(ts_std(ts_std(returns, 20), 120))", "mechanism": "Steady cross-sectional outperformance with a stable volatility regime picks persistent winners and avoids stocks whose risk is unstable."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N33", "second_parent": "N3",
+      "hypothesis": "Persistence of activity and volatility interacts with market co-movement. Stocks whose volatility clusters with the market's, whose volume reacts to yesterday's market shock, or which combine non-persistent volume with downside resilience behave differently from idiosyncratic noise traders.",
+      "reason": "Systematic volatility clustering and lagged volume response to market shocks measure how a stock participates in market-wide liquidity cycles, which neither the volume-persistence factor nor breadth correlation captures alone.",
+      "factors": [
+        {"name": "ABSRET_MKT_CORR120", "expression": "ts_corr(abs(returns), abs(mkt_ret), 120)", "mechanism": "The share of a stock's volatility clustering that is systematic. Stocks whose turbulence is mostly market-driven rather than stock-specific have less idiosyncratic risk and should be favoured."},
+        {"name": "VOL_LAGMKT_RESPONSE120", "expression": "ts_corr(volume / (ts_mean(volume, 60) + 1), delay(abs(mkt_ret), 1), 120)", "mechanism": "Measures how strongly trading activity is pulled in after large market moves. Over-reactive liquidity marks retail-driven names, so the sign-flipped top group holds steadier stocks."},
+        {"name": "DOWNCAP_MINUS_VOLPERSIST", "expression": "rank(ts_sum(where(mkt_ret < 0, returns - mkt_ret, 0), 120)) - rank(ts_corr(volume, delay(volume, 1), 120))", "mechanism": "Combines resilience on down-market days with low volume persistence (the library's negative-IC ingredient). Defensive stocks with uncrowded trading should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N62", "second_parent": "N5",
+      "hypothesis": "Annual return seasonality is most useful when combined with the long trend: a stock that is seasonally strong for the coming weeks and also in a 12-1 uptrend should outperform, and the seasonal signal is cleaner measured against the stock's own yearly average rank.",
+      "reason": "Seasonality and momentum are both accepted but enter the model linearly. Their product, and the seasonal rank in excess of the yearly average rank, are interactions a tree may not form from noisy inputs.",
+      "factors": [
+        {"name": "SEASON_RANK_DETREND", "expression": "delay(ts_mean(rank(returns), 20), 228) - ts_mean(rank(returns), 228)", "mechanism": "Measures how much better the stock ranked in the same month last year than its typical rank over the year. This isolates the recurring calendar flow from persistent relative strength."},
+        {"name": "SEASON_X_MOM", "expression": "rank(delay(ts_mean(rank(returns), 20), 228)) * rank(delay(close, 20) / delay(close, 240))", "mechanism": "Top-ranked stocks are both seasonally strong and in a long uptrend, so the two effects confirm each other and the long side gets sharper."},
+        {"name": "SEASON_HITRATE40", "expression": "delay(ts_mean(rank(returns) > 0.5, 40), 208)", "mechanism": "The fraction of days the stock beat the median during the 40-day window a year ago that matches the coming two months. A seasonal hit rate is robust to single outlier days."}
+      ]
+    }
+  ]
+}
