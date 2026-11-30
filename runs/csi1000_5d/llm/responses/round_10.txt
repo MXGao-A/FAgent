@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N81", "note": "Capital gains overhang fails: CGO120 is a repeat with no 2020 long side, CGO250 and the cost-basis shift flip sign. VWAP-anchored cost basis is not stable in CSI 1000."},
+    {"node": "N82", "note": "Open-vs-VWAP gap has stable IC (0.027-0.048) but its residual is absorbed by CLOSE_VWAP_GAP60_NEG and Alpha158; VWAP range position flips and excursion skew is short-only. Intraday VWAP location is used up."},
+    {"node": "N83", "note": "Down-market liquidity provision gives nothing new: down-day dollar-volume share flips, and excess-up-day volume share and index-down relative volume have stable IC but zero residual."},
+    {"node": "N84", "note": "Bar-pattern counts (inside, outside, higher-low days) are weak or flip; candlestick structure carries no stable signal."},
+    {"node": "N85", "note": "Variance ratios of excess returns and weekly-minus-daily correlation are weak (|IC| <= 0.013) or flip; the time-scale structure of idiosyncratic variance does not help."},
+    {"node": "N86", "note": "New-high and new-low counts flip sign in 2020 in all three variants; breakout events behave like momentum, which is unstable here."},
+    {"node": "N87", "note": "Intermediate residual momentum (months 2-6) and beat-market frequency flip sign in 2021; only the 1-year horizon reversal is stable, not intermediate momentum."},
+    {"node": "N88", "note": "Capitulation-revival has strong stable IC (0.041-0.050) and a long side every year, but its 2020 residual is negative (absorbed by SPIKE_CAPITULATION60); loser-conditioned depth is weak and non-spike drift flips."},
+    {"node": "N89", "note": "Idiosyncratic long reversal is weak, and rank-based long reversal is redundant with LONG_REVERSAL_60_250; long reversal is already captured, and making it idiosyncratic adds nothing."},
+    {"node": "N90", "note": "Capitulation age and dry-up products are redundant or flip, and volume exhaustion is short-only; selling-exhaustion timing adds nothing over SPIKE_CAPITULATION60."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing age and suspension history are slow A-share life-cycle labels: recently listed stocks still carry IPO overvaluation and speculative float, and stocks often suspended carry unresolved corporate events, so mature, continuously traded stocks earn more.",
+      "reason": "Alpha158 has no field for listing age or trading interruptions, and the library has only limit-up counts, so these life-cycle and event flags are new information.",
+      "factors": [
+        {"name": "AGE_LOG", "expression": "log((age + 1))", "mechanism": "Ranks stocks by log trading age, so the top holds seasoned stocks without the post-IPO overvaluation drift that young CSI 1000 names show."},
+        {"name": "SUSPENDED_COUNT250_NEG", "expression": "-(ts_sum(suspended, 250))", "mechanism": "Counts suspended days in the past year, negated, so the top holds stocks with no recent trading halts and no unresolved restructuring or event risk."},
+        {"name": "LIMITUP_RECENCY250", "expression": "ts_argmax(limit_up, 250)", "mechanism": "Days since the most recent limit-up close in the past year; high values mean speculative fever has long passed, so these stocks avoid the post-limit-up reversal."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The secular trend of a stock's trading value over a year shows slow attention migration: stocks whose turnover has steadily declined are neglected and cheap, while steadily rising turnover reflects crowding that later reverses.",
+      "reason": "Alpha158 volume ratios cover at most 60 days and DV_LEVEL_NEG60 is a level; the annual slope and persistence of liquidity are a different time scale and a different shape.",
+      "factors": [
+        {"name": "DV_SLOPE250_NEG", "expression": "-(ts_slope(log((dollar_volume + 1)), 250))", "mechanism": "Negated annual time slope of log trading value, so the top holds stocks whose attention has steadily faded and which carry a neglect premium."},
+        {"name": "DV_TREND_QUALITY250_NEG", "expression": "-((ts_rsquare(log((dollar_volume + 1)), 250) * sign(ts_slope(log((dollar_volume + 1)), 250))))", "mechanism": "Signed R-squared of the annual liquidity trend, negated, so the top holds stocks with a clean, persistent decline in attention rather than one-off drops."},
+        {"name": "DV_FLOOR_RATIO200", "expression": "(ts_min(ts_mean(dollar_volume, 20), 200) / (ts_mean(dollar_volume, 20) + 1))", "mechanism": "Ratio of the lowest monthly trading value of the past 200 days to the current month; high values mean trading sits at its annual floor, a quiet neglected state that tends to be followed by outperformance."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The tug of war between overnight gaps and the following session shows who sets prices: stocks whose intraday session routinely reverses the overnight gap have informed day traders fading retail gaps, and stocks that recover from gaps below the prior day's low have committed buyers.",
+      "reason": "The library has no factor coupling the gap with the same day's session; Alpha158 treats open and close features separately, so their within-day interaction is new.",
+      "factors": [
+        {"name": "GAP_INTRA_CORR60_NEG", "expression": "-(ts_corr((open - delay(close, 1)), (close - open), 60))", "mechanism": "Negated 60-day correlation between the overnight gap and the intraday move, so the top holds stocks where sessions correct gaps, which means efficient pricing without retail overnight overreaction."},
+        {"name": "GAPDOWN_RECOVERY60", "expression": "(ts_sum(where((open < delay(low, 1)), (close - open), 0), 60) / close)", "mechanism": "Sums the intraday recovery on days that opened below the prior low, scaled by price, so the top holds stocks where buyers absorb panic gaps, a sign of support."},
+        {"name": "OPEN_DRIVE_SHARE60_NEG", "expression": "-(ts_mean(((high - open) / ((high - low) + (0.001 * close))), 60))", "mechanism": "Negated average share of the daily range traded above the open, so the top holds stocks without chronic speculative opening drives that later fade."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's cross-sectional daily rank removes market moves; how often it lands in the extreme tails, and how low its typical bad-day rank is, measure lottery-like attention and relative fragility beyond plain rank dispersion.",
+      "reason": "RANK_RET_STD60_NEG showed cross-sectional rank statistics work; tail frequency, lower quantile and median of the rank at 120 days are different moments and time scales that Alpha158 does not compute.",
+      "factors": [
+        {"name": "RANK_TAIL_FREQ120_NEG", "expression": "-(ts_sum(((rank(returns) > 0.95) + (rank(returns) < 0.05)), 120))", "mechanism": "Negated count of days in the top or bottom 5% of the daily cross-section, so the top holds stocks that rarely make extreme moves and avoid the lottery discount."},
+        {"name": "RANK_LOWQ120", "expression": "ts_quantile(rank(returns), 120, 0.1)", "mechanism": "The 10th percentile of the stock's daily cross-sectional rank over 120 days; high values mean even its bad days are mild relative to peers, a robust low-downside profile that outperforms."},
+        {"name": "RANK_MEDIAN120", "expression": "ts_median(rank(returns), 120)", "mechanism": "Median daily cross-sectional rank over 120 days, a lottery-robust relative strength, so the top holds stocks that beat peers on a typical day rather than through a few jumps."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of beta and idiosyncratic volatility, higher-moment exposure matters: stocks that do well when the market makes large moves of either sign (positive coskewness) offer crash insurance and are overpriced, while negative-coskewness stocks earn a premium.",
+      "reason": "Coskewness and idiosyncratic skew are third-moment risks, orthogonal to the second-moment beta and volatility already in Alpha158 and the library.",
+      "factors": [
+        {"name": "COSKEW_MKT120_NEG", "expression": "-(ts_corr(returns, (mkt_ret * mkt_ret), 120))", "mechanism": "Negated correlation of stock returns with squared pool returns, so the top holds stocks that suffer in volatile markets and are paid a coskewness premium."},
+        {"name": "COSKEW_INDEX_EXCESS120_NEG", "expression": "-(ts_corr((returns - mkt_ret), (index_ret * index_ret), 120))", "mechanism": "Negated correlation of excess returns with squared benchmark returns, so the top holds stocks without index-turbulence insurance value and so less overpriced."},
+        {"name": "IDIO_SKEW120_NEG", "expression": "-(ts_skew((returns - mkt_ret), 120))", "mechanism": "Negated skewness of excess returns, so the top holds stocks with no lottery-like right tail, which investors do not overpay for."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume spikes, price-limit events and how they trade carry the attention signal: limit-ups sealed on thin volume show strong one-sided demand, and the next-day follow-through after a limit-up shows whether that demand is informed.",
+      "reason": "Limit-up history worked (LIMITUP_COUNT250_NEG), so conditioning limit events on volume and on their aftermath at the quarterly scale may add information that counts alone do not.",
+      "factors": [
+        {"name": "THIN_LIMITUP_COUNT120", "expression": "ts_sum((limit_up * (volume < ts_mean(volume, 20))), 120)", "mechanism": "Counts limit-up closes on below-average volume, a sealed board with few sellers, so the top holds stocks with informed, persistent demand."},
+        {"name": "LIMITUP_FOLLOWTHROUGH120", "expression": "ts_sum((delay(limit_up, 1) * (returns - mkt_ret)), 120)", "mechanism": "Sums excess returns on days right after a limit-up; positive follow-through shows informed buying rather than a speculative pump, so the top keeps outperforming."},
+        {"name": "LIMITDOWN_RECENCY120", "expression": "ts_argmax(limit_down, 120)", "mechanism": "Days since the last limit-down close within 120 days; high values mean distress is long past and forced selling is done, so these stocks are cleaner longs."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of splitting long-run drift by volume, split it by session: long-run reversal comes from the overnight leg, where retail overreaction builds up, while the intraday leg of long-run drift reflects institutional information that does not reverse.",
+      "reason": "Long-horizon overnight and intraday decompositions use open prices at a 1-year scale, which neither Alpha158 nor the library's volume-conditioned drifts represent.",
+      "factors": [
+        {"name": "LONG_OVERNIGHT_DRIFT_NEG", "expression": "-(delay(ts_sum((log(open) - delay(log(close), 1)), 190), 60))", "mechanism": "Negated cumulative overnight log return from months 3 to 12, so the top holds stocks whose past retail overnight selling overshot and now reverses."},
+        {"name": "LONG_INTRADAY_DRIFT", "expression": "delay(ts_sum((log(close) - log(open)), 190), 60)", "mechanism": "Cumulative intraday log return from months 3 to 12, so the top holds stocks steadily bought during sessions by informed traders, a drift that persists."},
+        {"name": "SESSION_SPLIT120", "expression": "(ts_sum((log(close) - log(open)), 120) - ts_sum((log(open) - delay(log(close), 1)), 120))", "mechanism": "Intraday minus overnight cumulative return over 120 days, so the top holds stocks bought during sessions but sold overnight, where informed demand meets retail pessimism."}
+      ]},
+    {"op": "crossover", "parent": "N80", "second_parent": "N35",
+      "hypothesis": "Long-run losers recover when they re-integrate with the market: annual losers whose short-term correlation with the pool has risen above their long-run norm are returning to normal ownership, and drift built up on days that went against the market reverses most.",
+      "reason": "It combines the working long-horizon reversal and loser conditioning of N80 with the correlation-shift ingredient of N35 (CORR_DECOUPLE20_120), in an interaction neither family has.",
+      "factors": [
+        {"name": "LOSER_REINTEGRATION", "expression": "where((delay(close, 20) < delay(close, 250)), (ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120)), 0)", "mechanism": "For annual losers only, the rise in 20-day versus 120-day market correlation; high values mark losers rejoining the market, which end their neglect and outperform."},
+        {"name": "CONTRARY_DAY_DRIFT_NEG", "expression": "-(delay(ts_sum(where(((returns * mkt_ret) < 0), (returns - mkt_ret), 0), 150), 20))", "mechanism": "Negated excess return built up on days when the stock moved against the market, lagged a month, so the top holds stocks whose idiosyncratic decoupling losses overshot and reverse."},
+        {"name": "STABLE_CORR_LONG_REVERSAL", "expression": "(-(delay(ts_sum((returns - mkt_ret), 150), 20)) / (ts_std(ts_corr(returns, mkt_ret, 20), 100) + 0.05))", "mechanism": "Lagged long-run excess loss scaled by instability of market correlation, so the top holds losers with stable exposure, where the reversal is not muddied by changing risk."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N53",
+      "hypothesis": "Long-run reversal is strongest in the part of the past return made on extreme-attention days: overreaction on climactic volume days reverses over the next year, and long losers that never had a volume climax have not capitulated and keep drifting.",
+      "reason": "It joins the volume-event ingredient of N17 with the 1-year reversal ingredient of N53 at a stricter 3x spike threshold, so it does not reuse the over-used 2x sub-formula.",
+      "factors": [
+        {"name": "CLIMAX_LONG_REVERSAL_NEG", "expression": "-(delay(ts_sum(where((volume > (3 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 150), 20))", "mechanism": "Negated excess return built up on 3x-volume climax days over the past half year (lagged a month), so the top holds stocks whose attention-driven losses overshot and reverse."},
+        {"name": "LOSER_CLIMAX_COUNT", "expression": "where((delay(close, 60) < delay(close, 250)), ts_sum((volume > (3 * ts_mean(volume, 60))), 120), 0)", "mechanism": "For long-run losers, counts 3x-volume climax days in 120 days; many climaxes mean weak holders have been flushed out, so these losers are ready to reverse."},
+        {"name": "CLIMAXFREE_LOSER_NEG", "expression": "(-(delay(ts_sum((returns - mkt_ret), 190), 60)) * (ts_sum((volume > (3 * ts_mean(volume, 60))), 190) < 2))", "mechanism": "Long-run excess loss counted only for stocks with almost no volume climax, so the top holds quiet, neglected losers whose underreaction-driven decline reverses without event noise."}
+      ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N35",
+      "hypothesis": "The change in systematic exposure, not its level, is priced: stocks whose short-term beta has fallen below their long-run beta, or that are less exposed to market down moves than to up moves, are de-risking and outperform.",
+      "reason": "It combines the beta ingredient of N4 with the exposure-change ingredient of N35, measured on regression slopes and on asymmetric up and down legs rather than plain correlations.",
+      "factors": [
+        {"name": "BETA_SHIFT20_120_NEG", "expression": "-(((ts_cov(returns, mkt_ret, 20) / ((ts_std(mkt_ret, 20) * ts_std(mkt_ret, 20)) + 1e-12)) - (ts_cov(returns, mkt_ret, 120) / ((ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120)) + 1e-12))))", "mechanism": "Negated gap between 20-day and 120-day market beta, so the top holds stocks whose recent systematic risk has dropped, the low-beta side, which earns more per unit of risk."},
+        {"name": "DOWNSIDE_CORR_GAP120_NEG", "expression": "-((ts_corr(returns, min(mkt_ret, 0), 120) - ts_corr(returns, max(mkt_ret, 0), 120)))", "mechanism": "Negated excess of down-market over up-market co-movement, so the top holds stocks that capture rallies but resist sell-offs, a defensive asymmetry that outperforms."},
+        {"name": "CORR_PER_IDIO60", "expression": "(ts_corr(returns, index_ret, 120) / (ts_std((returns - mkt_ret), 60) + 0.001))", "mechanism": "Index correlation divided by recent idiosyncratic volatility, so the top holds index-tracking stocks with little firm-specific noise, combining the two working sides of N4."}
+      ]}
+  ]
+}
