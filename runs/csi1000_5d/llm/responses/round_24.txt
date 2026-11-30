@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N221", "note": "Path efficiency is weak (0.005), the lagged signed efficiency flips in 2021 and range efficiency has a stable negative IC (0.02-0.04) but is short-only; price-path efficiency does not pick winners."},
+    {"node": "N222", "note": "Volatility compression 20/250 has a stable negative IC (0.02-0.047) but is short-only, downside variance share flips in 2020 and vol-of-vol broke the 252-day look-back; annual volatility regimes flag losers only."},
+    {"node": "N223", "note": "Range-to-close volatility has a stable IC (0.021-0.027) but residual below 0.005, the overnight volatility share is weak and the variance ratio exceeded the look-back; cross-scale volatility structure is absorbed by Alpha158."},
+    {"node": "N224", "note": "All three momentum x steadiness x lottery rank products flip sign with |IC| < 0.013; interacting intermediate momentum with low risk adds no stable signal."},
+    {"node": "N225", "note": "Range-market sensitivity was a structural copy of RANGE, the excursion-market correlation has IC 0.012-0.036 but zero residual (absorbed by CORR_INDEX120) and weekly breadth correlation exceeded the look-back."},
+    {"node": "N226", "note": "Range-shock age and count were structural copies of RANGE and calm-market excess return flips in 2020; range shocks need a non-range trigger to be original."},
+    {"node": "N227", "note": "Lagged nearness to the 52-week high has a strong IC (0.033-0.053) and long side but zero residual, distance to the 52-week low is short-only and low age flips; annual-extreme anchoring is absorbed by price-position features."},
+    {"node": "N228", "note": "Rank-index correlation flips, down-market rank instability is short-only and rank-big-move correlation is weak; market-conditioned rank behaviour adds nothing."},
+    {"node": "N229", "note": "Rank-attention correlation is short-only, dry-up rank mean is redundant with QUIET_DAY_RANK_MEAN120 and attention-leads-rank flips; rank-volume interactions are exhausted."},
+    {"node": "N230", "note": "Two of three exceeded the 252-day look-back (nested delays and windows add up) and dry-up loser count flips; lagged attention-reversal factors must keep the sum of nested windows <= 252."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the close settles inside the daily range, averaged over half a year, measures persistent end-of-day buying versus selling pressure by informed or institutional traders, a slower scale than the daily candle features.",
+      "reason": "Stocks that habitually close near the day's high are accumulated steadily, and such persistent demand continues over the next week, while daily candle features only see one day of noise.",
+      "factors": [
+        {"name": "CLOSE_LOC_MEAN120", "expression": "ts_mean(((close - low) / ((high - low) + (0.001 * close))), 120)", "mechanism": "Averages the close location in the range over 120 days; top-ranked stocks are persistently bid into the close and should keep outperforming."},
+        {"name": "CLOSE_HIGH_FREQ120", "expression": "ts_mean((close > (high * 0.995)), 120)", "mechanism": "Counts the share of days closing within 0.5% of the high; frequent strong closes mark steady accumulation that drives the next week's winners."},
+        {"name": "CLOSE_LOC_STD120_NEG", "expression": "-(ts_std(((close - low) / ((high - low) + (0.001 * close))), 120))", "mechanism": "Low dispersion of close location means orderly two-sided trading without speculative swings; top-ranked stable stocks avoid the lottery underperformance."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The correlation between price changes and trading activity over a full year (beyond Alpha158's 5-60 day windows) distinguishes stocks whose rallies are volume-confirmed from those driven by thin, speculative trading.",
+      "reason": "A long-horizon price-volume relation is a slow-moving trait of the investor base; stocks where volume rises with down moves suffer from forced selling, while volume-confirmed gains reflect information.",
+      "factors": [
+        {"name": "PV_RANKCORR250", "expression": "ts_corr(rank(returns), rank(dollar_volume), 250)", "mechanism": "Annual correlation of daily return rank with DV rank; sign is learned, and the predictive end picks stocks whose volume confirms gains rather than speculative churn."},
+        {"name": "ABSRET_DV_CORR250_NEG", "expression": "-(ts_corr(abs(returns - mkt_ret), log(dollar_volume), 250))", "mechanism": "Low sensitivity of trading value to idiosyncratic moves marks stocks not chased by retail attention; top-ranked stocks avoid the attention overpricing."},
+        {"name": "DOWN_VOL_ELASTICITY200_NEG", "expression": "-(ts_corr(min(returns - mkt_ret, 0), log(volume), 200))", "mechanism": "Negated correlation of downside excess moves with volume; top-ranked stocks do not see panic volume on down days, so they lack forced-selling overhang."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The frequency of near-zero return days measures investor neglect and stale pricing, and the balance of large up versus large down days over half a year measures jump asymmetry not captured by standard deviation.",
+      "reason": "Neglected stocks carry a liquidity and attention premium in retail-dominated markets, and stocks with frequent large down-jumps relative to up-jumps carry crash risk that is priced slowly.",
+      "factors": [
+        {"name": "FLAT_DAY_FREQ120", "expression": "ts_mean((abs(returns) < 0.005), 120)", "mechanism": "Share of days with |return| < 0.5%; top-ranked neglected stocks earn the attention premium over the next week."},
+        {"name": "JUMP_BALANCE120", "expression": "(ts_sum(((returns - mkt_ret) > 0.04), 120) - ts_sum(((returns - mkt_ret) < -0.04), 120))", "mechanism": "Net count of large positive minus large negative excess days; sign is learned, the predictive end separates crash-prone names from stocks with healthy news flow."},
+        {"name": "FLAT_DAY_SHIFT20_120", "expression": "(ts_mean((abs(returns) < 0.005), 20) - ts_mean((abs(returns) < 0.005), 120))", "mechanism": "Recent rise in flat-day frequency signals fading attention after a speculative episode; top-ranked stocks have cooled and avoid the post-hype reversal."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday reversal events relative to the previous close, trading below it during the day but closing above (support) or trading above it but closing below (rejection), counted over months, reveal hidden buy-side or sell-side liquidity.",
+      "reason": "Repeated intraday recovery through the prior close shows a patient buyer absorbing supply, which predicts continued gains; repeated rejection shows a distributing seller.",
+      "factors": [
+        {"name": "SUPPORT_RECLAIM_FREQ120", "expression": "ts_mean(((low < delay(close, 1)) * (close > delay(close, 1))), 120)", "mechanism": "Share of days that dip below and close above the prior close; top-ranked stocks have persistent buying support and should outperform."},
+        {"name": "REJECTION_FREQ120_NEG", "expression": "-(ts_mean(((high > delay(close, 1)) * (close < delay(close, 1))), 120))", "mechanism": "Negated share of days that trade above and close below the prior close; top-ranked stocks lack an overhead distributor."},
+        {"name": "RECLAIM_MINUS_REJECT60", "expression": "ts_sum((((low < delay(close, 1)) * (close > delay(close, 1))) - ((high > delay(close, 1)) * (close < delay(close, 1)))), 60)", "mechanism": "Net count of support reclaims minus rejections over a quarter; top-ranked stocks show dominant hidden demand."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of loading on the equal-weighted market, exposure to the small-cap style spread (equal-weighted pool return minus benchmark index return) separates stocks that trade as small-cap speculative proxies from those priced on fundamentals.",
+      "reason": "Stocks that co-move with the small-minus-index spread are held by style-chasing retail money and are overpriced during style rallies; the spread is a different market field combination than beta or index correlation.",
+      "factors": [
+        {"name": "SIZE_STYLE_CORR120", "expression": "ts_corr(returns, (mkt_ret - index_ret), 120)", "mechanism": "Correlation of returns with the pool-minus-index spread; sign is learned, the predictive end avoids speculative small-cap proxies."},
+        {"name": "EXRET_SIZE_BETA120", "expression": "(ts_cov((returns - mkt_ret), (mkt_ret - index_ret), 120) / ((ts_std((mkt_ret - index_ret), 120) * ts_std((mkt_ret - index_ret), 120)) + 1e-12))", "mechanism": "Beta of excess return to the size spread; stocks with low style loading inside the pool behave like quality names and should win."},
+        {"name": "WEEKLY_SIZE_CORR240", "expression": "ts_corr(ts_sum(returns, 5), ts_sum((mkt_ret - index_ret), 5), 240)", "mechanism": "Weekly-scale style co-movement filters daily noise; ranking picks stocks whose returns are not driven by style flows."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, price-jump events defined by excess returns far beyond the stock's own volatility mark news arrival, and the drift and elapsed time after them reveal under- or over-reaction.",
+      "reason": "Jumps scaled by own volatility identify genuine information shocks regardless of trading volume; markets under-react to fundamental news and over-react to speculative jumps, giving predictable drift.",
+      "factors": [
+        {"name": "JUMP_SIGNED_SUM120", "expression": "ts_sum(where((abs(returns - mkt_ret) > (3 * ts_std(returns, 120))), sign(returns - mkt_ret), 0), 120)", "mechanism": "Net count of positive minus negative 3-sigma excess jumps; sign is learned, picking stocks on the right side of news drift."},
+        {"name": "JUMP_AGE120", "expression": "ts_argmax(abs((returns - mkt_ret) / (ts_std(returns, 60) + 0.0001)), 120)", "mechanism": "Days since the largest volatility-scaled excess move; ranking separates fresh news (drift) from aged shocks."},
+        {"name": "POST_JUMP_DRIFT60", "expression": "ts_sum(where((delay(abs(returns - mkt_ret), 5) > (3 * ts_std(returns, 120))), (returns - mkt_ret), 0), 60)", "mechanism": "Excess return accumulated five days after jumps; continued drift after news identifies under-reaction that persists into the next week."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, the path of recovery from the half-year low (how fast and how far a stock has rebounded) and the worst month in the year capture crash memory and repair.",
+      "reason": "Stocks that recover quickly from a deep low have buyers confirming value, while a recent severe monthly crash leaves overhang; these are path features, not the net return Alpha158 measures.",
+      "factors": [
+        {"name": "RECOVERY_SPEED120", "expression": "(((close / ts_min(low, 120)) - 1) / (ts_argmin(low, 120) + 1))", "mechanism": "Rebound from the 120-day low per day elapsed since it; sign is learned, the predictive end picks orderly recoveries versus violent squeezes."},
+        {"name": "WORST_MONTH_EXRET230", "expression": "ts_min(ts_sum((returns - mkt_ret), 20), 230)", "mechanism": "Worst rolling monthly excess return in the year; ranking separates crash-scarred stocks from those that never broke down."},
+        {"name": "BEST_MINUS_WORST_MONTH230", "expression": "(ts_max(ts_sum((returns - mkt_ret), 20), 230) + ts_min(ts_sum((returns - mkt_ret), 20), 230))", "mechanism": "Asymmetry between best and worst monthly excess runs; stocks without speculative monthly squeezes relative to crashes should be the steadier winners."}
+      ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N169",
+      "hypothesis": "The cross-sectional rank of a stock's beta-adjusted (idiosyncratic) daily return, its dispersion and its average level, measures stable idiosyncratic strength independent of market loading.",
+      "reason": "Raw return ranks mix beta and idiosyncratic performance; ranking the beta residual isolates firm-specific strength whose steadiness should persist and is not represented by beta or rank factors alone.",
+      "factors": [
+        {"name": "IDIO_RANK_STD60_NEG", "expression": "-(ts_std(rank((returns - ((ts_cov(returns, mkt_ret, 60) / ((ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) + 1e-12)) * mkt_ret))), 60))", "mechanism": "Low dispersion of the idiosyncratic return rank marks dependable stocks; top-ranked names avoid lottery behaviour and outperform."},
+        {"name": "IDIO_RANK_MEAN120", "expression": "ts_mean(rank((returns - ((ts_cov(returns, mkt_ret, 60) / ((ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) + 1e-12)) * mkt_ret))), 120)", "mechanism": "Average rank of beta-adjusted returns over half a year; persistent idiosyncratic winners keep winning."},
+        {"name": "IDIO_RANK_LOWQ120", "expression": "ts_quantile(rank((returns - ((ts_cov(returns, mkt_ret, 60) / ((ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) + 1e-12)) * mkt_ret))), 120, 0.1)", "mechanism": "High floor of idiosyncratic rank means the stock rarely has bad firm-specific days; top-ranked stocks are low-risk winners."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N107",
+      "hypothesis": "The shape of the cross-sectional return-rank distribution on abnormal-volume days (upper tail on surges) versus quiet days (lower tail on dry-ups) separates speculative surges from informed accumulation.",
+      "reason": "Extreme rank outcomes on heavy days reveal speculative chasing that later reverses, while a high rank floor on light days shows supply exhaustion; conditioning the rank quantiles on volume uses a different threshold than library factors.",
+      "factors": [
+        {"name": "SURGE_RANK_UPQ120_NEG", "expression": "-(ts_quantile(where((volume > (1.5 * ts_mean(volume, 60))), rank(returns), 0.5), 120, 0.9))", "mechanism": "Negated upper rank quantile on surge days; top-ranked stocks lack speculative heavy-volume pops that later reverse."},
+        {"name": "DRYUP_RANK_LOWQ120", "expression": "ts_quantile(where((volume < (0.7 * ts_mean(volume, 60))), rank(returns), 0.5), 120, 0.1)", "mechanism": "High rank floor on low-volume days means sellers are exhausted; top-ranked stocks should drift up."},
+        {"name": "SURGE_MINUS_QUIET_RANK120_NEG", "expression": "-(ts_mean(where((volume > (1.5 * ts_mean(volume, 60))), rank(returns), 0.5), 120) - ts_mean(where((volume < (0.7 * ts_mean(volume, 60))), rank(returns), 0.5), 120))", "mechanism": "Stocks that do relatively better on quiet days than on surge days are accumulated without hype; top-ranked names outperform."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N80",
+      "hypothesis": "Long-run reversal concentrates in excess returns earned on heavy-attention days in the past year, lagged so the recent month is excluded, while drift on the top-decile dollar-volume days reverses most strongly.",
+      "reason": "Attention-driven price moves are the overreaction component of long-run returns; isolating them from quiet drift, with nested windows kept within 252 days, should give a cleaner reversal signal.",
+      "factors": [
+        {"name": "LAGGED_HEAVY_EXRET120", "expression": "-(delay(ts_sum(where((volume > (1.5 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120), 60))", "mechanism": "Negated heavy-day excess return from 60-180 days ago; top-ranked stocks were sold on attention and recover as overreaction reverses."},
+        {"name": "TOPDV_EXRET120_NEG", "expression": "-(ts_sum(where((dollar_volume > ts_quantile(dollar_volume, 120, 0.9)), (returns - mkt_ret), 0), 120))", "mechanism": "Negated excess return on the stock's top-decile trading-value days; top-ranked stocks did not rise on attention peaks and avoid the reversal."},
+        {"name": "HEAVY_SHARE_OF_DRIFT120_NEG", "expression": "-(ts_sum(where((volume > (1.5 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120) - ts_sum(where((volume < (0.7 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120))", "mechanism": "Heavy-day minus light-day excess drift; stocks whose gains come from quiet days rather than attention days carry informed demand and should win."}
+      ]}
+  ]
+}
