@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (mirror of the accepted down-market jump factors; 5- and 20-day return errors in Y1)",
+     "mechanism": "A sharp relative drop on a day when almost every member rises cannot come from sentiment or market flow, which push the other way. It marks firm-specific bad news such as a downgrade, a penalty or a holder's reduction plan. Retail holders anchor on the rising board and are slow to sell, so the bad news keeps working into the price over the following weeks.",
+     "direction": "Stocks with few or small relative drops on broad up days do better than expected; stocks that repeatedly fell against a rising board do worse.",
+     "factors": [
+       {"name": "UPDAY_REL_DROP_SUM", "expression": "ts_sum(((returns - mkt_ret) * ((mkt_breadth > 0.7) * ((returns - mkt_ret) < -0.03))), 60)", "how": "Adds up the size of relative losses of more than 3% taken on days when over 70% of members rose. More negative should mean worse future returns."},
+       {"name": "UPDAY_REL_DROP_COUNT", "expression": "-(ts_sum((((returns - mkt_ret) < -0.05) * (mkt_ret > 0)), 120))", "how": "Counts relative drops of more than 5% on days the pool rose, over about six months, as an event-frequency version."},
+       {"name": "UPDAY_REL_DROP_HEAVYVOL", "expression": "-(ts_sum(((((returns - mkt_ret) < -0.03) * (mkt_breadth > 0.7)) * (volume > ts_mean(volume, 20))), 120))", "how": "Counts only the against-the-board drops that came on above-normal volume, which marks real information selling."}
+     ]},
+    {"id": "H2", "addresses": "new",
+     "mechanism": "Many flows in A-shares recur on a yearly calendar: annual and interim report seasons, dividend record dates, the yearly CSI 300 index reviews, and year-end and Spring Festival liquidity needs. Each of these hits the same stocks at the same time each year. So the part of a stock's relative return that comes from its own calendar repeats about one year later, and a model that only looks back 60 days cannot see it.",
+     "direction": "Stocks that outperformed the pool in the same calendar window one year ago do better than expected.",
+     "factors": [
+       {"name": "ANNUAL_SEASON_20D", "expression": "delay(ts_mean((returns - mkt_ret), 20), 230)", "how": "Mean relative return over trading days t-249 to t-230, a window roughly centred on the target date one year earlier."},
+       {"name": "ANNUAL_SEASON_10D", "expression": "rank(delay(ts_sum((returns - mkt_ret), 10), 238))", "how": "Ranks the relative return over days t-247 to t-238, a narrower window more tightly centred on the same calendar date one year ago."},
+       {"name": "ANNUAL_SEASON_EXCESS", "expression": "(delay(ts_sum((returns - mkt_ret), 10), 238) - (ts_sum((returns - mkt_ret), 250) / 25))", "how": "Takes the same-calendar-window relative return from a year ago and subtracts the stock's average 10-day relative return over the year, so a trend running all year does not count as a seasonal pattern."}
+     ]},
+    {"id": "H3", "addresses": "falling-market errors on volatility and daily range (+0.012 / +0.011)",
+     "mechanism": "On capitulation days, when almost every member falls, margin calls and fund redemptions dump high-beta, volatile names regardless of value. Liquidity providers are capital-constrained at exactly that moment. Over the next sessions the forced selling stops and these names rebound more than their average reversal suggests.",
+     "direction": "High-volatility and high-beta stocks, and the day's relative losers, do better than expected right after panic days.",
+     "factors": [
+       {"name": "PANIC_DAY_VOL", "expression": "where((mkt_breadth < 0.2), rank(ts_std(returns, 20)), 0.5)", "how": "On days when fewer than 20% of members rose, favours high-volatility stocks; on other days it is neutral."},
+       {"name": "PANIC_REL_LOSER", "expression": "where((ts_min(mkt_breadth, 3) < 0.15), -(rank(ts_sum((returns - mkt_ret), 3))), 0.5)", "how": "Within three days of an extreme low-breadth day, favours the stocks that fell most relative to the pool."},
+       {"name": "CRASH_DAY_BETA", "expression": "((ts_min(mkt_ret, 5) < -0.03) * rank((ts_corr(returns, mkt_ret, 60) * ts_std(returns, 60))))", "how": "After a pool drop of more than 3% in the last week, favours high-beta stocks, which are the ones forced selling hits hardest."}
+     ]},
+    {"id": "H4", "addresses": "size proxy and correlation with the pool flip sign by year (Y1 -0.023 vs Y5 +0.015)",
+     "mechanism": "The style spread between the cap-weighted benchmark and the equal-weighted pool trends for weeks. It is driven by persistent flows: mutual-fund herding into core assets, northbound buying, and retail rotation into small members. A stock's exposure to that spread therefore earns the spread's recent momentum, and the model's static size features cannot change sign with the regime.",
+     "direction": "Stocks that load on whichever style, large-cap index or equal-weight pool, has led over the past weeks do better than expected.",
+     "factors": [
+       {"name": "STYLE_MOM_EXPOSURE", "expression": "(ts_sum((index_ret - mkt_ret), 20) * zscore(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)))", "how": "The style spread's 20-day momentum times the stock's correlation with that spread."},
+       {"name": "STYLE_MOM_SIZE", "expression": "(ts_sum((index_ret - mkt_ret), 60) * zscore(log(ts_mean(dollar_volume, 60))))", "how": "Uses traded value as the style loading and tilts it towards large or small members according to which side led over three months."},
+       {"name": "STYLE_SIGN_COV", "expression": "(sign(ts_sum((index_ret - mkt_ret), 10)) * zscore(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 120)))", "how": "Uses only the direction of the recent style spread, times the stock's covariance loading, to test whether the regime alone carries the effect."}
+     ]},
+    {"id": "H5", "addresses": "new (1-day return errors switch sign between liquidity groups)",
+     "mechanism": "When a stock's opening gap regularly continues the previous session's intraday move, retail traders are chasing yesterday's action in the opening auction, after reading it on trending lists. This herding pushes prices past value. The overshoot reverses, while stocks whose opens fade the prior move are priced by more patient traders.",
+     "direction": "Stocks whose overnight gaps tend to fade the previous day's intraday move do better than expected; habitual chasers do worse.",
+     "factors": [
+       {"name": "GAP_CHASE_CORR", "expression": "-(ts_corr(log((open / delay(close, 1))), delay(log((close / open)), 1), 60))", "how": "Negative of the correlation between today's gap and yesterday's intraday return."},
+       {"name": "GAP_CHASE_REL", "expression": "-(ts_corr(log((open / delay(close, 1))), delay((returns - mkt_ret), 1), 120))", "how": "The same idea, with yesterday's market-relative return as the move being chased, over a longer window."},
+       {"name": "GAP_CHASE_SIGN", "expression": "-(ts_mean((sign(log((open / delay(close, 1)))) * sign(delay(log((close / open)), 1))), 40))", "how": "The share of days on which the gap has the same sign as yesterday's intraday move, a measure less sensitive to outliers."}
+     ]},
+    {"id": "H6", "addresses": "volume / 60-day volume errors in Y3/Y4; rising-market range error (-0.014)",
+     "mechanism": "Retail attention follows turnover leaderboards, which rank stocks against each other, not against their own history. A stock climbing the cross-sectional turnover ranking appears on trending lists and draws short-lived buyers who overpay, while a market-wide volume surge alone does not single any stock out. The overshoot is larger when the board is red and sentiment is hot.",
+     "direction": "Stocks falling in the members' turnover ranking do better than expected; stocks climbing it do worse, especially in strong breadth.",
+     "factors": [
+       {"name": "TURNOVER_RANK_CLIMB", "expression": "-((ts_mean(rank(dollar_volume), 5) - ts_mean(rank(dollar_volume), 120)))", "how": "Change of the stock's cross-sectional traded-value rank, last week versus the last six months."},
+       {"name": "TURNOVER_RANK_CLIMB_HOT", "expression": "(-((ts_mean(rank(dollar_volume), 5) - ts_mean(rank(dollar_volume), 120))) * ts_mean(mkt_breadth, 10))", "how": "The same climb, scaled up when market breadth has been high."},
+       {"name": "TURNOVER_RANK_TSRANK", "expression": "-(ts_rank(rank(dollar_volume), 60))", "how": "Where today's turnover rank sits within its own 60-day history, a measure that ignores how large the change is."}
+     ]},
+    {"id": "H7", "addresses": "new (extends the recurring-flow mechanism of S3_10_42 from weekly to monthly cycles)",
+     "mechanism": "Monthly flows recur at the same point in each month: month-end fund rebalancing and window dressing, margin and loan settlement, insurance and pension contributions, and monthly program rebalances. Each hits the same stocks every month, so a stock's relative return about one, two and three months before the target day carries a repeating component.",
+     "direction": "Stocks that outperformed the pool at the same point of recent months do better than expected.",
+     "factors": [
+       {"name": "MONTHLY_LAG_SUM", "expression": "((delay((returns - mkt_ret), 19) + delay((returns - mkt_ret), 40)) + delay((returns - mkt_ret), 61))", "how": "Sum of relative returns about one, two and three months (21 trading days each) before the target day t+2."},
+       {"name": "MONTHLY_LAG_WINDOW", "expression": "((delay(ts_sum((returns - mkt_ret), 3), 18) + delay(ts_sum((returns - mkt_ret), 3), 39)) + delay(ts_sum((returns - mkt_ret), 3), 60))", "how": "Uses 3-day windows around each monthly lag, to absorb the fact that months have different numbers of trading days."},
+       {"name": "MONTHLY_LAG_RANK", "expression": "(rank(((delay((returns - mkt_ret), 19) + delay((returns - mkt_ret), 40)) + delay((returns - mkt_ret), 61))) - rank(ts_sum((returns - mkt_ret), 60)))", "how": "Ranks the monthly-lag sum against the stock's whole 60-day relative return, so plain momentum is removed."}
+     ]},
+    {"id": "H8", "addresses": "5-day return error after falling markets (-0.007) and in high-liquidity stocks (-0.011)",
+     "mechanism": "Short-term reversal is a payment for providing liquidity. After the market has been falling, margin-funded traders and quant market makers have lost capital and cut inventory, so the same idiosyncratic order flow moves prices further from value and then reverts harder. The accepted version conditions on market volatility; a falling market drains liquidity capital even when volatility is normal.",
+     "direction": "Recent relative losers do better than expected after market declines, and recent relative winners do worse.",
+     "factors": [
+       {"name": "DOWNMKT_REVERSAL_5D", "expression": "where((ts_sum(mkt_ret, 10) < 0), -(rank(ts_sum((returns - mkt_ret), 5))), 0.5)", "how": "5-day relative reversal, applied only after a negative two-week pool return."},
+       {"name": "DOWNMKT_REVERSAL_SCALED", "expression": "(-(ts_sum(mkt_ret, 20)) * zscore(-(ts_sum((returns - mkt_ret), 5))))", "how": "Scales the reversal signal continuously by how much the market has fallen over a month."},
+       {"name": "LOWBREADTH_REVERSAL_LIQ", "expression": "(((0.5 - ts_mean(mkt_breadth, 10)) * -(zscore(ts_sum((returns - mkt_ret), 5)))) * rank(ts_mean(dollar_volume, 20)))", "how": "Reversal scaled by weak breadth and concentrated in the most traded members, where the diagnostics show the error."}
+     ]},
+    {"id": "H9", "addresses": "low-volatility stocks: 20-day return +0.016, distance to 250-day high +0.013",
+     "mechanism": "In calm stocks held by institutions little news reaches retail, so anchoring on the 52-week high is not overridden by attention. Good news that pushes such a stock close to its high is under-priced and drifts in slowly. In volatile, retail-traded stocks the same proximity reflects chasing that has already overshot.",
+     "direction": "Low-volatility stocks near their 52-week high do better than expected; volatile stocks near their high do worse.",
+     "factors": [
+       {"name": "HIGH52_X_CALM", "expression": "((rank((close / ts_max(high, 250))) - 0.5) * (0.5 - rank(ts_std((returns - mkt_ret), 120))))", "how": "Interaction of 52-week-high proximity with low idiosyncratic volatility, signed so that proximity counts positively in calm names and negatively in volatile ones."},
+       {"name": "HIGH52_X_CALM_RANGE", "expression": "((rank((vwap / ts_max(high, 250))) - 0.5) * (0.5 - rank(ts_mean(log((high / low)), 60))))", "how": "The same idea, using VWAP proximity and the average intraday range as the calmness measure."},
+       {"name": "HIGH52_CALM_COND", "expression": "where((rank(ts_std(returns, 60)) < 0.3), rank((close / ts_max(high, 250))), 0.5)", "how": "Applies 52-week-high proximity only to the calmest 30% of members."}
+     ]},
+    {"id": "H10", "addresses": "return from 120 to 20 days ago: Y5 +0.026, falling market +0.009",
+     "mechanism": "Funds review holdings against yearly fundamentals, and fundamental news such as annual earnings revisions diffuses over a year, not over a quarter. The relative return from about six to twelve months ago therefore keeps predicting returns, beyond the 120-day windows the model uses. In weak markets institutions hold on to these long-term winners while they sell laggards.",
+     "direction": "Stocks that outperformed the pool between roughly 120 and 250 days ago do better than expected, more so in falling markets.",
+     "factors": [
+       {"name": "LONG_MOM_120_250", "expression": "ts_sum(delay((returns - mkt_ret), 120), 130)", "how": "Relative return accumulated between 250 and 120 days ago."},
+       {"name": "LONG_MOM_DOWNMKT", "expression": "((0.5 - ts_mean(mkt_breadth, 20)) * zscore(ts_sum(delay((returns - mkt_ret), 120), 130)))", "how": "The long-horizon relative return, given more weight when breadth has been weak."},
+       {"name": "LONG_MOM_SMOOTH", "expression": "(rank(ts_sum(delay((returns - mkt_ret), 120), 130)) - rank(ts_std(delay((returns - mkt_ret), 120), 130)))", "how": "Ranks the long-horizon relative return against its own volatility, so a gain built steadily outranks one that came in a few jumps."}
+     ]}
+  ]
+}
