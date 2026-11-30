@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N271", "note": "Relative-return autocorrelation gap is weak (0.008); variance ratio and weekly rank persistence flip. Serial dependence of idiosyncratic returns is absent in CSI 300; close."},
+    {"node": "N272", "note": "Exact-anniversary 40-day relative sum is strong raw (0.022, 0.060, 0.014) with good long bp, but its residual flips in 2021 against the SEASONAL family; 10-day form weak, extreme-breadth form redundant. Anniversaries are spanned by SEASONAL_UPBREADTH_REL; close."},
+    {"node": "N273", "note": "Value-surge vs abs index gap is one-signed but weak (0.014); quiet-market value share flips in 2019; the breadth version is a structural copy of VRATIO10. Attention under stress adds nothing; close."},
+    {"node": "N274", "note": "Next-day follow-through after big relative moves flips sign in every form. Event follow-through is noise at this horizon; close."},
+    {"node": "N275", "note": "Rank extremity gap is strong raw (-0.048, -0.023, -0.012) with positive long bp but its residual flips in 2020; rank std and value-surge rank gap flip in 2021. Extremity is spanned by volatility features."},
+    {"node": "N276", "note": "Quiet-day relative momentum is strong raw (0.023, 0.045, 0.010) but fully redundant vs idiosyncratic-momentum factors; quiet-minus-loud is weak; quiet-day index gap residual flips. Close."},
+    {"node": "N277", "note": "Capital-gains overhang, cost-basis shift and CGO minus heat are strong in 2020 (0.05-0.06) but flip in 2021. Cost-basis position shares the 2021 break of long-horizon strength; close."},
+    {"node": "N278", "note": "Down-index breakout gap is redundant (residual flips); quiet breakouts and breakout follow-through are strong 2019-20 but flip in 2021. Conditioning breakouts on tape or attention does not help."},
+    {"node": "N279", "note": "Directional (up-only or down-only) breadth convexity flips or is weak; the VWAP-open breadth version is one-signed raw but redundant. Only the absolute-extreme convexity form works; close."},
+    {"node": "N280", "note": "Relative-strength-line breakout gap is one-signed raw (0.037, 0.025, 0.009) but redundant; calm breakouts flip in 2021; breakout share minus relative vol is short-only. Breakout variants remain saturated."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Close location within the daily range as a long-horizon habit: stocks that habitually close in the upper half of their range over the year (persistent end-of-session demand) but not in the last month are under steady accumulation that has paused, and resume.",
+      "reason": "Alpha158 measures close location over 5-60 days only; the year-versus-month gap of the close-location habit is a slow accumulation signal on a time scale they do not cover, and the gap form has worked for other habits in this pool.",
+      "factors": [
+        {"name": "UPPER_CLOSE_FREQ_GAP", "expression": "(ts_mean(((2 * close) > (high + low)), 250) - ts_mean(((2 * close) > (high + low)), 20))", "mechanism": "Counts the share of days closing above the range midpoint over a year minus the last month, so top stocks are habitual strong closers that recently paused and should resume outperforming."},
+        {"name": "CLOSE_LOC_RANK_GAP", "expression": "(ts_mean(rank(((close - low) / ((high - low) + (0.001 * close)))), 250) - ts_mean(rank(((close - low) / ((high - low) + (0.001 * close)))), 20))", "mechanism": "Uses the cross-sectional rank of close location so the habit is measured relative to peers each day; top stocks closed high versus peers all year but not lately, a temporary lapse in accumulation."},
+        {"name": "CLOSE_LOC_MEAN250", "expression": "ts_mean(((close - low) / ((high - low) + (0.001 * close))), 250)", "mechanism": "Average yearly close location; stocks that persistently finish near the day's high have sustained buying into the close and should continue to outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Bar-structure trend quality: the frequency of higher lows (and higher highs with higher lows) over a year marks an orderly staircase advance supported by buyers stepping in at rising levels, distinct from total return.",
+      "reason": "Sequential bar structure uses high/low ordering rather than return magnitudes, so it is a different encoding than momentum or price position features and may capture demand persistence they miss.",
+      "factors": [
+        {"name": "HIGHER_LOW_FREQ_GAP", "expression": "(ts_mean((low > delay(low, 1)), 250) - ts_mean((low > delay(low, 1)), 20))", "mechanism": "Year share of higher-low days minus last month's share; top stocks have long-run rising support that briefly softened, which should revert to the long-run habit."},
+        {"name": "UPTREND_BAR_FREQ_GAP", "expression": "(ts_mean(((high > delay(high, 1)) * (low > delay(low, 1))), 250) - ts_mean(((high > delay(high, 1)) * (low > delay(low, 1))), 20))", "mechanism": "Share of full up-bars (higher high and higher low) over the year minus the month, ranking orderly long-run advancers in a pause on top."},
+        {"name": "LOW_HIGH_PERSIST_ASYM", "expression": "(ts_mean((low > delay(low, 1)), 120) - ts_mean((high > delay(high, 1)), 120))", "mechanism": "Rising lows more often than rising highs over half a year marks a tightening, accumulated base where buyers absorb dips, so top stocks should break upward."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Market co-movement level and change: stocks decoupling from the index (falling correlation, low beta) carry stock-specific information and avoid the beta premium's poor long-side record in A-shares.",
+      "reason": "Alpha158 has no market-relative features at all, so beta and index correlation over 60-250 days are structurally outside the standard set; the low-beta anomaly is documented in A-shares.",
+      "factors": [
+        {"name": "INDEX_CORR_GAP", "expression": "(ts_corr(returns, index_ret, 60) - ts_corr(returns, index_ret, 250))", "mechanism": "Recent minus yearly index correlation; the sign learned picks stocks whose co-movement is shifting, with top names expected to be driven by idiosyncratic news that persists."},
+        {"name": "NEG_BETA250", "expression": "-((ts_cov(returns, index_ret, 250) / ((ts_std(index_ret, 250) * ts_std(index_ret, 250)) + 1e-12)))", "mechanism": "Negative yearly beta to the benchmark ranks low-beta stocks on top, which earn better risk-adjusted returns because high-beta names are overbought by leverage-constrained investors."},
+        {"name": "NEG_MKT_CORR250", "expression": "-(ts_corr(returns, mkt_ret, 250))", "mechanism": "Low yearly correlation with the equal-weighted pool ranks idiosyncratic stocks on top, whose prices reflect firm-specific information that diffuses slowly."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Crash-tail behaviour: how often and how deep a stock dips intraday (low versus prior close or open) over a year measures crash risk and forced-selling exposure that investors underprice.",
+      "reason": "Intraday dip tails at the 250-day scale use the low field in event form, which Alpha158 volatility features (5-60 day stds) represent only loosely; crash-prone stocks tend to underperform.",
+      "factors": [
+        {"name": "CRASH_DAY_FREQ_GAP", "expression": "(ts_mean(((low / delay(close, 1)) < 0.95), 250) - ts_mean(((low / delay(close, 1)) < 0.95), 20))", "mechanism": "Year minus month frequency of 5% intraday dips; the predictive sign separates chronic crash-prone stocks from recently stressed ones, with top names having stable downside."},
+        {"name": "REL_TAIL_ASYM250", "expression": "(ts_quantile((returns - index_ret), 250, 0.95) + ts_quantile((returns - index_ret), 250, 0.05))", "mechanism": "Sum of the upper and lower 5% tails of index-relative returns measures tail asymmetry; the sign learned ranks stocks with milder relative crashes than spikes (or the reverse) on top."},
+        {"name": "WORST_INTRADAY_DIP250", "expression": "ts_quantile(((low / open) - 1), 250, 0.05)", "mechanism": "The 5% quantile of open-to-low drawdown over a year; stocks with shallow worst intraday dips have reliable support and fewer forced sellers, so they should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how continuously relative gains are earned, the asymmetry of intraday excursions from the open: stocks whose prices habitually travel further up from the open than down over a year have persistent intraday buying pressure.",
+      "reason": "Uses open/high/low only, at the 250-day scale, with no market-relative returns, so it should be orthogonal to beat-frequency factors while capturing durable demand.",
+      "factors": [
+        {"name": "EXCURSION_ASYM_GAP", "expression": "(ts_mean(((high / open) - (open / low)), 250) - ts_mean(((high / open) - (open / low)), 20))", "mechanism": "Yearly up-excursion minus down-excursion from the open, less its last-month value; top stocks have long-run intraday buying that briefly lapsed and should resume."},
+        {"name": "OPEN_AT_LOW_FREQ_GAP", "expression": "(ts_mean(((open / low) < 1.002), 250) - ts_mean(((open / low) < 1.002), 20))", "mechanism": "Share of days where the open was the session low (buyers from the bell) over the year minus the month, ranking habitual open-support stocks in a lull on top."},
+        {"name": "HIGH_EXCURSION_RANK_BAL", "expression": "(ts_mean(rank((high / open)), 250) - ts_mean(rank((open / low)), 250))", "mechanism": "Peer-relative balance of upward versus downward excursions over the year; top stocks consistently stretch higher than peers intraday without matching dips, a sign of steady demand."}
+      ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of where in the session momentum was earned, whether it was earned on news days: relative gains on large-overnight-gap days (information events) drift, while gains on no-gap days are noise or liquidity-driven.",
+      "reason": "Gap days proxy for public news; underreaction to news creates drift, and the split uses open versus prior close which no library or Alpha158 feature conditions on.",
+      "factors": [
+        {"name": "GAP_DAY_REL_MOM", "expression": "delay(ts_sum(where((abs(((open / delay(close, 1)) - 1)) > 0.02), (returns - mkt_ret), 0), 120), 20)", "mechanism": "Sums relative returns only on days with a 2%+ opening gap over six months, skipping the last month, so top stocks had positive news events that the market underreacted to."},
+        {"name": "NOGAP_DAY_REL_MOM", "expression": "delay(ts_sum(where((abs(((open / delay(close, 1)) - 1)) < 0.005), (returns - mkt_ret), 0), 120), 20)", "mechanism": "Relative gains earned on days without opening gaps, i.e. continuous-session drift without news; the sign learned ranks stocks with persistent no-news demand on top."},
+        {"name": "GAP_DAY_INTRADAY_FOLLOW", "expression": "ts_mean(where((abs(((open / delay(close, 1)) - 1)) > 0.02), (sign(((open / delay(close, 1)) - 1)) * ((close / open) - 1)), 0), 250)", "mechanism": "Average intraday follow-through in the direction of big gaps over a year; stocks whose gaps are confirmed by session trading have informed flows, so they should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon price strength, long-horizon growth of trading interest: stocks whose traded value is trending up over the year are gaining investor attention and coverage, which draws in persistent flows.",
+      "reason": "Alpha158 volume features are short-window ratios; a 230-250 day slope of traded value and its cross-sectional rank capture slow attention growth that they do not represent.",
+      "factors": [
+        {"name": "VALUE_TREND230", "expression": "(ts_slope(ts_mean(dollar_volume, 20), 230) / (ts_mean(dollar_volume, 230) + 1))", "mechanism": "Normalised yearly slope of smoothed traded value; top stocks are steadily gaining liquidity and attention, attracting persistent new buyers."},
+        {"name": "VALUE_RANK_SLOPE250", "expression": "ts_slope(rank(dollar_volume), 250)", "mechanism": "Trend in the stock's cross-sectional traded-value rank over a year, so top names are climbing the pool's liquidity ladder as institutions accumulate."},
+        {"name": "VALUE_RANK_GAP60", "expression": "(ts_mean(rank(dollar_volume), 60) - ts_mean(rank(dollar_volume), 250))", "mechanism": "Quarter minus year average liquidity rank; a sustained (not one-day) rise in peer-relative trading interest ranks stocks with growing attention on top."}
+      ]},
+    {"op": "crossover", "parent": "N95", "second_parent": "N222",
+      "hypothesis": "Breakouts that occur on extreme market days or with big index moves are flow-driven and fade, while breakouts on ordinary days are stock-specific and persist; measured as the long-run coupling of the breakout flag with market extremity.",
+      "reason": "Combines the breakout-frequency ingredient with the extreme-breadth convexity ingredient through correlation and conditioning rather than direct filtering tried in N268.",
+      "factors": [
+        {"name": "BIGIDX_BREAKOUT_CORR_GAP", "expression": "(ts_corr((close >= ts_max(close, 20)), abs(index_ret), 230) - ts_corr((close >= ts_max(close, 20)), abs(index_ret), 60))", "mechanism": "Correlation of the 20-day-high flag with absolute index moves, year minus quarter; the sign learned ranks stocks whose breakouts shifted between market-driven and idiosyncratic, with top names breaking out on their own news."},
+        {"name": "EXT_BREADTH_BREAKOUT_GAP", "expression": "(ts_mean(((close >= ts_max(close, 20)) * ((mkt_breadth > 0.7) + (mkt_breadth < 0.3))), 230) - ts_mean(((close >= ts_max(close, 20)) * ((mkt_breadth > 0.7) + (mkt_breadth < 0.3))), 20))", "mechanism": "Frequency of breakouts on lopsided-breadth days over the year minus the month, picking stocks that habitually lead in extreme sessions and recently paused."},
+        {"name": "SQ_BREADTH_BREAKOUT_GAP", "expression": "(ts_mean(where((((mkt_breadth - 0.5) * (mkt_breadth - 0.5)) > 0.04), (close >= ts_max(close, 20)), 0), 230) - ts_mean(where((((mkt_breadth - 0.5) * (mkt_breadth - 0.5)) < 0.01), (close >= ts_max(close, 20)), 0), 230))", "mechanism": "Breakout rate on extreme-breadth days minus on balanced days over the year; top stocks break out precisely when the market is lopsided, showing convex leadership."}
+      ]},
+    {"op": "crossover", "parent": "N95", "second_parent": "N130",
+      "hypothesis": "Continuous long-horizon strength is visible as the absence of breakdowns as well as the presence of breakouts: stocks that rarely set new lows over the year and whose breakout-minus-breakdown balance is persistent keep outperforming.",
+      "reason": "The breakdown side (new lows on the low field) and longer 60-day highs on the high field are different encodings from the existing close-based 20-day breakout gap.",
+      "factors": [
+        {"name": "NEW_LOW_FREQ_GAP", "expression": "(ts_mean((low <= ts_min(low, 20)), 230) - ts_mean((low <= ts_min(low, 20)), 20))", "mechanism": "Year minus month frequency of new 20-day lows; with the predictive (negative) sign, top stocks rarely break down over the year, a continuous strength that persists."},
+        {"name": "BREAK_BALANCE_GAP", "expression": "(ts_mean(((close >= ts_max(close, 20)) - (close <= ts_min(close, 20))), 230) - ts_mean(((close >= ts_max(close, 20)) - (close <= ts_min(close, 20))), 20))", "mechanism": "Net breakout-minus-breakdown frequency over the year less the month, ranking stocks with a durable upward channel during a recent pause on top."},
+        {"name": "HIGH60_FREQ_GAP", "expression": "(ts_mean((high >= ts_max(high, 60)), 190) - ts_mean((high >= ts_max(high, 60)), 40))", "mechanism": "Share of days touching a new quarterly intraday high over most of the year minus the last two months, picking long-run continuous leaders that have consolidated."}
+      ]},
+    {"op": "crossover", "parent": "N29", "second_parent": "N95",
+      "hypothesis": "Breakouts are most durable when they happen near the stock's half-year high, and long-run breakout habits are most reliable when achieved without large relative jumps.",
+      "reason": "Combines price-position strength with breakout frequency using a half-year window that keeps look-back legal, plus a jump penalty that distinguishes steady breakouts from lottery spikes.",
+      "factors": [
+        {"name": "NEAR_HIGH_BREAKOUT_GAP", "expression": "(ts_mean(((close >= ts_max(close, 20)) * (close > (0.9 * ts_max(close, 120)))), 120) - ts_mean(((close >= ts_max(close, 20)) * (close > (0.9 * ts_max(close, 120)))), 20))", "mechanism": "Frequency of 20-day breakouts within 10% of the half-year high, half-year minus month; top stocks repeatedly push to highs from strength and have paused, which should resume."},
+        {"name": "BREAKOUT_SHARE_MINUS_JUMP", "expression": "(rank(ts_mean((close >= ts_max(close, 20)), 230)) - rank(ts_max((returns - index_ret), 60)))", "mechanism": "High yearly breakout share without a big recent relative jump ranks steady, non-lottery leaders on top, which avoid the reversal that follows spikes."},
+        {"name": "REL_MOM_PLUS_BREAKOUT_GAP", "expression": "(rank(delay(ts_sum((returns - index_ret), 120), 20)) - rank(ts_mean((close >= ts_max(close, 20)), 20)))", "mechanism": "Strong skip-month relative momentum combined with few breakouts in the last month picks long-run winners in consolidation, which tend to resume their trend."}
+      ]}
+  ]
+}
