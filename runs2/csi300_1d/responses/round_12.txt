@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (range diagnostics: daily range negative in high liquidity and low recent return, so the level of range is not the whole story)",
+      "mechanism": "When a stock's daily ranges contract far below its own norm, holders are refusing to sell and supply is thin. Patient informed buyers accumulate quietly in this consolidation, while technical retail traders ignore it. The model sees range levels, not range relative to the stock's own history, and the squeeze resolves upward, especially near recent highs.",
+      "direction": "Stocks whose recent daily ranges are compressed relative to their own long-run norm, especially when trading near their 60-day high.",
+      "factors": [
+        {"name": "RANGE_SQUEEZE", "expression": "-(log((ts_mean(log((high / low)), 5) / ts_mean(log((high / low)), 120))))", "how": "Short-run average range relative to the stock's 120-day average range, so a lower ratio means a tighter squeeze."},
+        {"name": "RANGE_SQUEEZE_TSRANK", "expression": "-(ts_rank(ts_mean(log((high / low)), 5), 120))", "how": "Where the current 5-day range sits within its own 120-day history, a nonparametric version of the same squeeze."},
+        {"name": "RANGE_SQUEEZE_NEAR_HIGH", "expression": "-((rank((ts_mean(log((high / low)), 5) / ts_mean(log((high / low)), 120))) * rank((close / ts_max(high, 60)))))", "how": "Tests whether the squeeze matters most when the stock consolidates close to its 60-day high (accumulation before a breakout)."}
+      ]},
+    {"id": "H2", "addresses": "new (overnight gap 20-day mean is mixed across years; the frequency of large gaps, not their mean, may carry the information)",
+      "mechanism": "Large opening gaps mark days when news arrived and was priced in the call auction. Stocks that often gap are news-rich, and institutions and analysts follow them closely. Stocks that rarely gap have their prices set by session trading, which is dominated by retail. Frequent large gaps therefore mark informationally efficient, institutionally priced names that are not overpriced by retail attention, while the gap count itself is invisible to continuous-window price-volume features.",
+      "direction": "Stocks with frequent large overnight gaps, measured in absolute terms and relative to their own volatility.",
+      "factors": [
+        {"name": "GAP_FREQ", "expression": "ts_sum((abs(log((open / delay(close, 1)))) > 0.02), 60)", "how": "Counts the days in the last 60 with an absolute opening gap above 2 percent."},
+        {"name": "GAP_FREQ_VOLADJ", "expression": "ts_sum((abs(log((open / delay(close, 1)))) > (2 * ts_std(returns, 60))), 120)", "how": "Counts the gaps that are large relative to the stock's own volatility, so news events are separated from generally volatile names."},
+        {"name": "GAP_NET_DIRECTION", "expression": "ts_sum(((log((open / delay(close, 1))) > 0.02) - (log((open / delay(close, 1))) < -0.02)), 60)", "how": "Net count of large up-gaps minus large down-gaps, which tests whether the direction of the news flow drifts on."}
+      ]},
+    {"id": "H3", "addresses": "range and pool-relative volatility are negative in high liquidity and after rising markets (range -0.012 high liquidity, -0.012 rising market)",
+      "mechanism": "Margin financing in A-shares is allowed only on an eligible list of larger, liquid stocks. In rallies, leveraged retail investors concentrate margin buying in the volatile names on that list, which overprices them, and they deleverage out of the same names after declines. Accepted factors condition volatility on the market state for all stocks, but this effect should be concentrated in liquid, marginable names.",
+      "direction": "Low-volatility liquid stocks after market rises, and high-volatility liquid stocks after market falls.",
+      "factors": [
+        {"name": "MARGIN_VOL_STATE", "expression": "(((0.5 - rank(ts_std((returns - mkt_ret), 20))) * rank(ts_mean(dollar_volume, 60))) * sign(ts_sum(mkt_ret, 10)))", "how": "Idiosyncratic volatility, weighted toward liquid names and flipped by the sign of the 10-day market return."},
+        {"name": "MARGIN_RANGE_BREADTH", "expression": "(((0.5 - rank(ts_mean(log((high / low)), 20))) * rank(ts_mean(dollar_volume, 60))) * (ts_mean(mkt_breadth, 10) - 0.5))", "how": "Range-based volatility in liquid names, conditioned on whether recent breadth was bullish or bearish."},
+        {"name": "MARGIN_VOL_INDEX", "expression": "(((0.5 - rank(ts_std(returns, 20))) * rank(ts_mean(dollar_volume, 120))) * sign(ts_sum(index_ret, 20)))", "how": "Total volatility in liquid names, conditioned on the cap-weighted index trend that leveraged large-cap traders follow."}
+      ]},
+    {"id": "H4", "addresses": "5-day return +0.013 in low volatility and -0.014 in high liquidity; close location +0.014 in low volatility and +0.010 in low liquidity",
+      "mechanism": "In calm, thinly traded stocks, short-term relative strength comes from a patient buyer working an order that nobody front-runs, so it continues. In active stocks (volatile and liquid), the same move is churn by retail day-traders and reverses. The model sees short-term returns and close location unconditionally, so the opposite signs across these segments cancel.",
+      "direction": "Recent short-term winners and strong closers among calm, illiquid stocks, and recent short-term losers among volatile, liquid stocks.",
+      "factors": [
+        {"name": "CALM_THIN_CONTINUATION", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (1 - (rank(ts_std(returns, 20)) + rank(ts_mean(dollar_volume, 20)))))", "how": "The 5-day relative return, signed positive for calm, illiquid stocks and negative for volatile, liquid ones."},
+        {"name": "CALM_CLOSE_LOCATION", "expression": "((rank(ts_mean(((close - low) / max((high - low), (0.001 * close))), 10)) - 0.5) * (0.5 - rank(ts_std(returns, 20))))", "how": "Persistent strong closes count as positive in low-volatility stocks and as negative in high-volatility stocks."},
+        {"name": "ACTIVITY_REVERSAL", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (0.5 - rank((ts_std(returns, 20) * ts_mean(dollar_volume, 20)))))", "how": "Uses one activity measure (volatility times traded value) to switch between short-term continuation and reversal."}
+      ]},
+    {"id": "H5", "addresses": "limit-up closes -0.011 in low recent return and in rising markets; pool-relative volatility -0.015 in low recent return",
+      "mechanism": "Near-limit surges (big up days that need not seal the limit) put a stock on retail hot lists. When such a stock has since fallen and the market rallies, retail bottom-fishers rebuy it as a lottery ticket expecting a repeat surge, which overprices it until the rally cools. S2_05_20 uses sealed limit-up closes only, and neither it nor S2_08_25 uses unsealed big up days conditioned on the market.",
+      "direction": "Stocks with few recent big up days. Past surge stocks that have since given back their gains do worse after market rallies.",
+      "factors": [
+        {"name": "SURGE_LOSER_RALLY", "expression": "-(((ts_sum((returns > 0.07), 60) * (1 - rank(ts_sum((returns - mkt_ret), 20)))) * sign(ts_sum(mkt_ret, 10))))", "how": "Count of 7 percent up days times recent relative weakness, flipped by the market state."},
+        {"name": "REL_SURGE_UPMKT", "expression": "-((ts_sum(((returns - mkt_ret) > 0.05), 40) * max(ts_sum(mkt_ret, 10), 0)))", "how": "Count of large market-relative up days, active only after market gains."},
+        {"name": "MAX_LOSER_BREADTH", "expression": "-(((ts_max((returns - mkt_ret), 20) * (1 - rank(ts_sum((returns - mkt_ret), 20)))) * (ts_mean(mkt_breadth, 10) - 0.5)))", "how": "Largest recent relative up day in a stock that is a relative loser overall, signed by recent breadth."}
+      ]},
+    {"id": "H6", "addresses": "5-day return negative in high liquidity and high volatility but positive in low volatility",
+      "mechanism": "Investors judge a move by its size relative to what is normal for the stock. A 3-sigma idiosyncratic move in a normally quiet stock signals real news that analysts and institutions take days to absorb, so it drifts on. The same raw move in a volatile stock is ordinary noise from retail trading and reverts. The model sees raw returns and volatility, not the move scaled by the stock's own idiosyncratic volatility.",
+      "direction": "Stocks with large recent idiosyncratic moves relative to their own volatility, in the direction of the move.",
+      "factors": [
+        {"name": "IDIO_SURPRISE_5D", "expression": "ts_sum(((returns - mkt_ret) / ts_std((returns - mkt_ret), 60)), 5)", "how": "Sums the last 5 days of market-relative returns, each standardized by the stock's 60-day idiosyncratic volatility."},
+        {"name": "SIGMA_SHOCK_COUNT", "expression": "ts_sum(((abs((returns - mkt_ret)) > (2 * ts_std((returns - mkt_ret), 60))) * sign((returns - mkt_ret))), 20)", "how": "Net count of signed 2-sigma idiosyncratic shocks over 20 days."},
+        {"name": "SCALED_MINUS_RAW", "expression": "(rank((ts_sum((returns - mkt_ret), 5) / ts_std((returns - mkt_ret), 60))) - rank(ts_sum((returns - mkt_ret), 5)))", "how": "Isolates the scaling: positive when the move is large for this stock but not in raw terms."}
+      ]},
+    {"id": "H7", "addresses": "extends accepted periodic-flow mechanisms (S2_09_26, S2_11_29) to other cycle lengths",
+      "mechanism": "Retail weekday habits, biweekly fund subscription windows and annual events such as report seasons and dividend or placement calendars hit the same stocks at fixed intervals. Because the target is two days ahead, the lag that matches a cycle is the cycle length minus 2: lag 8 is two weeks and lag 242 is about one year. Weekday retail habits act during the session, so they should show up in intraday returns at weekly lags.",
+      "direction": "Stocks whose relative returns at the same phase of earlier cycles were low, given the reversal sign of the accepted periodic factors.",
+      "factors": [
+        {"name": "BIWEEKLY_CYCLE", "expression": "((delay((returns - mkt_ret), 8) + delay((returns - mkt_ret), 18)) + delay((returns - mkt_ret), 28))", "how": "Relative returns exactly 10, 20 and 30 trading days before the target day."},
+        {"name": "ANNUAL_CYCLE", "expression": "((delay((returns - mkt_ret), 241) + delay((returns - mkt_ret), 242)) + delay((returns - mkt_ret), 243))", "how": "Relative returns about one trading year before the target day, for annual calendar flows."},
+        {"name": "WEEKLY_INTRADAY_CYCLE", "expression": "((delay(log((close / open)), 3) + delay(log((close / open)), 8)) + delay(log((close / open)), 13))", "how": "Intraday returns 1, 2 and 3 weeks before the target day, testing whether weekly retail habits act during the session."}
+      ]},
+    {"id": "H8", "addresses": "new (extends the age and listing mechanism of S2_01_03 and S2_01_05 with a specific supply event)",
+      "mechanism": "A-share IPO lockups for pre-IPO holders expire after 12 months, and those for controlling shareholders after 36 months. Around these dates, newly unlocked holders sell and the market anticipates the supply, which depresses prices relative to what price-volume features show. The pressure is largest when the stock has risen a lot since listing, because unlocked holders then have large gains to realize.",
+      "direction": "Stocks outside the lockup-expiry windows do better; stocks about one or three years after listing do worse, especially after large gains.",
+      "factors": [
+        {"name": "LOCKUP_1Y", "expression": "-(((age > 225) * (age < 265)))", "how": "Flags stocks within about 20 trading days of their first-year listing anniversary."},
+        {"name": "LOCKUP_1Y_3Y", "expression": "-((((age > 225) * (age < 265)) + ((age > 710) * (age < 750))))", "how": "Adds the 36-month controlling-shareholder lockup window."},
+        {"name": "LOCKUP_GAIN", "expression": "-((((age > 200) * (age < 270)) * rank(ts_sum((returns - mkt_ret), 120))))", "how": "Within the first-year window, weights by the relative gain over the past 120 days, a proxy for unlocked holders' incentive to sell."}
+      ]},
+    {"id": "H9", "addresses": "pool-relative volatility -0.013 after rising markets but ~0 after falling markets; range -0.012 vs +0.004",
+      "mechanism": "What drives retail risk appetite is a change in breadth sentiment, not its level. When breadth improves relative to its recent norm, new retail money enters and buys volatile names. When breadth deteriorates, they leave and volatile names are dumped below value. Accepted factors condition on the level of breadth or market return, not on the change in breadth relative to its longer-run baseline.",
+      "direction": "Low-volatility stocks when breadth has improved relative to its baseline, and high-volatility stocks when breadth has deteriorated.",
+      "factors": [
+        {"name": "IDIOVOL_BREADTH_SHIFT", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * (ts_mean(mkt_breadth, 5) - ts_mean(mkt_breadth, 60)))", "how": "Idiosyncratic volatility, signed by the 5-day breadth relative to its 60-day mean."},
+        {"name": "RANGE_BREADTH_SHIFT", "expression": "((0.5 - rank(ts_median(log((high / low)), 20))) * (ts_mean(mkt_breadth, 10) - ts_mean(mkt_breadth, 120)))", "how": "Median daily range, signed by the 10-day breadth relative to its 120-day mean."},
+        {"name": "ABSREL_BREADTH_REGIME", "expression": "((0.5 - rank(ts_mean(abs((returns - mkt_ret)), 20))) * (ts_mean(mkt_breadth, 20) - ts_mean(mkt_breadth, 250)))", "how": "Average absolute pool-relative move, signed by the slow breadth regime (20-day relative to 250-day)."}
+      ]},
+    {"id": "H10", "addresses": "new (overnight gap mean is mixed; tests whether the gap was defended during the session)",
+      "mechanism": "A true gap, where the whole session trades above the prior day's high, shows that buyers kept supporting the new price level after the open. Holders refuse to sell back into the old range, and such gaps reflect information that the market underreacts to. Gaps that are later filled are usually retail opening-auction noise. Unfilled gaps on heavy volume are the strongest information events, and the model only sees continuous-window returns.",
+      "direction": "Stocks with recent unfilled up-gaps, especially on high volume; stocks with unfilled down-gaps do worse.",
+      "factors": [
+        {"name": "UNFILLED_GAP_NET", "expression": "(ts_sum((low > delay(high, 1)), 60) - ts_sum((high < delay(low, 1)), 60))", "how": "Net count of true up-gaps minus true down-gaps over 60 days."},
+        {"name": "UNFILLED_GAP_HIGHVOL", "expression": "(ts_sum(((low > delay(high, 1)) * (dollar_volume > ts_mean(dollar_volume, 20))), 120) - ts_sum(((high < delay(low, 1)) * (dollar_volume > ts_mean(dollar_volume, 20))), 120))", "how": "Counts only the unfilled gaps made on above-average traded value."},
+        {"name": "UNFILLED_GAP_SIZE", "expression": "ts_sum(where((low > delay(high, 1)), log((low / delay(high, 1))), where((high < delay(low, 1)), log((high / delay(low, 1))), 0)), 60)", "how": "Sums the signed size of the unfilled part of each true gap over 60 days."}
+      ]}
+  ]
+}
