@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N191", "note": "VWAP position in the range flips sign (60d) or is weak (10/120 shift 0.0126); its 60d std has stable raw IC ~-0.019 but a residual with mixed signs. VWAP-in-range location is spanned."},
+    {"node": "N192", "note": "Monthly-lag seasonality on raw and idio returns flips sign (|IC| ~0.005) and the intraday weekly version broke the size limit; monthly seasonality carries no signal."},
+    {"node": "N193", "note": "Frog-in-the-pan discreteness is weak (0.005-0.014) in raw, idio and momentum-interaction forms; information continuity adds nothing."},
+    {"node": "N194", "note": "Open-excursion balance and down-excursion std have strong raw IC (~-0.03) but residuals ~0, and the 10/120 shift is short_only; intraday excursion asymmetry is spanned by the K-bar features."},
+    {"node": "N195", "note": "Inside/outside day frequencies are ~0 and flip sign; bar-pattern containment has no signal."},
+    {"node": "N196", "note": "Zero-return frequency has positive raw IC (~0.016) but negative long bp every year (short_only); narrow-range and shift versions are weak. Price stickiness only flags losers."},
+    {"node": "N197", "note": "Volume-peak recency was a repeat, trough-minus-peak is redundant (residual mixed) and the volume/price peak gap flips sign; activity-peak timing is spanned."},
+    {"node": "N198", "note": "Post-limit-up overnight sum is short_only, post-limit-down intraday copied ROC0 and failed limit touches are redundant despite good long bp; limit resolution by session is spanned."},
+    {"node": "N199", "note": "Demeaned overnight z-score and overnight-idio correlation are weak (0.007-0.010) and the intraday version copied ROC0; session-split idio overshoot fails."},
+    {"node": "N200", "note": "Overnight acceleration is weak (0.0045) and anything with intraday (close-open)/open is a structural copy of ROC0; session acceleration fails and intraday returns should be avoided."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetric capture of market moves: stocks that hold up on sharply falling market days but do not chase sharply rising days have defensive, information-backed demand that persists.",
+      "reason": "Conditional market-relative performance on large market moves (not unconditional beta or correlation) measures downside protection that lottery-seeking retail flows underprice in small caps.",
+      "factors": [
+        {"name": "DOWNMKT_IDIO_RESIL120", "expression": "ts_mean(where((mkt_ret < -0.01), (returns - mkt_ret), 0), 120)", "mechanism": "Averages the stock's excess return on days the pool fell more than 1%; stocks that resist sell-offs have steadier holders and should outperform."},
+        {"name": "UPMKT_IDIO_CAPTURE120", "expression": "ts_mean(where((mkt_ret > 0.01), (returns - mkt_ret), 0), 120)", "mechanism": "Averages excess return on strong up-market days; heavy up-capture marks speculative high-beta names that later lag, so the low end should win."},
+        {"name": "CAPTURE_ASYM120", "expression": "(ts_mean(where((mkt_ret < -0.01), (returns - mkt_ret), 0), 120) - ts_mean(where((mkt_ret > 0.01), (returns - mkt_ret), 0), 120))", "mechanism": "Down-day resilience minus up-day chasing isolates defensive quality from beta; top stocks resist falls without being speculative and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Within CSI 1000 the cap-weighted index minus the equal-weighted pool is a large-versus-small style return; a stock's exposure to this style spread, and changes in it, capture style rotation not present in single-stock price-volume features.",
+      "reason": "Stocks that co-move with the larger names in the pool are being bought by institutional style flows, which persist over weeks, while small-style exposure is retail-driven.",
+      "factors": [
+        {"name": "SIZE_STYLE_CORR120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Correlates the stock's excess return with the cap-weighted-minus-equal-weighted spread; high-exposure stocks ride institutional style flows and should outperform."},
+        {"name": "SIZE_STYLE_COV120", "expression": "ts_cov(returns, (index_ret - mkt_ret), 120)", "mechanism": "Style beta to the large-minus-small spread within the pool (the denominator is the same for all stocks so covariance ranks like beta); it separates large-style from small-style names."},
+        {"name": "SIZE_STYLE_SHIFT20_120", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 20) - ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120))", "mechanism": "A recent rise in style co-movement shows a stock newly adopted by institutional flows, which tend to continue buying, so top stocks should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The structure of volatility regimes (how unstable volatility is, how strongly shocks cluster, and how much intraday noise there is compared with close-to-close volatility) is distinct from the level of volatility.",
+      "reason": "Unstable, clustering volatility marks event-driven uncertainty that commands a discount and then reverts, while a high range-to-close-volatility ratio means noisy intraday trading that is mean-reverting and not informative.",
+      "factors": [
+        {"name": "VOL_OF_VOL120", "expression": "(ts_std(ts_std(returns, 5), 120) / (ts_mean(ts_std(returns, 5), 120) + 1e-12))", "mechanism": "Coefficient of variation of weekly volatility over half a year; stocks with stable volatility regimes have less uncertainty and should outperform after flipping the sign."},
+        {"name": "ABSRET_AUTOCORR60", "expression": "ts_corr(abs(returns), delay(abs(returns), 1), 60)", "mechanism": "Lag-1 autocorrelation of absolute returns measures how strongly volatility clusters; low-clustering stocks have no ongoing news storm and should be the winners."},
+        {"name": "RANGE_TO_CLOSEVOL60", "expression": "(ts_mean(((high - low) / close), 60) / (ts_std(returns, 60) + 0.001))", "mechanism": "Ratio of average intraday range to close-to-close volatility measures intraday noise that does not survive to the close; the sign picks stocks whose price moves are informative and not noisy."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Liquidity resilience: how strongly a stock's price range reacts to its trading volume (its price impact elasticity) shows how deep its order book is, separately from the level of volume or volatility.",
+      "reason": "Stocks whose range barely expands when volume surges absorb flow easily (deep, institution-held); stocks whose range expands more than their volume carry an illiquidity premium or fragile pricing.",
+      "factors": [
+        {"name": "RANGE_LOGVOL_CORR60", "expression": "ts_corr(((high - low) / close), log((volume + 1)), 60)", "mechanism": "Time-series coupling of daily range with log volume; a high coupling means trading moves the price, and the predictive sign picks the more resilient or the compensated names."},
+        {"name": "RANGE_VOL_RANKCORR60", "expression": "ts_corr(rank(((high - low) / close)), rank((volume / ts_mean(volume, 60))), 60)", "mechanism": "Cross-sectionally ranked version that removes market-wide volume and volatility swings, isolating the stock's own price impact relative to its peers."},
+        {"name": "RANGE_EXCESS_OVER_VOL10_120", "expression": "((ts_mean(((high - low) / close), 10) / ts_mean(((high - low) / close), 120)) - (ts_mean(volume, 10) / ts_mean(volume, 120)))", "mechanism": "Range expansion not explained by volume expansion marks thin, fragile pricing; the sign picks stocks whose recent activity is absorbed without disorder."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the size of idiosyncratic moves, going against the crowd: how often a stock rises when market breadth is very weak (or falls when breadth is very strong) reveals informed, stock-specific demand.",
+      "reason": "Rising on a day when most stocks fall needs a buyer with private conviction; this frequency uses mkt_breadth and direction counts, not return magnitudes, so it is orthogonal to idio-volatility scaling.",
+      "factors": [
+        {"name": "AGAINST_CROWD_UP120", "expression": "ts_mean(where((mkt_breadth < 0.35), (returns > 0), 0), 120)", "mechanism": "Counts days with weak breadth on which the stock still rose; frequent contrarian strength shows persistent informed buying, so top stocks should outperform."},
+        {"name": "AGAINST_CROWD_DOWN120", "expression": "ts_mean(where((mkt_breadth > 0.65), (returns < 0), 0), 120)", "mechanism": "Counts days with strong breadth on which the stock fell; persistent selling into rallies marks informed distribution, so the low end should be the winners."},
+        {"name": "BREADTH_CONTRA_NET120", "expression": "(ts_mean(where((mkt_breadth < 0.35), (returns > 0), 0), 120) - ts_mean(where((mkt_breadth > 0.65), (returns < 0), 0), 120))", "mechanism": "Net contrarian strength (up on bad days minus down on good days); top stocks have stock-specific demand independent of the crowd."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of regulatory limit closes, the stock's habitual next-day response to its own large moves (over 5%): whether big moves usually continue or reverse the following day is a stable trait of its investor base.",
+      "reason": "Stocks whose big moves continue are absorbing information slowly (institutional), while stocks that reliably reverse are retail-driven; the trait persists and predicts the return after the next big move and the general drift.",
+      "factors": [
+        {"name": "POST_BIGUP_NEXT_IDIO120", "expression": "ts_mean(where((delay(returns, 1) > 0.05), (returns - mkt_ret), 0), 120)", "mechanism": "Average market-relative return on the day after a gain above 5%; continuation-prone stocks attract informed follow-through, and the predictive sign picks the winners."},
+        {"name": "POST_BIGDOWN_NEXT_IDIO120", "expression": "ts_mean(where((delay(returns, 1) < -0.05), (returns - mkt_ret), 0), 120)", "mechanism": "Average market-relative return on the day after a drop below -5%; stocks that bounce have liquidity-driven drops and buyers stepping in, so they should outperform."},
+        {"name": "BIGMOVE_FOLLOW_NET120", "expression": "ts_mean(((sign(delay(returns, 1)) * (abs(delay(returns, 1)) > 0.05)) * (returns - mkt_ret)), 120)", "mechanism": "Signed next-day follow-through after any big move measures continuation versus reversal; the sign picks stocks whose shocks are absorbed efficiently."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, the share of a stock's volume traded on market down days and on days with collapsing breadth shows whether its holders capitulate in sell-offs or buyers absorb them.",
+      "reason": "Heavy relative trading in market sell-offs means either panic selling by weak hands or accumulation by patient buyers; this uses market-state conditioning and is unrelated to the stock's own limit events.",
+      "factors": [
+        {"name": "MKTDOWN_VOL_SHARE120", "expression": "(ts_sum(where((mkt_ret < 0), volume, 0), 120) / (ts_sum(volume, 120) + 1))", "mechanism": "Fraction of half-year volume traded on market-down days (the market part is the same for every stock, so ranks reflect the stock's tilt); the sign picks stocks whose activity is not panic-driven."},
+        {"name": "LOWBREADTH_DV_EXCESS60", "expression": "((ts_sum(where((mkt_breadth < 0.3), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1)) - ts_mean((mkt_breadth < 0.3), 60))", "mechanism": "Excess share of traded value on very weak breadth days over the share of such days; it marks capitulation or absorption in broad sell-offs."},
+        {"name": "MKTDOWN_VOL_SHARE_SHIFT20_120", "expression": "((ts_sum(where((mkt_ret < 0), volume, 0), 20) / (ts_sum(volume, 20) + 1)) - (ts_sum(where((mkt_ret < 0), volume, 0), 120) / (ts_sum(volume, 120) + 1)))", "mechanism": "A recent change in sell-off volume share shows a fresh shift in who trades the stock in weak markets, which precedes its relative performance."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N144", "second_parent": "N122",
+      "hypothesis": "Acceleration of volume-confirmed relative strength: when the cross-sectional coupling of strong returns with heavy relative volume is rising recently against its long-run level, informed demand is building.",
+      "reason": "Curvature of the volume-price interaction (not of price itself) detects accumulation that starts before price acceleration shows, and ranks remove market-wide swings.",
+      "factors": [
+        {"name": "PV_RANKPROD_ACCEL20_120", "expression": "(ts_mean((rank(returns) * rank((volume / ts_mean(volume, 60)))), 20) - ts_mean((rank(returns) * rank((volume / ts_mean(volume, 60)))), 120))", "mechanism": "Recent minus long-run mean of ranked return times ranked abnormal volume; a rising coupling means up-days increasingly come with heavy volume, and the sign picks the winners."},
+        {"name": "PV_RANKCORR_SHIFT20_120", "expression": "(ts_corr(rank(returns), rank((volume / ts_mean(volume, 60))), 20) - ts_corr(rank(returns), rank((volume / ts_mean(volume, 60))), 120))", "mechanism": "Change in the ranked return-volume correlation captures the acceleration of volume confirmation, separate from its level in RANKVOL_RANKRET_CORR60."},
+        {"name": "PV_RANKPROD_SLOPE60", "expression": "ts_slope((rank(returns) * rank((volume / ts_mean(volume, 60)))), 60)", "mechanism": "The time trend of volume-confirmed relative strength over a quarter; a steady build-up marks gradual accumulation that keeps pushing the stock up."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N122",
+      "hypothesis": "Limit events read through cross-sectional volume ranks: limit-downs on high relative volume (capitulation), follow-through after limit-ups on light relative volume, and net limit attention weighted by traded-value rank separate exhausted from sustainable moves.",
+      "reason": "Ranked volume on and after limit days tells whether the event drew crowded retail flow (which reverts) or was a constrained move with little supply (which continues).",
+      "factors": [
+        {"name": "LIMITDOWN_VOLRANK120", "expression": "ts_sum((limit_down * rank((volume / ts_mean(volume, 60)))), 120)", "mechanism": "Sums the abnormal-volume rank on limit-down days; capitulation selling on heavy volume clears supply, and the predictive sign picks stocks set to recover or avoids those still falling."},
+        {"name": "POSTLIMITUP_RET_MINUS_VOL120", "expression": "ts_sum((delay(limit_up, 1) * (rank(returns) - rank((volume / ts_mean(volume, 60))))), 120)", "mechanism": "On days after limit-ups, ranked return minus ranked abnormal volume; strong follow-through without a volume blow-off shows little supply and should keep rising."},
+        {"name": "LIMIT_NET_DVRANK120", "expression": "ts_sum(((limit_up - limit_down) * rank(dollar_volume)), 120)", "mechanism": "Net limit events weighted by cross-sectional traded-value rank separate crowded limit-ups in heavily traded names (which revert) from quiet ones."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N122", "second_parent": "N2",
+      "hypothesis": "Whether abnormal volume comes with the overnight gap or with the drift from the open to VWAP during the session shows whether heavy trading reflects retail reaction to news overnight or institutional execution during the day.",
+      "reason": "Volume coupled with overnight gaps is attention-driven and reverts, while volume coupled with intraday drift above the open reflects informed execution that continues.",
+      "factors": [
+        {"name": "GAP_VOL_RANKCORR60", "expression": "ts_corr(rank((open / delay(close, 1))), rank((volume / ts_mean(volume, 60))), 60)", "mechanism": "Correlation of the ranked overnight gap with ranked abnormal volume; stocks whose heavy days are gap-ups are attention-driven, so the low end should outperform."},
+        {"name": "OPEN_VWAP_VOL_RANKCORR60", "expression": "ts_corr(rank((vwap / open)), rank((volume / ts_mean(volume, 60))), 60)", "mechanism": "Correlation of ranked open-to-VWAP drift with ranked abnormal volume; heavy days on which trading pushes the price above the open mark institutional buying, and these stocks should win."},
+        {"name": "SESSION_VOLCORR_GAP60", "expression": "(ts_corr(rank((vwap / open)), rank((volume / ts_mean(volume, 60))), 60) - ts_corr(rank((open / delay(close, 1))), rank((volume / ts_mean(volume, 60))), 60))", "mechanism": "Intraday volume coupling minus overnight volume coupling contrasts informed with attention-driven activity; the top stocks have heavy volume tied to intraday demand."}
+      ]
+    }
+  ]
+}
