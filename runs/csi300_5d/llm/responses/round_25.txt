@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N231", "note": "HHHL frequency gap keeps one raw sign (0.018, 0.006, 0.025) but its residual flips in 2019; LLLH and inside-day gaps flip. Bar-to-bar trend structure is spanned by breakout and beat-frequency gaps; close."},
+    {"node": "N232", "note": "Strong-close and weak-close frequency gaps are one-signed but weak (0.007, 0.011); the close-location balance flips in 2021. Closing-strength habit is too weak; close."},
+    {"node": "N233", "note": "Correlation gaps of relative returns against market volatility, index trend and of range against abs index move all flip. Only the abs-move and abs-breadth state series work; other market regimes do not."},
+    {"node": "N234", "note": "Intraday convexity gap is one-signed raw (strong only in 2021) but redundant vs REL_CONVEXITY_GAP; overnight version weak, VWAP-pressure version flips. Splitting convexity by session adds nothing."},
+    {"node": "N235", "note": "Relative-jump frequency gap is strong raw (0.035, 0.019, 0.020) with positive long bp but residual flips; crash frequency and jump asymmetry flip. Jump counts are spanned by beat-frequency gaps."},
+    {"node": "N236", "note": "Open-at-low, open-at-high and their balance all flip sign (balance breaks in 2021). Opening-print control is unstable; close."},
+    {"node": "N237", "note": "Pool synchronicity gap is one-signed raw (-0.023, -0.010, -0.027) but residual flips in 2020; co-direction and up-day follow gaps flip. Synchronicity is spanned; close."},
+    {"node": "N238", "note": "Top-quintile frequency forms returned empty (cross-sectional rank inside a boolean inside ts_mean is not computed); winner-loser balance flips in 2021. Avoid rank() inside comparisons within time-series operators."},
+    {"node": "N239", "note": "Accepted-breakout frequency gap is strong raw (0.037, 0.047) but redundant; acceptance and rejection shares flip. Breakout acceptance is spanned by the breakout family."},
+    {"node": "N240", "note": "Year-high plus down-day VWAP support and year rank minus down-day pressure flip in 2021; VWAP momentum minus close marking is short-only in 2019. Long-horizon strength combos keep hitting the 2021 break."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Calendar anniversary effects beyond relative return: what a stock did in the same calendar window one year ago (trading activity, beat frequency, intraday strength) recurs, because earnings releases, dividend seasons and fund rebalancing repeat on an annual cycle.",
+      "reason": "The two seasonal relative-return factors are among the most stable long-side factors in the library; other annual-cycle quantities (attention and session behaviour) are absent from Alpha158, which only looks back 60 days.",
+      "factors": [
+        {"name": "SEASONAL_VALUE_SURGE", "expression": "delay(ts_mean(dollar_volume, 20), 230) / (ts_mean(dollar_volume, 250) + 1)", "mechanism": "Ranks stocks whose traded value in the coming calendar month last year was high relative to their yearly average, flagging a recurring information event (earnings or dividend) whose positive drift should repeat."},
+        {"name": "SEASONAL_BEAT_FREQ", "expression": "delay(ts_mean((returns > index_ret), 20), 230)", "mechanism": "Counts how often the stock beat the index in the same calendar window a year ago; stocks that beat consistently in that window should beat again as the annual cycle repeats."},
+        {"name": "SEASONAL_INTRADAY_RANK", "expression": "delay(ts_mean(rank((close / open)), 20), 230)", "mechanism": "Measures cross-sectional intraday strength in the same calendar window last year; recurring session buying (e.g. seasonal institutional flows) should lift the same stocks again."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Money-flow share: the fraction of a stock's traded value that occurs on days it beats the index (value-weighted rather than day-count continuity), and how that share has changed recently, reveals whether informed money accumulates or distributes.",
+      "reason": "A day count treats light and heavy days equally; weighting by traded value captures where capital actually moved, an interaction of volume and relative return that Alpha158's separate volume and price features do not represent.",
+      "factors": [
+        {"name": "VALUE_BEAT_SHARE_GAP", "expression": "(ts_sum(where((returns > index_ret), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1)) - (ts_sum(where((returns > index_ret), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1))", "mechanism": "High when most of the year's traded value came on index-beating days but the recent month's has not, i.e. a long-run accumulation pattern with a temporary lull that should resume."},
+        {"name": "VALUE_UPDAY_TILT250", "expression": "(ts_sum(where((returns > 0), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1)) - ts_mean((returns > 0), 250)", "mechanism": "Measures how much more value trades on up days than their count implies; a positive tilt means buyers are the active side, so top-ranked stocks have persistent demand."},
+        {"name": "VALUE_INDEXDOWN_SHARE_GAP", "expression": "(ts_sum(where((index_ret < 0), dollar_volume, 0), 250) / (ts_sum(dollar_volume, 250) + 1)) - (ts_sum(where((index_ret < 0), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1))", "mechanism": "Compares the share of value traded on market down days over the year with the recent month; a recent drop in panic trading relative to habit marks stocks whose holders stopped selling into weakness."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Timing of yearly extremes: how long ago a stock set its 250-day high, its 250-day low and its peak trading day tells whether it is in a fresh uptrend or still digesting an old climax.",
+      "reason": "Alpha158's argmax/argmin features stop at 60 days; the year-scale timing of extremes and of the attention climax is an event-age signal those features do not contain.",
+      "factors": [
+        {"name": "AROON_YEAR", "expression": "ts_argmax(high, 250) - ts_argmin(low, 250)", "mechanism": "Contrasts the recency of the yearly high with the recency of the yearly low; stocks whose high is more recent than their low are in a year-scale uptrend that should continue."},
+        {"name": "PEAK_VALUE_RECENCY250", "expression": "ts_argmax(dollar_volume, 250)", "mechanism": "Locates the year's peak trading day; stocks whose attention climax is long past are no longer overpriced by attention and should outperform those with a fresh climax (sign chosen empirically)."},
+        {"name": "HIGH_AFTER_CLIMAX250", "expression": "ts_argmax(high, 250) - ts_argmax(dollar_volume, 250)", "mechanism": "Measures whether the yearly price high came after the yearly volume climax; highs set after the climax indicate a trend that outlived the attention spike, which should keep winning."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Reaction to past market moves: stocks whose relative returns respond positively to the market's previous days (catch-up buying after rallies, or resilience after selloffs) at the year scale but less so recently are temporarily out of their habit.",
+      "reason": "The working 250-minus-60 correlation-gap template has only been used with same-day market states; lagged multi-day market moves and lagged breadth are a different time scale absent from Alpha158.",
+      "factors": [
+        {"name": "REL_POSTRALLY_CORR_GAP", "expression": "ts_corr((returns - mkt_ret), delay(ts_sum(mkt_ret, 5), 1), 240) - ts_corr((returns - mkt_ret), delay(ts_sum(mkt_ret, 5), 1), 60)", "mechanism": "Compares the yearly with the recent correlation of relative returns with the prior week's market move; a habit of following market rallies that has recently lapsed should revert to the habit."},
+        {"name": "REL_LAGBREADTH_CORR_GAP", "expression": "ts_corr((returns - mkt_ret), delay(mkt_breadth, 1), 250) - ts_corr((returns - mkt_ret), delay(mkt_breadth, 1), 60)", "mechanism": "Tests whether a stock's relative return reacts to yesterday's breadth over the year more than recently; top-ranked stocks have a dormant positive reaction that should reappear."},
+        {"name": "INTRADAY_LAGINDEX_CORR_GAP", "expression": "ts_corr(((close / open) - 1), delay(index_ret, 1), 250) - ts_corr(((close / open) - 1), delay(index_ret, 1), 60)", "mechanism": "Measures delayed intraday response to the previous day's index move at year versus quarter scale; stocks that normally digest index news in the session but recently have not should catch up."}
+      ]},
+    {"op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how often relative gains are earned, the tails of monthly relative performance over the year: stocks whose worst relative month was shallow are resilient, and stocks whose best month was an outsized burst are lottery-like.",
+      "reason": "Rolling-month extremes over a year are a drawdown/lottery measure at a time scale (20-day blocks, 230-day memory) that Alpha158 and the frequency-gap factors do not capture.",
+      "factors": [
+        {"name": "WORST_REL_MONTH230", "expression": "ts_min(ts_sum((returns - mkt_ret), 20), 230)", "mechanism": "Takes the worst 20-day relative return over the past year; stocks that never suffered a deep relative drawdown have resilient holders and should outperform."},
+        {"name": "BEST_REL_MONTH230", "expression": "ts_max(ts_sum((returns - mkt_ret), 20), 230)", "mechanism": "Takes the best 20-day relative return over the year; outsized bursts attract lottery demand and later underperform, so the flipped ranking favours steady stocks."},
+        {"name": "REL_MONTH_YEAR_POS", "expression": "(ts_sum((returns - mkt_ret), 20) - ts_min(ts_sum((returns - mkt_ret), 20), 230)) / (ts_max(ts_sum((returns - mkt_ret), 20), 230) - ts_min(ts_sum((returns - mkt_ret), 20), 230) + 0.01)", "mechanism": "Locates the current relative month within its yearly range; the sign is chosen empirically, with top stocks either in a fresh relative upswing or at a monthly trough that reverts."}
+      ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of the close versus the VWAP, where within the day's range the volume trades: a VWAP habitually in the upper half of the bar or above the open means buyers absorb supply throughout the session.",
+      "reason": "VWAP location inside the high-low range and relative to the open is an intraday volume-price structure distinct from close-vs-VWAP marking and absent from Alpha158's OHLC ratios.",
+      "factors": [
+        {"name": "VWAP_UPPER_HALF_FREQ_GAP", "expression": "ts_mean((vwap > ((high + low) / 2)), 250) - ts_mean((vwap > ((high + low) / 2)), 20)", "mechanism": "High when volume habitually trades in the upper half of the bar over the year but less so recently; the dormant buying habit should resume and lift returns."},
+        {"name": "VWAP_ABOVE_OPEN_FREQ_GAP", "expression": "ts_mean((vwap > open), 250) - ts_mean((vwap > open), 20)", "mechanism": "Counts days where the session's average traded price exceeded the open, year versus month; stocks with persistent session demand that has temporarily paused should rebound."},
+        {"name": "VWAP_RANGE_POS_RANK_GAP", "expression": "ts_mean(rank(((vwap - low) / ((high - low) + (0.001 * close)))), 250) - ts_mean(rank(((vwap - low) / ((high - low) + (0.001 * close)))), 20)", "mechanism": "Compares the cross-sectional rank of the VWAP's position within the bar over the year and the month; a recent dip below habit marks temporary selling in steadily accumulated names."}
+      ]},
+    {"op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon price strength, structural stock characteristics: listing age, cross-sectional liquidity standing and limit-event history describe investor clienteles whose demand persists.",
+      "reason": "Age and limit events are fields Alpha158 never uses, and cross-sectional traded-value rank (versus per-stock ratios) captures market-relative attention.",
+      "factors": [
+        {"name": "LISTING_AGE", "expression": "log((age + 1))", "mechanism": "Ranks stocks by trading history length; younger index members carry newness premia or discounts that are not in price-volume features (sign chosen empirically)."},
+        {"name": "VALUE_RANK_FADE_GAP", "expression": "ts_mean(rank(dollar_volume), 250) - ts_mean(rank(dollar_volume), 20)", "mechanism": "High when a stock's liquidity standing in the pool has recently fallen below its yearly norm; neglected names that are temporarily ignored should outperform as attention returns."},
+        {"name": "LIMIT_EVENT_BALANCE250", "expression": "ts_mean(limit_up, 250) - ts_mean(limit_down, 250)", "mechanism": "Net count of limit-up versus limit-down closes over the year; a history of capped upside demand marks stocks with unfilled buying interest that should continue to outperform."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N59",
+      "hypothesis": "Continuous index-beating is most durable when the session's volume supports it: beat days on which the VWAP sat in the upper half of the bar or above the open show gains earned by traded volume rather than by a few prints.",
+      "reason": "Combines the continuity ingredient (index-beat frequency) with a new session ingredient (VWAP location) rather than the saturated close-vs-VWAP flag.",
+      "factors": [
+        {"name": "BEAT_VWAP_UPPER_FREQ_GAP", "expression": "ts_mean(((returns > index_ret) * (vwap > ((high + low) / 2))), 250) - ts_mean(((returns > index_ret) * (vwap > ((high + low) / 2))), 20)", "mechanism": "Counts days that beat the index with volume trading in the upper half of the range, year minus month; habitually volume-backed winners that recently paused should resume."},
+        {"name": "BEAT_DAY_VWAP_OPEN_SHARE250", "expression": "ts_mean(where((returns > index_ret), (vwap > open), 0.5), 250)", "mechanism": "On index-beating days, the share where the VWAP exceeded the open; gains built during the volume-weighted session reflect real demand and persist better than open-gap gains."},
+        {"name": "BEAT_FREQ_MINUS_VWAP_NOISE", "expression": "rank(ts_mean((returns > index_ret), 250)) - rank(ts_std(((vwap / delay(vwap, 1)) - 1), 60))", "mechanism": "Favours stocks that beat the index often over the year while their session-average price moves smoothly; steady volume-weighted progress signals orderly accumulation."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N29",
+      "hypothesis": "Long-horizon continuity is most reliable when it is not driven by short bursts and when the stock's relative floor held: frequent index-beating combined with a shallow worst stretch or a small best burst.",
+      "reason": "Pairs the stable continuity ingredient with drawdown-resilience and anti-lottery ingredients at a 5-10 day block scale, avoiding the yearly price-position ingredients that broke in 2021.",
+      "factors": [
+        {"name": "BEAT_FREQ_MINUS_BURST", "expression": "rank(ts_mean((returns > index_ret), 250)) - rank(ts_max(ts_sum((returns - index_ret), 5), 60))", "mechanism": "Top stocks beat the index on many days yet had no large recent weekly burst, so their strength is continuous rather than lottery-like and should persist."},
+        {"name": "BEAT_FREQ_PLUS_FLOOR", "expression": "rank(ts_mean((returns > index_ret), 230)) + rank(ts_min(ts_sum((returns - index_ret), 10), 230))", "mechanism": "Rewards frequent index-beating together with a shallow worst two-week relative loss; resilient continuous winners should keep outperforming."},
+        {"name": "DELAYED_BEAT_FREQ_MINUS_FLOOR_BREAK", "expression": "rank(delay(ts_mean((returns > mkt_ret), 120), 20)) - rank((ts_min(ts_sum((returns - mkt_ret), 10), 60) < ts_min(ts_sum((returns - mkt_ret), 10), 230)))", "mechanism": "Favours stocks with intermediate continuity whose recent quarter did not set a new yearly relative low, so continuity is intact and should carry forward."}
+      ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N95",
+      "hypothesis": "Breakouts and breakdowns are informative about who trades them: VWAP breakouts supported by session buying above the open, and breakdowns absorbed with volume in the upper half of the bar, mark accumulation.",
+      "reason": "Combines the breakout-frequency ingredient with VWAP-location session ingredients that have not been used in the saturated breakout family.",
+      "factors": [
+        {"name": "VWAP_BREAKOUT_OPENSUPPORT_GAP", "expression": "ts_mean(((vwap > delay(ts_max(vwap, 60), 1)) * (vwap > open)), 190) - ts_mean(((vwap > delay(ts_max(vwap, 60), 1)) * (vwap > open)), 20)", "mechanism": "Counts days the session-average price broke its quarterly high while trading above the open, long minus recent; habitual volume-backed breakouts that paused should resume."},
+        {"name": "ABSORBED_BREAKDOWN_FREQ_GAP", "expression": "ts_mean(((low < delay(ts_min(low, 60), 1)) * (vwap > ((high + low) / 2))), 190) - ts_mean(((low < delay(ts_min(low, 60), 1)) * (vwap > ((high + low) / 2))), 20)", "mechanism": "Counts quarterly breakdowns where volume still traded in the upper half of the bar (selling absorbed); stocks with this habit have patient buyers and should outperform."},
+        {"name": "BREAKOUT_HOLD_SHARE180", "expression": "ts_mean((delay((high > delay(ts_max(high, 60), 1)), 1) * (low > delay(vwap, 1))), 180)", "mechanism": "Frequency of breakout days followed by a session that never traded below the breakout day's VWAP; held breakouts show committed buyers and predict continued gains."}
+      ]}
+  ]
+}
