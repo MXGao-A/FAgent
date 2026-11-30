@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N61", "note": "Relative-return autocorrelation at lag 1 and lag 5 and the variance ratio are weak (max |IC| 0.018) or flip. Serial dependence is not priced among liquid CSI 300 names; close the branch."},
+    {"node": "N62", "note": "Volume persistence flips in 2021. Idiosyncratic volatility clustering is negative every year (-0.029, -0.050, -0.002) but redundant and its long bp is negative in 2021. Clustering is spanned by Alpha158 volatility features."},
+    {"node": "N63", "note": "Overnight volatility share and its trend flip, and the overnight/intraday volatility ratio is a structural copy of ROC0. Second-moment overnight forms fail like the first-moment ones; close the gap and overnight branch."},
+    {"node": "N64", "note": "Volume leading returns flips. Returns leading volume is negative in every year but redundant (residual mean 0.007 but 2020 only 0.004). Lead-lag volume-return links are mostly reversal already in the model."},
+    {"node": "N65", "note": "All three were accepted (FROG_PAN120, CONTINUOUS_IDIO_MOM, INDEX_BEAT_FREQ250). Frequency of beating the market, rather than the size of gains, gives same-sign residuals; long bp is weak in 2019/2021 for two of them."},
+    {"node": "N66", "note": "Two range-compression factors were invalid (nested windows 260 > 252). The 20/250 range ratio is negative every year but weak (0.0145). Compression has a stable sign; windows must be trimmed to fit 252."},
+    {"node": "N67", "note": "Quiet big moves are weak, loud big moves are short-only, and the volume-signed big move flips in 2020. Short-horizon event splitting by volume adds no long-side signal."},
+    {"node": "N68", "note": "Adding index- or idiosyncratic-attention sync to long-horizon strength flips in 2021 in all three. Sync does not rescue the 2021 momentum break."},
+    {"node": "N69", "note": "Year rank and VWAP-high with calm range or steady value flip in 2021. The pure calm combination (no spikes, low abs-return vol-of-vol) is positive every year with good long bp but redundant against RANGE_VOLVOL60 and HIGH52_NO_SPIKE."},
+    {"node": "N70", "note": "Year-scale strength minus close-pressure trend (log close/vwap, close/high, rank trend) flips in 2021 for all three. The close-pressure penalty only works in the already accepted forms; the theme is saturated."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Retail lottery demand overprices stocks with right-skewed idiosyncratic returns over 6-12 months; stocks with negatively skewed or left-tail-heavy relative returns are under-owned and earn higher subsequent returns.",
+      "reason": "Lottery preference is strong among A-share retail investors, and long-window skewness and tail-frequency asymmetry are not in Alpha158, which only has means, stds and extremes up to 60 days.",
+      "factors": [
+        {"name": "IDIO_SKEW120", "expression": "ts_skew((returns - mkt_ret), 120)", "mechanism": "Measures 120-day skewness of market-relative returns; flipped to its negative predictive sign, the top names are those without lottery-like right tails, which retail demand has not overpriced."},
+        {"name": "REL_TAIL_BALANCE120", "expression": "(ts_max((returns - mkt_ret), 120) + ts_min((returns - mkt_ret), 120))", "mechanism": "Sums the best and worst relative day over 120 days, so a positive value means the upside tail dominates; lottery-tilted names rank high and should underperform, so the long side holds tail-balanced or left-tailed names."},
+        {"name": "REL_TAIL_FREQ250", "expression": "(ts_mean(((returns - mkt_ret) > 0.05), 250) - ts_mean(((returns - mkt_ret) < -0.05), 250))", "mechanism": "Counts how often over a year the stock had large relative up days minus large relative down days; frequent jump-up stocks attract speculative demand and later lag, so the reversed ranking picks stocks that are not lottery tickets."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistent lower shadows (intraday dips bought back) over one to six months show latent support from patient buyers, while persistent upper shadows show supply that sells into strength; the balance predicts drift.",
+      "reason": "Alpha158 has only daily shadow ratios (KLOW, KUP) with no long-window averaging or trend, and shadows normalised by close avoid the over-used range denominator.",
+      "factors": [
+        {"name": "SHADOW_BALANCE60", "expression": "ts_mean((((min(open, close) - low) - (high - max(open, close))) / close), 60)", "mechanism": "Averages lower-minus-upper shadow length over 60 days; high values mean dips are repeatedly bought and rallies are not sold, so the top names have hidden demand that should push prices up."},
+        {"name": "SHADOW_BALANCE_TREND", "expression": "(ts_mean((((min(open, close) - low) - (high - max(open, close))) / close), 20) - ts_mean((((min(open, close) - low) - (high - max(open, close))) / close), 120))", "mechanism": "Compares the last month's shadow balance with its half-year norm; stocks where support has recently strengthened relative to their own habit should outperform as accumulation shows up in price."},
+        {"name": "HEAVY_DAY_UPPER_SHADOW120", "expression": "ts_mean(where((volume > ts_mean(volume, 60)), ((high - max(open, close)) / close), 0), 120)", "mechanism": "Averages the upper shadow on above-normal-volume days, i.e. supply dumped into rallies on heavy trading; flipped to its negative sign, the long side holds stocks without distribution overhead."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Annual flow calendars (dividends, earnings, index reviews) repeat in how consistently a stock beat the market in the same window last year, not only in the size of that relative return.",
+      "reason": "The annual-lag return sum is the most stable signal found, but rank-combinations of it are structural copies; frequency, median and cross-sectional rank cores are different subtrees that should still capture the calendar and are robust to single outlier days.",
+      "factors": [
+        {"name": "SEASONAL_BEAT_FREQ20", "expression": "delay(ts_mean((returns > mkt_ret), 20), 230)", "mechanism": "Share of days a year ago, in the window that precedes the coming week, on which the stock beat the pool; stocks that consistently won in this calendar window should win again as the same flows recur."},
+        {"name": "SEASONAL_MEDIAN_REL20", "expression": "delay(ts_median((returns - mkt_ret), 20), 230)", "mechanism": "Median relative daily return in the same window last year, which ignores one-off jumps; a positive typical day signals a recurring flow, so top names should outperform again."},
+        {"name": "SEASONAL_RANK_RET15", "expression": "delay(ts_mean(rank(returns), 15), 235)", "mechanism": "Average daily cross-sectional return rank over the three weeks a year ago that line up with the holding period; stocks that ranked high then are favoured by the same calendar flows and should rank high again."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The asymmetry between downside and upside idiosyncratic risk (how bad a stock's relative losing days and losing months are compared with its winning ones) is priced: names with mild downside are under-owned by lottery seekers and safer for institutions.",
+      "reason": "Alpha158 volatility is symmetric (STD of returns); semivariance ratios and worst-month relative drawdowns are a different risk dimension and act on 120-day scales Alpha158 does not cover.",
+      "factors": [
+        {"name": "IDIO_SEMIVAR_RATIO120", "expression": "(ts_std(min((returns - mkt_ret), 0), 120) / (ts_std(max((returns - mkt_ret), 0), 120) + 1e-12))", "mechanism": "Ratio of downside to upside relative semi-deviation over 120 days; flipped to its predictive sign, top names have small downside relative to upside risk, which should earn the higher drift."},
+        {"name": "WORST_REL_MONTH120", "expression": "ts_min(ts_sum((returns - mkt_ret), 20), 120)", "mechanism": "Worst 20-day relative return within the last 120 days; stocks whose worst month was mild show persistent support and should keep outperforming."},
+        {"name": "REL_OMEGA120", "expression": "(ts_sum(max((returns - mkt_ret), 0), 120) / (ts_sum(max((mkt_ret - returns), 0), 120) + 1e-12))", "mechanism": "Gain-to-loss ratio of relative returns over 120 days; a high ratio means steady relative gains with limited relative losses, so the top names should continue to beat the pool."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how often a stock beats the market close-to-close, how consistently buyers win inside the session: frequent positive sessions and frequent closes in the upper half of the range show steady intraday demand.",
+      "reason": "Uses open/high/low instead of market-relative returns and counts events rather than averaging magnitudes, so it should be orthogonal to relative-return frequency and to the daily Alpha158 K-line features.",
+      "factors": [
+        {"name": "INTRADAY_WIN_FREQ_GAP", "expression": "(ts_mean((close > open), 120) - ts_mean((close > open), 20))", "mechanism": "Long-run share of up sessions minus the last month's; stocks with persistent intraday demand that recently paused should resume, so the top names outperform."},
+        {"name": "UPPER_HALF_CLOSE_FREQ120", "expression": "ts_mean(((close - low) > (high - close)), 120)", "mechanism": "Share of days in half a year the stock closed in the upper half of its range; consistent strong closes reveal steady buying that should keep lifting the price."},
+        {"name": "VWAP_UP_FREQ_GAP60", "expression": "(ts_mean((vwap > delay(vwap, 1)), 60) - ts_mean((returns > 0), 60))", "mechanism": "How much more often the average traded price rises than the close rises; when the bulk of trading drifts up more consistently than closes show, demand is understated by closing prices and should catch up."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of close-versus-VWAP pressure at the end of the day, the drift from the open to the volume-weighted price shows whether buyers or sellers dominate the early and middle session, where institutions execute.",
+      "reason": "Open-to-VWAP drift uses open and vwap rather than close, so it avoids the saturated close-vwap subtree and the over-used gap formulas while capturing a different part of the session.",
+      "factors": [
+        {"name": "OPEN_VWAP_DRIFT60", "expression": "ts_mean(((vwap - open) / open), 60)", "mechanism": "Average move from open to VWAP over 60 days; persistent buying after the open shows institutional accumulation that should continue to lift returns."},
+        {"name": "OPEN_VWAP_DRIFT_TREND", "expression": "(ts_mean(((vwap - open) / open), 10) - ts_mean(((vwap - open) / open), 120))", "mechanism": "Recent open-to-VWAP drift relative to its half-year norm; a rising session-buying habit signals new accumulation, so top names should outperform."},
+        {"name": "DOWNMKT_OPEN_VWAP_BUY60", "expression": "ts_mean(where((mkt_ret < 0), ((vwap - open) / open), 0), 60)", "mechanism": "Open-to-VWAP drift on days the pool falls; stocks bought through the session when the market is weak have committed holders and should beat the pool."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of the level of long-horizon strength, the path's drawdown profile: stocks that stay close to their recent peaks with shallow, short drawdowns are held by stable owners and keep drifting up.",
+      "reason": "Drawdown depth and its variability over 120-180 days are path measures distinct from Alpha158 MAX/MIN/RSV levels and from 52-week-high proximity.",
+      "factors": [
+        {"name": "MAX_DRAWDOWN180", "expression": "ts_min((close / ts_max(close, 60)), 120)", "mechanism": "Deepest close below its rolling 60-day peak within the past 120 days; stocks whose worst drawdown was shallow are resilient and should outperform."},
+        {"name": "AVG_PEAK_GAP120", "expression": "ts_mean((close / ts_max(close, 20)), 120)", "mechanism": "Average distance of the close from its one-month peak over half a year (an ulcer-style measure); names that habitually trade near their highs should keep doing so."},
+        {"name": "DRAWDOWN_VARIABILITY120", "expression": "ts_std((close / ts_max(close, 60)), 120)", "mechanism": "Variability of the drawdown path; flipped to its negative sign, the top names have smooth paths with no sharp collapses, which should carry a premium."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N65", "second_parent": "N16",
+      "hypothesis": "Continuous out-performance is most informative when it holds on days the market moves a lot or when trading is heavy, i.e. when the stock beats the market exactly when attention is market-wide.",
+      "reason": "Combines the accepted frequency-of-beating ingredient of N65 with the market-move or volume-sync conditioning of N16, giving a conditional frequency that neither family represents.",
+      "factors": [
+        {"name": "BIG_MKT_BEAT_FREQ120", "expression": "(ts_sum(where((abs(mkt_ret) > 0.01), (returns > mkt_ret), 0), 120) / (ts_sum((abs(mkt_ret) > 0.01), 120) + 1))", "mechanism": "Share of large-market-move days in 120 on which the stock beat the pool; consistent winners when the whole market is moving show robust demand and should keep beating it."},
+        {"name": "CONT_BEAT_PLUS_DV_SYNC", "expression": "(rank(delay(ts_mean((returns > mkt_ret), 120), 20)) + rank(ts_corr(dollar_volume, abs(mkt_ret), 120)))", "mechanism": "Adds the rank of continuous relative winning to the rank of traded value tracking market moves; steady winners whose trading follows market rather than stock-specific events should outperform."},
+        {"name": "HEAVY_DAY_INDEX_BEAT120", "expression": "ts_mean(where((volume > ts_mean(volume, 60)), (returns > index_ret), 0.5), 120)", "mechanism": "Frequency of beating the index on above-normal-volume days (neutral 0.5 otherwise); stocks that win when they trade heavily attract informed buying and should continue."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N29", "second_parent": "N16",
+      "hypothesis": "Long-horizon strength persists when traded value follows benchmark-index moves and when that synchronisation is rising, which indicates institutional index-related flows rather than speculative stock-specific attention.",
+      "reason": "Previous attempts used the pool's abs return with volume; using index_ret with dollar_volume, a change in sync, and a multiplicative interaction gives different structures that may avoid the 2021 break.",
+      "factors": [
+        {"name": "VWAP_YEAR_RANK_IDX_SYNC60", "expression": "(rank(ts_rank(vwap, 250)) + rank(ts_corr(dollar_volume, abs(index_ret), 60)))", "mechanism": "Year-scale VWAP rank plus the rank of how closely traded value tracks index moves; strong stocks traded by index-linked money should keep outperforming."},
+        {"name": "IDIO_MOM_SYNC_RISE", "expression": "(rank(delay(ts_sum((returns - mkt_ret), 100), 20)) + rank((ts_corr(volume, abs(mkt_ret), 20) - ts_corr(volume, abs(mkt_ret), 120))))", "mechanism": "Intermediate idiosyncratic momentum plus a recent rise in volume-market synchronisation; winners whose trading is becoming market-driven rather than news-driven should continue."},
+        {"name": "YEAR_RANK_X_DV_SYNC", "expression": "(rank(ts_rank(close, 250)) * rank(ts_corr(dollar_volume, abs(mkt_ret), 120)))", "mechanism": "Interaction of year-scale price rank and traded-value sync, so only stocks high in both rank at the top; strength backed by market-wide rather than idiosyncratic attention should persist."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N30",
+      "hypothesis": "Intermediate idiosyncratic momentum persists when it was built on ordinary-volume days without traded-value spikes, i.e. gradual institutional accumulation rather than event-driven jumps.",
+      "reason": "Combines N59's skip-month idiosyncratic and VWAP momentum with N30's absence of volume shocks, using dollar_volume and quiet-day conditioning instead of the saturated close-vwap pressure.",
+      "factors": [
+        {"name": "IDIO_MOM_NO_DV_SPIKE", "expression": "(rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - rank(ts_sum((dollar_volume > (2 * ts_mean(dollar_volume, 120))), 120)))", "mechanism": "Skip-month idiosyncratic momentum minus the count of traded-value spikes; winners without event spikes reflect gradual accumulation and should keep outperforming."},
+        {"name": "VWAP_MOM_STEADY_VALUE60", "expression": "(rank((delay(vwap, 20) / delay(vwap, 120))) - rank((ts_std(dollar_volume, 60) / (ts_mean(dollar_volume, 60) + 1))))", "mechanism": "Skip-month VWAP momentum minus the variability of traded value; steady-volume uptrends are less likely to reverse, so top names should outperform."},
+        {"name": "QUIET_DAY_IDIO_DRIFT100", "expression": "delay(ts_sum(where((volume < ts_mean(volume, 60)), (returns - mkt_ret), 0), 100), 20)", "mechanism": "Relative return earned only on below-normal-volume days over 100 days, skipping the last month; drift on quiet days is underreacted information and should continue."}
+      ]
+    }
+  ]
+}
