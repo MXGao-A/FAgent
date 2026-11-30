@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N191", "note": "Limit-down count was a repeat; limit-down rescue and two-way limit trading have stable IC (0.02-0.04) but zero residual and sparse long sides (nan). Limit-down events are absorbed by volatility and LIMITUP_COUNT."},
+    {"node": "N192", "note": "Listing age is weak (0.014) and young-stock drift and DV surge flip sign; lifecycle age carries no stable signal in CSI 1000."},
+    {"node": "N193", "note": "Overnight rank mean is redundant (negative residual), overnight rank std is short-only and the overnight-intraday tug is weak; overnight clientele measures add nothing."},
+    {"node": "N194", "note": "VWAP-open drift is redundant; VWAP-high rejection and VWAP-low support have strong IC (0.02-0.05) but are short-only. VWAP placement in the range flags losers only."},
+    {"node": "N195", "note": "Information discreteness is short-only or flips and smooth excess drift flips in 2020; the way excess returns accumulate is not stably priced."},
+    {"node": "N196", "note": "Broken limit-up touches, seal rate and touch give-back have stable IC (0.014-0.05) but residual near zero; limit-touch events are absorbed by LIMITUP_COUNT and candle features."},
+    {"node": "N197", "note": "Capital-gains overhang and cost-basis shift flip in 2020; VWAP cost-basis anchoring is regime-dependent."},
+    {"node": "N198", "note": "Quiet-minus-all correlation residual flips in 2020; instability and floor of quiet-day index correlation flip sign; the accepted QUIET_DAY_INDEX_CORR120 already captures this."},
+    {"node": "N199", "note": "Idio-vol rank instability flips in 2021, index-corr rank instability is weak and the index-corr floor is redundant with CORR_INDEX120; rank stability of risk measures adds nothing."},
+    {"node": "N200", "note": "Monthly max instability, monthly upper-rank-quantile instability and worst monthly median rank all have IC 0.02-0.04 but residual flips; monthly distribution-shape stability is absorbed by existing rank factors."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Serial correlation of a stock's own daily and weekly returns measures how slowly information is incorporated: stocks with negative autocorrelation are dominated by liquidity-providing overreaction while positively autocorrelated stocks trend.",
+      "reason": "Return autocorrelation at the daily and weekly lag is a price-efficiency property not represented by level momentum or volatility features in Alpha158.",
+      "factors": [
+        {"name": "RET_AUTOCORR120", "expression": "ts_corr(returns, delay(returns, 1), 120)", "mechanism": "Ranks stocks by first-order autocorrelation of daily returns over half a year; stocks whose moves persist incorporate news slowly and the top-ranked continue their drift over the next week."},
+        {"name": "RANK_AUTOCORR120", "expression": "ts_corr(rank(returns), delay(rank(returns), 1), 120)", "mechanism": "Uses cross-sectional return ranks so the persistence measure is market-neutral; stocks whose relative strength carries over day to day are under-reacting and keep winning."},
+        {"name": "WEEKLY_AUTOCORR120", "expression": "ts_corr(ts_sum(returns, 5), delay(ts_sum(returns, 5), 5), 120)", "mechanism": "Correlation between consecutive non-overlapping weekly returns captures weekly-horizon persistence matching the 5-day holding period; positively autocorrelated stocks extend their weekly moves."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Discrete intraday events, opening at the day's high (sold from the open) or at the day's low (bought from the open) and closing at the high without a limit, reveal persistent order-flow direction of informed traders.",
+      "reason": "Frequencies of boundary events are flag-type information that continuous candle ratios in Alpha158 do not encode.",
+      "factors": [
+        {"name": "OPEN_AT_LOW_NET60", "expression": "ts_mean((high > open) - (open > low), 60)", "mechanism": "Frequency of days opening at the low minus days opening at the high over a quarter; stocks repeatedly bought from the open have persistent buy-side demand and outperform."},
+        {"name": "CLOSE_AT_HIGH_FREE60", "expression": "ts_mean((1 - (high > close)) - limit_up, 60)", "mechanism": "Counts days that closed exactly at the high without being limit-locked, a sign of late-session accumulation that is not speculative limit chasing; high-frequency stocks keep rising."},
+        {"name": "OPEN_HIGH_RANK120_NEG", "expression": "-(ts_mean(rank(1 - (high > open)), 120))", "mechanism": "Cross-sectional rank of open-at-high days averaged over half a year; stocks that are rarely sold off from the open lack distribution pressure and are favoured in the long book."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Coskewness with the market is priced: stocks that do relatively better when the market makes large moves in either direction provide crash insurance and are bid up, while stocks that lose relative ground on big market days carry a premium.",
+      "reason": "Exposure to squared or absolute market moves is a nonlinear market-relative behaviour orthogonal to linear beta and the linear price-volume features.",
+      "factors": [
+        {"name": "COSKEW_MKT120_NEG", "expression": "-(ts_corr(returns, mkt_ret * mkt_ret, 120))", "mechanism": "Negative coskewness with the equal-weighted market; stocks that fall when the market has large moves must offer higher expected returns, so the top-ranked outperform."},
+        {"name": "BIGMOVE_EXCESS_CORR120", "expression": "ts_corr(returns - mkt_ret, abs(index_ret), 120)", "mechanism": "Correlation of excess returns with the size of benchmark moves; stocks that gain relative ground on volatile index days attract defensive demand that persists over the week."},
+        {"name": "COSKEW_INDEX_RANK120", "expression": "ts_corr(rank(returns), index_ret * index_ret, 120)", "mechanism": "Relationship between the stock's cross-sectional rank and squared index returns; ranks stocks by their relative standing on turbulent days, with the sign chosen by validation."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price impact per unit of traded value (Amihud illiquidity), its recent change and its asymmetry between down and up days measure liquidity risk and selling pressure that turnover levels alone do not show.",
+      "reason": "Illiquidity combines return magnitude with traded value; a rising impact or a down-side impact asymmetry signals forced selling into thin books, which reverses.",
+      "factors": [
+        {"name": "AMIHUD_RANK120", "expression": "ts_mean(rank(abs(returns) / (dollar_volume + 1)), 120)", "mechanism": "Average cross-sectional rank of daily price impact; illiquid stocks earn a liquidity premium, so the top-ranked outperform."},
+        {"name": "AMIHUD_SHIFT20_120_NEG", "expression": "-(log((ts_mean(abs(returns) / (dollar_volume + 1), 20) + 1e-15) / (ts_mean(abs(returns) / (dollar_volume + 1), 120) + 1e-15)))", "mechanism": "Recent price impact relative to its half-year norm; stocks whose liquidity has improved are entering a supportive flow regime and outperform those whose books are thinning."},
+        {"name": "DOWN_UP_IMPACT60", "expression": "ts_sum(where(returns < 0, -returns, 0) / (dollar_volume + 1), 60) / (ts_sum(where(returns > 0, returns, 0) / (dollar_volume + 1), 60) + 1e-12)", "mechanism": "Ratio of down-day to up-day price impact; stocks that fell easily on little volume suffered liquidity-driven selling that later reverses, so high values are winners."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of how close-to-close returns load on the market, the co-movement of overnight gaps and of late-session pressure (close relative to VWAP) with the benchmark shows whether a stock's systematic exposure comes from institutional overnight repricing or from retail intraday herding.",
+      "reason": "Session-specific market exposure uses open and vwap fields at a different time scale than daily beta, so it should not correlate with IDIO_VOL60 or CORR_INDEX120.",
+      "factors": [
+        {"name": "OVERNIGHT_INDEX_CORR120", "expression": "ts_corr(log(open) - log(delay(close, 1)), index_ret, 120)", "mechanism": "Correlation of overnight gaps with same-day index returns; stocks repriced with the market overnight are followed by informed institutions and their pricing is efficient and rewarded."},
+        {"name": "CLOSE_PRESSURE_INDEX_CORR120_NEG", "expression": "-(ts_corr((close / vwap) - 1, index_ret, 120))", "mechanism": "Stocks whose end-of-day pressure is driven by index moves are herd-traded and overpriced; low correlation names are favoured."},
+        {"name": "CLOSE_PRESSURE_BREADTH_CORR60_NEG", "expression": "-(ts_corr((close / vwap) - 1, mkt_breadth, 60))", "mechanism": "Sensitivity of late-session pressure to market breadth over a quarter; stocks that close strong only when the whole pool rises carry sentiment premia that unwind, so insensitive stocks win."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of discrete volume spikes, the persistence of trading activity (volume autocorrelation) and how strongly volume reacts to the prior day's move distinguish steady institutional participation from news-chasing retail attention.",
+      "reason": "Volume persistence and lagged volume response are dynamic properties of the volume series that volume ratios and spike counts do not capture.",
+      "factors": [
+        {"name": "VOL_AUTOCORR120", "expression": "ts_corr(log(volume + 1), delay(log(volume + 1), 1), 120)", "mechanism": "Day-to-day persistence of log volume; persistent volume reflects steady institutional order splitting whose price impact continues, so the sign is chosen by validation and the top names should drift up."},
+        {"name": "DV_RANK_PERSIST5_120", "expression": "ts_corr(rank(dollar_volume), delay(rank(dollar_volume), 5), 120)", "mechanism": "Week-over-week persistence of the cross-sectional liquidity rank; stocks with an unstable attention rank are trend-chased and overpriced while those with steady participation outperform."},
+        {"name": "VOL_CHASE120_NEG", "expression": "-(ts_corr(log(volume + 1), delay(abs(returns), 1), 120))", "mechanism": "How much volume chases yesterday's absolute move; stocks with strong move-chasing volume attract attention-driven retail buying that reverses, so low-chasing stocks win."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of long-run cumulative reversal, annual seasonality matters: returns and trading activity recur at the same calendar point one year later because earnings announcements, dividends and index reviews are periodic.",
+      "reason": "Return seasonality (Heston-Sadka) uses a one-year lag window that no Alpha158 feature or library factor references.",
+      "factors": [
+        {"name": "SEASONAL_RET_LAG240", "expression": "ts_sum(delay(returns - mkt_ret, 240), 10)", "mechanism": "Excess return over the 10 days starting one year before the coming holding period; stocks that did well at the same point last year tend to repeat because the same periodic events recur."},
+        {"name": "SEASONAL_RANK_LAG235", "expression": "delay(ts_mean(rank(returns), 15), 235)", "mechanism": "Mean cross-sectional return rank in the window one year ago aligned with the next week; a market-neutral version of seasonal persistence, top-ranked stocks repeat their seasonal strength."},
+        {"name": "SEASONAL_DV_LAG240", "expression": "delay(ts_mean(dollar_volume, 10), 240) / (ts_mean(dollar_volume, 60) + 1)", "mechanism": "Traded value at the same point last year relative to the current norm; anticipates a recurring attention event, with the sign chosen by validation so the long side holds stocks entering their favourable seasonal window."}
+      ]},
+    {"op": "crossover", "parent": "N107", "second_parent": "N169",
+      "hypothesis": "The shape of a stock's cross-sectional rank distribution (its skew and the gap between mean and median rank) and the stability of its monthly rank floor together identify stocks that win steadily rather than through rare lottery days.",
+      "reason": "Rank-based shape measures are robust to market-wide moves and target the asymmetry of returns, which rank mean and std factors already in the library do not describe.",
+      "factors": [
+        {"name": "RANK_SKEW120_NEG", "expression": "-(ts_skew(rank(returns), 120))", "mechanism": "Negative skew of the daily rank distribution; stocks whose good relative days are frequent and bad days rare are not lottery-like, avoid overpricing and outperform."},
+        {"name": "RANK_MEAN_MEDIAN_GAP250_NEG", "expression": "-(ts_mean(rank(returns), 250) - ts_median(rank(returns), 250))", "mechanism": "Annual mean rank minus median rank measures how much relative performance depends on a few outlier days; low values identify typical-day winners."},
+        {"name": "MONTHLY_RANK_FLOOR_INSTAB120_NEG", "expression": "-(ts_std(ts_quantile(rank(returns), 20, 0.1), 120))", "mechanism": "Stability of each month's worst-day rank; stocks whose bad days are consistently mild have dependable demand and outperform."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N169",
+      "hypothesis": "Rank behaviour measured relative to volume events, the stability of the return rank on quiet days and the relative strength shown in the day after an extreme volume event, separates informed accumulation from attention noise.",
+      "reason": "Quiet-day rank conditioning worked; a median baseline and a post-event window avoid the over-used mean-volume conditions and target different days.",
+      "factors": [
+        {"name": "QUIET_RANK_INSTAB120_NEG", "expression": "-(ts_std(where(volume < ts_median(volume, 60), rank(returns), 0.5), 120))", "mechanism": "Dispersion of the return rank on below-median-volume days; stocks that move steadily without attention are held by patient investors and outperform."},
+        {"name": "QUIET_RANK_FLOOR120", "expression": "ts_quantile(where(volume < ts_median(volume, 60), rank(returns), 0.5), 120, 0.1)", "mechanism": "Lower tail of the quiet-day return rank; stocks that rarely fall hard on quiet days face no hidden selling and are winners."},
+        {"name": "POST_SURGE_RANK120", "expression": "ts_sum(delay(volume > (3 * ts_median(volume, 60)), 1) * rank(returns), 120) / (ts_sum(delay(volume > (3 * ts_median(volume, 60)), 1), 120) + 1)", "mechanism": "Average return rank on the day after volume surges; stocks that hold their gains after attention shocks reflect information rather than noise and keep drifting up."}
+      ]},
+    {"op": "crossover", "parent": "N169", "second_parent": "N35",
+      "hypothesis": "Stocks with a stable monthly rank and a stable market exposure are dependable: combining rank stability with beta stability, and the co-movement of monthly relative strength with the index, identifies quality winners.",
+      "reason": "Beta instability and timing of relative strength are second-order market-relative properties; combining them with rank stability targets information that neither single-ingredient factor carried.",
+      "factors": [
+        {"name": "BETA_INSTAB120_NEG", "expression": "-(ts_std(ts_cov(returns, index_ret, 20) / ((ts_std(index_ret, 20) * ts_std(index_ret, 20)) + 1e-12), 120))", "mechanism": "Instability of the monthly index beta over half a year; stocks with predictable market exposure are preferred by institutions and outperform."},
+        {"name": "STABLE_RANK_AND_INDEXCORR", "expression": "rank(-(ts_std(ts_mean(rank(returns), 20), 120))) + rank(ts_corr(returns, index_ret, 250))", "mechanism": "Sum of monthly rank stability and annual index co-movement ranks; names that are both steady and benchmark-like are the dependable winners both ingredients point to."},
+        {"name": "MONTHLY_RANK_INDEX_TIMING120", "expression": "ts_corr(ts_mean(rank(returns), 20), ts_sum(index_ret, 20), 120)", "mechanism": "Whether a stock's monthly relative strength rises in index rallies; the sign is set by validation so the long side holds stocks whose relative strength is independent of market direction or pro-cyclical in the favoured way."}
+      ]}
+  ]
+}
