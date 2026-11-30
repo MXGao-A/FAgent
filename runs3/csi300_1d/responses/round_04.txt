@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago and distance to the 250-day high: positive residual in Y2/Y5, negative in Y1 (post-2015-crash rebound year); stronger after falling markets",
+      "mechanism": "Intermediate-horizon momentum comes from slow diffusion of news through institutional portfolios, but after a long bear market the losers are high-beta names that rebound hardest when risk appetite returns (momentum crash). The sign of the momentum premium therefore depends on the long-run market state and on market volatility.",
+      "direction": "Past relative winners in calm or long-run rising markets; past losers after a long-run market decline or in high market volatility",
+      "factors": [
+        {"name": "MOM_LONGRUN_STATE", "expression": "where((ts_sum(mkt_ret, 250) > 0), rank(ts_sum(delay((returns - mkt_ret), 20), 100)), (1 - rank(ts_sum(delay((returns - mkt_ret), 20), 100))))", "how": "Flips the sign of 120-to-20-day relative momentum according to the 1-year market return."},
+        {"name": "MOM_CALM_MARKET", "expression": "(rank(ts_sum(delay((returns - mkt_ret), 20), 100)) * (ts_std(mkt_ret, 60) < ts_std(mkt_ret, 250)))", "how": "Keeps intermediate momentum only when market volatility is below its 1-year level, where crashes are unlikely."},
+        {"name": "HIGH52_LONGRUN_STATE", "expression": "(rank((close / ts_max(high, 252))) * sign(ts_sum(mkt_ret, 120)))", "how": "Tests whether the 52-week-high anchor effect reverses sign after a half-year market decline."}
+      ]},
+    {"id": "H2", "addresses": "rising-market column: daily range -0.019, volatility -0.014, relative volatility -0.017, limit-up closes -0.015; model IC lower after rising markets",
+      "mechanism": "In rallies retail inflows concentrate in names whose trading activity suddenly jumps, because attention follows turnover rankings and trending lists. These attention spikes overshoot and reverse once new money slows, while in falling markets the same turnover spikes are forced selling.",
+      "direction": "Stocks without a recent turnover surge, especially after market rallies",
+      "factors": [
+        {"name": "TURNOVER_SURGE_HOTMKT", "expression": "(-(rank((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 120)))) * ts_mean(mkt_breadth, 5))", "how": "Penalizes short-term traded-value surges in proportion to recent market breadth."},
+        {"name": "PEAK_TURNOVER_RALLY", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(rank((ts_max(dollar_volume, 10) / ts_mean(dollar_volume, 120)))), 0.5)", "how": "Ranks the peak single-day attention spike only when the market has risen over two weeks."},
+        {"name": "CHASED_WINNER_RALLY", "expression": "(-((rank((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 250))) * rank(ts_sum((returns - mkt_ret), 10)))) * (ts_sum(mkt_ret, 20) > 0))", "how": "Targets relative winners whose rise was accompanied by heavy turnover during a market rally."}
+      ]},
+    {"id": "H3", "addresses": "new",
+      "mechanism": "Holders distributing large positions (lock-up holders, insiders, institutions exiting) sell into intraday strength, leaving repeated upper shadows, while state-backed or value buyers support dips and leave lower shadows. Alpha158 only sees the current day's candle, so persistent multi-week supply or support at intraday extremes is missed and its price pressure continues.",
+      "direction": "Stocks with persistent lower shadows (support) rather than upper shadows (distribution)",
+      "factors": [
+        {"name": "UPPER_SHADOW_20", "expression": "-(ts_mean(((high - max(open, close)) / close), 20))", "how": "Average upper shadow over a month measures persistent selling into rallies."},
+        {"name": "SHADOW_BALANCE_20", "expression": "ts_mean((((min(open, close) - low) - (high - max(open, close))) / close), 20)", "how": "Net dip support minus rally supply over 20 days."},
+        {"name": "HEAVY_REJECTION_DAYS", "expression": "-(ts_sum((((high - max(open, close)) > (2 * abs((close - open)))) * (volume > ts_mean(volume, 20))), 40))", "how": "Counts high-volume shooting-star days where a long upper shadow dominates the body."}
+      ]},
+    {"id": "H4", "addresses": "new",
+      "mechanism": "Firm-specific information events recur at the same time each year (annual and interim reports, dividend announcements, shareholder meetings, seasonal demand), and investors do not anticipate the recurring direction of the reaction. A stock's relative return in the same calendar window one year earlier therefore predicts its relative return now (return seasonality).",
+      "direction": "Stocks that outperformed the pool in the same calendar weeks one year ago",
+      "factors": [
+        {"name": "SEASONAL_REL_10", "expression": "delay(ts_mean((returns - mkt_ret), 10), 242)", "how": "Relative return in the two weeks around the same date one year ago."},
+        {"name": "SEASONAL_REL_20", "expression": "delay(ts_sum((returns - mkt_ret), 20), 231)", "how": "Relative return over the month starting one year ago, i.e. the year-ago analogue of the coming weeks."},
+        {"name": "SEASONAL_EVENT_REL", "expression": "(delay(ts_mean((returns - mkt_ret), 10), 242) * (delay(ts_mean(volume, 10), 242) > ts_mean(volume, 250)))", "how": "Keeps the seasonal signal only when the year-ago window had above-normal volume, marking an actual information event."}
+      ]},
+    {"id": "H5", "addresses": "size proxy (traded value) residual changing sign by year; liquidity buckets",
+      "mechanism": "When a stock's price impact per unit traded rises, institutions that need liquidity reduce holdings and avoid adding, so the stock drifts down relative to peers; improving liquidity attracts benchmark and ETF flows. Alpha158 contains volume levels but not price impact (Amihud illiquidity) or its change.",
+      "direction": "Stocks whose price impact is falling relative to their own history",
+      "factors": [
+        {"name": "AMIHUD_SHOCK", "expression": "-(log((ts_mean((abs(returns) / dollar_volume), 20) / ts_mean((abs(returns) / dollar_volume), 250))))", "how": "Change of one-month Amihud illiquidity relative to its one-year level."},
+        {"name": "AMIHUD_ZSCORE", "expression": "-(ts_mean(ts_zscore((abs(returns) / dollar_volume), 120), 10))", "how": "Smoothed time-series z-score of daily price impact."},
+        {"name": "ILLIQ_DOWNMKT", "expression": "(-(rank(ts_mean((abs(returns) / dollar_volume), 60))) * (ts_mean(mkt_breadth, 10) < 0.5))", "how": "Tests whether illiquid members are sold off more in weak markets when liquidity demand peaks."}
+      ]},
+    {"id": "H6", "addresses": "distance to the 250-day high (positive in Y2/Y5, in low-volatility and rising-market buckets)",
+      "mechanism": "Investors judge trends by the order of recent extremes: a stock whose one-year low lies far in the past and whose high is recent is in an established uptrend that institutions keep adding to, while the reverse pattern marks a broken stock that holders keep selling on rallies. The long-horizon position of the price within its yearly range is beyond Alpha158's 60-day windows.",
+      "direction": "Stocks whose one-year high is more recent than their one-year low and that sit high in their yearly range",
+      "factors": [
+        {"name": "HIGH_LOW_ORDER", "expression": "(ts_argmax(close, 252) - ts_argmin(close, 252))", "how": "Difference in timing between the one-year high and low gives the direction of the yearly trend structure."},
+        {"name": "LONG_VS_SHORT_POSITION", "expression": "(rank(ts_rank(close, 252)) - rank(ts_rank(close, 20)))", "how": "Yearly range position net of short-term position isolates the long trend from recent swings."},
+        {"name": "NEAR_OLD_HIGH", "expression": "(ts_argmax(high, 120) * ((close / ts_max(high, 120)) > 0.9))", "how": "Consolidation just below an older high, where anchoring delays the breakout."}
+      ]},
+    {"id": "H7", "addresses": "new",
+      "mechanism": "Retail demand concentrates at the open after overnight news, gapping prices up; when informed holders sell into that demand and the gap fades intraday, the failed breakout signals that the news was overpriced and the stock continues to lag. Gaps down that are bought back intraday signal informed support.",
+      "direction": "Stocks with gap-downs recovered intraday; against stocks with gap-ups that faded",
+      "factors": [
+        {"name": "FAILED_GAP_UP", "expression": "-(ts_sum((((open / delay(close, 1)) > 1.02) * (close < open)), 20))", "how": "Counts gap-ups above 2% that closed below the open."},
+        {"name": "GAP_REVERSAL_NET", "expression": "(ts_sum((((open / delay(close, 1)) < 0.98) * (close > open)), 20) - ts_sum((((open / delay(close, 1)) > 1.02) * (close < open)), 20))", "how": "Net count of bought-back gap-downs minus faded gap-ups."},
+        {"name": "GAP_CONTINUATION_CORR", "expression": "ts_corr((open / delay(close, 1)), (close / open), 40)", "how": "Whether intraday trading confirms or reverses overnight gaps over two months."}
+      ]},
+    {"id": "H8", "addresses": "volatility relative to the pool (Y1 -0.034, rising markets -0.017) beyond level volatility",
+      "mechanism": "Stocks whose volatility comes in bursts (episodic news, speculative themes) look like lottery tickets to retail traders, who overpay for the chance of another burst; stable-volatility stocks are institutional holdings priced closer to fair value. The instability of volatility is distinct from its level, which the model already has.",
+      "direction": "Stocks with stable day-to-day trading ranges",
+      "factors": [
+        {"name": "RANGE_VOL_OF_VOL", "expression": "-((ts_std(log((high / low)), 60) / ts_mean(log((high / low)), 60)))", "how": "Coefficient of variation of the daily range over 60 days."},
+        {"name": "VOL_REGIME_SHIFT", "expression": "-(abs(log((ts_std(returns, 10) / ts_std(returns, 120)))))", "how": "Absolute deviation of short-term from long-term volatility, in either direction."},
+        {"name": "VOV_HOTMKT", "expression": "(-(rank(ts_std(ts_std(returns, 5), 60))) * ema(mkt_breadth, 10))", "how": "Volatility of rolling weekly volatility, penalized more in strong markets."}
+      ]},
+    {"id": "H9", "addresses": "new (extends the intraday-price mechanism, but to the morning session)",
+      "mechanism": "Institutions execute large orders with VWAP or TWAP algorithms over many days; a buy program lifts the day's average price above the open day after day, and the execution keeps going, so the price pressure persists. Unlike late-day 'tail pushing' (close above vwap, which reverses), whole-session accumulation reflects informed, persistent demand.",
+      "direction": "Stocks whose average traded price persistently exceeds the open, but without closes pushed above vwap",
+      "factors": [
+        {"name": "VWAP_OVER_OPEN_10", "expression": "ts_mean(log((vwap / open)), 10)", "how": "Average session buying pressure relative to the open over two weeks."},
+        {"name": "SESSION_VS_TAIL", "expression": "(ts_mean(log((vwap / open)), 20) - ts_mean(log((close / vwap)), 20))", "how": "Session accumulation net of late-day close pushing."},
+        {"name": "ALGO_ACCUM_DAYS", "expression": "ts_sum(((vwap > (open * 1.01)) * (close < vwap)), 20)", "how": "Counts days with buying through the session that did not end with a pushed close."}
+      ]},
+    {"id": "H10", "addresses": "rising-market column (limit-up -0.015, range -0.019) and high-volatility bucket; extends lottery mechanism to skewness",
+      "mechanism": "In hot markets retail traders pay a premium for positively skewed payoffs, which goes beyond a single maximum return; the overpricing of right-skewed stocks unwinds when attention moves on. In weak markets lottery demand dries up, so the effect concentrates after rallies.",
+      "direction": "Stocks with negative or low return skewness, especially after market rallies",
+      "factors": [
+        {"name": "SKEW_HOTMKT", "expression": "(-(ts_skew(returns, 60)) * ema(mkt_breadth, 10))", "how": "Penalizes 60-day return skewness in proportion to recent market breadth."},
+        {"name": "REL_SKEW_RALLY", "expression": "where((ts_sum(mkt_ret, 20) > 0), -(rank(ts_skew((returns - mkt_ret), 120))), 0.5)", "how": "Ranks long-window relative-return skewness only after a monthly market rise."},
+        {"name": "TAIL_ASYMMETRY", "expression": "-(rank((ts_quantile((returns - mkt_ret), 60, 0.95) + ts_quantile((returns - mkt_ret), 60, 0.05))))", "how": "Asymmetry between upper and lower tails of relative returns, robust to single outliers."}
+      ]}
+  ]
+}
