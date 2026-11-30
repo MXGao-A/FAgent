@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N131", "note": "Flat-day share and flat-day volume share have stable IC (0.018-0.039) but negative or zero long side every year, and the 20/250 flat-day shift flips in 2020; price discreteness only identifies losers to avoid."},
+    {"node": "N132", "note": "Annual VWAP cost-basis gap and cost-basis migration flip sign (2020 opposite to 2019/2021), and the interaction was too deep; capital-gains-overhang anchoring is not stable in CSI 1000."},
+    {"node": "N133", "note": "Return-range correlation and up-day range share have IC in 2019 and 2021 only and zero residual; the direction-range relation is absorbed by Alpha158 volatility and price-volume correlations."},
+    {"node": "N134", "note": "Annual win rate and sign-consistency of past returns flip sign; the 20/250 win-rate shift has IC but is short-only. How a return was earned adds no long-side signal."},
+    {"node": "N135", "note": "Liquidity-market correlation and down-market DV share flip in 2021; down-market relative volume was a repeat of a strong earlier test. Liquidity beta is unstable as a new factor."},
+    {"node": "N136", "note": "Failed breakdowns, failed breakouts and their net count all flip sign (work only in 2021); 20-day level tests carry no stable signal."},
+    {"node": "N137", "note": "Volatility-scaled price-shock drift is short-only, quiet positive shocks are redundant, and shock recency used an over-used sub-formula; discrete price shocks are absorbed by existing spike and tail factors."},
+    {"node": "N138", "note": "Loser dry-up and dry-up x long reversal flip; loser spike age is redundant with LOSER_VOLUME_REVIVAL (identical long side). Conditioning losers on volume exhaustion is used up."},
+    {"node": "N139", "note": "Loser volatility calm is short-only in 2019-2020, and up/down-market excess return decompositions flip; risk stabilisation of losers adds nothing."},
+    {"node": "N140", "note": "Annual high rank quantile has stable IC (0.034-0.038) but no long side, lower excess tail is redundant, and the correlation x tail product was a structural copy; the annual tail theme is exhausted."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Returns earned overnight (close to next open) and returns earned during the trading session come from different investor clienteles; persistent overnight gains reflect retail attention buying at the open and reverse, while intraday gains reflect informed trading.",
+      "reason": "Overnight-intraday decomposition (tug of war) is documented in China A-shares and the overnight leg is not represented in Alpha158 at the quarter scale.",
+      "factors": [
+        {"name": "OVERNIGHT_MEAN60_NEG", "expression": "-(ts_mean(((open * (1 + returns)) / close), 60))", "mechanism": "open*(1+returns)/close is the overnight gross return; stocks with the weakest quarterly overnight drift have the least retail opening-auction overpricing and should outperform."},
+        {"name": "OVERNIGHT_INTRADAY_CORR120", "expression": "ts_corr(((open * (1 + returns)) / close), (close / open), 120)", "mechanism": "A strongly negative correlation marks a tug of war where intraday traders keep reversing opening moves; ranking on the correlation tests whether consistent overnight-intraday agreement signals informed accumulation that persists."},
+        {"name": "INTRADAY_MINUS_OVERNIGHT60", "expression": "(ts_mean(log((close / open)), 60) - ts_mean(log(((open * (1 + returns)) / close)), 60))", "mechanism": "Stocks whose quarterly gains come from the session rather than the gap are driven by informed daytime flow, so the top-ranked should keep outperforming over the next week."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Failed limit-up attempts (the high reaches the price limit but the close falls back) and limit-down events are discrete lottery and panic events specific to the Chinese price-limit regime whose aftermath is mispriced.",
+      "reason": "Limit-board dynamics are a China-specific microstructure absent from Alpha158; only completed limit-up counts are in the library.",
+      "factors": [
+        {"name": "FAILED_LIMITUP120_NEG", "expression": "-(ts_sum((((high * (1 + returns)) / close) > 1.095) * (limit_up < 0.5), 120))", "mechanism": "Counts days whose intraday high reached about +9.5% from the prior close but did not close at the limit; stocks with few broken limit boards have less speculative supply overhang and should outperform."},
+        {"name": "LIMITDOWN_COUNT120", "expression": "ts_sum(limit_down, 120)", "mechanism": "Limit-down closes force sellers to queue and prices to overshoot; ranking by the half-year count tests whether panic-hit stocks recover over the next week."},
+        {"name": "POST_LIMITUP_EXRET250", "expression": "ts_sum(where((delay(limit_up, 1) > 0.5), (returns - mkt_ret), 0), 250)", "mechanism": "Sums excess returns on the day after each limit-up close; stocks whose limit-ups were followed by continuation rather than fade attract persistent demand and should rank top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The opening auction price relative to the day's VWAP measures how much overnight order imbalance is paid for at the open; stocks that persistently open above where they trade are bid up by uninformed auction demand and underperform.",
+      "reason": "Open-vs-VWAP is a distinct intraday location (the library has close-vs-VWAP only) and captures auction-specific pressure.",
+      "factors": [
+        {"name": "OPEN_VWAP_PREMIUM60_NEG", "expression": "-(ts_mean(((open - vwap) / vwap), 60))", "mechanism": "Stocks that open at a discount to their average traded price on a quarterly basis are accumulated during the session, so the top-ranked should outperform."},
+        {"name": "OPEN_VWAP_VOL_CORR120", "expression": "ts_corr((open / vwap), (volume / (ts_mean(volume, 20) + 1)), 120)", "mechanism": "A positive correlation means high-attention days start with auction overpricing; ranking tests whether stocks whose busy days open cheap carry informed buying."},
+        {"name": "OPEN_VWAP_STD60_NEG", "expression": "-(ts_std((open / vwap), 60))", "mechanism": "A stable open-to-VWAP relation means orderly price discovery at the auction; such stocks carry less overnight noise risk premium decay and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trading interruptions and listing seasoning carry information: stocks recently resumed from suspension have pent-up price discovery, and young listings in the index still carry IPO overvaluation.",
+      "reason": "Suspension and age fields are unused by the library and by Alpha158.",
+      "factors": [
+        {"name": "SUSPENDED_DAYS250", "expression": "ts_sum(suspended, 250)", "mechanism": "Counts suspended days over the year; ranking tests whether stocks with past trading halts (restructurings) continue to drift after resumption."},
+        {"name": "LOG_AGE", "expression": "log((age + 1))", "mechanism": "Seasoned listings have lost the IPO overvaluation premium and should outperform younger index members."},
+        {"name": "YOUNG_HIGH_ATTENTION_NEG", "expression": "-((rank(-(age)) * rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1)))))", "mechanism": "Young listings with rising turnover are the most speculative; the negated product puts seasoned, quiet stocks at the top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of linear beta and residual risk, investors price nonlinear market exposure: stocks that do well when the market moves violently (coskewness) and whose overnight gaps track the market are hedges and earn lower future returns, while their opposites are underpriced.",
+      "reason": "Coskewness and overnight comovement use market volatility and the open price, different from the daily linear beta used by the parent.",
+      "factors": [
+        {"name": "COSKEW_EXRET120_NEG", "expression": "-(ts_corr((returns - mkt_ret), abs(mkt_ret), 120))", "mechanism": "Stocks whose excess return falls on large market-move days carry crash risk and earn a premium, so the negated correlation ranks them top."},
+        {"name": "OVERNIGHT_MKT_CORR60", "expression": "ts_corr(((open * (1 + returns)) / close), mkt_ret, 60)", "mechanism": "Stocks whose overnight gaps move with the pool are priced by systematic information rather than stock-specific retail news, so they should outperform."},
+        {"name": "CLOSE_PRESSURE_STD60_NEG", "expression": "-(ts_std(log((close / vwap)), 60))", "mechanism": "Low variability of the close relative to VWAP marks absence of end-of-day manipulation and idiosyncratic pressure, so such stocks should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume spikes, the timing of attention within the trading day matters: when abnormal trading concentrates in the closing price (close far from VWAP on high-volume days) it reflects institutional end-of-day flow, while concentration at the open reflects retail.",
+      "reason": "Combines the volume-event idea with intraday price location instead of returns, a field combination not used by the parent.",
+      "factors": [
+        {"name": "HIGHVOL_CLOSE_VWAP60", "expression": "ts_mean(where((volume > (1.5 * ts_mean(volume, 20))), ((close - vwap) / vwap), 0), 60)", "mechanism": "On high-volume days a close above VWAP means buying intensified into the close; ranking tests whether such late-session demand on attention days is informed."},
+        {"name": "HIGHVOL_OPEN_VWAP60_NEG", "expression": "-(ts_mean(where((volume > (1.5 * ts_mean(volume, 20))), ((open - vwap) / vwap), 0), 60))", "mechanism": "High-volume days that open above VWAP are retail auction chases that fade; the negated mean ranks stocks without such chases top."},
+        {"name": "LOWVOL_RANGE_SHARE60", "expression": "(ts_sum(where((volume < ts_mean(volume, 20)), (high - low), 0), 60) / (ts_sum((high - low), 60) + 1e-06))", "mechanism": "A large share of price range on quiet days means prices move without attention (illiquid repricing); ranking tests whether such quiet repricing continues."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative annual return, the intermediate-horizon return from one to six months ago carries delayed information diffusion, best measured robustly through cross-sectional ranks rather than prices.",
+      "reason": "Uses a different time scale (60-120 days lagged) and rank-averaging, which Alpha158 (max 60 days, raw prices) does not contain.",
+      "factors": [
+        {"name": "LAGGED_MOMENTUM_60_120", "expression": "((delay(close, 60) / delay(close, 120)) - 1)", "mechanism": "The return of the quarter before last diffuses slowly into small-cap prices, so the top-ranked should keep drifting up."},
+        {"name": "LAGGED_RANK_MEAN120", "expression": "delay(ts_mean(rank(returns), 120), 20)", "mechanism": "The average daily cross-sectional rank over months 2-7 measures persistent relative strength without outlier days; strong past ranks should persist."},
+        {"name": "RANK_MEAN_SHIFT20_120_NEG", "expression": "-((ts_mean(rank(returns), 20) - ts_mean(rank(returns), 120)))", "mechanism": "A recent rank average below the half-year norm marks temporary weakness in a stock that normally ranks well, which should revert upward."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N80", "second_parent": "N35",
+      "hypothesis": "Long-run losers recover when their market exposure is rising back toward normal, because rising comovement signals re-integration into institutional portfolios, while losers whose integration keeps falling stay neglected.",
+      "reason": "Combines the long-reversal ingredient with the beta-stability ingredient using index correlations at 60 and 250 days.",
+      "factors": [
+        {"name": "LOSER_X_REINTEGRATION", "expression": "(rank(-(((delay(close, 20) / delay(close, 250)) - 1))) * rank((ts_corr(returns, index_ret, 60) - ts_corr(returns, index_ret, 250))))", "mechanism": "High rank means a long-run loser whose recent index correlation exceeds its annual level, i.e. a reintegrating loser expected to revert up."},
+        {"name": "ANNUAL_ALPHA_NEG", "expression": "-((ts_mean(returns, 250) - ((ts_cov(returns, mkt_ret, 250) / ((ts_std(mkt_ret, 250) * ts_std(mkt_ret, 250)) + 1e-12)) * ts_mean(mkt_ret, 250))))", "mechanism": "Negated annual beta-adjusted alpha isolates stock-specific long-run underperformance, which reverts more reliably than raw losses."},
+        {"name": "LOSER_X_STABLE_BETA", "expression": "(rank(-(((delay(close, 20) / delay(close, 250)) - 1))) * rank(-(ts_std(ts_corr(returns, mkt_ret, 20), 120))))", "mechanism": "Losers with stable market comovement declined for systematic reasons and should rebound; the product ranks them top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N35",
+      "hypothesis": "Attention shocks that coincide with market-wide turbulence are systematic and carry no information, while volume spikes on quiet market days are stock-specific news whose aftermath drifts.",
+      "reason": "Combines abnormal-volume events with market co-movement conditioning.",
+      "factors": [
+        {"name": "VOLUME_ABSMKT_CORR120", "expression": "ts_corr((volume / (ts_mean(volume, 60) + 1)), abs(mkt_ret), 120)", "mechanism": "Stocks whose attention rises with market turbulence are integrated and liquid in stress; ranking tests whether systematic attention earns a premium over idiosyncratic attention."},
+        {"name": "QUIET_MKT_SPIKES120_NEG", "expression": "-(ts_sum((volume > (1.5 * ts_mean(volume, 60))) * (abs(mkt_ret) < 0.005), 120))", "mechanism": "Counts stock-specific volume spikes on calm market days; stocks with few idiosyncratic attention shocks are less overpriced and should outperform."},
+        {"name": "POST_SPIKE_DECOUPLE", "expression": "where((ts_argmax(volume, 60) < 10), (ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 60)), 0)", "mechanism": "After a recent volume spike, rising market correlation means the shock was absorbed and the stock rejoined the market, which should precede recovery."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N35", "second_parent": "N53",
+      "hypothesis": "Co-movement measured at the weekly horizon differs from daily co-movement for slowly adjusting stocks; stocks whose weekly integration exceeds daily integration absorb information with delay, and long-run losers among them revert.",
+      "reason": "Combines the market-exposure-stability ingredient with the long-run reversal ingredient of N53 (seasonality is dead), using a multi-horizon correlation not in Alpha158.",
+      "factors": [
+        {"name": "WEEKLY_MINUS_DAILY_CORR240", "expression": "(ts_corr(pct_change(close, 5), ts_sum(index_ret, 5), 240) - ts_corr(returns, index_ret, 240))", "mechanism": "A positive gap means prices catch up with the index over days, so the stock carries a delay premium and should outperform."},
+        {"name": "WEEKLY_CORR240", "expression": "ts_corr(pct_change(close, 5), ts_sum(index_ret, 5), 240)", "mechanism": "Weekly-horizon integration with the benchmark marks institutionally held stocks with predictable flows, which should outperform neglected names."},
+        {"name": "LOSER_X_DELAY", "expression": "(rank(-(((delay(close, 20) / delay(close, 240)) - 1))) * rank((ts_corr(pct_change(close, 5), ts_sum(index_ret, 5), 240) - ts_corr(returns, index_ret, 240))))", "mechanism": "Long-run losers that adjust to the market with delay are the most likely to be temporarily mispriced and should rebound."}
+      ]
+    }
+  ]
+}
