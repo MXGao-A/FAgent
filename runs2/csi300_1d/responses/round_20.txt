@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "volume / 60-day average volume is negative in low-liquidity stocks (-0.009) and positive in high-liquidity stocks (+0.005)",
+      "mechanism": "In thinly traded, neglected CSI 300 names a volume spike usually means a retail attention shock from news feeds, hot lists or rumours, not institutional information, so the new buyers overpay and the price drifts back once attention fades. In liquid, widely followed names abnormal volume more often carries information and comes with the high-volume return premium. The model sees the volume ratio but not that its meaning flips with the stock's normal liquidity.",
+      "direction": "Illiquid stocks with recent volume spikes do worse than expected; liquid stocks with spikes do relatively better.",
+      "factors": [
+        {"name": "ILLIQ_VOLSPIKE", "expression": "-((rank((volume / ts_mean(volume, 60))) * (1 - rank(ts_mean(dollar_volume, 60)))))", "how": "Penalizes today's abnormal volume more the less liquid the stock normally is."},
+        {"name": "ILLIQ_VOLSPIKE_DECAY", "expression": "-((rank(decay_linear(log((dollar_volume / ts_mean(dollar_volume, 60))), 5)) * (0.5 - rank(ts_mean(dollar_volume, 120)))))", "how": "Uses a 5-day decayed abnormal traded value, signed so spikes are bad in illiquid names and good in liquid ones."},
+        {"name": "ILLIQ_SPIKE_COUNT", "expression": "-((ts_sum((dollar_volume > (2 * ts_mean(dollar_volume, 60))), 10) * (1 - rank(ts_mean(dollar_volume, 250)))))", "how": "Counts days of traded value above twice its norm over two weeks and weights the count by illiquidity."}
+      ]},
+    {"id": "H2", "addresses": "distance to the 250-day high and the 120-to-20-day return change sign by year, which suggests a price anchor the model lacks",
+      "mechanism": "Through the disposition effect, holders who are in gains sell too early and holders who are in losses refuse to sell. So stocks trading above the volume-weighted cost basis of the past year face excess supply that holds them below value, and stocks below it carry an overhang of break-even sellers. The reference point is the turnover-weighted purchase price over a year, which differs from plain momentum or the distance to the high, and the effect is strongest after market declines, when losses are widespread.",
+      "direction": "Stocks trading well above their one-year volume-weighted cost basis (large capital gains overhang) do better than expected.",
+      "factors": [
+        {"name": "CGO250_NET", "expression": "(rank(log((close / (ts_sum((vwap * volume), 250) / ts_sum(volume, 250))))) - rank(log((close / ts_mean(close, 250)))))", "how": "Keeps only the volume-weighting part of the 250-day anchor by subtracting the rank of the plain 250-day moving-average gap."},
+        {"name": "CGO120", "expression": "log((close / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120))))", "how": "Plain capital gains overhang against the six-month volume-weighted cost basis."},
+        {"name": "CGO250_DOWNMKT", "expression": "(rank(log((close / (ts_sum((vwap * volume), 250) / ts_sum(volume, 250))))) * max(-(ts_sum(mkt_ret, 20)), 0))", "how": "Activates the overhang signal only after market declines, when disposition-driven selling is largest."}
+      ]},
+    {"id": "H3", "addresses": "daily range is negative in rising markets (-0.014) and among high recent return stocks (-0.018)",
+      "mechanism": "Under T+1, day-traders who already hold a stock churn it within the session, which widens its range relative to its net close-to-close moves. They are most active when new retail money comes in after breadth improves or the market rallies, and that is when their speculative demand overprices churning vehicles most. Accepted factors use the churning ratio unconditionally and condition range on market state, but they do not condition the churn ratio on sentiment.",
+      "direction": "Stocks with high intraday churn relative to net volatility do worse than expected after breadth improves or the market rises.",
+      "factors": [
+        {"name": "CHURN_X_BREADTHCHG", "expression": "-(((rank(ts_mean(log((high / low)), 20)) - rank(ts_std(returns, 20))) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250))))", "how": "Takes range rank minus net-volatility rank and signs it by the change in breadth against its one-year baseline."},
+        {"name": "INTRADAY_CHURN_UPMKT", "expression": "-((rank((ts_std(log((close / open)), 20) / ts_std(returns, 20))) * max(ts_sum(mkt_ret, 20), 0)))", "how": "Takes the share of volatility that occurs during the session and switches it on only after market gains."},
+        {"name": "CHURN_X_BREADTHUP", "expression": "-((rank((ts_mean(log((high / low)), 20) / ts_std(returns, 20))) * max((ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)), 0)))", "how": "Takes the range-to-volatility ratio and applies it only when breadth is above its long-run norm."}
+      ]},
+    {"id": "H4", "addresses": "new; extends S2_04_16 to the market sentiment state",
+      "mechanism": "Turnover concentrated on a stock's relative up days marks retail feedback buying. That buying overprices a stock most when fresh retail money is entering, which happens when breadth improves or after market gains, and it matters little when retail is withdrawing. The unconditional up-day volume share averages over these regimes.",
+      "direction": "Stocks whose turnover concentrates on relative up days do worse than expected when breadth sentiment is improving.",
+      "factors": [
+        {"name": "UPVOL_CORR_X_BREADTH", "expression": "-((ts_corr(sign((returns - mkt_ret)), log((dollar_volume / ema(dollar_volume, 20))), 40) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250))))", "how": "Takes the correlation of abnormal turnover with relative up days and signs it by the change in breadth."},
+        {"name": "UPVOL_SHARE_X_BREADTH", "expression": "-((((ts_sum(where((returns > mkt_ret), dollar_volume, 0), 20) / ts_sum(dollar_volume, 20)) - 0.5) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250))))", "how": "Takes the share of 20-day traded value on relative up days, centred and signed by the breadth change."},
+        {"name": "UPVOL_SHARE_UPMKT", "expression": "-((((ts_sum(where((returns > mkt_ret), dollar_volume, 0), 40) / ts_sum(dollar_volume, 40)) - 0.5) * max(ts_sum(mkt_ret, 20), 0)))", "how": "Takes the up-day traded-value share over 40 days and applies it only after market rallies."}
+      ]},
+    {"id": "H5", "addresses": "momentum descriptors flip sign across liquidity and volatility groups, which suggests that what a past move means depends on the stock's own price dynamics",
+      "mechanism": "In some stocks information diffuses slowly, so weekly returns vary more than five times the daily variance (variance ratio above one) and past moves continue. In others prices are pushed around by temporary retail order imbalances that liquidity providers fade within days (variance ratio below one), and past moves revert. The weekly variance ratio is a different time scale from daily autocorrelation, and it shows which of the two regimes a stock is in.",
+      "direction": "Recent relative winners with a high variance ratio, and relative losers with a low one, do better than expected.",
+      "factors": [
+        {"name": "MOM20_X_VR5", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (rank((ts_std(delta(log(close), 5), 120) / ts_std(returns, 120))) - 0.5))", "how": "Interacts 20-day relative momentum with the 5-day-to-1-day volatility ratio."},
+        {"name": "MOM5_X_VR5", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank((ts_std(delta(log(close), 5), 60) / ts_std(returns, 60))) - 0.5))", "how": "Tests whether short-term reversal is replaced by continuation in trending stocks."},
+        {"name": "MOM60_X_VR10", "expression": "((rank(ts_sum((returns - mkt_ret), 60)) - 0.5) * (rank((ts_std(delta(log(close), 10), 120) / ts_std(returns, 120))) - 0.5))", "how": "Interacts intermediate momentum with a two-week variance ratio."}
+      ]},
+    {"id": "H6", "addresses": "correlation with the pool is positive in Y1, Y3 and Y4 and in illiquid and volatile stocks; extends S2_18_44",
+      "mechanism": "Bellwether stocks whose relative moves lead the pool are traded first by informed institutions and state-backed funds. In market sell-offs these holders support them and buy them first, so leaders recover faster than lagging names that retail holds. Leadership in style moves (benchmark versus pool) marks the same institutional clientele.",
+      "direction": "Stocks whose relative returns lead the market do better than expected, especially after market declines.",
+      "factors": [
+        {"name": "LEADER_X_DOWNMKT", "expression": "((rank(ts_corr(delay((returns - mkt_ret), 1), mkt_ret, 120)) - 0.5) * max(-(ts_sum(mkt_ret, 10)), 0))", "how": "Activates the lead-correlation signal after 10-day market declines."},
+        {"name": "STYLE_LEADER", "expression": "ts_corr(delay((returns - mkt_ret), 1), (index_ret - mkt_ret), 120)", "how": "Checks whether a stock's relative move today predicts tomorrow's cap-weighted versus equal-weighted style return."},
+        {"name": "LEAD_MINUS_LAG", "expression": "(ts_corr(delay(returns, 1), mkt_ret, 120) - ts_corr(returns, delay(mkt_ret, 1), 120))", "how": "Subtracts how much the stock lags the market from how much it leads it."}
+      ]},
+    {"id": "H7", "addresses": "volatility relative to the pool is negative in Y1, Y3 and Y4 and stronger in rising markets (-0.015) than in falling ones (-0.009)",
+      "mechanism": "Idiosyncratic swings that happen on market up days come from retail speculation, which joins rallies and chases stories, and under short-sale constraints these stocks are overpriced. Idiosyncratic swings on down days are liquidity shocks that patient holders are paid to absorb. The model sees total volatility, not on which kind of market day the idiosyncratic risk shows up.",
+      "direction": "Stocks whose idiosyncratic volatility concentrates on market up or high-breadth days do worse than expected.",
+      "factors": [
+        {"name": "IVOL_UP_MINUS_DOWN", "expression": "-((ts_std(where((mkt_ret > 0), (returns - mkt_ret), 0), 60) - ts_std(where((mkt_ret < 0), (returns - mkt_ret), 0), 60)))", "how": "Takes the idiosyncratic volatility on market up days minus that on down days."},
+        {"name": "IVOL_BROADUP_SHARE", "expression": "-((ts_mean(where((mkt_breadth > 0.6), abs((returns - mkt_ret)), 0), 120) / ts_mean(abs((returns - mkt_ret)), 120)))", "how": "Takes the share of absolute idiosyncratic moves that happen on broad up days."},
+        {"name": "IVOL_X_BREADTHUP", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) * max((ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)), 0)))", "how": "Penalizes idiosyncratic volatility only while breadth sentiment is above its long-run norm."}
+      ]},
+    {"id": "H8", "addresses": "new; extends the weekly periodicity found in S2_09_26 from returns to the type of flow",
+      "mechanism": "Weekly recurring flows, such as retail weekday habits, margin settlement and fund subscription days, hit the same stocks on the same weekday, and what recurs is the type of order, not only the return. The target day is five trading days after day t-3, so the abnormal-volume relative move, closing-auction pressure and opening-auction gap from one and two weeks earlier recur and then revert.",
+      "direction": "Stocks that had volume-backed relative gains, strong closes or gap-ups exactly one and two weeks before the target day do worse than expected.",
+      "factors": [
+        {"name": "WEEKLAG_VOLRET", "expression": "-(delay(((returns - mkt_ret) * log((dollar_volume / ema(dollar_volume, 20)))), 3))", "how": "Takes the relative return weighted by abnormal turnover at the one-week lag before the target day."},
+        {"name": "WEEKLAG_CLOSEVWAP", "expression": "-((delay(log((close / vwap)), 3) + delay(log((close / vwap)), 8)))", "how": "Takes closing-auction pressure at one- and two-week lags before the target day."},
+        {"name": "WEEKLAG_GAP", "expression": "-((delay(log((open / delay(close, 1))), 3) + delay(log((open / delay(close, 1))), 8)))", "how": "Takes opening-auction gaps at one- and two-week lags before the target day."}
+      ]},
+    {"id": "H9", "addresses": "new; the equal-weighted return and breadth can diverge, and the model sees neither",
+      "mechanism": "On narrow days, when most stocks fall, or when breadth disagrees with the sign of the equal-weighted return, the move is carried by a few names that receive concentrated speculative money or targeted support. Relative gains made on such days reflect flow pressure on specific names rather than broad information, and they revert, while relative gains on broad up days are more market-information driven.",
+      "direction": "Stocks whose relative gains were made on narrow or breadth-divergent days do worse than expected.",
+      "factors": [
+        {"name": "RELRET_NARROWDAYS", "expression": "ts_sum(where((mkt_breadth < 0.4), (returns - mkt_ret), 0), 60)", "how": "Sums relative returns earned on days when at least 60 percent of the pool fell."},
+        {"name": "RELRET_BROAD_MINUS_NARROW", "expression": "(ts_sum(where((mkt_breadth > 0.6), (returns - mkt_ret), 0), 60) - ts_sum(where((mkt_breadth < 0.4), (returns - mkt_ret), 0), 60))", "how": "Takes relative gains on broad up days minus those on broad down days."},
+        {"name": "RELRET_DIVERGENT", "expression": "ts_sum(where(((mkt_ret * (mkt_breadth - 0.5)) < 0), (returns - mkt_ret), 0), 60)", "how": "Sums relative returns on days when breadth and the equal-weighted return point in opposite directions."}
+      ]},
+    {"id": "H10", "addresses": "new; extends S2_05_19 from breadth to the style regime",
+      "mechanism": "When the cap-weighted benchmark beats the equal-weighted pool, index funds, insurers and northbound money are active. A stock whose trading activity rises on those days belongs to the institutional clientele and gets steady support flows. A stock whose activity rises when small caps lead is a retail speculative vehicle, and its turnover-driven overpricing reverses.",
+      "direction": "Stocks whose turnover and range expand on large-cap-led days do better than expected.",
+      "factors": [
+        {"name": "TURNOVER_STYLE_CORR", "expression": "ts_corr(log((dollar_volume / ema(dollar_volume, 20))), (index_ret - mkt_ret), 60)", "how": "Correlates abnormal traded value with the daily cap-weighted minus equal-weighted return."},
+        {"name": "RANGE_STYLE_CORR", "expression": "ts_corr(log((high / low)), (index_ret - mkt_ret), 60)", "how": "Checks whether the stock's range widens on large-cap-led or on small-cap-led days."},
+        {"name": "TURNOVER_STYLEMAG_CORR", "expression": "ts_corr(log((dollar_volume / ema(dollar_volume, 20))), abs((index_ret - mkt_ret)), 120)", "how": "Correlates abnormal activity with the size of style rotations, whatever their direction."}
+      ]}
+  ]
+}
