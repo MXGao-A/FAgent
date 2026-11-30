@@ -35,7 +35,8 @@
   "UP_VOL_SHARE40": "(ts_sum(where((returns > 0), volume, 0), 40) / (ts_sum(volume, 40) + 1e-12))",
   "SPIKE_REJECT60": "ts_mean(where(((high / delay(close, 1)) > 1.06), ((high - close) / ((high - low) + 1e-12)), 0), 60)",
   "YOUNG_VOL_INTERACT": "(rank(ts_std(returns, 20)) * (1 - rank(log((age + 1)))))",
-  "VWAP_CLOSE_GAP_STD60": "ts_std(((close / vwap) - 1), 60)"
+  "VWAP_CLOSE_GAP_STD60": "ts_std(((close / vwap) - 1), 60)",
+  "WEEKLY_SEASON5": "(((((delay(returns, 3) + delay(returns, 8)) + delay(returns, 13)) + delay(returns, 18)) + delay(returns, 23)) / 5)"
  },
  "origin": {
   "ROC0": "seed",
@@ -64,7 +65,8 @@
   "UP_VOL_SHARE40": "round 1",
   "SPIKE_REJECT60": "round 2",
   "YOUNG_VOL_INTERACT": "round 2",
-  "VWAP_CLOSE_GAP_STD60": "round 3"
+  "VWAP_CLOSE_GAP_STD60": "round 3",
+  "WEEKLY_SEASON5": "round 4"
  },
  "family": {
   "ROC0": "ROC0",
@@ -93,7 +95,8 @@
   "UP_VOL_SHARE40": "UP_VOL_SHARE40",
   "SPIKE_REJECT60": "SPIKE_REJECT60",
   "YOUNG_VOL_INTERACT": "YOUNG_VOL_INTERACT",
-  "VWAP_CLOSE_GAP_STD60": "VWAP_CLOSE_GAP_STD60"
+  "VWAP_CLOSE_GAP_STD60": "VWAP_CLOSE_GAP_STD60",
+  "WEEKLY_SEASON5": "WEEKLY_SEASON5"
  },
  "stats": {
   "INTRA_MINUS_OVERNIGHT60": {
@@ -221,6 +224,24 @@
     "y2021": 1.54
    },
    "turnover": 0.003
+  },
+  "WEEKLY_SEASON5": {
+   "rank_ic": {
+    "y2019": -0.0214,
+    "y2020": -0.012,
+    "y2021": -0.0218
+   },
+   "residual_ic": {
+    "v2019": -0.0119,
+    "v2020": -0.0039,
+    "v2021": -0.0052
+   },
+   "long_bp": {
+    "y2019": 3.52,
+    "y2020": -1.22,
+    "y2021": 2.78
+   },
+   "turnover": 1.021
   }
  },
  "tree": {
@@ -543,7 +564,9 @@
    "hypothesis": "The recency of a stock's last attention shock (peak volume or peak return day) determines where it is in the post-attention drift cycle; stocks whose shock is long past have shed speculative demand.",
    "reason": "Alpha158 measures levels and ratios of volume over 5-60 days, not timing since an extreme; post-attention reversal unfolds over months, so elapsed time since the peak carries a different time scale.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Attention-shock recency (argmax of volume/returns over 120d) has steady raw IC near -0.02 with positive long bp, but residual IC is ~0 and sign-mixed; peak-volume decay is short-only, so shock recency is spanned by Alpha158 volume features."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -556,7 +579,9 @@
    "hypothesis": "How consistently a stock ranks in the daily cross-section (frequency of being a top or bottom daily performer, rank stability) reflects persistent order flow that raw return sums do not capture.",
    "reason": "Cross-sectional daily ranks remove market moves and outliers, giving a market-relative, outlier-robust view of performance that Alpha158 time-series features do not represent.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Cross-sectional rank dispersion has strong raw IC (-0.03 to -0.04) but zero residual (a volatility proxy); rank mean is unstable and tail balance is short-only, so daily-rank consistency adds nothing."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -569,7 +594,9 @@
    "hypothesis": "Investors anchor to their purchase price; the gap between the current price and the volume-weighted average cost of recent holders (capital gains overhang) drives disposition-effect selling or holding.",
    "reason": "Capital gains overhang weights past prices by traded volume over 120-250 days, a turnover-based cost basis absent from Alpha158's simple price-position and moving-average ratios.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Cost-basis gap (CGO120) has mixed residual and a negative 2020 long side; the volatility of the close-VWAP gap was accepted with residual IC in all years (weakest in 2021), so VWAP dispersion rather than anchoring carries information."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -582,7 +609,9 @@
    "hypothesis": "Price efficiency differs across stocks: variance ratios and return autocorrelation reveal persistent under- or over-reaction that is not captured by return levels.",
    "reason": "Autocorrelation structure is a second-moment property over 60 days that Alpha158 momentum/volatility features do not directly encode.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Variance ratio and return autocorrelation are weak (|IC| < 0.01); volatility clustering has raw IC but is redundant and its long side fails in 2021, so price-efficiency statistics are not a productive direction."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -595,7 +624,9 @@
    "hypothesis": "Instead of extreme limit events, the opposite end of price discreteness, frequent near-zero-return and very narrow-range days, marks neglected, illiquid stocks that earn a neglect premium.",
    "reason": "Zero-return frequency (Lesmond-style illiquidity) is a count of quiet days rather than of extreme days, using thresholds on returns and range rather than limit flags, so it should be orthogonal to limit-up frequency.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Zero-return and tight-range frequencies are spanned by volatility features or short-only; range compression has strong raw IC (-0.03 to -0.04) but residual flips sign, so price discreteness is already in Alpha158."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -608,7 +639,9 @@
    "hypothesis": "Information that arrives continuously in many small moves is underreacted to (frog-in-the-pan), whereas information arriving in a few large jumps is noticed; the discreteness of the return path predicts continuation.",
    "reason": "This uses close-to-close return counts and concentration over 60-120 days instead of the overnight/intraday split, a different mechanism (limited attention to gradual news).",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Frog-in-the-pan, up-day frequency and move concentration are all weak or sign-unstable; continuous-versus-discrete information arrival is not priced in CSI 1000 2019-2021."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -621,7 +654,9 @@
    "hypothesis": "A stock's position in the cross-sectional liquidity ranking and changes in that position capture shifts of investor attention and capital between stocks, distinct from return co-movement.",
    "reason": "Cross-sectional dollar-volume ranks measure market-relative trading share, a liquidity dimension that Alpha158's own-history volume ratios do not express.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Dollar-volume rank shift has the largest raw IC (-0.046) but no long side in 2020; liquidity rank level and stability are redundant, so cross-sectional liquidity is mainly a short-side or spanned signal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -634,7 +669,9 @@
    "hypothesis": "Volume split by market-relative performance (days the stock beats the market, days the market falls) reveals idiosyncratic accumulation or distribution better than raw up/down volume.",
    "reason": "Combines N4's market-relative return and N7's asymmetric volume split; conditioning on relative rather than absolute returns removes the market component that Alpha158 already captures.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Market-relative volume splits are redundant with UP_VOL_SHARE40 and IDIO_SHARE60; market-down volume share is unstable, so splitting volume by market state adds nothing."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -647,7 +684,9 @@
    "hypothesis": "The overnight-versus-intraday clientele divergence is strongest in young listings, where retail overnight speculation dominates; age-conditioned overnight/intraday behaviour separates winners.",
    "reason": "YOUNG_VOL_INTERACT showed age works as a conditioner; applying it to the intraday/overnight spread and gap frequency targets an interaction absent from Alpha158.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Age-conditioning of the intraday-overnight spread and gap-up frequency gives good raw IC and long bp but residual near zero, being explained by INTRA_MINUS_OVERNIGHT60 and YOUNG_VOL_INTERACT; seasoned intraday drift is unstable."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -660,11 +699,143 @@
    "hypothesis": "Where volume concentrates relative to the overnight/intraday split (gap-up days, intraday-up days) shows whether overnight retail demand or intraday institutional flow is driving the stock.",
    "reason": "Combines N2's clientele split with N7's asymmetric volume weighting, building volume-weighted overnight/intraday measures that neither the library nor Alpha158 contains.",
    "round": 3,
-   "notes": [],
+   "notes": [
+    "Volume concentrated on intraday-up days and volume-weighted intraday returns are redundant with candle and up-volume factors; gap-up volume share is weak, so overnight/intraday volume splits are exhausted."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.01087
+  },
+  "N31": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Trend quality measured as path efficiency (net move divided by total distance travelled) separates orderly information-driven trends from noisy churning, a time-scale and path property not captured by point-to-point momentum or volatility.",
+   "reason": "Stocks that churn a lot without net progress attract speculative two-way trading and tend to underperform, while efficient paths reflect steadier fundamental repricing; Alpha158 has returns and volatility separately but not their path ratio.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01177
+  },
+  "N32": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Returns have periodic seasonality at the weekly and monthly cycle (recurring flows such as weekday effects, monthly fund rebalancing and pledge or payroll cycles), so a stock's return on the same cycle position in past weeks or months predicts its return on that position again.",
+   "reason": "Heston-Sadka style seasonality uses isolated lags at cycle positions, which are invisible to the contiguous-window momentum and reversal features in Alpha158 and the library.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.007
+  },
+  "N33": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Exposure to market-wide style swings, namely the large-versus-small spread (benchmark index minus equal-weighted pool) and breadth beyond the average return, measures a stock's style sensitivity that is priced differently from plain beta.",
+   "reason": "Stocks that co-move with large caps inside the small-cap universe behave like quality or institutional holdings and earn a premium, while breadth-sensitive stocks are retail-crowd names; these are market-relative exposures that no Alpha158 feature represents.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00797
+  },
+  "N34": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How much volume a stock trades on days it breaks to new 20-day highs or lows, and how it behaves on the day after a breakout, reveals whether range breaks are supported by real demand or are fragile.",
+   "reason": "Breakouts confirmed by heavy volume and followed through signal informed accumulation, whereas breakdown-heavy volume signals distribution; this event-conditioned volume is not in Alpha158's unconditional volume ratios.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0149
+  },
+  "N35": {
+   "parent": "N1",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of attention shocks (limit events), the opposite state of neglect, namely volume troughs and dried-up liquidity relative to the stock's own long history, marks stocks that are temporarily ignored and later re-rated.",
+   "reason": "Neglected stocks carry a neglect premium and have little speculative overpricing, so deep and frequent volume troughs over 120d should precede better returns; this uses long-horizon volume minima instead of price-limit flags.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00637
+  },
+  "N36": {
+   "parent": "N2",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Where the open lands relative to the previous day's high-low range (not the previous close) shows whether overnight order flow accepts or rejects yesterday's price discovery, and frequent inside days mark consolidation before informed moves.",
+   "reason": "Opens outside yesterday's range are emotional overnight orders that tend to reverse, while repeated inside days compress supply and precede breakouts; these use high/low structure across days, avoiding the over-used close-to-open ratio.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00503
+  },
+  "N37": {
+   "parent": "N4",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Rather than co-movement with the market, the stock's own intraday noise structure (how much of the daily range turns into net close-to-close or open-to-close movement) reveals mean-reverting liquidity-provision trading versus directional informed trading.",
+   "reason": "Stocks whose large intraday ranges do not translate into close-to-close moves are dominated by noise traders and intraday reversals; the 60d ratio of close-to-close to range volatility is a different estimator than Alpha158's single-day candle or close-based volatility.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01373
+  },
+  "N38": {
+   "parent": "N4",
+   "second_parent": "N15",
+   "op": "crossover",
+   "hypothesis": "Failed intraday spikes are informative mainly when they are idiosyncratic (not explained by the market's move) or happen against a weak market, and stocks combining high idiosyncratic risk with persistent selling from highs are the worst; their absence marks winners.",
+   "reason": "Combining the robust idiosyncratic-risk ingredient with the spike-rejection ingredient targets stock-specific speculative supply rather than market-driven swings, which neither factor alone nor Alpha158 isolates.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00243
+  },
+  "N39": {
+   "parent": "N4",
+   "second_parent": "N7",
+   "op": "crossover",
+   "hypothesis": "Volume split by market-relative outcomes shows accumulation when it occurs on large idiosyncratic moves or on defensive days (stock up while the market falls), combining idiosyncratic-return information with the volume asymmetry ingredient.",
+   "reason": "Heavy volume on idiosyncratic up-moves and on days the stock rises against a falling market indicates informed buying that is independent of market beta, whereas plain up/down volume splits are already spanned.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00463
+  },
+  "N40": {
+   "parent": "N12",
+   "second_parent": "N15",
+   "op": "crossover",
+   "hypothesis": "Young listings attract retail speculation, so failed intraday spikes and repeated retreats from the daily high are more informative about overpricing in young stocks than in seasoned ones; young stocks without such selling are the winners.",
+   "reason": "Age works as a conditioning variable (YOUNG_VOL_INTERACT passed), and spike rejection captures speculative supply; combining them focuses the supply signal where speculation and lock-up selling are concentrated.",
+   "round": 4,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0053
   }
  },
  "rounds": [
@@ -762,6 +933,39 @@
    "library_size": 27,
    "families": 15,
    "seconds": 49.7
+  },
+  {
+   "round": 4,
+   "expanded": [
+    "N31",
+    "N32",
+    "N33",
+    "N34",
+    "N35",
+    "N36",
+    "N37",
+    "N38",
+    "N39",
+    "N40"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "weak": 6,
+    "unstable": 12,
+    "redundant": 8,
+    "accepted": 1,
+    "too_complex": 1,
+    "unoriginal": 2
+   },
+   "accepted": 1,
+   "library_size": 28,
+   "families": 16,
+   "seconds": 41.6
   }
  ],
  "families_ready": true

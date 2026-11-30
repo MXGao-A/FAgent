@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N21", "note": "Attention-shock recency (argmax of volume/returns over 120d) has steady raw IC near -0.02 with positive long bp, but residual IC is ~0 and sign-mixed; peak-volume decay is short-only, so shock recency is spanned by Alpha158 volume features."},
+    {"node": "N22", "note": "Cross-sectional rank dispersion has strong raw IC (-0.03 to -0.04) but zero residual (a volatility proxy); rank mean is unstable and tail balance is short-only, so daily-rank consistency adds nothing."},
+    {"node": "N23", "note": "Cost-basis gap (CGO120) has mixed residual and a negative 2020 long side; the volatility of the close-VWAP gap was accepted with residual IC in all years (weakest in 2021), so VWAP dispersion rather than anchoring carries information."},
+    {"node": "N24", "note": "Variance ratio and return autocorrelation are weak (|IC| < 0.01); volatility clustering has raw IC but is redundant and its long side fails in 2021, so price-efficiency statistics are not a productive direction."},
+    {"node": "N25", "note": "Zero-return and tight-range frequencies are spanned by volatility features or short-only; range compression has strong raw IC (-0.03 to -0.04) but residual flips sign, so price discreteness is already in Alpha158."},
+    {"node": "N26", "note": "Frog-in-the-pan, up-day frequency and move concentration are all weak or sign-unstable; continuous-versus-discrete information arrival is not priced in CSI 1000 2019-2021."},
+    {"node": "N27", "note": "Dollar-volume rank shift has the largest raw IC (-0.046) but no long side in 2020; liquidity rank level and stability are redundant, so cross-sectional liquidity is mainly a short-side or spanned signal."},
+    {"node": "N28", "note": "Market-relative volume splits are redundant with UP_VOL_SHARE40 and IDIO_SHARE60; market-down volume share is unstable, so splitting volume by market state adds nothing."},
+    {"node": "N29", "note": "Age-conditioning of the intraday-overnight spread and gap-up frequency gives good raw IC and long bp but residual near zero, being explained by INTRA_MINUS_OVERNIGHT60 and YOUNG_VOL_INTERACT; seasoned intraday drift is unstable."},
+    {"node": "N30", "note": "Volume concentrated on intraday-up days and volume-weighted intraday returns are redundant with candle and up-volume factors; gap-up volume share is weak, so overnight/intraday volume splits are exhausted."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality measured as path efficiency (net move divided by total distance travelled) separates orderly information-driven trends from noisy churning, a time-scale and path property not captured by point-to-point momentum or volatility.",
+      "reason": "Stocks that churn a lot without net progress attract speculative two-way trading and tend to underperform, while efficient paths reflect steadier fundamental repricing; Alpha158 has returns and volatility separately but not their path ratio.",
+      "factors": [
+        {"name": "PATH_EFFICIENCY60", "expression": "(abs(delta(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + 1e-12))", "mechanism": "Ratio of 60d net price move to the summed daily absolute moves; after sign flip the top stocks are those whose price path is most (or least) efficient, separating orderly repricing from noisy churning."},
+        {"name": "EFFICIENCY_SHIFT10_60", "expression": "((abs(delta(close, 10)) / (ts_sum(abs(delta(close, 1)), 10) + 1e-12)) - (abs(delta(close, 60)) / (ts_sum(abs(delta(close, 1)), 60) + 1e-12)))", "mechanism": "Change of path efficiency from the 60d to the 10d scale detects stocks whose trading has recently turned from churning to directional (or vice versa), flagging new information arrival that is still being priced."},
+        {"name": "VW_DIRECTION_CONSISTENCY60", "expression": "(abs(ts_sum((returns * volume), 60)) / (ts_sum((abs(returns) * volume), 60) + 1e-12))", "mechanism": "Volume-weighted share of absolute moves that adds up in one direction; high values mean heavy-volume days agree in sign, distinguishing consistent order flow from two-sided speculative volume."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Returns have periodic seasonality at the weekly and monthly cycle (recurring flows such as weekday effects, monthly fund rebalancing and pledge or payroll cycles), so a stock's return on the same cycle position in past weeks or months predicts its return on that position again.",
+      "reason": "Heston-Sadka style seasonality uses isolated lags at cycle positions, which are invisible to the contiguous-window momentum and reversal features in Alpha158 and the library.",
+      "factors": [
+        {"name": "WEEKLY_SEASON5", "expression": "((delay(returns, 3) + delay(returns, 8) + delay(returns, 13) + delay(returns, 18) + delay(returns, 23)) / 5)", "mechanism": "Averages the stock's returns exactly 5, 10, ..., 25 trading days before the target day (t+2), so top stocks are those that habitually rise on that weekday-cycle position and should repeat it."},
+        {"name": "MONTHLY_SEASON5", "expression": "((delay(returns, 19) + delay(returns, 40) + delay(returns, 61) + delay(returns, 82) + delay(returns, 103)) / 5)", "mechanism": "Averages returns about 1 to 5 months (21-trading-day steps) before the target day, capturing recurring monthly flow patterns; top stocks have strong historical returns at this point of the monthly cycle."},
+        {"name": "WEEKLY_SEASON_INTRADAY5", "expression": "((delay(log((close / open)), 3) + delay(log((close / open)), 8) + delay(log((close / open)), 13) + delay(log((close / open)), 18) + delay(log((close / open)), 23)) / 5)", "mechanism": "Same weekly-cycle seasonality on the open-to-close part only, isolating recurring intraday buying pressure on that weekday position, which should recur on the target day."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Exposure to market-wide style swings, namely the large-versus-small spread (benchmark index minus equal-weighted pool) and breadth beyond the average return, measures a stock's style sensitivity that is priced differently from plain beta.",
+      "reason": "Stocks that co-move with large caps inside the small-cap universe behave like quality or institutional holdings and earn a premium, while breadth-sensitive stocks are retail-crowd names; these are market-relative exposures that no Alpha158 feature represents.",
+      "factors": [
+        {"name": "SIZE_SPREAD_CORR60", "expression": "ts_corr(returns, (index_ret - mkt_ret), 60)", "mechanism": "Correlation of the stock with the index-minus-pool spread measures large-cap-style tilt; after sign flip top stocks are those whose style exposure has been rewarded."},
+        {"name": "BREADTH_IDIO_CORR60", "expression": "ts_corr((returns - mkt_ret), mkt_breadth, 60)", "mechanism": "Correlation of market-excess return with breadth shows whether a stock outperforms when participation is broad (retail-crowd name) or narrow (selective institutional demand), separating the two clienteles."},
+        {"name": "SIZE_SPREAD_BETA120", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 120) / ((ts_std((index_ret - mkt_ret), 120) * ts_std((index_ret - mkt_ret), 120)) + 1e-12))", "mechanism": "Longer-horizon regression beta of excess return on the size spread gives a stable style loading; stocks with the predictive loading should keep earning the style premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How much volume a stock trades on days it breaks to new 20-day highs or lows, and how it behaves on the day after a breakout, reveals whether range breaks are supported by real demand or are fragile.",
+      "reason": "Breakouts confirmed by heavy volume and followed through signal informed accumulation, whereas breakdown-heavy volume signals distribution; this event-conditioned volume is not in Alpha158's unconditional volume ratios.",
+      "factors": [
+        {"name": "BREAKOUT_VOL_SHARE60", "expression": "(ts_sum(where((close > delay(ts_max(close, 20), 1)), volume, 0), 60) / (ts_sum(volume, 60) + 1e-12))", "mechanism": "Share of 60d volume traded on days closing above the previous 20d high; after sign flip top stocks are those whose breakouts were (or were not) volume-driven, separating accumulation from retail chasing."},
+        {"name": "BREAKDOWN_VOL_SHARE60", "expression": "(ts_sum(where((close < delay(ts_min(close, 20), 1)), volume, 0), 60) / (ts_sum(volume, 60) + 1e-12))", "mechanism": "Share of 60d volume traded on days closing below the previous 20d low measures capitulation or distribution intensity; stocks with the predictive level have finished (or avoided) forced selling."},
+        {"name": "BREAKOUT_FOLLOW_THROUGH60", "expression": "ts_mean(where((delay(close, 1) > delay(ts_max(close, 20), 2)), returns, 0), 60)", "mechanism": "Average return on days right after a 20d-high breakout shows whether the stock's breakouts hold or reverse; persistent follow-through indicates genuine demand that should continue."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of attention shocks (limit events), the opposite state of neglect, namely volume troughs and dried-up liquidity relative to the stock's own long history, marks stocks that are temporarily ignored and later re-rated.",
+      "reason": "Neglected stocks carry a neglect premium and have little speculative overpricing, so deep and frequent volume troughs over 120d should precede better returns; this uses long-horizon volume minima instead of price-limit flags.",
+      "factors": [
+        {"name": "VOL_TROUGH_FREQ120", "expression": "ts_mean((volume < (0.5 * ts_mean(volume, 60))), 120)", "mechanism": "Fraction of the last 120 days with volume below half of its 60d average; high values flag repeatedly neglected stocks whose lack of speculative demand should make them outperform."},
+        {"name": "DAYS_SINCE_VOLMIN120", "expression": "ts_argmin(volume, 120)", "mechanism": "Position of the 120d volume minimum dates the deepest neglect; stocks emerging from a recent trough are early in an attention recovery and should outperform."},
+        {"name": "DV_FLOOR_RATIO20_120", "expression": "(ts_min(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1e-12))", "mechanism": "Lowest traded value of the last 20 days relative to the 120d average measures how far liquidity has dried up; stocks at the predictive extreme are neglected (or steadily supported) and should earn the premium."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N2", "second_parent": "",
+      "hypothesis": "Where the open lands relative to the previous day's high-low range (not the previous close) shows whether overnight order flow accepts or rejects yesterday's price discovery, and frequent inside days mark consolidation before informed moves.",
+      "reason": "Opens outside yesterday's range are emotional overnight orders that tend to reverse, while repeated inside days compress supply and precede breakouts; these use high/low structure across days, avoiding the over-used close-to-open ratio.",
+      "factors": [
+        {"name": "OPEN_IN_PRIOR_RANGE40", "expression": "ts_mean(((open - delay(low, 1)) / ((delay(high, 1) - delay(low, 1)) + 1e-12)), 40)", "mechanism": "Average location of the open within the prior day's range; persistently high opens show overnight buyers paying up for yesterday's highs, and after sign flip top stocks are those without such crowded overnight demand."},
+        {"name": "RANGE_GAP_BALANCE60", "expression": "(ts_mean((open > delay(high, 1)), 60) - ts_mean((open < delay(low, 1)), 60))", "mechanism": "Frequency of opens above yesterday's high minus opens below yesterday's low counts true range gaps; the predictive side identifies stocks without speculative gap-ups that later reverse."},
+        {"name": "INSIDE_DAY_FREQ60", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 60)", "mechanism": "Frequency of inside days (range nested in the prior day's) measures consolidation and balanced supply; stocks consolidating calmly should outperform as their range resolves."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Rather than co-movement with the market, the stock's own intraday noise structure (how much of the daily range turns into net close-to-close or open-to-close movement) reveals mean-reverting liquidity-provision trading versus directional informed trading.",
+      "reason": "Stocks whose large intraday ranges do not translate into close-to-close moves are dominated by noise traders and intraday reversals; the 60d ratio of close-to-close to range volatility is a different estimator than Alpha158's single-day candle or close-based volatility.",
+      "factors": [
+        {"name": "CC_PARK_RATIO60", "expression": "(ts_std(returns, 60) / (ts_mean(log((high / low)), 60) + 1e-12))", "mechanism": "Close-to-close volatility relative to average log range; low values mean intraday swings are reversed by the close (noise), and the predictive side picks stocks whose ranges reflect real repricing."},
+        {"name": "BODY_RANGE_MEAN60", "expression": "ts_mean((abs((close - open)) / ((high - low) + 1e-12)), 60)", "mechanism": "60d average of the candle body share of the range measures how decisively intraday trading resolves; a long-horizon version of candle structure that identifies stocks with directional rather than churning sessions."},
+        {"name": "RANGE_MOVE_CORR60", "expression": "ts_corr(log((high / low)), abs(returns), 60)", "mechanism": "Correlation between daily range and absolute close-to-close move shows whether wide-range days carry information; stocks where range does not lead to moves are noise-dominated and should be ranked by the predictive sign."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N15",
+      "hypothesis": "Failed intraday spikes are informative mainly when they are idiosyncratic (not explained by the market's move) or happen against a weak market, and stocks combining high idiosyncratic risk with persistent selling from highs are the worst; their absence marks winners.",
+      "reason": "Combining the robust idiosyncratic-risk ingredient with the spike-rejection ingredient targets stock-specific speculative supply rather than market-driven swings, which neither factor alone nor Alpha158 isolates.",
+      "factors": [
+        {"name": "IDIO_SPIKE_REJECT60", "expression": "ts_mean(where(((((high / delay(close, 1)) - 1) - mkt_ret) > 0.05), ((high - close) / ((high - low) + 1e-12)), 0), 60)", "mechanism": "Average retreat from the high on days whose intraday high beat the market by more than 5%; low values mark stocks without failed stock-specific spikes, which should outperform."},
+        {"name": "WEAKMKT_SPIKE_REJECT60", "expression": "ts_mean(where((((high / delay(close, 1)) > 1.05) * (mkt_ret < 0)), ((high - close) / ((high - low) + 1e-12)), 0), 60)", "mechanism": "Spike rejection counted only on down-market days, where a spike is purely speculative; stocks without such failed spikes against the market avoid the subsequent unwinding."},
+        {"name": "IDIO_X_HIGH_RETREAT20", "expression": "(rank((ts_std((returns - mkt_ret), 60) / (ts_std(returns, 60) + 1e-12))) * rank(ts_mean(((high - close) / ((high - low) + 1e-12)), 20)))", "mechanism": "Interaction of idiosyncratic risk share and average retreat from the daily high; the bottom of this product (low idiosyncratic risk, closes near highs) after sign flip identifies stocks with market-linked steady demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N7",
+      "hypothesis": "Volume split by market-relative outcomes shows accumulation when it occurs on large idiosyncratic moves or on defensive days (stock up while the market falls), combining idiosyncratic-return information with the volume asymmetry ingredient.",
+      "reason": "Heavy volume on idiosyncratic up-moves and on days the stock rises against a falling market indicates informed buying that is independent of market beta, whereas plain up/down volume splits are already spanned.",
+      "factors": [
+        {"name": "DEF_ACCUM_VOL60", "expression": "(ts_sum(where(((mkt_ret < 0) * (returns > 0)), volume, 0), 60) / (ts_sum(volume, 60) + 1e-12))", "mechanism": "Share of 60d volume traded on days the stock rose while the market fell; high values flag defensive accumulation by informed buyers, so these stocks should outperform."},
+        {"name": "IDIO_BIG_VOL_NET60", "expression": "((ts_sum(where(((returns - mkt_ret) > 0.02), volume, 0), 60) - ts_sum(where(((returns - mkt_ret) < -0.02), volume, 0), 60)) / (ts_sum(volume, 60) + 1e-12))", "mechanism": "Net volume share on large idiosyncratic up versus down days measures stock-specific buying versus selling pressure; the predictive side picks stocks with favourable idiosyncratic order flow."},
+        {"name": "VW_IDIO_DIRECTION40", "expression": "(ts_sum(((returns - mkt_ret) * volume), 40) / (ts_sum((abs((returns - mkt_ret)) * volume), 40) + 1e-12))", "mechanism": "Volume-weighted signed consistency of market-excess returns; it shows whether heavy-volume days push the stock above or below the market, and the predictive side marks stocks whose idiosyncratic flow has not been overextended."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N12", "second_parent": "N15",
+      "hypothesis": "Young listings attract retail speculation, so failed intraday spikes and repeated retreats from the daily high are more informative about overpricing in young stocks than in seasoned ones; young stocks without such selling are the winners.",
+      "reason": "Age works as a conditioning variable (YOUNG_VOL_INTERACT passed), and spike rejection captures speculative supply; combining them focuses the supply signal where speculation and lock-up selling are concentrated.",
+      "factors": [
+        {"name": "YOUNG_SPIKE_REJECT60", "expression": "(ts_mean(where(((high / delay(close, 1)) > 1.06), ((high - close) / ((high - low) + 1e-12)), 0), 60) * (1 - rank(log((age + 1)))))", "mechanism": "Spike rejection scaled by youth; low values (seasoned stocks or young stocks without failed spikes) after sign flip mark names free of speculative supply."},
+        {"name": "YOUNG_HIGH_RETREAT20", "expression": "(ts_mean(((high - close) / ((high - low) + 1e-12)), 20) * (1 - rank(log((age + 1)))))", "mechanism": "Average 20d retreat from the daily high weighted by youth captures persistent selling into strength by early holders of young stocks; the predictive side avoids these names."},
+        {"name": "YOUNG_MAX_DROP_FROM_HIGH20", "expression": "((1 - rank(log((age + 1)))) * rank(ts_max(((high - close) / delay(close, 1)), 20)))", "mechanism": "Interaction of youth with the largest 20d intraday fall from high relative to the prior close flags young stocks that recently suffered a violent rejection; stocks low on this product should outperform."}
+      ]
+    }
+  ]
+}
