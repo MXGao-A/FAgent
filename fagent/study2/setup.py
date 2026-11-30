@@ -26,7 +26,7 @@ MINE_YEARS = ("y2016", "y2017", "y2018", "y2019")
 
 MIN_RESIDUAL_IC = 0.005     # mean correlation with the unexplained return, same sign in all four mining years
 MAX_CORR = 0.7              # with every factor accepted in this study
-STOP_AFTER = 5              # consecutive rounds without an acceptance
+STOP_AFTER = 5              # rounds without an acceptance, or without a new best mining-period model IC
 MAX_ROUNDS = 50
 HYPOTHESES, FACTORS_PER_HYPOTHESIS = 10, 3
 SEED = 42

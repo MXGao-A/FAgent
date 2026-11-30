@@ -3,7 +3,8 @@
     python -m fagent study2-final --run runs2/csi300_1d            validation 2020-2021 only
     python -m fagent study2-final --run runs2/csi300_1d --test     the test period, once
 
-Both libraries (Alpha158, and Alpha158 + the factors of the search) are trained on 2016-2019 and early-stopped on
+Both libraries (Alpha158, and Alpha158 + the final library of the search: the factors accepted up to the round
+with the best mining-period model IC) are trained on 2016-2019 and early-stopped on
 2020-2021, with the last ``days + 1`` trading days of each block left out of fitting; five LightGBM seeds. The test
 run is refused before the search has stopped, before validation has been run, and when it has already been run, so
 the number reported is the first and only one.
@@ -58,7 +59,7 @@ def main(argv=None) -> None:
     ws = final_workspace(st["pool"], hz)
     gap = hz.days + 1
     train, valid = embargoed(ws, ws.segment["train"], gap), embargoed(ws, ws.segment["valid"], gap)
-    libs = {"Alpha158": alpha158_full(), "Alpha158 + study 2": alpha158_full() | st["library"]}
+    libs = {"Alpha158": alpha158_full(), "Alpha158 + study 2": alpha158_full() | st["final_library"]}
     segs = [ws.segment["valid"]] + ([ws.segment["test"]] if args.test else [])
     if args.test:
         ws.unlock("test")

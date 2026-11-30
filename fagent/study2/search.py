@@ -107,6 +107,18 @@ def _check(expr: str, nodes: dict[str, dsl.Node], ws) -> tuple[dict, np.ndarray 
     return r, col
 
 
+def update_best(st: dict) -> bool:
+    """Track the round whose library gives the highest mean out-of-sample model Rank IC over the mining years
+    (model_ic[i] belongs to the library after round i; index 0 is Alpha158 alone). The final library is that round's
+    snapshot: factors accepted later did not make the model better on the mining data. Returns True when the last
+    STOP_AFTER rounds did not raise the best."""
+    means = [float(np.mean(list(m.values()))) for m in st["model_ic"]]
+    best = int(np.argmax(means))
+    st["best"] = {"round": best, "mean_model_ic": round(means[best], 4)}
+    st["final_library"] = {k: v for k, v in st["library"].items() if st["info"][k]["round"] <= best}
+    return len(means) - 1 - best >= STOP_AFTER
+
+
 def _pooled_corr(a: np.ndarray, b: np.ndarray) -> float:
     return float(a @ b / max(np.sqrt((a @ a) * (b @ b)), 1e-12))
 
@@ -179,16 +191,19 @@ def respond(run: Path, reply_file: Path) -> None:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     st["rounds"].append({"round": n, "candidates": len(recs), "accepted": n_acc, "status": counts,
                          "seconds": round(time.time() - t0)})
-    if st["empty_streak"] >= STOP_AFTER or n >= MAX_ROUNDS:
-        st["done"] = True
-        st["stop_reason"] = (f"{STOP_AFTER} rounds without an acceptance" if st["empty_streak"] >= STOP_AFTER
-                             else f"{MAX_ROUNDS} rounds")
-        _save(run, st)
-        print(f"round {n}: {n_acc}/{len(recs)} accepted, library {len(st['library'])}; search stopped: {st['stop_reason']}")
-        return
     if n_acc:
         un = Unexplained(ws, _model_lib(st), st["lgb_rounds"], hz.days + 1)
     st.setdefault("model_ic", []).append(un.model_ic)
+    plateau = update_best(st)
+    stop = [why for why, hit in ((f"{STOP_AFTER} rounds without an acceptance", st["empty_streak"] >= STOP_AFTER),
+                                 (f"model IC not above its best for {STOP_AFTER} rounds", plateau),
+                                 (f"{MAX_ROUNDS} rounds", n >= MAX_ROUNDS)) if hit]
+    if stop:
+        st["done"], st["stop_reason"] = True, stop[0]
+        _save(run, st)
+        print(f"round {n}: {n_acc}/{len(recs)} accepted, library {len(st['library'])}; search stopped: {st['stop_reason']}; "
+              f"final library: {len(st['final_library'])} factors (round {st['best']['round']})")
+        return
     _save(run, st)
     _write_prompt(run, st, led, un, hz)
     print(f"round {n}: {n_acc}/{len(recs)} accepted {counts}, library {len(st['library'])}, "

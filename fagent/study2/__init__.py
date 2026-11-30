@@ -18,7 +18,10 @@ Study 2 measures the increment with the model itself, in seven steps:
                  the unexplained return before the next is tested; then the model is refitted (fagent.study2.search)
     5. tune      a short genetic search over each accepted factor's windows, fields and smoothing operators, scored
                  by the same criterion; the best variant replaces the factor (fagent.study2.refine)
-    6. stop      after STOP_AFTER consecutive rounds without an acceptance (at most MAX_ROUNDS rounds)
+    6. stop      when the model's mean out-of-sample Rank IC over the mining years has not risen above its best for
+                 STOP_AFTER rounds, or after STOP_AFTER rounds without an acceptance (at most MAX_ROUNDS rounds); the
+                 final library is the one of the best round (the plateau rule was added after round 18 of CSI 300
+                 1-day, when acceptances continued but the model stopped improving; it uses mining data only)
     7. check     train on 2016-2019, early-stop on 2020-2021, compare with Alpha158 on validation; then evaluate the
                  test period once (fagent.study2.final)
 """
