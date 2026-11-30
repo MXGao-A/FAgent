@@ -220,6 +220,28 @@ def _rank_ic(ws, pred: np.ndarray, mask: np.ndarray) -> float:
     return float(corr_by_day(g["a"].rank().to_numpy(), g["b"].rank().to_numpy(), day, ws.dates).mean())
 
 
+def _moments(ws, exprs: list[str], mask: np.ndarray, chunk_days: int = 250) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Centred second moments G = cov(x), b = cov(x, y) and the feature means of a learn block, accumulated over
+    chunks of whole days so the full (rows x factors) matrix is never held in memory. Features are ranked within
+    each day, so chunking by day gives the same features as one big block."""
+    days = np.unique(ws.day[mask])
+    k = len(exprs)
+    xx, xy, sx = np.zeros((k, k)), np.zeros(k), np.zeros(k)
+    sy, n = 0.0, 0
+    for i in range(0, len(days), chunk_days):
+        part = mask & (ws.day >= days[i]) & (ws.day <= days[min(i + chunk_days, len(days)) - 1])
+        x, r = _block(ws, exprs, part, True)
+        y = cs_rank_norm(ws.label[r].astype(float), ws.day[r]).astype(np.float64)
+        xx += (x.T @ x).astype(np.float64)
+        xy += x.T.astype(np.float64) @ y
+        sx += x.sum(axis=0, dtype=np.float64)
+        sy += y.sum()
+        n += len(y)
+        del x
+    mu = sx / n
+    return xx / n - np.outer(mu, mu), xy / n - mu * (sy / n), mu
+
+
 def linear_rolling_predict(ws, lib: dict[str, str], model: str, embargo: int) -> tuple[np.ndarray, dict]:
     """Walk-forward Ridge / Lasso: per test year, fit on the training block, choose the penalty by Rank IC on the
     validation year, predict the test year (blocks as in ``rolling_masks``)."""
@@ -227,13 +249,7 @@ def linear_rolling_predict(ws, lib: dict[str, str], model: str, embargo: int) ->
     out = np.full(len(ws.day), np.nan)
     info = {}
     for yr, train, valid, test in rolling_masks(ws, embargo):
-        x, r = _block(ws, exprs, train, True)
-        y = cs_rank_norm(ws.label[r].astype(float), ws.day[r]).astype(np.float64)
-        n = len(y)
-        mu = x.mean(axis=0, dtype=np.float64)
-        G = (x.T @ x).astype(np.float64) / n - np.outer(mu, mu)
-        b = (x.T @ y) / n - mu * y.mean()
-        del x
+        G, b, mu = _moments(ws, exprs, train)          # chunked: a CSI 1000 training block does not fit in memory
         xv, rv = _block(ws, exprs, valid, False)
         grid = RIDGE_GRID if model == "ridge" else LASSO_GRID
         best, w_prev = None, None
