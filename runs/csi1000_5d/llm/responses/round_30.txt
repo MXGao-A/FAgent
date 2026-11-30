@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N281", "note": "Size-spread correlation, beta and correlation shift are positive in 2019-2020 and flip in 2021; exposure to the large-vs-small style inside CSI 1000 is regime dependent."},
+    {"node": "N282", "note": "Tiny-move volume share and sticky-day frequency have stable IC (0.018-0.048) but negative long side every year; up-DV share is redundant. Low-impact trading flags losers only."},
+    {"node": "N283", "note": "Follow-through balance and inside-day frequency flip, down-break recovery is weak (0.007); day-over-day bar relations carry no signal."},
+    {"node": "N284", "note": "CLV-volume correlation is redundant, downside volume elasticity weak (0.011) and the 250-day rank correlation exceeded the look-back limit; annual close-location/volume relations add nothing."},
+    {"node": "N285", "note": "Sign agreement has a usable raw IC but residuals flip, rank/breadth correlation flips and the weekly index correlation was invalid; synchronicity is absorbed by CORR_INDEX120."},
+    {"node": "N286", "note": "Volume HHI is strong in 2019-2020 (0.04) but residual is ~0, top-day DV share flips in 2021 and median/mean was a repeat; volume concentration is absorbed by volume-ratio features."},
+    {"node": "N287", "note": "Monthly win frequency flips, half-year acceleration is redundant and the below-MA frequency was invalid (370-day look-back); annual path consistency adds nothing."},
+    {"node": "N288", "note": "Upper-tail/dispersion was a repeat and both correlation floor and instability forms broke the 252-day look-back; nested windows must stay within 252."},
+    {"node": "N289", "note": "Annual median rank and rank upper excess have stable raw IC but residuals flip in 2021; annual rank-distribution shape is saturated by existing rank factors."},
+    {"node": "N290", "note": "Thin-tail loser was a structural copy of ANNUAL_UPPER_TAIL250_NEG, lagged lower tail is redundant with weak long side, quiet lower tail invalid; loser x tail ideas are exhausted."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Failed limit attempts (stocks that spike near the limit intraday but cannot close there) and limit-down events mark speculative supply overhang, while follow-through after a sealed limit-up reveals genuine demand.",
+      "reason": "A-share price limits create discrete events driven by retail speculation; broken boards indicate distribution by informed sellers and predict weak subsequent returns, which standard continuous price-volume features do not encode.",
+      "factors": [
+        {"name": "BROKEN_LIMIT_FREQ120_NEG", "expression": "-(ts_sum(((high > (1.095 * delay(close, 1))) * (1 - limit_up)), 120))", "mechanism": "Counts days the stock traded near +10% but failed to close at the limit; stocks with no failed attempts lack distribution pressure and should rank top."},
+        {"name": "LIMITDOWN_COUNT250_NEG", "expression": "-(ts_sum(limit_down, 250))", "mechanism": "Counts annual limit-down closes (crash/forced-selling events); stocks free of such events carry less tail and distress risk and should outperform."},
+        {"name": "POST_LIMITUP_FOLLOW120", "expression": "ts_sum(where((delay(limit_up, 1) > 0), (returns - mkt_ret), 0), 120)", "mechanism": "Sums excess returns on days right after a limit-up close; stocks whose limit-ups are followed through have real demand rather than pump-and-dump and should rank top."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where volume actually traded inside the daily bar (VWAP relative to the bar midpoint and the open) shows whether the day's volume was accumulated at low or high prices, independent of where the close landed.",
+      "reason": "VWAP below the bar midpoint means most volume changed hands near the lows (patient accumulation), a flow signal distinct from close location and candle shape already in Alpha158.",
+      "factors": [
+        {"name": "VWAP_BAR_TILT60_NEG", "expression": "-(ts_mean(((vwap - ((high + low) / 2)) / max((high - low), (0.002 * close))), 60))", "mechanism": "Negative mean position of VWAP within the bar; stocks whose volume trades near the lows are being accumulated cheaply and should rank top."},
+        {"name": "OPEN_VWAP_DRIFT60", "expression": "ts_mean(((vwap - open) / open), 60)", "mechanism": "Average move from the open to the volume-weighted price; persistent intraday buying after the open reveals steady institutional demand that continues."},
+        {"name": "VWAP_TILT_INSTAB120_NEG", "expression": "-(ts_std(((vwap - ((high + low) / 2)) / max((high - low), (0.002 * close))), 120))", "mechanism": "Low variability of where volume trades in the bar marks orderly, non-speculative order flow; stable-flow stocks should outperform erratic ones."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The split of price variation between overnight and the trading session measures how much information arrives through retail-driven opening auctions versus daytime trading.",
+      "reason": "In China overnight returns are dominated by retail attention and tend to reverse, while intraday moves reflect institutional trading; the overnight share of volatility and cumulative overnight return are not in standard features.",
+      "factors": [
+        {"name": "OVERNIGHT_VOL_SHARE60_NEG", "expression": "-((ts_std((log(open) - log(delay(close, 1))), 60) / (ts_std((log(close) - log(open)), 60) + 1e-06)))", "mechanism": "Low ratio of overnight to intraday volatility means prices are set by daytime trading rather than speculative auctions; such stocks should rank top."},
+        {"name": "OVERNIGHT_CUM60_NEG", "expression": "-(ts_sum((log(open) - log(delay(close, 1))), 60))", "mechanism": "Negative cumulative overnight return; stocks bid up in opening auctions by retail attention subsequently reverse, so low overnight drift wins."},
+        {"name": "OVERNIGHT_INTRADAY_CORR120_NEG", "expression": "-(ts_corr((log(open) - log(delay(close, 1))), (log(close) - log(open)), 120))", "mechanism": "Negative correlation means gaps get corrected during the session less often; stocks where daytime traders confirm rather than fade gaps are priced efficiently and should rank top."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Path efficiency (net move divided by total distance travelled) separates orderly informed trends from noisy back-and-forth trading at the same net return.",
+      "reason": "A move achieved with little noise implies persistent informed flow and tends to continue, whereas the same net move with large churn reflects noise trading; this normalisation by path length is absent from Alpha158.",
+      "factors": [
+        {"name": "PATH_EFFICIENCY120", "expression": "((close - delay(close, 120)) / (ts_sum(abs((close - delay(close, 1))), 120) + 1e-06))", "mechanism": "Signed half-year efficiency ratio; stocks that rose along a smooth path have persistent demand and should keep outperforming."},
+        {"name": "VWAP_EFFICIENCY60", "expression": "((vwap - delay(vwap, 60)) / (ts_sum(abs(delta(vwap, 1)), 60) + 1e-06))", "mechanism": "Efficiency of the volume-weighted price path over a quarter; smooth VWAP uptrends reflect steady accumulation and rank top."},
+        {"name": "CHOP_EFFICIENCY20_NEG", "expression": "-((abs((close - delay(close, 20))) / (ts_sum(abs(delta(close, 1)), 20) + 1e-06)))", "mechanism": "Low one-month efficiency (choppy range-bound trading) marks consolidation without one-sided crowding; such stocks avoid the reversal hitting strongly trending names."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of the level of beta or idiosyncratic risk, the asymmetry of the excess-return distribution (downside versus upside semi-volatility, mean versus median) and relative standing on falling-market days are priced.",
+      "reason": "Investors overpay for positively skewed lottery payoffs and underprice stocks whose idiosyncratic risk is mostly downside-free; asymmetry is a shape property not captured by volatility levels.",
+      "factors": [
+        {"name": "IDIO_SEMIVOL_RATIO120", "expression": "(ts_std(min((returns - mkt_ret), 0), 120) / (ts_std(max((returns - mkt_ret), 0), 120) + 1e-06))", "mechanism": "High downside-to-upside semi-volatility ratio means no lottery upside to overpay for; these stocks are under-priced and rank top."},
+        {"name": "MEAN_MEDIAN_GAP120_NEG", "expression": "-((ts_mean((returns - mkt_ret), 120) - ts_median((returns - mkt_ret), 120)))", "mechanism": "Mean minus median excess return is a robust skewness proxy; low skew (non-lottery) stocks avoid the overpricing and should outperform."},
+        {"name": "DOWN_MARKET_RANK_MEAN120", "expression": "(ts_sum(where((mkt_ret < 0), rank(returns), 0), 120) / (ts_sum((mkt_ret < 0), 120) + 1))", "mechanism": "Average cross-sectional rank on all falling-market days; stocks consistently defended by holders when the pool falls have quality support and rank top."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of discrete spikes against a quarterly baseline, the decay of attention after a volume climax, shifts in a stock's cross-sectional share of trading, and breakouts out of quiet bases capture the life cycle of attention.",
+      "reason": "Attention arrives, decays and returns; stocks whose attention has fully faded or that break out from a quiet base are mispriced differently from stocks still crowded, which volume-ratio features do not capture.",
+      "factors": [
+        {"name": "VOLUME_AFTERGLOW_NEG", "expression": "-((ts_mean(volume, 10) / (ts_max(volume, 60) + 1)))", "mechanism": "Low recent volume relative to the quarter's climax means attention has dissipated and speculative holders have left; such stocks avoid post-attention reversal and rank top."},
+        {"name": "DV_RANK_SHIFT20_120_NEG", "expression": "-((ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 120)))", "mechanism": "Fall in the stock's cross-sectional share of traded value; stocks losing crowding become cheap relative to newly popular names and should outperform."},
+        {"name": "QUIET_BASE_BREAKOUT", "expression": "where((delay(ts_mean(volume, 20), 5) < (0.7 * ts_mean(volume, 120))), ts_sum((returns - mkt_ret), 5), 0)", "mechanism": "Weekly excess return only for stocks emerging from a month-long dry-up base; breakouts from neglect reflect fresh information and continue."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the raw long-run return, the capital gain or loss of the average holder relative to a volume-weighted cost basis (capital gains overhang) drives future selling pressure through the disposition effect.",
+      "reason": "Holders sitting on gains sell (disposition effect) and holders at a loss hold on, so the distance to the turnover-weighted reference price predicts returns beyond simple price momentum.",
+      "factors": [
+        {"name": "CGO250", "expression": "((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Close versus the annual volume-weighted cost basis; depending on sign, stocks with low overhang face little profit-taking supply and should rank top."},
+        {"name": "COST_BASIS_SHIFT60_250", "expression": "(((ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Recent cost basis relative to the annual one shows whether new holders bought higher or lower than old ones; new holders entering cheaper have no overhead supply."},
+        {"name": "CGO_DV120", "expression": "(((close * ts_sum(volume, 120)) / (ts_sum(dollar_volume, 120) + 1)) - 1)", "mechanism": "Half-year capital gain against the traded-value cost basis; the disposition effect makes overhang predict selling and its sign selects the winners."}
+      ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N17",
+      "hypothesis": "Idiosyncratic risk splits into a part realised on quiet days and a part realised on heavy-volume event days; only event-free idiosyncratic noise and the direction consistency of event days carry information.",
+      "reason": "Idiosyncratic volatility on news days is compensated information risk, while quiet-day idiosyncratic noise reflects illiquidity and speculation; separating them adds what aggregate volatility features cannot.",
+      "factors": [
+        {"name": "QUIET_IDIO_VOL120_NEG", "expression": "-(ts_std(where((volume < (0.8 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120))", "mechanism": "Low idiosyncratic noise on low-volume days marks stable, non-speculative stocks; they avoid the idio-vol discount and rank top."},
+        {"name": "SPIKE_IDIO_VAR_SHARE120", "expression": "(ts_std(where((volume > (1.3 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120) / (ts_std((returns - mkt_ret), 120) + 1e-06))", "mechanism": "Share of idiosyncratic risk realised on heavy-volume days; high share means prices move on information rather than noise, which is rewarded."},
+        {"name": "SPIKE_DIRECTION_CONSIST120", "expression": "ts_mean(where((volume > (1.3 * ts_mean(volume, 60))), sign((returns - mkt_ret)), 0), 120)", "mechanism": "Net sign of excess returns on heavy-volume days; stocks whose high-volume days are mostly up-days show accumulation and should outperform."}
+      ]},
+    {"op": "crossover", "parent": "N80", "second_parent": "N35",
+      "hypothesis": "Long-run reversal should be measured on the idiosyncratic component and conditioned on market linkage: stocks that fell with the market rebound, stocks that fell on their own news do not.",
+      "reason": "Systematic drawdowns are temporary discount-rate effects that revert, while idiosyncratic drawdowns contain persistent fundamental news; separating them sharpens the reversal signal.",
+      "factors": [
+        {"name": "IDIO_LONG_REVERSAL120", "expression": "-(delay(ts_sum((returns - ((ts_cov(returns, mkt_ret, 60) / ((ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) + 1e-12)) * mkt_ret)), 120), 20))", "mechanism": "Negative lagged half-year beta-adjusted residual return; stocks with idiosyncratic past losses that are not recent revert upward and rank top."},
+        {"name": "SYSTEMATIC_LOSER_REBOUND", "expression": "where((ts_corr(returns, index_ret, 120) > 0.5), -(((delay(close, 20) / delay(close, 220)) - 1)), 0)", "mechanism": "Long-run reversal applied only to tightly index-linked stocks, whose losses were market-driven and therefore temporary; they should rebound."},
+        {"name": "IR_SCALED_REVERSAL120", "expression": "-((delay(ts_sum((returns - mkt_ret), 120), 20) / (ts_std((returns - mkt_ret), 120) + 1e-06)))", "mechanism": "Lagged excess return scaled by idiosyncratic risk; large losses relative to own noise are overreactions that revert and rank top."}
+      ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N169",
+      "hypothesis": "The stability of market exposure at monthly scale and the dispersion of cross-sectional standing on falling-market days identify stocks with steady, defensive behaviour.",
+      "reason": "Stocks whose beta and relative rank are stable in weak markets have predictable risk and are favoured by institutions, while erratic exposure marks speculative names.",
+      "factors": [
+        {"name": "MONTHLY_BETA_INSTAB120_NEG", "expression": "-(ts_std((ts_cov(returns, mkt_ret, 20) / ((ts_std(mkt_ret, 20) * ts_std(mkt_ret, 20)) + 1e-12)), 120))", "mechanism": "Low variability of monthly beta marks stable risk exposure; such stocks avoid regime-shift losses and rank top."},
+        {"name": "MONTHLY_RANK_MKT_CORR120", "expression": "ts_corr(ts_mean(rank(returns), 20), ts_mean(mkt_ret, 20), 120)", "mechanism": "Whether a stock's monthly relative standing improves when the market is strong; its predictive sign selects stocks whose relative strength responds to market conditions."},
+        {"name": "DOWN_DAY_RANK_DISP120_NEG", "expression": "-(ts_mean(where((mkt_ret < 0), abs((rank(returns) - 0.5)), 0), 120))", "mechanism": "Low dispersion of cross-sectional rank on falling-market days means the stock neither crashes nor gets squeezed in sell-offs; steady defensive names rank top."}
+      ]}
+  ]
+}
