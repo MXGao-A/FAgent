@@ -38,7 +38,9 @@
   "RANGE_VOLVOL60": "(ts_std(log((high / low)), 60) / (ts_mean(log((high / low)), 60) + 1e-12))",
   "LOTTERY_X_ATTENTION20": "(rank(ts_max(returns, 20)) * rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1))))",
   "CORR_DECOUPLE20_120": "(ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120))",
-  "DRAWDOWN_DEPTH120": "ts_min((close / ts_max(close, 60)), 60)"
+  "DRAWDOWN_DEPTH120": "ts_min((close / ts_max(close, 60)), 60)",
+  "LONG_REVERSAL_60_250": "-(((delay(close, 60) / delay(close, 250)) - 1))",
+  "DV_LEVEL_NEG60": "-(log((ts_mean(dollar_volume, 60) + 1)))"
  },
  "origin": {
   "ROC0": "seed",
@@ -70,7 +72,9 @@
   "RANGE_VOLVOL60": "round 4",
   "LOTTERY_X_ATTENTION20": "round 4",
   "CORR_DECOUPLE20_120": "round 4",
-  "DRAWDOWN_DEPTH120": "round 4"
+  "DRAWDOWN_DEPTH120": "round 4",
+  "LONG_REVERSAL_60_250": "round 6",
+  "DV_LEVEL_NEG60": "round 6"
  },
  "family": {
   "ROC0": "ROC0",
@@ -102,7 +106,9 @@
   "RANGE_VOLVOL60": "RANGE_VOLVOL60",
   "LOTTERY_X_ATTENTION20": "LOTTERY_X_ATTENTION20",
   "CORR_DECOUPLE20_120": "CORR_DECOUPLE20_120",
-  "DRAWDOWN_DEPTH120": "DRAWDOWN_DEPTH120"
+  "DRAWDOWN_DEPTH120": "DRAWDOWN_DEPTH120",
+  "LONG_REVERSAL_60_250": "LONG_REVERSAL_60_250",
+  "DV_LEVEL_NEG60": "DV_LEVEL_NEG60"
  },
  "stats": {
   "IDIO_VOL60": {
@@ -284,6 +290,42 @@
     "y2021": -13.4
    },
    "turnover": 0.004
+  },
+  "LONG_REVERSAL_60_250": {
+   "rank_ic": {
+    "y2019": -0.0108,
+    "y2020": -0.0326,
+    "y2021": -0.0159
+   },
+   "residual_ic": {
+    "v2019": -0.0098,
+    "v2020": -0.0222,
+    "v2021": -0.0293
+   },
+   "long_bp": {
+    "y2019": 6.69,
+    "y2020": 25.75,
+    "y2021": 15.33
+   },
+   "turnover": 0.007
+  },
+  "DV_LEVEL_NEG60": {
+   "rank_ic": {
+    "y2019": 0.0309,
+    "y2020": 0.0323,
+    "y2021": 0.0357
+   },
+   "residual_ic": {
+    "v2019": 0.0095,
+    "v2020": 0.0138,
+    "v2021": 0.0103
+   },
+   "long_bp": {
+    "y2019": 5.75,
+    "y2020": 7.06,
+    "y2021": 6.33
+   },
+   "turnover": 0.0
   }
  },
  "tree": {
@@ -906,7 +948,9 @@
    "hypothesis": "The joint behaviour of trading activity and price range reveals quiet accumulation: rising traded value with compressing range means large orders are absorbed without moving price, while range expanding faster than volume signals fragile, noisy trading.",
    "reason": "Alpha158 has volume ratios and volatility separately but not the volume-range interaction; absorbed demand without price impact tends to be followed by gains, while high impact per unit of activity is speculative and reverses.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Activity-versus-range shifts are unstable or short-only; the range-dollar-volume correlation has a stable negative IC and a long side but is absorbed by Alpha158 plus RANGE_VOLVOL60. Quiet accumulation measured through log range does not add information."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -919,7 +963,9 @@
    "hypothesis": "Systematic skewness (coskewness) is priced: stocks that gain when the market makes large moves in either direction are lottery-like hedges that are overpriced, while stocks with negative coskewness earn a premium.",
    "reason": "Coskewness is a third-moment co-movement measure absent from Alpha158 (which only has own-volatility and price-volume correlations) and distinct from the library's beta and correlation factors.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "COSKEW120 has a sign-stable positive IC and a long side but its residual flips in 2021; correlations with |mkt_ret| flip sign. Coskewness mostly repeats market co-movement already in CORR_INDEX120."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -932,7 +978,9 @@
    "hypothesis": "Intraday support on market down days reveals latent demand: stocks that close near their high or recover far off their low when the pool falls have buyers stepping in, which predicts subsequent gains.",
    "reason": "This conditions intraday bar structure on market state rather than averaging it unconditionally (N8 failed) or using conditional returns (N9 failed); dip-buying on down-market days is a direct read of demand that price-volume features do not isolate.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Close location on market down days flips sign or is weak; the down-minus-up spread is redundant. Intraday support on down days is not a stable signal."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -945,7 +993,9 @@
    "hypothesis": "Listing age is a slow information-uncertainty variable: seasoned stocks are better understood and less speculative, and the age premium is strongest when combined with low risk and low attention surges.",
    "reason": "Age alone was just below the IC threshold with rising strength (N10) and is unrelated to price-volume features; interacting it with risk and attention should sharpen the long side.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Listing age alone is weak (|IC| 0.014, rising in 2021); age interactions are unstable or redundant with the attention ratio. Age is not useful by itself."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -958,7 +1008,9 @@
    "hypothesis": "Instead of return co-movement with the market, the way a stock's next-day excess return responds to yesterday's volume-signed flow (Llorente / Pastor-Stambaugh) separates liquidity-driven trading, which reverses, from informed trading, which continues.",
    "reason": "This uses traded value and a one-day lag structure over 120 days rather than contemporaneous market loadings, so it should be orthogonal to beta, idiosyncratic volatility and index correlation.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Flow-conditioned autocorrelations all have a negative IC but residual IC flips sign; next-day response to volume-signed moves is absorbed by reversal and spike features."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -971,7 +1023,9 @@
    "hypothesis": "Instead of volume spikes, range-compression events (days whose high-low range is the narrowest of recent weeks) mark volatility squeezes whose resolution direction and frequency predict returns.",
    "reason": "Narrow-range events are price-range events, not volume events, and are measured at 20-60 days; compressed stocks that then break out on the upside show demand released after consolidation.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Range-compression counts, timing and post-squeeze returns are weak or flip sign; narrow-range events are not informative."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -984,7 +1038,9 @@
    "hypothesis": "Instead of the stability of market exposure, the persistence of trading activity matters: smooth, autocorrelated traded value reflects institutions splitting orders over many days, while erratic activity reflects retail bursts.",
    "reason": "This uses dollar volume dynamics (autocorrelation and trend fit) rather than returns, and persistent order flow from slow investors predicts continued price pressure in their direction.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Traded-value persistence (autocorrelation, trend R2, rank persistence) is weak, unstable or redundant; the long side of DV_AUTOCORR60 flips in 2021."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -997,7 +1053,9 @@
    "hypothesis": "Heavy-trading intraday moves are informative (N19) and lottery gains matter when scaled by normal risk (N40): the largest intraday run-ups and give-backs on heavy-volume days, relative to the stock's volatility, mark speculative chasing that reverses.",
    "reason": "Combines the liquidity-conditioned intraday leg with risk scaling of extremes, using log(close/open) and log(high/close) instead of the banned close/open sub-formula; failed heavy-day spikes identify the short side, freeing the calm stocks for the long side.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Risk-scaled heavy-day intraday extremes are short-only; jump-day intraday share has a strong IC but is redundant. Scaling lottery measures by volatility does not create a long side."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1010,7 +1068,9 @@
    "hypothesis": "Idiosyncratic risk is priced (N4) and the structure of market exposure matters (N35): what matters is how co-movement and idiosyncratic risk split between up and down markets, since downside co-movement and downside idiosyncratic risk are what investors fear.",
    "reason": "Asymmetric (downside versus upside) correlation and the downside share of idiosyncratic risk are not captured by symmetric beta, idiosyncratic volatility or correlation features in the library or Alpha158.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Idiosyncratic share of variance has a strong IC and long side but is spanned by IDIO_VOL60 and Alpha158; asymmetric up/down correlation flips sign."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -1023,11 +1083,143 @@
    "hypothesis": "Excess-return drift quality (N35) and lottery jumps (N40) interact: drift that comes from many steady days continues, while drift concentrated in one or two jump days is lottery demand that reverses.",
    "reason": "Separating the jump component from the steady component of excess returns isolates the long side (steady outperformers) that plain momentum and max-return features mix together.",
    "round": 5,
-   "notes": [],
+   "notes": [
+    "Drift-quality measures (ex-max drift, median minus mean) have strong, stable IC and long sides but residual IC just below threshold or sign-flipping; the skew of excess returns is mostly already in the library."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.00863
+  },
+  "N51": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Liquidity level and liquidity risk are priced: illiquid stocks earn a premium for the cost of trading them, and stocks whose trading activity is erratic carry liquidity risk that investors avoid.",
+   "reason": "Alpha158 has only volume ratios, never the level of trading activity or price impact, so liquidity-level premiums are outside the standard features.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.00527
+  },
+  "N52": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Price trends at the one-year horizon, skipping the most recent month, and position within the annual range capture slow information and anchoring that the 5-60 day features do not see.",
+   "reason": "Alpha158 stops at 60 days; 52-week-high anchoring and intermediate momentum or reversal live at the 250-day scale.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01257
+  },
+  "N53": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Returns have annual seasonality and long-run reversal: a stock tends to repeat the return of the same calendar window a year ago, while gains over the last year excluding the recent quarter reverse.",
+   "reason": "Recurring events (earnings seasons, dividends, index reviews) repeat yearly and long-run overreaction corrects slowly; neither is visible in 60-day features.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.02043
+  },
+  "N54": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The volatility term structure (current risk versus the stock's own annual norm) and the annual return distribution shape mark volatility regimes; stocks in a calm regime relative to their own history are mispriced.",
+   "reason": "Alpha158 has volatility levels up to 60 days but no comparison to a one-year norm, and annual skewness captures lottery character on a longer scale.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.03917
+  },
+  "N55": {
+   "parent": "N4",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of how a stock follows the market, whether it leads the market matters: stocks whose excess returns anticipate the next day's pool or style moves are where informed trading happens first.",
+   "reason": "Lead (not lag) relations reflect information arriving first in a stock, which contemporaneous beta and correlation features cannot represent.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00837
+  },
+  "N56": {
+   "parent": "N17",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of volume events, idiosyncratic news shocks (the largest absolute excess-return days) and their direction mark information events whose aftermath drifts or reverses.",
+   "reason": "Price shocks unaccompanied by a volume definition capture news arrival directly; their age and direction are event features not in ratio-based Alpha158.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0158
+  },
+  "N57": {
+   "parent": "N35",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of changes in return co-movement, changes in how a stock's trading activity couples to its own price moves, and its affinity to large caps versus the pool, signal shifts in its investor base.",
+   "reason": "A change in the price-volume relationship or in index affinity reflects new investor clienteles arriving, which level-based correlation features miss.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0051
+  },
+  "N58": {
+   "parent": "N17",
+   "second_parent": "N40",
+   "op": "crossover",
+   "hypothesis": "Lottery gains matter most when tied to attention events: a big gain on an abnormal-volume day is speculative chasing that reverses, while big gains on dry volume are uncontested information.",
+   "reason": "Combining event conditioning (N17) with extreme-gain rank interactions (N40) isolates the attention-driven part of lottery demand.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.006
+  },
+  "N59": {
+   "parent": "N4",
+   "second_parent": "N40",
+   "op": "crossover",
+   "hypothesis": "Lottery gains are mispriced mainly in stocks that move independently of the market: idiosyncratic extreme gains reverse, while gains earned against a falling market reveal genuine demand.",
+   "reason": "Combining market-exposure structure (N4) with lottery extremes (N40) separates idiosyncratic lottery demand from systematic moves.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01057
+  },
+  "N60": {
+   "parent": "N35",
+   "second_parent": "N32",
+   "op": "crossover",
+   "hypothesis": "Instability in market exposure is a second-moment uncertainty: stocks whose correlation with the market and whose range commonality fluctuate are harder to value, combining the decoupling (N35) and vol-of-vol (N32) ingredients.",
+   "reason": "Uncertainty about systematic risk, not just about volatility, should earn a premium or discount, and its time variation is not in level-based features.",
+   "round": 6,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0038
   }
  },
  "rounds": [
@@ -1191,6 +1383,39 @@
    "library_size": 30,
    "families": 18,
    "seconds": 51.6
+  },
+  {
+   "round": 6,
+   "expanded": [
+    "N51",
+    "N52",
+    "N53",
+    "N54",
+    "N55",
+    "N56",
+    "N57",
+    "N58",
+    "N59",
+    "N60"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 9,
+    "accepted": 2,
+    "redundant": 6,
+    "weak": 6,
+    "short_only": 3,
+    "unoriginal": 4
+   },
+   "accepted": 2,
+   "library_size": 32,
+   "families": 20,
+   "seconds": 48.5
   }
  ],
  "families_ready": true
