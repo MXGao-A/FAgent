@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "volatility relative to the pool is negative in low-liquidity stocks (-0.017) and in Y1, Y3, Y4",
+      "mechanism": "In small, thinly traded CSI 300 names, idiosyncratic swings come from retail attention, and arbitrage is costly because of price impact and short-sale limits, so lottery overpricing lasts longer there than in liquid names, where institutions trade against it. The volatility penalty should therefore get stronger as liquidity falls, an interaction the unconditional features average away.",
+      "direction": "Calm illiquid stocks do better than the model expects; volatile illiquid stocks do worse.",
+      "factors": [
+        {"name": "IDIOVOL_X_ILLIQ", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * (1 - rank(ts_mean(dollar_volume, 20))))", "how": "Low idiosyncratic volatility scores positive, weighted more heavily the less liquid the stock is."},
+        {"name": "RANGE_X_ILLIQ", "expression": "((0.5 - rank(ts_mean(log((high / low)), 20))) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Uses the intraday range as the volatility measure, scaled up for illiquid names."},
+        {"name": "VOLJUMP_X_ILLIQ", "expression": "((0.5 - rank((ts_std(returns, 20) / ts_std(returns, 120)))) * (1 - rank(ts_mean(dollar_volume, 20))))", "how": "Tests whether a recent rise in volatility relative to the stock's own norm is penalized more in illiquid stocks."}
+      ]},
+    {"id": "H2", "addresses": "new (extends the age factor S2_01_05 with the market state)",
+      "mechanism": "Speculative demand for young listings comes from retail money, which arrives when sentiment improves and leaves when it sours. Young stocks are overbid in improving markets and then lag, while in deteriorating markets that speculative premium has already been sold off. The age effect therefore changes sign with sentiment, and an unconditional age feature cannot capture that.",
+      "direction": "Mature stocks beat young ones after breadth improves or the market rallies, and the gap shrinks or reverses after declines.",
+      "factors": [
+        {"name": "AGE_X_BREADTH_CHG", "expression": "((rank(log(age)) - 0.5) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)))", "how": "Age rank, signed by how far recent breadth is from its one-year norm."},
+        {"name": "AGE_X_MKT20", "expression": "((rank(log(age)) - 0.5) * ts_sum(mkt_ret, 20))", "how": "Age rank, signed by the 20-day market return."},
+        {"name": "YOUNG_X_STYLE", "expression": "((0.5 - (age < 500)) * ema((index_ret - mkt_ret), 20))", "how": "Flags young listings and signs the flag by whether the cap-weighted index has been beating the equal-weighted pool."}
+      ]},
+    {"id": "H3", "addresses": "new (extends the style regime of S2_14_35 to lottery/limit-chasing names); limit-up closes are negative after rising markets (-0.011)",
+      "mechanism": "Names that recently hit or neared the limit are held by limit-chasing retail money. When the cap-weighted benchmark leads the equal-weighted pool, speculative capital is losing and leaves these hot-list names first, so they keep lagging. When small caps lead, retail money recycles into them and they keep getting bid.",
+      "direction": "Stocks with recent limit-ups or big spike days do worse than expected while large caps lead, and better while small caps lead.",
+      "factors": [
+        {"name": "LIMITUP_X_STYLE", "expression": "(-(ts_sum(limit_up, 60)) * ema((index_ret - mkt_ret), 20))", "how": "60-day count of limit-up closes, signed against the large-versus-small style trend."},
+        {"name": "SPIKES_X_STYLE", "expression": "(-(ts_sum(((returns - mkt_ret) > 0.05), 40)) * ema((index_ret - mkt_ret), 10))", "how": "Uses unsealed near-limit relative surges instead of sealed limits."},
+        {"name": "MAXRET_X_STYLE", "expression": "((0.5 - rank(ts_max((returns - mkt_ret), 20))) * ts_sum((index_ret - mkt_ret), 40))", "how": "Uses the lottery-like largest daily relative return, conditioned on the 40-day style return."}
+      ]},
+    {"id": "H4", "addresses": "new (strongest in Y1, when many stocks resumed trading after the 2015 suspensions)",
+      "mechanism": "A stock that resumes trading after a suspension has to reprice for the market moves it missed, but daily price limits and cautious holders spread that repricing over several sessions, so the catch-up continues in the same direction. The model sees the first few post-resumption returns as ordinary short-term moves and expects them to revert.",
+      "direction": "Recently resumed stocks keep moving in the direction of their unfinished catch-up: up if the market rose during the suspension or they are hitting up limits, down otherwise.",
+      "factors": [
+        {"name": "RESUME_LIMIT_DIR", "expression": "((ts_sum(suspended, 20) > 0) * (ts_sum(limit_up, 3) - ts_sum(limit_down, 3)))", "how": "For stocks suspended within the last 20 days, the net count of recent up- and down-limit closes signals that repricing is still unfinished."},
+        {"name": "RESUME_REL_MOVE", "expression": "((ts_sum(suspended, 40) > 2) * ts_sum((returns - mkt_ret), 3))", "how": "For recently resumed stocks, the last three days' relative return is expected to continue rather than revert."},
+        {"name": "RESUME_CATCHUP_GAP", "expression": "((ts_sum(suspended, 60) > 5) * (ts_sum(mkt_ret, 60) - ts_sum(returns, 60)))", "how": "The gap between the market's return and the stock's own return over a window containing a suspension measures the repricing still to come."}
+      ]},
+    {"id": "H5", "addresses": "daily range is negative in the unexplained return (-0.020 in high liquidity, -0.019 for low recent return)",
+      "mechanism": "Whether a stock's wide-range days are up days or down days shows who is trading. Wide ranges on up days are retail euphoria and chasing, which overprices the stock. Wide ranges on down days are capitulation that patient buyers absorb, which leaves the stock underpriced. The model sees range and return levels separately, not how they are linked.",
+      "direction": "Stocks whose volatile days are down days do better than expected; stocks whose volatile days are up days do worse.",
+      "factors": [
+        {"name": "RANGE_RET_CORR", "expression": "-(ts_corr(log((high / low)), (returns - mkt_ret), 40))", "how": "Negative of the 40-day correlation between the daily range and the market-relative return."},
+        {"name": "ABNRANGE_RET_CORR", "expression": "-(ts_corr((log((high / low)) - ts_mean(log((high / low)), 60)), returns, 60))", "how": "Uses the range relative to its own 60-day norm, so the measure picks up abnormally wide days."},
+        {"name": "DOWN_MINUS_UP_RANGE", "expression": "(ts_mean(where((returns < mkt_ret), log((high / low)), 0), 40) - ts_mean(where((returns > mkt_ret), log((high / low)), 0), 40))", "how": "Range accumulated on relative down days minus range accumulated on relative up days."}
+      ]},
+    {"id": "H6", "addresses": "1-day return reverts after rising markets (-0.009) and continues after falling markets (+0.007); extends S2_01_04",
+      "mechanism": "Late-session buying above VWAP is retail momentum pressure, and in hot or one-sided markets it is larger and reverts more strongly. In weak markets a close above VWAP more often reflects institutional or closing-auction buying that persists. The reversal of the close-versus-VWAP gap therefore depends on the market state.",
+      "direction": "Stocks closing below VWAP outperform after strong or herding markets; the effect weakens or flips after weak markets.",
+      "factors": [
+        {"name": "CLOSEVWAP_X_BREADTH_CHG", "expression": "(-(ts_mean(log((close / vwap)), 5)) * (ema(mkt_breadth, 5) - ts_mean(mkt_breadth, 120)))", "how": "The close-versus-VWAP reversal signal, signed by the change in breadth sentiment."},
+        {"name": "CLOSEVWAP_X_MKT5", "expression": "(-(ts_mean(log((close / vwap)), 3)) * ts_sum(mkt_ret, 5))", "how": "The 3-day close-versus-VWAP signal, signed by the 5-day market return."},
+        {"name": "CLOSEVWAP_X_HERDING", "expression": "(-(ts_mean(log((close / vwap)), 5)) * (ema(abs((mkt_breadth - 0.5)), 5) - 0.2))", "how": "Tests whether the reversal is stronger after one-sided herding days than after mixed days."}
+      ]},
+    {"id": "H7", "addresses": "new (extends S2_02_11 turnover burstiness with the market state)",
+      "mechanism": "Bursty turnover marks retail attention names. Their overpricing builds when new retail money enters, after breadth improves or the market rallies, and it unwinds when that money leaves. The turnover-burstiness discount should therefore be strongest in improving markets and weaker or reversed in deteriorating ones.",
+      "direction": "Stocks with steady turnover beat bursty ones after sentiment improves; the gap narrows after it sours.",
+      "factors": [
+        {"name": "DVSTD_X_BREADTH_CHG", "expression": "((0.5 - rank(ts_std(log(dollar_volume), 40))) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)))", "how": "Turnover instability, signed by breadth relative to its one-year norm."},
+        {"name": "DVSTD_X_MKT20", "expression": "((0.5 - rank(ts_std(log(dollar_volume), 20))) * ts_sum(mkt_ret, 20))", "how": "Short-window turnover instability, signed by the 20-day market return."},
+        {"name": "DVPEAK_X_STYLE", "expression": "((0.5 - rank(ts_max(log((dollar_volume / ts_median(dollar_volume, 60))), 20))) * ema((index_ret - mkt_ret), 20))", "how": "The peak abnormal turnover day, signed by whether large caps (institutional money) are leading."}
+      ]},
+    {"id": "H8", "addresses": "overnight gap mean is positive (+0.009) and intraday mean negative (-0.010) after falling markets; extends S2_01_06",
+      "mechanism": "In falling markets retail traders dump during the session while informed holders buy at the open and overnight, so an overnight-up, intraday-down split signals accumulation more reliably than in rising markets, where overnight gaps are often retail chasing in the call auction. The informational value of the overnight-versus-intraday split depends on the market direction.",
+      "direction": "Stocks earning their returns overnight rather than intraday do better than expected, especially after market declines or deteriorating breadth.",
+      "factors": [
+        {"name": "ONID_CORR_X_MKTDOWN", "expression": "(-(ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 20)) * -(ts_sum(mkt_ret, 20)))", "how": "The overnight-intraday tug-of-war correlation, signed by recent market weakness."},
+        {"name": "ON_MINUS_ID_X_MKTDOWN", "expression": "((ts_mean(log((open / delay(close, 1))), 20) - ts_mean(log((close / open)), 20)) * -(ts_sum(mkt_ret, 20)))", "how": "Overnight drift minus intraday drift, weighted by the 20-day market decline."},
+        {"name": "ON_MINUS_ID_X_BREADTH_DET", "expression": "((rank(ts_sum(log((open / delay(close, 1))), 10)) - rank(ts_sum(log((close / open)), 10))) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 10)))", "how": "The ranked overnight-versus-intraday split, signed by how far breadth has deteriorated from its norm."}
+      ]},
+    {"id": "H9", "addresses": "return from 120 to 20 days ago is positive in Y2-Y4 and in high liquidity (+0.013); new state for S2_03_14",
+      "mechanism": "When the cap-weighted benchmark leads, institutional and index money concentrates on its high-conviction relative winners, so intermediate momentum continues. When small caps lead, junk rallies driven by retail rotation lift past losers and momentum crashes. The style regime is a different state from the market return used by S2_03_14.",
+      "direction": "Intermediate relative winners beat the model's expectation while large caps lead; losers rebound while small caps lead.",
+      "factors": [
+        {"name": "MOM_X_STYLE", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * ema((index_ret - mkt_ret), 20))", "how": "Skip-month intermediate relative momentum, signed by the large-versus-small style trend."},
+        {"name": "MOM60_X_STYLE40", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 60), 10)) - 0.5) * ts_sum((index_ret - mkt_ret), 40))", "how": "A shorter momentum window, signed by the 40-day style return."},
+        {"name": "HIGHDIST_X_STYLE", "expression": "((0.5 - rank(log((ts_max(high, 250) / close)))) * ema((index_ret - mkt_ret), 20))", "how": "Proximity to the annual high as an alternative winner measure, conditioned on the style regime."}
+      ]},
+    {"id": "H10", "addresses": "new (extends the illiquidity factor S2_03_12 with style and breadth-change states)",
+      "mechanism": "When index and institutional money rotates into blue chips, illiquid names lose their marginal buyers and flight to liquidity widens their discount for weeks. When small caps lead, retail money returns to illiquid names and the price concessions reverse. The illiquidity premium therefore follows the style regime and the change in breadth, not only the breadth level used by S2_03_12.",
+      "direction": "Illiquid stocks (high price impact) do better than expected while small caps lead or breadth improves, and worse while large caps lead.",
+      "factors": [
+        {"name": "AMIHUD_X_STYLE", "expression": "((rank(ts_mean((abs(returns) / dollar_volume), 60)) - 0.5) * -(ema((index_ret - mkt_ret), 20)))", "how": "Amihud illiquidity rank, signed against the large-versus-small style trend."},
+        {"name": "AMIHUD_X_BREADTH_CHG", "expression": "((rank(ts_mean((abs(returns) / dollar_volume), 20)) - 0.5) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)))", "how": "Short-window illiquidity, signed by the change in breadth relative to its one-year baseline."},
+        {"name": "AMIHUDMED_X_STYLE40", "expression": "((rank(ts_median((abs(returns) / dollar_volume), 60)) - 0.5) * -(ts_sum((index_ret - mkt_ret), 40)))", "how": "A robust median illiquidity measure, signed by the 40-day style return."}
+      ]}
+  ]
+}
