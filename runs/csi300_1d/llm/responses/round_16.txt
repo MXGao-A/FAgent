@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N141", "note": "VWAP location in the day's range flips at 60 days (2020 positive), and its 5-60 shift is negative every year but weak (0.0085). VWAP-in-range location is not a carrier, so prune."},
+    {"node": "N142", "note": "The peak dollar-volume share repeats an earlier test. The peak age is negative every year (0.017) but redundant (residual 0.005 with the wrong sign), and peak-day excess is weak (0.012). Attention-spike timing is already in the volume features."},
+    {"node": "N143", "note": "Listing age, young-stock excess and age minus liquidity all flip and are near zero (<0.01). Age carries no signal inside CSI 300, so prune."},
+    {"node": "N144", "note": "Herding-day excess and herding correlation flip, and the 250-day herding rank is weak and 2020-only. One-sided breadth days do not separate stocks, so prune."},
+    {"node": "N145", "note": "The rank slope over 120 days was accepted (negative every year, residual mostly from 2020). The 60-day rank acceleration is just under the bar (0.0148), and the IR form is redundant. Rank inflection works only in smooth slope form."},
+    {"node": "N146", "note": "The illiquidity shift is weak (0.007), signed volume impact flips, and the volume drought is negative every year but weak (0.012). Changes in price impact do not carry a stable signal."},
+    {"node": "N147", "note": "Path efficiency is negative but weak (0.007), and the signed efficiency and VWAP-close path ratio flip. Path efficiency is mostly a trend-R2 variant, so prune."},
+    {"node": "N148", "note": "The idiosyncratic vol regime is negative every year but weak (0.011), range-shock correlation is weak, and the correlation shift repeats an earlier test. Net-of-market vol regime is a borderline ingredient."},
+    {"node": "N149", "note": "Volume-market-move correlation is strong raw (0.034 in 2019) but short-only. Absolute co-movement and volume-breadth correlation are positive every year but weak. Systematic activity is a short-side signal."},
+    {"node": "N150", "note": "Down-market and up-market hit rates flip, and the beta-adjusted hit rate is weak and 2020-only. Conditioning consistency on market direction does not help, so prune."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Price-limit events (closing at limit up or limit down) are discrete attention and constraint shocks in A-shares. Their history, and the stock's drift after them, reflect unfilled demand or supply that the continuous price-volume features do not represent.",
+     "reason": "Limit closes cut off trading, so latent orders carry over into later days, and stocks that repeatedly hit limit up without later giving the gain back reflect persistent informed demand.",
+     "factors": [
+       {"name": "LIMIT_NET250", "expression": "ts_sum((limit_up - limit_down), 250)", "mechanism": "Counts net limit-up minus limit-down closes over a year; stocks with persistent unmet demand at the limit rank top and should keep drifting up as carried-over orders fill."},
+       {"name": "POST_LIMITUP_EXCESS250", "expression": "ts_sum((delay(limit_up, 1) * (returns - mkt_ret)), 250)", "mechanism": "Sums the market-relative return on the days right after limit-up closes; stocks whose limit-up moves continued rather than reversed show real information, and ranking them top picks continuing winners."},
+       {"name": "LIMITDOWN_RECENCY120", "expression": "ts_sum((limit_down * (ts_mean(close, 5) / close)), 120) - ts_sum(limit_down, 120)", "mechanism": "Scores limit-down events by how far price has since recovered relative to the event; stocks with no recent unrecovered limit-down events rank top because forced-selling overhang is absent."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Systematic skewness (coskewness with the market, and downside versus upside beta asymmetry) is a priced risk that investors avoid. Stocks that do well in market crashes are bid up, and stocks with crash exposure earn a premium.",
+     "reason": "Asymmetric co-movement with the market is not captured by the symmetric volatility and correlation features in Alpha158.",
+     "factors": [
+       {"name": "COSKEW120", "expression": "ts_corr(returns, (mkt_ret * mkt_ret), 120)", "mechanism": "Measures whether the stock rises when the market makes large moves in either direction; the predictive sign picks the stocks whose coskewness premium favors them."},
+       {"name": "DOWN_UP_BETA_GAP120", "expression": "(ts_sum(where((mkt_ret < 0), (returns * mkt_ret), 0), 120) / (ts_sum(where((mkt_ret < 0), (mkt_ret * mkt_ret), 0), 120) + 1e-06)) - (ts_sum(where((mkt_ret > 0), (returns * mkt_ret), 0), 120) / (ts_sum(where((mkt_ret > 0), (mkt_ret * mkt_ret), 0), 120) + 1e-06))", "mechanism": "Downside beta minus upside beta; stocks with more downside exposure carry a crash premium, so the top-ranked stocks earn compensation for asymmetric risk."},
+       {"name": "CRASH_DAY_EXCESS250", "expression": "ts_sum(where((mkt_ret < ts_quantile(mkt_ret, 250, 0.1)), (returns - mkt_ret), 0), 250)", "mechanism": "Sums excess returns on the worst 10% of market days over a year; stocks that held up in crashes reveal defensive demand from informed holders and rank top."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The shape of the past year's drawdown (how deep the largest fall was, and whether the trough came before or after the peak) captures investors' loss experience and anchoring, separately from the net momentum level.",
+     "reason": "Disposition and anchoring create selling pressure tied to drawdown history; Alpha158 position features stop at 60 days and ignore the order of extremes.",
+     "factors": [
+       {"name": "MAX_DD120", "expression": "ts_min(((close / ts_max(close, 120)) - 1), 120)", "mechanism": "The deepest drawdown from a running 120-day high within the last 120 days; the predictive sign separates stocks with drawdown-driven overhang from those without."},
+       {"name": "EXTREME_ORDER250", "expression": "(ts_argmax(close, 250) - ts_argmin(close, 250))", "mechanism": "Positive when the yearly low is more recent than the yearly high; the predictive sign picks stocks whose extreme ordering marks recovery rather than ongoing decline."},
+       {"name": "DD_DEPTH_X_RECOVERY", "expression": "(ts_min(((close / ts_max(close, 120)) - 1), 120) * ((close - ts_min(close, 120)) / ((ts_max(close, 120) - ts_min(close, 120)) + 1e-06)))", "mechanism": "Interacts drawdown depth with recovery from the low; stocks that recovered strongly from a deep fall show the overhang has cleared and rank as winners under the predictive sign."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "A stock's share of index-wide trading attention (its cross-sectional dollar-volume standing) shifts slowly as investors rotate into or out of a name. A rising standing that comes without price gains signals accumulation.",
+     "reason": "Alpha158 volume ratios are measured against the stock's own history, not against peers, so a shift in market-relative attention is new information.",
+     "factors": [
+       {"name": "DV_RANK_SHIFT10_120", "expression": "(ts_mean(rank(dollar_volume), 10) - ts_mean(rank(dollar_volume), 120))", "mechanism": "The change in the stock's peer-relative traded-value standing; the predictive sign picks stocks whose attention shift precedes outperformance."},
+       {"name": "DV_RANK_MINUS_RET_RANK60", "expression": "(ts_mean(rank(dollar_volume), 60) - ts_mean(rank(returns), 60))", "mechanism": "Attention standing in excess of return standing; heavily traded stocks without matching gains are crowded or being distributed, so the predictive sign picks the uncrowded winners."},
+       {"name": "DV_RANK_STABILITY120", "expression": "ts_std(rank(dollar_volume), 120)", "mechanism": "The variability of peer-relative liquidity standing; stocks with stable attention have steadier ownership and rank top under the predictive sign."}
+     ]},
+    {"op": "mutate", "parent": "N62", "second_parent": "",
+     "hypothesis": "Instead of calendar recurrence, a stock's market-relative performance in high-volatility market regimes, compared with calm regimes, reveals how its holder base behaves under stress. This state dependence persists.",
+     "reason": "Stress-regime performance reflects institutional versus retail ownership and funding fragility, which are slow-moving characteristics that calendar lags do not capture.",
+     "factors": [
+       {"name": "STRESS_REGIME_EXCESS120", "expression": "ts_mean(where((ts_std(mkt_ret, 20) > ts_std(mkt_ret, 120)), (returns - mkt_ret), 0), 120)", "mechanism": "The average excess return earned while market volatility was above its 120-day norm; stocks that outperform under stress have resilient holders and rank top."},
+       {"name": "STRESS_CALM_GAP120", "expression": "(ts_mean(where((ts_std(mkt_ret, 20) > ts_std(mkt_ret, 120)), (returns - mkt_ret), 0), 120) - ts_mean(where((ts_std(mkt_ret, 20) <= ts_std(mkt_ret, 120)), (returns - mkt_ret), 0), 120))", "mechanism": "Stress-regime minus calm-regime excess return; a positive gap marks defensive quality, which the market underprices."},
+       {"name": "STRESS_RANK250", "expression": "ts_mean(where((ts_std(index_ret, 20) > ts_std(index_ret, 250)), rank(returns), 0.5), 250)", "mechanism": "The average cross-sectional standing on days when benchmark volatility is elevated; consistent stress-time leaders rank top."}
+     ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+     "hypothesis": "Instead of the trajectory of return standing, the trajectory of a stock's cross-sectional standing in volatility and liquidity (whether it is slowly becoming a high-risk or a high-attention name) predicts returns through changing investor clienteles.",
+     "reason": "Slow drifts in risk and attention standing reflect clientele migration (from institutions to retail), which precedes underperformance, and they are not captured by fixed-window ratios.",
+     "factors": [
+       {"name": "RANGE_RANK_SLOPE120", "expression": "ts_slope(ts_mean(rank(((high - low) / close)), 10), 120)", "mechanism": "The trend of the stock's peer-relative intraday range standing; stocks becoming steadily calmer relative to peers rank top under the predictive sign."},
+       {"name": "DV_RANK_SLOPE120", "expression": "ts_slope(ts_mean(rank(dollar_volume), 10), 120)", "mechanism": "The trend of the stock's peer-relative traded-value standing; the predictive sign picks stocks whose clientele drift favors future gains."},
+       {"name": "ABSRET_RANK_SLOPE120", "expression": "ts_slope(ts_mean(rank(abs(returns)), 10), 120)", "mechanism": "The trend of the stock's peer-relative absolute-move standing; a falling risk standing marks maturing names that outperform."}
+     ]},
+    {"op": "mutate", "parent": "N33", "second_parent": "",
+     "hypothesis": "Instead of how persistent trading activity is, its directional split (the share of traded value done on days the stock beats the market) reveals whether the flow is net buying or net selling.",
+     "reason": "Traded value concentrated on outperforming days indicates demand-driven activity; Alpha158 volume-up sums are keyed to volume changes, not to market-relative return direction.",
+     "factors": [
+       {"name": "UP_DV_SHARE60", "expression": "(ts_sum(where((returns > mkt_ret), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "The fraction of 60-day traded value done on market-beating days; stocks with buy-side-dominated flow rank top and should keep outperforming."},
+       {"name": "UP_DV_SHARE_SHIFT20_120", "expression": "((ts_sum(where((returns > mkt_ret), dollar_volume, 0), 20) / (ts_sum(dollar_volume, 20) + 1)) - (ts_sum(where((returns > mkt_ret), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "The recent change in the buy-side share of traded value; an improving flow balance signals new accumulation."},
+       {"name": "UP_DOWN_VOL_RATIO120", "expression": "(ts_mean(where((returns > mkt_ret), volume, 0), 120) / (ts_mean(where((returns <= mkt_ret), volume, 0), 120) + 1))", "mechanism": "Average volume on outperforming days relative to underperforming days; heavier volume on up days marks informed buying and picks winners."}
+     ]},
+    {"op": "crossover", "parent": "N145", "second_parent": "N9",
+     "hypothesis": "A slow change in cross-sectional return standing is more informative when the stock's volatility regime is calm, because the drift then reflects gradual information diffusion rather than noise.",
+     "reason": "Rank-slope signals are diluted in high-volatility regimes, so interacting them with the short-versus-long volatility ratio should sharpen the long side.",
+     "factors": [
+       {"name": "RANK_SLOPE_CALM120", "expression": "(ts_slope(ts_mean(rank(returns), 10), 120) * (ts_std(returns, 120) / (ts_std(returns, 20) + 1e-06)))", "mechanism": "Scales the rank slope by how calm the recent regime is relative to the long run; strong calm-regime drift gets the extreme scores and points to the predictive side."},
+       {"name": "RANK_ACCEL_LOWVOL", "expression": "((ts_mean(rank(returns), 60) - delay(ts_mean(rank(returns), 60), 60)) * (ts_std(returns, 20) < ts_std(returns, 120)))", "mechanism": "Keeps the standing acceleration only when volatility is contracting; the signal is cleaner there, and the predictive sign picks winners."},
+       {"name": "RANK_SLOPE_MINUS_VOLRANK", "expression": "(rank(ts_slope(ts_mean(rank(returns), 10), 120)) + rank((ts_std(returns, 120) / (ts_std(returns, 20) + 1e-06))))", "mechanism": "A composite of rank-slope standing and volatility compression; under the predictive sign it picks stocks whose standing trend and calming risk both favor them."}
+     ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N5",
+     "hypothesis": "Year-ago seasonal strength, measured with the robust median excess return, and long-horizon 12-1 momentum confirm each other. Stocks strong on both are driven by recurring flows plus slow information diffusion.",
+     "reason": "Each signal is weak alone but they are roughly independent, so a rank composite should lift the long side above either one.",
+     "factors": [
+       {"name": "SEASON_MED_PLUS_MOM", "expression": "(rank(delay(ts_median((returns - mkt_ret), 20), 228)) + rank(((delay(close, 20) / delay(close, 250)) - 1)))", "mechanism": "Adds the seasonal-median rank to the 12-1 momentum rank; stocks with both a strong year-ago window and a strong year rank top."},
+       {"name": "SEASON_MED_X_TREND_POS", "expression": "(delay(ts_median((returns - mkt_ret), 20), 228) * rank((close / ts_max(close, 250))))", "mechanism": "Weights the seasonal median by proximity to the yearly high; seasonal strength in stocks already near their highs should keep working."},
+       {"name": "SEASON_MOM_MIN", "expression": "min(rank(delay(ts_median((returns - mkt_ret), 20), 228)), rank(((delay(close, 20) / delay(close, 250)) - 1)))", "mechanism": "The weaker of the seasonal and momentum ranks; only stocks strong on both get a high score, which concentrates the long side."}
+     ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N145",
+     "hypothesis": "A stock's standing in the year-ago version of the coming window, compared with its current standing trend, combines recurring calendar flows with the inflection of relative strength.",
+     "reason": "A seasonal tailwind arriving while the standing trend is turning up should give the most reliable winners, and the two legs come from different time scales.",
+     "factors": [
+       {"name": "SEASON_RANK40_MINUS_NOW", "expression": "(delay(ts_mean(rank(returns), 40), 208) - ts_mean(rank(returns), 40))", "mechanism": "Year-ago forward standing minus current standing; stocks due a seasonal rebound from current weakness rank top."},
+       {"name": "SEASON_MED_PLUS_RANKSLOPE", "expression": "(rank(delay(ts_median((returns - mkt_ret), 20), 228)) - rank(ts_slope(ts_mean(rank(returns), 10), 120)))", "mechanism": "Combines seasonal median strength with the library's negative-sign rank slope; stocks with a seasonal tailwind and a decaying standing trend (due to revert) rank top."},
+       {"name": "SEASON_HIT_X_ACCEL", "expression": "(delay(ts_mean((returns > mkt_ret), 20), 228) - rank((ts_mean(rank(returns), 60) - delay(ts_mean(rank(returns), 60), 60))))", "mechanism": "The year-ago forward hit rate minus the standing-acceleration rank; this rewards seasonal consistency together with the reversal of recent acceleration, and picks winners on both legs."}
+     ]}
+  ]
+}
