@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N211", "note": "Lagged index-reaction correlation gaps are weak (0.005) or flip in 2021; ROC0-based form unoriginal. Slow diffusion to the index is absent in CSI 300; close."},
+    {"node": "N212", "note": "Downside-correlation gap is same-signed raw (-0.014, -0.029, -0.020) but residual flips in 2020; upside gap weak, beta asymmetry flips. Downside exposure is spanned by the library."},
+    {"node": "N213", "note": "Efficiency ratio and signed R-square flip in 2021; relative efficiency gap keeps one sign raw (0.030, 0.015, 0.033) but residual flips in 2021. Trend quality is spanned by beat-frequency gaps."},
+    {"node": "N214", "note": "All volatility-standing rank gaps keep one sign raw but are short-only (2020 long bp -17 to -20). Cross-sectional volatility standing only identifies losers; close."},
+    {"node": "N215", "note": "Value-index and value-breadth correlation gaps are weak (0.011-0.013); value-absindex gap is one-signed with good long bp but redundant vs VOL_ABSMKT_CORR60. Close."},
+    {"node": "N216", "note": "All variance-ratio forms flip sign across years. Time-scale structure of returns is unstable; close."},
+    {"node": "N217", "note": "Impact rank gap flips; idiosyncratic impact gap and impact level are weak near misses (0.011, 0.0145). Liquidity cost is too weak in a large-cap pool."},
+    {"node": "N218", "note": "Calm-volume beat gap was a repeat, small-step beat flips in 2021, beat minus value spikes is unoriginal. Filters on beat frequency are exhausted."},
+    {"node": "N219", "note": "Open, failed and VWAP breakout frequency gaps are strong raw (up to 0.041) but all redundant vs the breakout family. Breakout variants are saturated."},
+    {"node": "N220", "note": "120-day-high frequency gap is redundant; floor year position and year rank minus recent breakouts flip in 2021. Long-horizon strength variants keep sharing the 2021 break."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday dip recovery: stocks that habitually recover after sharp intraday drops below the prior close have buy-side support; a fall in that habit recently relative to the year marks a temporarily weakened stock that rebounds.",
+      "reason": "Recovery from intraday dips reflects patient institutional buyers absorbing selling; a long-minus-recent frequency gap captures temporary loss of support that tends to mean-revert, an event-flag scale not in Alpha158.",
+      "factors": [
+        {"name": "DIP_RECOVERY_FREQ_GAP", "expression": "(ts_mean(((low < (delay(close, 1) * 0.98)) * (close > delay(close, 1))), 250) - ts_mean(((low < (delay(close, 1) * 0.98)) * (close > delay(close, 1))), 20))", "mechanism": "Counts days that dipped 2% below the prior close yet closed up, year minus month; top stocks have durable support that has lapsed only recently and should rebound."},
+        {"name": "DIP_RECOVERY_SHARE_GAP", "expression": "(ts_mean(where((low < (delay(close, 1) * 0.98)), (close > open), 0.5), 250) - ts_mean(where((low < (delay(close, 1) * 0.98)), (close > open), 0.5), 20))", "mechanism": "Among dip days only, the share closing above the open over the year versus the month; high values mean dips are normally bought and the recent failure is transient."},
+        {"name": "REL_DIP_RECOVERY_FREQ_GAP", "expression": "(ts_mean((((low / delay(close, 1)) < (0.98 + index_ret)) * (returns > index_ret)), 250) - ts_mean((((low / delay(close, 1)) < (0.98 + index_ret)) * (returns > index_ret)), 20))", "mechanism": "Market-relative dips (low 2% below index-adjusted prior close) that still beat the index, year minus month; top stocks have relative support that should reassert."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Behaviour on extreme-breadth days: stocks whose relative returns improve when the market is lopsided (breadth far from 0.5), or which rise when most stocks fall, are favoured by informed money; the long-minus-recent gap template stabilises this.",
+      "reason": "Breadth extremes mark crowded risk-on/risk-off days; resilience on them reflects persistent demand, and REL_CONVEXITY_GAP showed the 250-minus-60 gap stabilises market-relative correlations.",
+      "factors": [
+        {"name": "BREADTH_EXTREME_CONVEXITY_GAP", "expression": "(ts_corr((returns - mkt_ret), abs((mkt_breadth - 0.5)), 250) - ts_corr((returns - mkt_ret), abs((mkt_breadth - 0.5)), 60))", "mechanism": "Yearly minus quarterly correlation of pool-relative return with breadth extremeness; top stocks are normally favoured on lopsided days but recently less so, a gap that closes."},
+        {"name": "DEFIANT_UP_FREQ_GAP", "expression": "(ts_mean(where((mkt_breadth < 0.4), (returns > 0), 0.5), 250) - ts_mean(where((mkt_breadth < 0.4), (returns > 0), 0.5), 20))", "mechanism": "Share of narrow-breadth days on which the stock still rose, year minus month; durable defiance with a temporary lapse marks hidden demand that resumes."},
+        {"name": "BIG_MOVE_BEAT_FREQ_GAP", "expression": "(ts_mean(where((abs(index_ret) > 0.015), (returns > index_ret), 0.5), 250) - ts_mean(where((abs(index_ret) > 0.015), (returns > index_ret), 0.5), 20))", "mechanism": "Beat frequency on large index-move days only, year minus month; stocks that habitually win on stress days but recently did not should recover."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Distribution shape of benchmark-relative returns: a robust (median or tail-quantile) measure of relative performance over the year versus the quarter captures persistent relative strength free of a few outlier days.",
+      "reason": "Sums of relative returns are dominated by jumps that reverse; medians and quantiles measure typical-day strength, which is continuous momentum that Alpha158 moment-based features do not represent.",
+      "factors": [
+        {"name": "REL_MEDIAN_GAP", "expression": "(ts_median((returns - index_ret), 250) - ts_median((returns - index_ret), 60))", "mechanism": "Typical-day relative return over the year minus the quarter; top stocks have strong ordinary-day strength with a recent pause, which tends to resume."},
+        {"name": "REL_LEFT_TAIL_GAP", "expression": "(ts_quantile((returns - index_ret), 250, 0.1) - ts_quantile((returns - index_ret), 60, 0.1))", "mechanism": "10th percentile of relative returns, year minus quarter; top stocks normally have shallow bad days and a recent deterioration that is temporary."},
+        {"name": "REL_TAIL_BALANCE250", "expression": "(ts_quantile((returns - index_ret), 250, 0.9) + ts_quantile((returns - index_ret), 250, 0.1))", "mechanism": "Sum of upper and lower relative-return deciles over the year; positive values mean good days outweigh bad ones in typical size, a robust long-side strength signal."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility clustering of idiosyncratic moves: stocks whose relative returns are serially correlated or whose shock sizes cluster differently now than over the year are mispriced as information diffuses.",
+      "reason": "Serial dependence of relative returns reflects gradual information incorporation; changes in it versus the year signal shifts in investor composition, a scale Alpha158 does not measure.",
+      "factors": [
+        {"name": "REL_AUTOCORR_GAP", "expression": "(ts_corr((returns - index_ret), delay((returns - index_ret), 1), 250) - ts_corr((returns - index_ret), delay((returns - index_ret), 1), 60))", "mechanism": "Yearly minus quarterly lag-one autocorrelation of relative returns; ranks stocks whose trending behaviour has recently dropped below norm and should resume."},
+        {"name": "REL_SHOCK_CLUSTER_GAP", "expression": "(ts_corr(abs((returns - index_ret)), delay(abs((returns - index_ret)), 1), 250) - ts_corr(abs((returns - index_ret)), delay(abs((returns - index_ret)), 1), 60))", "mechanism": "Change in clustering of idiosyncratic shock size; stocks whose recent shocks cluster more than usual are in a turbulent episode and the sign of the gap picks calmer future winners."},
+        {"name": "RANGE_AUTOCORR_GAP", "expression": "(ts_corr((high / low), delay((high / low), 1), 250) - ts_corr((high / low), delay((high / low), 1), 60))", "mechanism": "Persistence of daily range over the year versus the quarter; a recent change in range persistence marks a volatility regime shift that predicts relative returns."}
+      ]},
+    {"op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of continuity of relative gains, the stock's own trend regime: how often over the year it traded above its moving averages or outside drawdowns, versus the last month.",
+      "reason": "Time spent in uptrend regimes measures durable trend status at a year scale; a recent dip below the habitual regime is a pullback in a strong stock that the long-minus-recent gap captures.",
+      "factors": [
+        {"name": "ABOVE_MA60_FREQ_GAP", "expression": "(ts_mean((close > ts_mean(close, 60)), 250) - ts_mean((close > ts_mean(close, 60)), 20))", "mechanism": "Share of the year above the 60-day average minus the recent month's share; top stocks are habitual uptrenders in a temporary pullback."},
+        {"name": "DRAWDOWN_FREQ_GAP", "expression": "(ts_mean((close < (0.9 * ts_max(close, 60))), 20) - ts_mean((close < (0.9 * ts_max(close, 60))), 250))", "mechanism": "Recent minus yearly share of days in a 10% quarterly drawdown; high values flag a rare drawdown in a normally resilient stock, which tends to recover."},
+        {"name": "MA_CROSS_FREQ_GAP", "expression": "(ts_mean((ts_mean(close, 20) > ts_mean(close, 60)), 250) - ts_mean((ts_mean(close, 20) > ts_mean(close, 60)), 20))", "mechanism": "Yearly minus monthly share of days with the short average above the medium one; durable trend status with a recent lapse predicts resumption."}
+      ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of the close versus the same-day VWAP, day-to-day anchoring on the prior session's VWAP: how often price holds above yesterday's average cost.",
+      "reason": "Yesterday's VWAP is the average cost of recent buyers; habitually holding above it signals supported demand, and a recent lapse relative to the year is a temporary pullback.",
+      "factors": [
+        {"name": "CLOSE_ABOVE_PRIOR_VWAP_FREQ_GAP", "expression": "(ts_mean((close > delay(vwap, 1)), 250) - ts_mean((close > delay(vwap, 1)), 20))", "mechanism": "Year minus month share of closes above the prior session's VWAP; top stocks keep recent buyers in profit and are only temporarily below."},
+        {"name": "LOW_ABOVE_PRIOR_VWAP_FREQ_GAP", "expression": "(ts_mean((low > delay(vwap, 1)), 250) - ts_mean((low > delay(vwap, 1)), 20))", "mechanism": "Share of sessions never trading below yesterday's average cost, year minus month; strong cost support with a recent lapse should resume."},
+        {"name": "VWAP_UP_FREQ_GAP", "expression": "(ts_mean((vwap > delay(vwap, 1)), 250) - ts_mean((vwap > delay(vwap, 1)), 20))", "mechanism": "Frequency of rising session VWAP, year minus month; continuous accumulation in average price with a recent pause predicts recovery."}
+      ]},
+    {"op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon price strength, change in market exposure: stocks whose beta or idiosyncratic share has recently shifted away from their yearly norm are being re-priced.",
+      "reason": "Synchronicity gaps were consistently negative but weak; scaling by volatility (beta) and idiosyncratic share may strengthen the stable signal of temporarily elevated market coupling.",
+      "factors": [
+        {"name": "BETA_GAP", "expression": "((ts_cov(returns, index_ret, 250) / ((ts_std(index_ret, 250) * ts_std(index_ret, 250)) + 1e-12)) - (ts_cov(returns, index_ret, 60) / ((ts_std(index_ret, 60) * ts_std(index_ret, 60)) + 1e-12)))", "mechanism": "Yearly minus quarterly beta; stocks whose beta recently fell or rose against norm are re-priced, and the predictive sign picks those returning to normal exposure."},
+        {"name": "IDIO_SHARE_GAP", "expression": "((ts_std((returns - index_ret), 250) / (ts_std(returns, 250) + 1e-12)) - (ts_std((returns - index_ret), 60) / (ts_std(returns, 60) + 1e-12)))", "mechanism": "Idiosyncratic share of volatility over the year minus the quarter; a recent rise in stock-specific news share predicts relative returns as information is absorbed."},
+        {"name": "POOL_VS_INDEX_AFFINITY250", "expression": "(ts_corr(returns, mkt_ret, 250) - ts_corr(returns, index_ret, 250))", "mechanism": "How much more the stock co-moves with the equal-weighted pool than the cap-weighted index; separates stocks behaving like small caps from index heavyweights at a year scale."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N130",
+      "hypothesis": "Continuous relative gains measured as a year-long share are most informative when the gains are broad (beating both pool and index), sequential (consecutive beats) or earned on up-breadth days.",
+      "reason": "Combining the continuity of relative gains with the year-share-minus-month template; stricter beat definitions should isolate durable winners with temporary pauses.",
+      "factors": [
+        {"name": "DUAL_BEAT_FREQ_GAP", "expression": "(ts_mean((returns > max(index_ret, mkt_ret)), 250) - ts_mean((returns > max(index_ret, mkt_ret)), 20))", "mechanism": "Share of days beating both index and pool, year minus month; top stocks are broad winners in a temporary lull."},
+        {"name": "BEAT_STREAK_FREQ_GAP", "expression": "(ts_mean(((returns > index_ret) * (delay(returns, 1) > delay(index_ret, 1))), 250) - ts_mean(((returns > index_ret) * (delay(returns, 1) > delay(index_ret, 1))), 20))", "mechanism": "Frequency of back-to-back index-beating days, year minus month; sequential strength is persistent demand that resumes after a recent break."},
+        {"name": "UPBREADTH_BEAT_FREQ_GAP", "expression": "(ts_mean(where((mkt_breadth > 0.6), (returns > mkt_ret), 0.5), 250) - ts_mean(where((mkt_breadth > 0.6), (returns > mkt_ret), 0.5), 20))", "mechanism": "Beat frequency on broad rally days, year minus month; stocks that lead rallies by habit but recently lagged should lead again."}
+      ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N130",
+      "hypothesis": "Session-earned strength is most persistent when it is continuous over the year: frequent days that both beat the index and closed above VWAP, or whose session average exceeded the prior close.",
+      "reason": "CLOSE_ABOVE_VWAP_FREQ_GAP worked; combining the close-vs-VWAP flag or VWAP-vs-prior-close with year-share continuity targets session-driven, steady gains.",
+      "factors": [
+        {"name": "VWAP_BEAT_FREQ_GAP", "expression": "(ts_mean(((close > vwap) * (returns > index_ret)), 250) - ts_mean(((close > vwap) * (returns > index_ret)), 20))", "mechanism": "Share of days beating the index and closing above VWAP, year minus month; habitual session-earned winners in a temporary pause should recover."},
+        {"name": "VWAP_ABOVE_PRIOR_CLOSE_FREQ_GAP", "expression": "(ts_mean((vwap > delay(close, 1)), 250) - ts_mean((vwap > delay(close, 1)), 20))", "mechanism": "How often the session traded on average above yesterday's close, year minus month; continuous intraday demand with a recent lapse predicts resumption."},
+        {"name": "STEADY_SESSION_FREQ_GAP", "expression": "(ts_mean(((vwap > open) * (close > vwap)), 250) - ts_mean(((vwap > open) * (close > vwap)), 20))", "mechanism": "Frequency of sessions climbing steadily (open < VWAP < close), year minus month; durable steady buying with a recent gap is a pullback in a strong stock."}
+      ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N29",
+      "hypothesis": "Long-horizon price strength persists when the session behaviour shows orderly trading: high yearly VWAP position combined with small or habitual close-vs-VWAP deviations measured at the year scale.",
+      "reason": "Combining yearly price position with session discipline; using year-scale session flags rather than recent pressure may avoid the 2021 momentum break.",
+      "factors": [
+        {"name": "YEAR_POS_PLUS_VWAP_HABIT", "expression": "(rank((vwap / ts_max(vwap, 250))) + rank(ts_mean((close > vwap), 250)))", "mechanism": "Stocks near their yearly VWAP high that also habitually close above VWAP; strength backed by session buying should persist."},
+        {"name": "YEAR_RANK_MINUS_VWAP_DEVIATION", "expression": "(rank(ts_rank(vwap, 250)) - rank(ts_mean((abs((close - vwap)) / vwap), 20)))", "mechanism": "High yearly VWAP rank with small recent close-vs-VWAP deviations; orderly strength without end-of-day pushing tends to continue."},
+        {"name": "REL_MOM_PLUS_VWAP_GAP", "expression": "(rank(delay(ts_sum((returns - index_ret), 120), 20)) + rank((ts_mean((close > vwap), 250) - ts_mean((close > vwap), 20))))", "mechanism": "Intermediate index-relative momentum skipping a month plus a recent lapse in close-above-VWAP habit; strong stocks in a session pullback should rebound."}
+      ]}
+  ]
+}
