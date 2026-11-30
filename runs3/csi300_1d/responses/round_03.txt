@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "daily range and volatility (incl. relative to pool) are negative in rising markets and positive in falling markets; the existing conditions use market direction, not style (large vs small) direction",
+      "mechanism": "A-share flows rotate between a cap-weighted 'core asset' style favoured by mutual funds and northbound money and a small/speculative style favoured by retail. When the cap-weighted index beats the equal-weighted pool, institutional money is in control and retail-favoured high-range names keep losing relative ground for weeks; when the pool beats the index the reverse holds. Style rotation persists because fund flows chase recent fund performance.",
+      "direction": "Low-range, low idiosyncratic-volatility, large traded-value stocks after the cap-weighted index has beaten the equal-weighted pool; speculative names after the pool has led",
+      "factors": [
+        {"name": "STYLE_SPREAD_X_RANGE", "expression": "(ts_sum((index_ret - mkt_ret), 20) * -(rank(ts_mean((high / low), 20))))", "how": "Signs the range effect by recent index-minus-pool performance instead of market direction."},
+        {"name": "STYLE_SPREAD_X_IVOL", "expression": "where((ts_sum((index_ret - mkt_ret), 10) > 0), -(rank(ts_std((returns - mkt_ret), 20))), rank(ts_std((returns - mkt_ret), 20)))", "how": "Low idiosyncratic volatility is favoured only while the cap-weighted style leads."},
+        {"name": "STYLE_SPREAD_X_SIZE", "expression": "(ts_mean((index_ret - mkt_ret), 40) * rank(ts_mean(dollar_volume, 60)))", "how": "Tests whether the largest traded-value members continue to benefit from cap-weighted style momentum."}
+      ]},
+    {"id": "H2", "addresses": "volatility and range are positive in falling markets (high-vol stocks do better than expected after selloffs)",
+      "mechanism": "In market selloffs margin calls and fund redemptions force holders to dump the stocks that fall hardest, regardless of fundamentals, and price limits push part of the selling into the following days. Once forced selling ends, liquidity providers are rewarded and these stocks rebound. In calm or rising markets the same large drops are more likely to be information and do not rebound.",
+      "direction": "Stocks with recent large market-relative drops or limit-down closes during weak markets",
+      "factors": [
+        {"name": "CRASH_COUNT_WEAK_MKT", "expression": "(ts_sum(((returns - mkt_ret) < -0.05), 10) * (ts_mean(mkt_breadth, 10) < 0.45))", "how": "Counts recent large relative drops, only when market breadth has been weak."},
+        {"name": "LIMITDOWN_WEAK_MKT", "expression": "(ts_sum(limit_down, 20) * (0.5 - ts_mean(mkt_breadth, 10)))", "how": "Limit-down closes scored positively in weak markets and negatively in strong ones."},
+        {"name": "WORST_DAY_WEAK_MKT", "expression": "(-(ts_min((returns - mkt_ret), 10)) * (ts_sum(mkt_ret, 10) < 0))", "how": "Size of the worst recent relative day predicts a rebound after a falling market."}
+      ]},
+    {"id": "H3", "addresses": "distance to the 250-day high and 120-to-20 return are positive in the high-recent-return group; the model treats strong recent winners uniformly",
+      "mechanism": "A strong recent run that takes a stock to a new 52-week high is driven by news that holders anchored on the old high under-react to, so it continues. The same recent return from far below the high is a rebound bought by retail bottom-fishers and short-term reversal applies. The model's linear short-term reversal therefore penalises genuine breakouts too much.",
+      "direction": "Recent winners trading at or near new 52-week or 120-day highs",
+      "factors": [
+        {"name": "WINNER_X_NEARHIGH", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) * rank((close / ts_max(high, 252))))", "how": "Interaction of recent relative return and proximity to the 52-week high."},
+        {"name": "NEARHIGH_IN_WINNERS", "expression": "where((rank(pct_change(close, 20)) > 0.7), rank((close / ts_max(high, 252))), 0.5)", "how": "Distance to the high only matters inside the top recent-return group."},
+        {"name": "NEWHIGH_DAYS_X_TREND", "expression": "(ts_sum((close >= ts_max(close, 120)), 20) * rank(ts_mean((returns - mkt_ret), 20)))", "how": "Recent new-high days weighted by the strength of the recent relative trend."}
+      ]},
+    {"id": "H4", "addresses": "new (intraday return mean negative in Y1/Y4 and close location negative in Y6 hint at end-of-day price pressure)",
+      "mechanism": "Under T+1, late-day buying cannot be sold the same day, and speculative traders and 'tail-pushing' manipulators lift closing prices above the day's average transaction price to attract attention or mark positions. Closes repeatedly above VWAP therefore reflect temporary price pressure rather than information and revert over the next days, more so when retail sentiment is hot.",
+      "direction": "Stocks that have recently closed below their VWAP (late-day selling pressure)",
+      "factors": [
+        {"name": "CLOSE_VWAP_GAP_10", "expression": "-(ts_mean(log((close / vwap)), 10))", "how": "Average log gap of close over VWAP over two weeks, sign reversed."},
+        {"name": "TAIL_PUSH_COUNT", "expression": "-(ts_sum((close > (vwap * 1.01)), 20))", "how": "Counts days with a close more than 1% above VWAP."},
+        {"name": "TAIL_PUSH_HOT_MKT", "expression": "(-(ts_mean(log((close / vwap)), 5)) * ts_mean(mkt_breadth, 5))", "how": "Close-over-VWAP reversal scaled by recent market breadth (retail heat)."}
+      ]},
+    {"id": "H5", "addresses": "1- and 5-day returns negative in high-liquidity stocks; the model's reversal does not distinguish what kind of day produced the move",
+      "mechanism": "Relative price moves that happen on below-normal volume are caused by small order-flow imbalances in a thin book and carry no information, so they reverse. Moves on heavy volume involve many participants and more information. Splitting the recent excess return by the day's volume isolates the reverting part.",
+      "direction": "Stocks whose recent relative losses came on quiet days (and away from stocks with quiet-day gains)",
+      "factors": [
+        {"name": "QUIET_DAY_REVERSAL", "expression": "-(ts_sum(((returns - mkt_ret) * (volume < ts_mean(volume, 60))), 10))", "how": "Reverses only the excess return earned on below-average-volume days."},
+        {"name": "VOLWEIGHTED_MINUS_EQUAL_RET", "expression": "((ts_sum(((returns - mkt_ret) * volume), 10) / ts_sum(volume, 10)) - ts_mean((returns - mkt_ret), 10))", "how": "Positive when relative gains are concentrated on heavy-volume days rather than quiet ones."},
+        {"name": "QUIET_VALUE_REVERSAL_20", "expression": "-(ts_sum(((returns - mkt_ret) * (dollar_volume < ts_median(dollar_volume, 40))), 20))", "how": "Same idea on traded value over a longer window."}
+      ]},
+    {"id": "H6", "addresses": "new",
+      "mechanism": "Recently listed index members carry IPO hype and a thin free float, so retail overvalues them; at the one-year and three-year lock-up expiries, pre-IPO holders and controlling shareholders sell, creating predictable supply pressure. Older, seasoned members have no such overhang.",
+      "direction": "Older members, and members not near a lock-up expiry window",
+      "factors": [
+        {"name": "LISTING_AGE", "expression": "rank(log(age))", "how": "Cross-sectional rank of time since listing."},
+        {"name": "YOUNG_SPECULATIVE", "expression": "-(((age < 750) * rank(ts_std(returns, 60))))", "how": "Penalises young members, more when they are volatile."},
+        {"name": "LOCKUP_WINDOW", "expression": "-((((age > 200) * (age < 300)) + ((age > 700) * (age < 800))))", "how": "Flags the trading-day windows around one-year and three-year lock-up expiries."}
+      ]},
+    {"id": "H7", "addresses": "correlation with the pool is positive in the unexplained return (Y1 +0.030, low liquidity and low volatility +0.012)",
+      "mechanism": "Funds herd into a set of 'core assets' that move with the cap-weighted benchmark, while the equal-weighted pool reflects retail small-cap trading. A stock whose returns track the cap-weighted index more than the equal-weighted pool belongs to the institutional cluster, whose crowding builds gradually and keeps lifting its members.",
+      "direction": "Stocks that co-move with the index-minus-pool style spread, especially while that spread is rising",
+      "factors": [
+        {"name": "INDEX_VS_POOL_CORR", "expression": "(ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60))", "how": "Comovement with the cap-weighted index in excess of comovement with the equal-weighted pool."},
+        {"name": "STYLE_SPREAD_LOADING", "expression": "ts_corr(returns, (index_ret - mkt_ret), 60)", "how": "Direct loading on the large-minus-equal-weight return spread."},
+        {"name": "STYLE_LOADING_X_MOMENTUM", "expression": "(ts_corr(returns, (index_ret - mkt_ret), 120) * sign(ts_sum((index_ret - mkt_ret), 20)))", "how": "Style loading signed by recent style momentum."}
+      ]},
+    {"id": "H8", "addresses": "volatility positive after falling markets, model better after falling markets but residual remains; existing conditions use 3-10 day market states, this uses long bear phases",
+      "mechanism": "During prolonged market declines leveraged retail and balanced funds cut high-beta exposure progressively, and the cumulative de-risking pushes high-beta stocks below fair value. When selling exhausts, high-beta names recover most; after prolonged rallies the leverage is crowded into them and they lag.",
+      "direction": "High-beta stocks after long (60-120 day) market declines; low-beta stocks after long rallies",
+      "factors": [
+        {"name": "LONG_BEAR_X_BETA", "expression": "(-(ts_sum(mkt_ret, 60)) * zscore((ts_corr(returns, mkt_ret, 60) * ts_std(returns, 60))))", "how": "Beta-like exposure scored by minus the 60-day market return."},
+        {"name": "DRAWDOWN_HIGH_COV", "expression": "where((ts_sum(index_ret, 60) < -0.05), rank(ts_cov(returns, mkt_ret, 60)), 0.5)", "how": "Covariance with the pool favoured only after a 5% index decline over three months."},
+        {"name": "LONG_BEAR_X_VOL120", "expression": "(-(ts_sum(mkt_ret, 120)) * rank(ts_std(returns, 120)))", "how": "Long-horizon volatility scored by minus the half-year market return."}
+      ]},
+    {"id": "H9", "addresses": "1-day return has opposite signs in low vs high liquidity and low vs high volatility groups: the right reversal sign is stock-specific",
+      "mechanism": "Some stocks' prices adjust slowly (few active traders, information diffusing over days), giving positive daily autocorrelation; others are dominated by liquidity-providing traders whose price impact reverses. A single reversal coefficient misprices both; each stock's own recent autocorrelation says whether yesterday's move continues or reverts.",
+      "direction": "Recent winners among stocks with positive return autocorrelation and recent losers among stocks with negative autocorrelation",
+      "factors": [
+        {"name": "AUTOCORR_X_LASTRET", "expression": "(ts_corr(returns, delay(returns, 1), 60) * zscore((returns - mkt_ret)))", "how": "Yesterday's relative return scaled by the stock's own lag-1 autocorrelation."},
+        {"name": "REL_AUTOCORR_X_3D", "expression": "(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120) * zscore(ts_sum((returns - mkt_ret), 3)))", "how": "Market-relative autocorrelation applied to the 3-day relative move."},
+        {"name": "AUTOCORR_SWITCH", "expression": "where((ts_corr(returns, delay(returns, 1), 60) > 0), rank(returns), (1 - rank(returns)))", "how": "Momentum on the last day for positively autocorrelated stocks, reversal otherwise."}
+      ]},
+    {"id": "H10", "addresses": "return from 120 to 20 days ago positive in Y2/Y5 and falling markets; the model misses intermediate-term drift after information events",
+      "mechanism": "Days with abnormally heavy volume and a large relative move mark information events (earnings, announcements, policy news). Investors under-react to them, and under T+1 and price limits the adjustment is spread out, so prices drift in the direction of the event for weeks (post-event drift), unlike quiet-day noise.",
+      "direction": "Stocks with recent positive high-volume event days",
+      "factors": [
+        {"name": "VOLUME_EVENT_DRIFT", "expression": "ts_sum(((returns - mkt_ret) * (volume > (2 * ts_mean(volume, 60)))), 40)", "how": "Sums relative returns only on days with volume over twice its 60-day mean."},
+        {"name": "VALUE_EVENT_SIGN_60", "expression": "ts_sum((sign((returns - mkt_ret)) * (dollar_volume > (2.5 * ts_mean(dollar_volume, 120)))), 60)", "how": "Counts the direction of traded-value surges over three months."},
+        {"name": "VOLUME_WEIGHTED_DRIFT", "expression": "decay_linear(((returns - mkt_ret) * ts_zscore(volume, 60)), 20)", "how": "Relative returns weighted by the day's volume surprise, recent days weighted more."}
+      ]}
+  ]
+}
