@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N251", "note": "Vol-adjusted 52-week-high distance flips in 2021 and high/low recency is weak (0.012); the 250-vs-60 high gap is positive every year but redundant (residual 0.003-0.006). Anchoring is already captured by price-position features, so prune."},
+    {"node": "N252", "note": "Excess coskewness and excess skew flip sign; index coskewness at 250 days is positive every year but weak (0.0126). Coskewness does not carry a stable signal, so prune."},
+    {"node": "N253", "note": "Big-move and limit-event net counts are negative every year but weak (0.008-0.009); the big-up share flips. Extreme-move counts are too sparse to carry signal, so prune."},
+    {"node": "N254", "note": "Overnight volatility share and overnight absolute-gap standing flip; the overnight vol term structure is negative every year but weak (0.009). Overnight risk share is not a carrier, so prune."},
+    {"node": "N255", "note": "Beta-hedged momentum at 120 days and the idiosyncratic Sharpe flip; the 230-day skip-20 form is strong raw (0.020-0.029) but its residual flips in 2021 against MOM_250_20. Idiosyncratic momentum is redundant, so prune."},
+    {"node": "N256", "note": "DV rank std was a repeat, DV CV flips in 2021, and the DV rank range is negative every year but weak (0.0139). Liquidity stability is consistent but just below the strength bar."},
+    {"node": "N257", "note": "120-day close location flips; upper-shadow standing is positive every year but weak (0.009); the 20-vs-250 close-location shift is negative every year but weak (0.012). Close location is a weak ingredient only."},
+    {"node": "N258", "note": "Calm-conditioned inflection is weak (0.013), the range-contraction product flips, and the vol-term scaled inflection is negative every year with positive long bp but its residual flips in 2021. Volatility contraction does not add to standing inflection."},
+    {"node": "N259", "note": "The attention x skip-standing product was a structural copy of XS_RANK_MEAN120, attention minus rank volatility is short-only, and DV-standing market correlation flips. Standing is a poor partner for market attention."},
+    {"node": "N260", "note": "Calm-range seasonal rank is positive every year but weak (0.0126), vol-adjusted weekday seasonality is near zero, and the vol-term product flips. Calm-regime conditioning does not lift seasonality, so prune."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing maturity: how long a stock has traded is a slow characteristic that no price-volume feature represents; recently listed index members carry an IPO and inclusion premium that decays, while mature members are priced more efficiently.",
+      "reason": "Post-IPO underperformance and inclusion-premium decay are documented in China A-shares, and age interacts with how strongly momentum and volatility are priced.",
+      "factors": [
+        {"name": "LISTING_AGE_LOG", "expression": "log((age + 1))", "mechanism": "Ranks stocks by log trading age, so the predictive side separates young members still shedding an IPO premium from seasoned ones, with the top rank holding the side that drifts up."},
+        {"name": "YOUNG_EXCESS_MOM60", "expression": "(ts_sum((returns - mkt_ret), 60) / log((age + 10)))", "mechanism": "Scales quarter excess return by inverse log age so that momentum of young, less-analysed stocks (slower information diffusion) dominates the top rank."},
+        {"name": "AGE_CALM_GAP", "expression": "(rank(log((age + 1))) - rank(ts_std(returns, 120)))", "mechanism": "Top ranks are mature and calm stocks, combining age with low volatility so that the long side holds seasoned members with low speculative demand."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price delay (Hou-Moskowitz): stocks whose returns respond to the market with a lag incorporate information slowly, and this slow diffusion predicts future drift.",
+      "reason": "A high lagged-market response marks investor inattention and friction; such stocks earn a premium and continue to adjust after market moves.",
+      "factors": [
+        {"name": "PRICE_DELAY_INDEX120", "expression": "ts_corr(returns, delay(index_ret, 1), 120)", "mechanism": "Correlation of today's return with yesterday's index return measures lagged adjustment, so top ranks are the slowest (or fastest) adjusters whose catch-up drift continues."},
+        {"name": "PRICE_DELAY_EXCESS250", "expression": "ts_corr((returns - mkt_ret), delay(mkt_ret, 1), 250)", "mechanism": "Yearly correlation of market-relative return with the lagged pool return isolates delayed response net of contemporaneous beta, ranking stocks by information diffusion speed."},
+        {"name": "PRICE_DELAY_WEEK120", "expression": "ts_corr(returns, ts_sum(delay(index_ret, 1), 4), 120)", "mechanism": "Correlation with the index's cumulative return over the previous four days captures multi-day delayed response, so the predictive side holds stocks still digesting recent market news."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery demand (Bali-Cakici-Whitelaw MAX): retail investors overpay for stocks with occasional extreme up days relative to their normal volatility, so jump-like gains predict low future returns while their absence predicts winners.",
+      "reason": "China's retail-heavy market shows strong lottery preference; measuring jumps relative to normal volatility and as cross-sectional extreme-day frequency separates lottery demand from plain volatility.",
+      "factors": [
+        {"name": "MAX_JUMP_VOLADJ", "expression": "(ts_max(returns, 20) / (ts_std(returns, 120) + 0.005))", "mechanism": "The biggest daily gain of the month in units of half-year volatility flags lottery jumps, and the flipped top rank holds stocks without speculative spikes."},
+        {"name": "MAX_MIN_ASYM60", "expression": "((ts_max((returns - mkt_ret), 60) + ts_min((returns - mkt_ret), 60)) / (ts_std((returns - mkt_ret), 60) + 0.005))", "mechanism": "Net extreme excess move scaled by excess volatility measures upside-jump asymmetry, so the predictive side avoids stocks overbought by lottery demand."},
+        {"name": "XS_EXTREME_DAY_NET120", "expression": "(ts_mean((rank(returns) > 0.95), 120) - ts_mean((rank(returns) < 0.05), 120))", "mechanism": "Net frequency of days in the top versus bottom 5% of the cross-section counts lottery episodes independent of size, so top ranks are stocks with balanced or few extreme days."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon price-volume coupling: over a full year, stocks whose up moves come with rising volume are accumulated by informed buyers, a time scale beyond the 5-60 day correlations in Alpha158.",
+      "reason": "Persistent volume-confirmed gains indicate institutional accumulation that continues, while gains on falling volume are fragile.",
+      "factors": [
+        {"name": "RET_VCHG_CORR250", "expression": "ts_corr(returns, (volume / delay(volume, 1)), 250)", "mechanism": "Yearly correlation of return with volume change ranks stocks by how consistently price moves are confirmed by trading, putting accumulated stocks at the top."},
+        {"name": "RET_DV_RANKCORR250", "expression": "ts_corr(rank(returns), rank(dollar_volume), 250)", "mechanism": "Correlation of cross-sectional return standing and traded-value standing over a year measures whether a stock's best days are its most traded, marking informed demand."},
+        {"name": "PV_CORR_SHIFT60_250", "expression": "(ts_corr(returns, (volume / delay(volume, 1)), 60) - ts_corr(returns, (volume / delay(volume, 1)), 250))", "mechanism": "The change in price-volume coupling relative to its yearly norm detects a new accumulation or distribution phase, so top ranks hold stocks entering accumulation."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, quiet-day drift: market-relative returns earned on low-volume days reflect gradual, unattended information that keeps diffusing, unlike loud-day returns that overshoot.",
+      "reason": "Attention-driven days revert while low-attention price gains signal slow information incorporation, so quiet-day excess returns continue.",
+      "factors": [
+        {"name": "QUIET_DAY_EXCESS120", "expression": "ts_sum(((returns - mkt_ret) * (volume < ts_median(volume, 60))), 120)", "mechanism": "Sums half-year excess returns only on below-median-volume days, so top ranks are stocks rising quietly whose drift continues."},
+        {"name": "QUIET_MINUS_LOUD120", "expression": "ts_sum(((returns - mkt_ret) * ((volume < ts_median(volume, 60)) - (volume > ts_median(volume, 60)))), 120)", "mechanism": "Quiet-day excess minus loud-day excess separates durable from attention-driven performance, ranking highest the stocks whose gains came without crowds."},
+        {"name": "QUIET_DAY_RANK200_SKIP20", "expression": "delay(ts_mean((rank(returns) * (dollar_volume < ts_median(dollar_volume, 20))), 200), 20)", "mechanism": "Long-horizon standing accumulated on low-traded-value days, skipping the last month, captures slow-diffusion strength that should persist into the next days."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N193", "second_parent": "",
+      "hypothesis": "Instead of what drives volume, volume-volatility elasticity: if a stock's volume surges come with wide ranges, its trading is information-driven; if volume surges without price movement, trading is liquidity-driven and prices are resilient.",
+      "reason": "Deep markets absorb volume without moving prices; stocks whose ranges respond little to volume have lower information risk and less overreaction.",
+      "factors": [
+        {"name": "VOLSURGE_RANGE_CORR120", "expression": "ts_corr((volume / ts_mean(volume, 60)), ((high - low) / vwap), 120)", "mechanism": "Correlation of quarterly volume surprise with the VWAP-scaled range measures how much volume moves price, ranking resilient (or information-driven) stocks at the predictive top."},
+        {"name": "DV_RANGE_RANKCORR120", "expression": "ts_corr(rank(dollar_volume), rank(((high - low) / vwap)), 120)", "mechanism": "Cross-sectional coupling of traded value standing and range standing over half a year identifies stocks whose liquidity standing does not come with volatility standing."},
+        {"name": "VOLSURGE_BODY_CORR120", "expression": "ts_corr((volume / ts_mean(volume, 60)), (abs((close - open)) / vwap), 120)", "mechanism": "Correlation of volume surprise with the absolute intraday body tests whether heavy trading produces directional moves, flagging informed-flow stocks versus liquidity-flow stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of return standing, traded-value standing: a stock climbing the cross-sectional ranking of traded value relative to its yearly norm is gaining investor attention and capital share.",
+      "reason": "Rising share of market liquidity precedes institutional inflows and index-weight gains, while attention loss precedes neglect.",
+      "factors": [
+        {"name": "DV_STANDING_SHIFT20_250", "expression": "(ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 250))", "mechanism": "Monthly traded-value standing minus its yearly average measures attention gain in the cross-section, ranking stocks by capital-share momentum."},
+        {"name": "DV_STANDING_TSRANK250", "expression": "ts_rank(ts_mean(rank(dollar_volume), 20), 230)", "mechanism": "Where current monthly traded-value standing sits within its own year shows attention at a yearly extreme, so the predictive side holds stocks with new attention highs or lows."},
+        {"name": "DV_STANDING_SHIFT_Z", "expression": "((ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 120)) / (ts_std(rank(dollar_volume), 120) + 0.01))", "mechanism": "Standardising the attention shift by the stability of standing makes a change in a usually stable stock count more, isolating genuine capital-share moves."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N33", "second_parent": "N5",
+      "hypothesis": "Long-horizon trend strength is more reliable when the stock's volatility and trading activity do not cluster: steady trends with non-persistent shocks reflect gradual information rather than speculative episodes.",
+      "reason": "Low persistence of volume and volatility (a library-proven negative) combined with yearly trend strength selects calm, durable winners.",
+      "factors": [
+        {"name": "HIGH250_MINUS_VOLCLUSTER", "expression": "(rank((close / ts_max(close, 250))) - rank(ts_corr(abs(returns), delay(abs(returns), 1), 120)))", "mechanism": "Top ranks are near their yearly high but with little volatility clustering, so the long side holds stocks approaching highs without speculative episodes."},
+        {"name": "MOM_SKIP_X_DV_NONPERSIST", "expression": "(((delay(close, 20) / delay(close, 230)) - 1) * (1 - ts_corr(dollar_volume, delay(dollar_volume, 1), 120)))", "mechanism": "Skip-month yearly momentum amplified when traded value does not persist day to day, favouring trends not sustained by repeated speculative trading."},
+        {"name": "TREND_SHARPE_MINUS_VOLCLUSTER", "expression": "(rank((ts_slope(log(close), 250) / (ts_std(returns, 250) + 0.005))) - rank(ts_corr(abs(returns), delay(abs(returns), 1), 120)))", "mechanism": "Volatility-adjusted yearly trend slope minus volatility clustering ranks smooth uptrends with non-persistent shocks at the top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N145", "second_parent": "N9",
+      "hypothesis": "Acceleration of relative strength is informative when measured in volatility units or when uncertainty about volatility itself is low: a calm, stable risk regime makes a standing improvement a genuine information signal.",
+      "reason": "Vol-of-vol and range contraction measure uncertainty differently from the vol term structure tried before; low uncertainty lets accelerating standing persist.",
+      "factors": [
+        {"name": "EXCESS_ACCEL_VOLADJ", "expression": "((ts_sum((returns - mkt_ret), 40) - delay(ts_sum((returns - mkt_ret), 40), 40)) / (ts_std(returns, 120) + 0.005))", "mechanism": "Change in two-month excess return between consecutive windows, in units of half-year volatility, ranks by risk-adjusted acceleration of relative strength."},
+        {"name": "RANK_INFLECT_LOW_VOV", "expression": "((ts_mean(rank(returns), 40) - delay(ts_mean(rank(returns), 40), 40)) / ((ts_std(ts_std(returns, 20), 120) / (ts_std(returns, 120) + 0.001)) + 0.5))", "mechanism": "Standing inflection is down-weighted where volatility of volatility is high, so the top rank holds accelerating stocks in stable risk regimes."},
+        {"name": "RANK_INFLECT_X_VWAPRANGE_CONTRACT", "expression": "((ts_mean(rank(returns), 30) - delay(ts_mean(rank(returns), 30), 60)) * rank((ts_mean(((high - low) / vwap), 120) - ts_mean(((high - low) / vwap), 20))))", "mechanism": "Standing inflection scaled by how much the VWAP-scaled range has contracted, favouring improvements that happen while trading calms down."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N193", "second_parent": "N5",
+      "hypothesis": "Market-driven attention (trading that reacts to index moves rather than own news) is a strong raw signal; paired with long-horizon trend strength from price level (52-week high, skip-month momentum) rather than return standing it may add information.",
+      "reason": "Stocks traded mainly on market news and in established uptrends lack idiosyncratic overreaction and enjoy steady flows.",
+      "factors": [
+        {"name": "DVATTN_X_HIGH250", "expression": "(rank(ts_corr((dollar_volume / ts_mean(dollar_volume, 20)), abs(index_ret), 120)) * rank((close / ts_max(close, 250))))", "mechanism": "Product of traded-value market attention and closeness to the yearly high ranks market-driven stocks near their highs at the top."},
+        {"name": "DVATTN_PLUS_MOM_SKIP", "expression": "(rank(ts_corr((dollar_volume / ts_mean(dollar_volume, 20)), abs(index_ret), 120)) + rank(((delay(close, 20) / delay(close, 200)) - 1)))", "mechanism": "Sum of market-attention rank and skip-month momentum rank selects stocks that are both market-driven in trading and in a long uptrend."},
+        {"name": "DVATTN_SIGNED_BY_TREND", "expression": "(ts_corr((dollar_volume / ts_mean(dollar_volume, 20)), abs(index_ret), 120) * sign(ts_slope(log(close), 250)))", "mechanism": "Market attention counts positively in yearly uptrends and negatively in downtrends, so the top rank holds market-driven stocks in rising trends."}
+      ]
+    }
+  ]
+}
