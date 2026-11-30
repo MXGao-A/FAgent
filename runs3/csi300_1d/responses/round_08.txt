@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago is positive in the unexplained return in Y2, Y3, Y5, in falling markets (+0.014) and in high-recent-return stocks (+0.013): intermediate momentum is underused",
+      "mechanism": "Raw momentum mixes the stock's own slowly diffusing news with its market exposure and with a few noisy jumps. Institutions trade on firm-specific news gradually, so the idiosyncratic, beta-stripped part of the medium-term move continues. A move that is large compared with its own noise is the clearest sign of that slow diffusion.",
+      "direction": "stocks with a high and steady beta-adjusted relative return over the past 6 months (skipping the last month)",
+      "factors": [
+        {"name": "IDIO_MOM_IR", "expression": "ts_sum(delay((returns - mkt_ret), 20), 120) / ts_std(delay((returns - mkt_ret), 20), 120)", "how": "Information ratio of the skip-month market-relative return, so steady drifts score higher than jumpy ones of the same size."},
+        {"name": "BETA_RESID_MOM", "expression": "ts_mean(delay((returns - ((ts_cov(returns, mkt_ret, 120) / (ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120))) * mkt_ret)), 20), 100)", "how": "Average beta-adjusted residual return from 120 to 20 days ago, which strips out market exposure as well as the level of the market."},
+        {"name": "IDIO_MOM_MINUS_NOISE", "expression": "rank(ts_sum(delay((returns - mkt_ret), 20), 100)) - rank(ts_std(delay((returns - mkt_ret), 20), 100))", "how": "Ranks skip-month relative momentum against the idiosyncratic noise of the same window."}
+      ]},
+    {"id": "H2", "addresses": "intermediate momentum and distance to the 250-day high are positive in the unexplained return for high-recent-return stocks (+0.013 / +0.014) and in low-volatility stocks (20-day return +0.014)",
+      "mechanism": "Short-term reversal and intermediate momentum pull in opposite directions, and the model splits the difference. When a medium-term winner is also strong over the last month, no liquidity-driven pullback is pending, and institutions are still adding. So the drift continues. Winners that have just pulled back are where reversal and momentum cancel.",
+      "direction": "medium-term relative winners whose last-month relative return is also positive",
+      "factors": [
+        {"name": "MOM_CONFIRMED", "expression": "rank(ts_sum(delay((returns - mkt_ret), 20), 100)) * (ts_sum((returns - mkt_ret), 20) > 0)", "how": "Keeps skip-month momentum only for stocks whose last 20 days are also above the market."},
+        {"name": "MOM_X_RECENT", "expression": "rank(ts_sum(delay((returns - mkt_ret), 20), 100)) * rank(ts_sum((returns - mkt_ret), 20))", "how": "A continuous interaction that rewards stocks strong on both horizons."},
+        {"name": "MOM_SIGN_AGREE", "expression": "sign(ts_sum(delay((returns - mkt_ret), 20), 100)) + sign(ts_sum((returns - mkt_ret), 20))", "how": "A three-level score of whether the medium-term and short-term relative trends agree, robust to the size of the moves."}
+      ]},
+    {"id": "H3", "addresses": "5-day return negative in the unexplained return in Y1 (-0.015) and 1-day return negative in high-liquidity stocks: short-term reversal is underpredicted on certain days",
+      "mechanism": "On days when the whole market moves violently, ETF redemptions, margin calls and program flows hit stocks indiscriminately. Relative moves on those days come from flow, not news, and they revert once the flow stops. Relative moves on calm market days are more often news and revert less, so the reversal should be measured on stress days only.",
+      "direction": "stocks that underperformed the pool on recent large market-move days",
+      "factors": [
+        {"name": "STRESS_DAY_REVERSAL", "expression": "-(ts_sum(((returns - mkt_ret) * (abs(mkt_ret) > 0.02)), 10))", "how": "Reverses only the relative return earned on days when the equal-weighted pool moved more than 2%."},
+        {"name": "SELLOFF_DAY_REVERSAL", "expression": "-(ts_sum(((returns - mkt_ret) * (mkt_ret < -0.015)), 20))", "how": "Reverses the relative performance on market selloff days, when forced selling dominates."},
+        {"name": "MKT_WEIGHTED_REVERSAL", "expression": "-(ts_sum(((returns - mkt_ret) * abs(mkt_ret)), 10) / ts_mean(abs(mkt_ret), 60))", "how": "Weights each day's relative return by how violent the market was that day, normalised by recent market activity."}
+      ]},
+    {"id": "H4", "addresses": "low-volatility stocks: distance to the 250-day high +0.015 and 20-day return +0.014 in the unexplained return",
+      "mechanism": "Calm, low-volatility members are held mostly by institutions and draw little retail trading. In these names price moves carry information, not liquidity demand, and anchoring on the 52-week high slows the response. So recent strength and nearness to the high continue there, while in volatile names the same signals revert.",
+      "direction": "low-volatility stocks near their 52-week high or with positive recent relative returns",
+      "factors": [
+        {"name": "CALM_NEAR_HIGH", "expression": "rank((close / ts_max(high, 250))) * (1 - rank(ts_std(returns, 60)))", "how": "Nearness to the 52-week high, weighted towards low-volatility stocks."},
+        {"name": "CALM_SHORT_CONTINUATION", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (1 - rank(ts_std((returns - mkt_ret), 60)))", "how": "20-day relative return treated as continuation only in stocks with low idiosyncratic volatility."},
+        {"name": "CALM_PRICE_RANK", "expression": "where((rank(ts_std(returns, 60)) < 0.3), rank(ts_rank(close, 250)), 0.5)", "how": "One-year price percentile, used only in the calmest 30% of members."}
+      ]},
+    {"id": "H5", "addresses": "size proxy negative in the unexplained return in Y1 and Y6 and in low-recent-return stocks: smaller members do better than expected in some regimes",
+      "mechanism": "Flows rotate between cap-weighted core assets bought by mutual funds and northbound money and the smaller members favoured by retail. Fund flows chase recent style performance, so the gap between equal-weighted and cap-weighted returns persists for weeks. Stocks that load on the trending style keep benefiting, and a stock's measured exposure captures this better than size alone.",
+      "direction": "stocks whose returns load on the equal-weighted-minus-index spread when that spread has been rising, and the opposite when it has been falling",
+      "factors": [
+        {"name": "STYLE_EXPOSURE_TIMED", "expression": "ts_corr(returns, (mkt_ret - index_ret), 120) * ts_sum((mkt_ret - index_ret), 20)", "how": "The stock's correlation with the small-minus-core spread, multiplied by the spread's recent trend."},
+        {"name": "SMALL_TILT_TIMED", "expression": "-(rank(ts_mean(dollar_volume, 60))) * ts_mean((mkt_ret - index_ret), 60)", "how": "Tilts towards smaller members when the equal-weighted pool has been beating the index, and towards larger ones otherwise."},
+        {"name": "STYLE_BETA_SIGN", "expression": "(ts_cov(returns, (mkt_ret - index_ret), 120) / ts_std((mkt_ret - index_ret), 120)) * sign(ts_sum((mkt_ret - index_ret), 10))", "how": "The stock's covariance-based loading on the style spread, signed by the spread's 10-day direction."}
+      ]},
+    {"id": "H6", "addresses": "daily range negative in the unexplained return in rising markets (-0.012) and in low-volatility stocks (-0.014)",
+      "mechanism": "When a normally quiet stock's intraday range suddenly widens, speculative intraday traders have arrived, often on rumours or theme stories. Short-sale limits let their optimism set the price, so the stock is overpriced while the excitement lasts and drifts back as it fades. The effect is relative to the stock's own normal range, which level-based range features miss.",
+      "direction": "stocks whose recent intraday range is narrow compared with their own history, especially calm names",
+      "factors": [
+        {"name": "RANGE_EXPANSION", "expression": "-((ts_mean(log((high / low)), 10) / ts_mean(log((high / low)), 120)))", "how": "Negative of the ratio of the 10-day mean range to the 120-day mean range."},
+        {"name": "RANGE_EXPANSION_CALM", "expression": "-((ts_mean(log((high / low)), 10) / ts_mean(log((high / low)), 120))) * (1 - rank(ts_std(returns, 120)))", "how": "The same range expansion, weighted towards stocks that are normally calm."},
+        {"name": "RANGE_VS_LONG_VOL", "expression": "-((rank(ts_mean(log((high / low)), 20)) - rank(ts_std(returns, 120))))", "how": "Penalises stocks whose recent range rank exceeds their long-run volatility rank."}
+      ]},
+    {"id": "H7", "addresses": "limit-up closes negative in the unexplained return in Y1 and in rising markets (-0.009)",
+      "mechanism": "A stock that rushes towards its limit intraday but fails to hold it (the board 'breaks') traps the retail buyers who chased the move. Under T+1 they cannot sell until the next day and become overhead supply, while the failure shows that large holders sold into the queue. Such failed limit attempts reverse more than closed limit-ups or ordinary strong days.",
+      "direction": "stocks without recent failed near-limit intraday spikes",
+      "factors": [
+        {"name": "FAILED_LIMIT_UP", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.095) * (1 - limit_up)), 20))", "how": "Counts days in the last 20 when the high reached about the 10% limit but the close was not limit-up."},
+        {"name": "FAILED_SPIKE", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.07) * (close < (high * 0.97))), 20))", "how": "Counts strong intraday spikes that gave back more than 3% by the close."},
+        {"name": "SPIKE_GIVEBACK", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.05) * log((high / close))), 20))", "how": "Sums the size of the intraday give-back on days with a spike above 5%."}
+      ]},
+    {"id": "H8", "addresses": "1-day and 5-day return positive in the unexplained return for low-liquidity stocks (+0.007 / +0.004) but negative for high-liquidity stocks (-0.010 / -0.010)",
+      "mechanism": "In the least traded members, few active traders follow the stock, so its own news is absorbed over two or three sessions and price limits and T+1 slow the adjustment further. Short-term relative moves there are partial adjustments that continue, while in liquid members they are liquidity demand that reverts. A single reversal feature applied to all stocks misses this split.",
+      "direction": "illiquid members with a positive recent relative return",
+      "factors": [
+        {"name": "ILLIQ_CONTINUATION_1D", "expression": "(returns - mkt_ret) * (1 - rank(ts_mean(dollar_volume, 20)))", "how": "Yesterday's relative return, weighted towards illiquid members."},
+        {"name": "ILLIQ_CONTINUATION_FLAG", "expression": "rank(ts_sum((returns - mkt_ret), 3)) * (rank(ts_mean(dollar_volume, 60)) < 0.3)", "how": "3-day relative return rank, used only in the bottom 30% by traded value."},
+        {"name": "ILLIQ_SCALED_MOVE", "expression": "((returns - mkt_ret) / ts_std(returns, 20)) * (1 - rank(ts_mean(dollar_volume, 60)))", "how": "Volatility-scaled relative move, weighted by illiquidity."}
+      ]},
+    {"id": "H9", "addresses": "new",
+      "mechanism": "A stock's variance comes either from overnight gaps, which carry announcements and news, or from intraday trading, which in A-shares is dominated by retail churn and speculative order flow. Stocks whose risk is mostly intraday are priced by attention traders and are overvalued. Stocks whose risk is mostly overnight news are priced by informed investors.",
+      "direction": "stocks with high overnight variance relative to intraday variance",
+      "factors": [
+        {"name": "OVERNIGHT_INTRADAY_VOL", "expression": "ts_std(log((open / delay(close, 1))), 60) / ts_std(log((close / open)), 60)", "how": "Ratio of overnight to intraday return volatility over 60 days."},
+        {"name": "OVERNIGHT_INTRADAY_ABS", "expression": "rank(ts_mean(abs(log((open / delay(close, 1)))), 60)) - rank(ts_mean(abs(log((close / open))), 60))", "how": "Rank difference between mean absolute overnight and intraday moves."},
+        {"name": "INTRADAY_VOL_SHARE_HOT", "expression": "-((ts_std(log((close / open)), 40) / ts_std(returns, 40))) * (ts_mean(mkt_breadth, 10) > 0.5)", "how": "Penalises an intraday-dominated variance share only after broad rallies, when retail churn is highest."}
+      ]},
+    {"id": "H10", "addresses": "20-day return positive in the unexplained return in low-volatility stocks (+0.014) and in Y2, Y3, Y5",
+      "mechanism": "Institutions split large orders over many days, which produces smooth, nearly linear short-term price paths. Retail- or news-driven moves are jagged. A smooth one-to-two-month trend therefore shows that an accumulation or distribution programme is still running and will continue, while a jagged move of the same size reverts.",
+      "direction": "stocks with a smooth recent upward path relative to the market",
+      "factors": [
+        {"name": "SMOOTH_TREND_T", "expression": "(ts_slope(log(vwap), 20) * ts_rsquare(log(vwap), 20)) / ts_std(returns, 20)", "how": "A 20-day slope multiplied by its R-squared and scaled by volatility, so it is high only for steep, smooth, low-noise paths."},
+        {"name": "SMOOTH_REL_TREND", "expression": "ts_rsquare(log(close), 40) * sign(ts_sum((returns - mkt_ret), 40))", "how": "Path smoothness signed by the direction of the stock's 40-day relative performance."},
+        {"name": "SMOOTHNESS_GAIN", "expression": "(ts_rsquare(log(close), 20) - ts_rsquare(log(close), 60)) * sign(ts_slope(log(close), 20))", "how": "Rewards trends that have recently become smoother in their current direction, the signature of a new programme."}
+      ]}
+  ]
+}
