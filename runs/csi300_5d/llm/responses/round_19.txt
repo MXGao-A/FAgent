@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N171", "note": "Seasonal beat frequency and seasonal intraday rank keep one sign but are weak (0.012); the seasonal down-day beat flips. Seasonality beyond raw relative returns is too weak in frequency form; close the branch."},
+    {"node": "N172", "note": "Log age is weak (0.007), lockup windows and seasoned-neglect flip (neglect -0.02, -0.018, +0.021). Listing age carries no stable premium in CSI 300; close the branch."},
+    {"node": "N173", "note": "Relative 5% left tail, its 250/60 gap and crash frequency all flip in 2021. Year-scale idiosyncratic tail risk is a regime effect; close the branch."},
+    {"node": "N174", "note": "INTRADAY_RANK_MEAN250 accepted (residual 0.008, 0.005, 0.007); overnight rank gap and overnight-minus-intraday flip. Cross-sectional rank averaging of intraday returns works; the overnight side does not."},
+    {"node": "N175", "note": "Down-day intraday-up and strong-close gaps are same-signed raw (0.02-0.03) with positive long bp but redundant (residual flips); dip-recovery beat flips in 2021. Intraday resilience is spanned by the beat-frequency family."},
+    {"node": "N176", "note": "Volume-return lead-lag correlations flip in 2021 or are near zero. Lead-lag order of volume and relative returns is unstable; close the branch."},
+    {"node": "N177", "note": "Panic-day relative return, beat frequency and post-panic rebound all flip. Behaviour on narrow-breadth days is not a stable signal; close the branch."},
+    {"node": "N178", "note": "Beat frequency minus spikes is strong raw (0.038, 0.064) but residual flips; steady-month beat flips in 2021; the biweek form exceeded the look-back. Quiet continuity remains spanned by the library."},
+    {"node": "N179", "note": "Breakout-hold, VWAP-backed breakout and calm VWAP breakout are same-signed raw with strong 2020 long bp but residuals flip vs BREAKOUT_FREQ_GAP230. Breakout family saturated; close the branch."},
+    {"node": "N180", "note": "Small-step breakouts, high-frequency minus max return and floor-plus-breakout are all redundant (residual flips). Long-horizon strength via breakouts adds nothing new; close the branch."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Persistent intraday closing location: stocks that habitually close near the top of their daily range, measured as a cross-sectional rank averaged over a year, face sustained end-of-session demand from patient buyers.",
+     "reason": "The accepted INTRADAY_RANK_MEAN250 shows that year-long cross-sectional ranks of intraday structure carry information that Alpha158's short-window bar features do not; close location within the range is a different bar dimension than open-to-close.",
+     "factors": [
+       {"name": "CLV_RANK_MEAN240", "expression": "ts_mean(rank(((close - low) / (high - low + 1e-12))), 240)", "mechanism": "Averages the daily cross-sectional rank of where the close sits in the range over a year; top stocks are persistently bid into the close and should keep outperforming."},
+       {"name": "CLV_RANK_GAP", "expression": "(ts_mean(rank(((close - low) / (high - low + 1e-12))), 230) - ts_mean(rank(((close - low) / (high - low + 1e-12))), 20))", "mechanism": "Long-run strong closing habit minus the recent month isolates names with durable demand that has temporarily paused, which tend to resume outperforming."},
+       {"name": "UPPER_SHADOW_RANK_MEAN240", "expression": "-ts_mean(rank(((high - max(open, close)) / (high - low + 1e-12))), 240)", "mechanism": "Negative yearly average rank of upper-shadow share; stocks rarely rejected from their highs have little overhead supply and should outperform."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Lottery preference: investors overpay for stocks with positively skewed, jackpot-like market-relative return distributions over a year, so stocks with low skew and modest upside tails are underpriced.",
+     "reason": "Alpha158 contains volatility and extremes over at most 60 days but no higher moments; year-scale skewness is a distinct, documented mispricing in retail-heavy A-shares.",
+     "factors": [
+       {"name": "REL_SKEW250", "expression": "-ts_skew((returns - index_ret), 250)", "mechanism": "Negative yearly skewness of benchmark-relative returns; low-skew stocks are shunned by lottery seekers and earn higher subsequent returns."},
+       {"name": "UPSIDE_DOWNSIDE_SEMIVOL250", "expression": "-(ts_std(max(returns, 0), 250) / (ts_std(min(returns, 0), 250) + 1e-12))", "mechanism": "Low ratio of upside to downside semi-volatility marks stocks without jackpot appeal, which are less overpriced and should outperform."},
+       {"name": "JACKPOT_SCORE250", "expression": "-(ts_max(returns, 250) / (ts_std(returns, 250) + 1e-12))", "mechanism": "The year's largest daily gain scaled by volatility flags lottery stocks; ranking low scores on top selects names without speculative premium."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Price-limit and suspension events reflect constrained trading: stocks that often hit limit-down or are suspended carry governance or information risk and underperform, while limit-up streaks long ago versus recently mark fading speculation.",
+     "reason": "Limit and suspension flags are event fields absent from Alpha158; they capture market-microstructure frictions specific to A-shares.",
+     "factors": [
+       {"name": "LIMIT_DOWN_FREQ250", "expression": "-ts_mean(limit_down, 250)", "mechanism": "Fewer limit-down closes over a year means less crash and governance risk; top-ranked stocks avoid the persistent underperformance of distressed names."},
+       {"name": "SUSPEND_FREQ250", "expression": "-ts_mean(suspended, 250)", "mechanism": "Stocks rarely suspended have fewer pending restructurings or bad news disclosures, so they should beat frequently halted names."},
+       {"name": "LIMIT_UP_COOLING", "expression": "(rank(ts_sum(limit_up, 250)) - rank(ts_sum(limit_up, 20)))", "mechanism": "Stocks with a history of limit-up attention but none recently have shed their speculative froth while retaining investor interest, favouring them over fresh limit-up chasers."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Attention share in the pool: the stability and trend of a stock's cross-sectional rank of traded value reveal shifts in investor attention; a stable, non-surging attention share signals institutional ownership while sudden share gains mark crowding.",
+     "reason": "Alpha158 uses each stock's own volume ratios, not its share of the pool's traded value, so cross-sectional attention dynamics are outside its span.",
+     "factors": [
+       {"name": "VALUE_RANK_SHIFT", "expression": "(ts_mean(rank(dollar_volume), 250) - ts_mean(rank(dollar_volume), 20))", "mechanism": "Stocks whose recent share of pool traded value has fallen below its yearly norm are temporarily neglected and tend to rebound, while crowded names lag."},
+       {"name": "VALUE_RANK_STABILITY250", "expression": "-ts_std(rank(dollar_volume), 250)", "mechanism": "A stable traded-value rank indicates a steady institutional clientele rather than episodic speculation, favouring the top-ranked stable names."},
+       {"name": "VALUE_RANK_RET_CORR250", "expression": "-ts_corr(rank(dollar_volume), rank(returns), 250)", "mechanism": "Stocks whose good days do not coincide with attention surges have gains not driven by crowding, which are less likely to reverse."}
+     ]},
+    {"op": "mutate", "parent": "N65", "second_parent": "",
+     "hypothesis": "Instead of how often relative gains were earned, how persistent a stock's cross-sectional standing is: stocks whose weekly return rank is stable and autocorrelated, and that rarely sit in the extreme bottom of the daily pool, are held by consistent buyers.",
+     "reason": "Rank persistence and extreme-day balance use the cross-section rather than benchmark comparison, giving a distinct view from beat frequency.",
+     "factors": [
+       {"name": "WEEK_RANK_PERSIST240", "expression": "ts_corr(rank(pct_change(close, 5)), delay(rank(pct_change(close, 5)), 5), 240)", "mechanism": "High autocorrelation of weekly cross-sectional return ranks marks stocks with persistent order flow, whose standing tends to continue rather than revert."},
+       {"name": "EXTREME_DAY_BALANCE250", "expression": "(ts_mean((rank(returns) > 0.8), 250) - ts_mean((rank(returns) < 0.2), 250))", "mechanism": "More top-quintile than bottom-quintile days over a year marks stocks with asymmetric demand; top names keep winning the cross-section."},
+       {"name": "DAILY_RANK_STD250", "expression": "-ts_std(rank(returns), 250)", "mechanism": "Low dispersion of daily cross-sectional rank means steady, non-erratic relative performance, which is less exposed to speculative reversal."}
+     ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+     "hypothesis": "Instead of the close versus VWAP, where the volume-weighted price sits within the day's range and whether relative gains came on heavy-volume days: VWAP near the high means buying dominated the session.",
+     "reason": "VWAP position inside the high-low range and volume-weighted relative returns are intraday and volume-price interactions not covered by Alpha158's close-based bar features.",
+     "factors": [
+       {"name": "VWAP_RANGE_POS_RANK240", "expression": "ts_mean(rank(((vwap - low) / (high - low + 1e-12))), 240)", "mechanism": "A yearly high average rank of VWAP position in the range shows most volume traded near the highs, indicating persistent accumulation."},
+       {"name": "VWAP_RANGE_POS_GAP", "expression": "(ts_mean(rank(((vwap - low) / (high - low + 1e-12))), 230) - ts_mean(rank(((vwap - low) / (high - low + 1e-12))), 20))", "mechanism": "Durable accumulation with a temporary lull in the last month should resume and lead to outperformance."},
+       {"name": "VOLUME_WEIGHTED_REL_RET120", "expression": "((ts_sum(((returns - index_ret) * volume), 120) / (ts_sum(volume, 120) + 1)) - ts_mean((returns - index_ret), 120))", "mechanism": "Positive values mean relative gains were concentrated on heavy-volume days, signalling informed buying that carries forward."}
+     ]},
+    {"op": "mutate", "parent": "N29", "second_parent": "",
+     "hypothesis": "Instead of long-horizon price strength, the annual calendar of attention: stocks whose traded value and range were elevated in the same calendar window a year ago are entering a recurring information event (earnings or disclosures) that carries a premium.",
+     "reason": "The earnings-announcement premium predicts that stocks expected to receive news earn higher returns; seasonal attention at a 230-day lag is a time scale Alpha158 does not cover.",
+     "factors": [
+       {"name": "SEASONAL_VALUE_SURGE", "expression": "(delay(ts_mean(dollar_volume, 20), 230) / (ts_mean(dollar_volume, 250) + 1))", "mechanism": "High traded value in the coming window last year predicts an upcoming news event, and stocks entering such windows earn the announcement premium."},
+       {"name": "SEASONAL_RANGE_SURGE", "expression": "(delay(ts_mean(log((high / low)), 20), 230) / (ts_mean(log((high / low)), 250) + 1e-12))", "mechanism": "An elevated range a year ago in the next window marks recurring information events whose risk is priced with a premium."},
+       {"name": "SEASONAL_ABS_REL_MOVE", "expression": "(delay(ts_mean(abs((returns - index_ret)), 20), 230) / (ts_mean(abs((returns - index_ret)), 250) + 1e-12))", "mechanism": "Large idiosyncratic moves in the same window last year flag a recurring announcement period, which tends to carry positive average returns."}
+     ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N95",
+     "hypothesis": "Continuous relative gains combined with breakout habits at a short scale and on support: stocks that frequently rank near the top of the pool on 20-day range position, or keep lifting weekly lows, have durable demand.",
+     "reason": "Cross-sectional range position frequency and weekly floor breakouts avoid the saturated close-above-20-day-high template while keeping continuity plus breakout ingredients.",
+     "factors": [
+       {"name": "TOP_POSITION_FREQ_GAP", "expression": "(ts_mean((rank((close / ts_max(high, 20))) > 0.8), 230) - ts_mean((rank((close / ts_max(high, 20))) > 0.8), 20))", "mechanism": "Stocks that often sat near their monthly high relative to the pool over the year but not recently are habitual leaders on pause, which tend to resume."},
+       {"name": "WEEKLY_FLOOR_RISE_GAP", "expression": "(ts_mean((low > delay(ts_max(low, 5), 1)), 230) - ts_mean((low > delay(ts_max(low, 5), 1)), 20))", "mechanism": "A long habit of lows breaking above the prior week's highest low shows steadily rising support; a recent lull offers re-entry before it resumes."},
+       {"name": "BEAT_FLOOR_RISE_FREQ230", "expression": "ts_mean(((returns > index_ret) * (low > delay(low, 1))), 230)", "mechanism": "Days that both beat the index and lift the low reflect gains defended by buyers; frequent such days mark persistent winners."}
+     ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N130",
+     "hypothesis": "Momentum earned during the session is most persistent when it is continuous at the monthly scale: a high share of months in which the stock's intraday returns ranked above the pool median.",
+     "reason": "Combines the accepted intraday-rank ingredient with monthly continuity, using session returns rather than close-to-close relative returns already in the library.",
+     "factors": [
+       {"name": "INTRADAY_MONTH_WIN_FREQ", "expression": "ts_mean((ts_mean(rank((log(close) - log(open))), 20) > 0.5), 230)", "mechanism": "Counts months where the stock's session returns beat the pool median on average; steady session winners reflect persistent intraday demand."},
+       {"name": "INTRADAY_MONTH_WIN_GAP", "expression": "(ts_mean((ts_mean(rank((log(close) - log(open))), 20) > 0.5), 230) - (ts_mean(rank((log(close) - log(open))), 20) > 0.5))", "mechanism": "Habitual monthly session winners that lost that status this month are temporarily mispriced and should revert to outperforming."},
+       {"name": "INTRADAY_CONT_PLUS_BEAT", "expression": "(rank(ts_mean((ts_mean(rank((log(close) - log(open))), 20) > 0.5), 230)) - rank(ts_mean(rank((log(close) - log(open))), 20)))", "mechanism": "Ranks yearly monthly-session continuity against the latest month's session strength to pick durable intraday winners that are not currently overextended."}
+     ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N30",
+     "hypothesis": "Session-earned strength is most persistent when it is earned on quiet days without volume shocks: intraday gains on below-average-volume sessions reflect patient accumulation, not speculative chasing.",
+     "reason": "Combines intraday cross-sectional rank (accepted ingredient) with quiet-day conditioning, a volume-price interaction Alpha158 does not express.",
+     "factors": [
+       {"name": "QUIET_INTRADAY_RANK190", "expression": "ts_mean(where((volume < ts_mean(volume, 60)), rank((log(close) - log(open))), 0.5), 190)", "mechanism": "Averages session-return ranks only on quiet days; high values show buyers lifting prices without attention spikes, which persists."},
+       {"name": "QUIET_MINUS_LOUD_INTRADAY", "expression": "(ts_mean(where((volume < ts_mean(volume, 60)), rank((log(close) - log(open))), 0.5), 190) - ts_mean(where((volume > ts_mean(volume, 60)), rank((log(close) - log(open))), 0.5), 190))", "mechanism": "Stocks that perform better intraday on quiet than on loud days are accumulated patiently rather than chased, favouring continued gains."},
+       {"name": "INTRADAY_RANK_NO_VOLSURGE", "expression": "(rank(ts_mean(rank((log(close) - log(open))), 240)) - rank((ts_max(volume, 60) / (ts_mean(volume, 240) + 1))))", "mechanism": "Yearly session strength minus the recent peak volume surge selects steady intraday winners that have not attracted speculative crowds."}
+     ]}
+  ]
+}
