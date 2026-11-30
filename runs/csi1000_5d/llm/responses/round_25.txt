@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N231", "note": "Mean close location and close-near-high frequency flip sign; only the instability of close location (CLOSE_LOC_STD120_NEG) was accepted, with residual IC ~0.011 in 2019-2020 but near zero in 2021. Persistent closing pressure is not priced, but its erratic behaviour is a little."},
+    {"node": "N232", "note": "All three year-long price-volume correlations (rank, absolute excess return vs log DV, down-move elasticity) flip sign with |IC| < 0.016. Stretching price-volume correlation past 60 days adds no stable signal."},
+    {"node": "N233", "note": "Flat-day frequency has a stable IC (0.02-0.033) but is short-only, and its shift is short-only too. The large up/down jump balance has IC up to 0.036 but its residual is below 0.005. Neglect flags losers rather than winners."},
+    {"node": "N234", "note": "Support-reclaim frequency flips. Rejection frequency and net reclaim have negative IC and a positive long side, but their residuals flip or sit near zero because reversal features absorb them."},
+    {"node": "N235", "note": "Exposure to the small-minus-index style spread flips sign in every form (daily correlation, excess beta, weekly correlation). Size-style beta is not usable within CSI 1000."},
+    {"node": "N236", "note": "The signed sum of volatility-scaled jumps is short-only, jump age is weak (0.013) and post-jump drift is about zero. Price-jump events are no better than volume events."},
+    {"node": "N237", "note": "Recovery speed from the half-year low has a strong negative IC but is short-only. Worst monthly excess return is stable (0.022-0.036) but redundant, and best plus worst month is short-only."},
+    {"node": "N238", "note": "All three were rejected as too complex: putting a beta-adjusted residual inside rank and a time-series operator goes deeper than 8 levels. A simpler beta proxy, such as ts_cov over the market's own ts_cov, is needed."},
+    {"node": "N239", "note": "Filling non-event days with a constant 0.5 broke the quantile (NaN IC). The dry-up rank floor and the surge-minus-quiet rank gap flip in 2021."},
+    {"node": "N240", "note": "The lagged heavy-day excess return is weak (0.010). Top-decile-DV excess return and the heavy-minus-quiet drift have strong stable IC (0.02-0.047) but residuals near zero, absorbed by SPIKE_DAY_RET60 and LOGDV_WEIGHTED_EXRET60."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Price-limit microstructure events beyond plain limit-up closes, such as broken limit-ups (touching about +9.5% intraday but failing to close at the limit), limit-down closes and panic dips that get bought back, reveal speculative distribution versus forced selling.",
+     "reason": "In A-shares, limit-board games by hot money leave traces: a broken board shows supply from speculators unloading, while limit-down closes and recovered panic dips reflect forced selling whose price pressure later reverts. These events are discrete and are not in Alpha158.",
+     "factors": [
+       {"name": "BROKEN_LIMIT_COUNT120_NEG", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.095) * (1 - limit_up)), 120))", "mechanism": "It counts days in the past half year when the stock touched the limit zone but did not close there, and the sign is negated so stocks without such distribution events rank top, because they avoid the post-speculation underperformance."},
+       {"name": "LIMITDOWN_COUNT250", "expression": "ts_sum(limit_down, 250)", "mechanism": "It counts limit-down closes over a year; its predictive sign separates stocks recovering from forced-selling overshoots from persistently distressed names, a long-horizon event flag that standard features do not have."},
+       {"name": "PANIC_DIP_RECOVERY120", "expression": "ts_sum((((low / delay(close, 1)) < 0.93) * (returns > -0.02)), 120)", "mechanism": "It counts days when the stock fell more than 7% intraday but closed nearly flat, so stocks with repeated absorbed panic dips rank top, because they have deep-pocketed buyers supporting the price."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Where the volume-weighted price sits relative to the open and to the middle of the daily range shows whether the bulk of trading happens at rising or falling prices inside the day, which is a different intraday structure from where the close settles.",
+     "reason": "VWAP above the range midpoint and above the open means most shares changed hands at elevated prices (eager buyers); VWAP below means heavy trading at the lows (capitulation or patient accumulation). The library only has close-vwap and close-location, not open-vwap or vwap-in-range.",
+     "factors": [
+       {"name": "OPEN_VWAP_DRIFT60", "expression": "ts_mean(((vwap / open) - 1), 60)", "mechanism": "The 60-day average of the gap from open to VWAP measures whether trading persistently happens above the opening price; its predictive sign picks stocks whose intraday flow is not driven by chasing after the open."},
+       {"name": "VWAP_MID_LOC60", "expression": "ts_mean((((2 * vwap) - high - low) / ((high - low) + (0.01 * close))), 60)", "mechanism": "It locates the volume-weighted price inside the daily range, averaged over a quarter; stocks whose volume concentrates at the right end of the range (accumulation, not panic) should rank top."},
+       {"name": "OPEN_LOC_MEAN120", "expression": "ts_mean(((open - low) / ((high - low) + (0.01 * close))), 120)", "mechanism": "A continuous, half-year version of the open position in the range (near 0 means the day's low was at the open and the stock was bought from the bell); its predictive sign selects stocks with persistent opening demand."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Information discreteness (frog-in-the-pan): relative performance built from many small, steady daily wins persists, while the same performance built from a few large jumps reverses.",
+     "reason": "Investors underreact to information that arrives continuously in small amounts and overreact to salient jumps. Win-rate consistency, signed by the direction of the cumulative excess return, is not one of the Alpha158 features, which use magnitudes.",
+     "factors": [
+       {"name": "INFO_DISCRETENESS120", "expression": "(sign(ts_sum((returns - mkt_ret), 120)) * (ts_mean((returns < mkt_ret), 120) - ts_mean((returns > mkt_ret), 120)))", "mechanism": "The direction of the half-year excess return times the share of losing days minus the share of winning days; low (continuous) values mark steady winners, which should keep outperforming."},
+       {"name": "LAGGED_INFO_DISCRETENESS120", "expression": "delay((sign(ts_sum((returns - mkt_ret), 120)) * (ts_mean((returns < mkt_ret), 120) - ts_mean((returns > mkt_ret), 120))), 20)", "mechanism": "The same discreteness measure, skipped by a month to avoid the short-term reversal, isolates the slow underreaction drift of stocks that won quietly."},
+       {"name": "WEEKLY_WIN_RATE120", "expression": "ts_mean((ts_sum((returns - mkt_ret), 5) > 0), 120)", "mechanism": "The fraction of rolling weeks in the past half year with a positive excess return measures consistency of outperformance at a weekly scale; consistent winners should rank top."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The volume-weighted average cost of recent holders acts as a reference point (capital gains overhang): stocks trading above their volume-weighted cost basis face less disposition selling, and stocks whose volume was concentrated at high prices carry trapped holders.",
+     "reason": "Disposition-effect investors sell winners and hold losers relative to their purchase price. Weighting historical VWAPs by volume estimates that reference price, which simple moving averages and price-position features do not capture.",
+     "factors": [
+       {"name": "CGO120", "expression": "((close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) - 1)", "mechanism": "The current price relative to the 120-day volume-weighted cost basis measures unrealised gains of recent buyers; stocks with high overhang carry less latent supply and should outperform."},
+       {"name": "VOLUME_PRICE_TILT120", "expression": "(((ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1)) / ts_mean(vwap, 120)) - 1)", "mechanism": "The volume-weighted cost basis relative to the equal-weighted average price shows whether trading was heavier at high prices (trapped holders, overhead supply) or at low prices (accumulation); its predictive sign selects accumulated stocks."},
+       {"name": "TRAPPED_VOLUME_SHARE60", "expression": "(ts_sum(where((vwap > ts_mean(close, 60)), volume, 0), 60) / (ts_sum(volume, 60) + 1))", "mechanism": "The share of recent volume traded above the prevailing quarterly average price measures how much supply sits above the trend; stocks with little trapped volume should rank top."}
+     ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+     "hypothesis": "Instead of how returns load on the market, how a stock's trading activity responds to the market state shows who trades it: liquidity on down-market days versus up-market days, and participation in broad rallies.",
+     "reason": "Stocks that attract buyers' volume when the index falls are being accumulated by dip buyers, while stocks whose volume surges only on euphoric, high-breadth days are retail momentum vehicles that later underperform. This uses volume and market fields, not return covariances.",
+     "factors": [
+       {"name": "DOWNMKT_DV_SHARE60", "expression": "(ts_sum(where((mkt_ret < 0), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "The share of quarterly traded value that happens on down-market days; its predictive sign separates stocks bought into weakness from those sold in fire sales."},
+       {"name": "DOWN_UP_INDEX_VOLRATIO120", "expression": "((ts_sum(where((index_ret < 0), volume, 0), 120) / (ts_sum((index_ret < 0), 120) + 1)) / ((ts_sum(where((index_ret > 0), volume, 0), 120) / (ts_sum((index_ret > 0), 120) + 1)) + 1))", "mechanism": "Average volume on index-down days divided by average volume on index-up days measures asymmetric liquidity demand under market stress, which return-based beta does not capture."},
+       {"name": "BREADTH_DV_CORR120", "expression": "ts_corr(dollar_volume, mkt_breadth, 120)", "mechanism": "The correlation of traded value with market breadth measures how much a stock's activity is driven by broad euphoria; low-correlation stocks are traded on their own information and should rank top."}
+     ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+     "hypothesis": "Instead of volume spikes against a stock's own baseline, cross-sectional attention jumps, meaning sudden rises in a stock's traded-value rank relative to peers, mark when the market's attention moves to it.",
+     "reason": "A market-relative attention measure removes market-wide volume waves that contaminate own-baseline spikes; stocks that keep grabbing peer-relative attention attract overpricing, and the fade from peak attention marks the subsequent reversion.",
+     "factors": [
+       {"name": "ATTN_JUMP_COUNT120", "expression": "ts_sum(((rank(dollar_volume) - ts_mean(rank(dollar_volume), 60)) > 0.3), 120)", "mechanism": "It counts days when the stock's traded-value rank jumped 30 percentiles above its quarterly norm; its predictive sign selects stocks that are not repeatedly caught in attention bursts."},
+       {"name": "ATTN_JUMP_RANKRET60", "expression": "ts_sum(where(((rank(dollar_volume) - ts_mean(rank(dollar_volume), 60)) > 0.3), (rank(returns) - 0.5), 0), 60)", "mechanism": "The cumulative cross-sectional return rank earned on peer-relative attention jumps; stocks that gained most on attention days are overpriced and should be ranked by the predictive sign."},
+       {"name": "ATTN_FADE60", "expression": "(ts_mean(rank(dollar_volume), 5) - ts_max(rank(dollar_volume), 60))", "mechanism": "The gap between the current weekly attention rank and its quarterly peak measures how far attention has faded from its last surge; its predictive sign separates stocks that have digested past hype from those still in it."}
+     ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+     "hypothesis": "Instead of the cumulative long-run return, its split into overnight and intraday parts over half a year (tug of war) matters: persistent overnight gains reflect retail or news-driven demand, and intraday gains reflect institutional trading.",
+     "reason": "Overnight and intraday return components belong to different clienteles and carry opposite long-run predictive signals; Alpha158 uses only short-window open/close ratios, never the cumulative 120-day decomposition.",
+     "factors": [
+       {"name": "OVERNIGHT_CUM120", "expression": "ts_sum(log((open / delay(close, 1))), 120)", "mechanism": "The cumulative log overnight return over half a year measures persistent opening demand; its predictive sign separates stocks bid up by retail overnight flows from those that are not."},
+       {"name": "INTRADAY_CUM120", "expression": "ts_sum(log((close / open)), 120)", "mechanism": "The cumulative log intraday return over half a year reflects sustained trading-hours pressure; its predictive sign picks stocks that institutional trading has pushed during the session."},
+       {"name": "TUG_OF_WAR120", "expression": "(ts_sum(log((open / delay(close, 1))), 120) - ts_sum(log((close / open)), 120))", "mechanism": "The overnight minus intraday cumulative return measures the conflict between clienteles; extreme values mark mispricing that the side with more information resolves in the following week."}
+     ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N17",
+     "hypothesis": "Idiosyncratic risk means different things depending on whether it arrives with trading activity: idiosyncratic moves that bring volume are informed news, while those that do not are noise. Volume that responds to the market rather than to own news marks passive, flow-driven trading.",
+     "reason": "Combining the residual-risk ingredient of N4 with the abnormal-volume conditioning of N17 tests whether idiosyncratic risk is priced through its link to attention, which neither IDIO_VOL60 nor the volume-spike factors capture.",
+     "factors": [
+       {"name": "HEAVY_EXRET_STD120", "expression": "ts_std(where((dollar_volume > ts_mean(dollar_volume, 60)), (returns - mkt_ret), 0), 120)", "mechanism": "The dispersion of excess returns on above-normal trading days isolates attention-driven idiosyncratic risk; low values (the predictive sign) mark stocks without lottery-like heavy-day swings."},
+       {"name": "IDIO_NEWS_VOLUME_CORR120", "expression": "ts_corr((dollar_volume / ts_mean(dollar_volume, 60)), ((returns - mkt_ret) * (returns - mkt_ret)), 120)", "mechanism": "The correlation between abnormal traded value and squared excess return measures whether idiosyncratic moves are traded on, separating informed price discovery from noise; its predictive sign selects stocks with efficient, information-driven trading."},
+       {"name": "IDIO_VS_MKT_VOLUME_CORR120", "expression": "(ts_corr((dollar_volume / ts_mean(dollar_volume, 60)), ((returns - mkt_ret) * (returns - mkt_ret)), 120) - ts_corr((dollar_volume / ts_mean(dollar_volume, 60)), (mkt_ret * mkt_ret), 120))", "mechanism": "How much more trading responds to own news than to market moves; stocks traded on their own fundamentals rather than market flows should be ranked by the predictive sign."}
+     ]},
+    {"op": "crossover", "parent": "N4", "second_parent": "N80",
+     "hypothesis": "Long-run reversal works on the idiosyncratic part of past returns, the drift left after removing beta times the market, and on changes in idiosyncratic risk over the long run, rather than on raw price changes.",
+     "reason": "Raw long-run returns mix market exposure with stock-specific overreaction; residual-momentum and residual-reversal literature shows the idiosyncratic part is cleaner and more stable. A simple ts_cov/ts_cov beta keeps the depth within limits (the N238 lesson).",
+     "factors": [
+       {"name": "LAGGED_IDIO_DRIFT120_NEG", "expression": "-(delay(ts_sum((returns - ((ts_cov(returns, mkt_ret, 60) / ts_cov(mkt_ret, mkt_ret, 60)) * mkt_ret)), 120), 20))", "mechanism": "The negated beta-adjusted cumulative return over the half year ending a month ago; stocks with the most negative idiosyncratic drift overshot on stock-specific news and should rebound."},
+       {"name": "LAGGED_INDEX_EXRET120_NEG", "expression": "-(delay(ts_sum((returns - index_ret), 120), 60))", "mechanism": "The negated cumulative return relative to the benchmark over a half year ending a quarter ago measures long-run relative overreaction; old relative losers should revert upward."},
+       {"name": "IDIO_VOL_DECAY60_120", "expression": "(delay(ts_std((returns - mkt_ret), 120), 60) - ts_std((returns - mkt_ret), 60))", "mechanism": "How much idiosyncratic volatility has calmed relative to its earlier half-year level; stocks whose stock-specific turbulence has settled after a long-run move should rank top as uncertainty resolves."}
+     ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N107",
+     "hypothesis": "The shape of the annual excess-return distribution is informative when tied to trading activity: lower tails formed on heavy-volume days reflect informed selling, and a large share of trading on upper-tail days marks lottery demand.",
+     "reason": "N107's distribution-shape ingredient (quantiles and tails) is combined with N17's abnormal-volume conditioning, using a 20-day baseline so the nested windows stay within 252 days, and dollar volume instead of raw volume so the over-used sub-formulas are avoided.",
+     "factors": [
+       {"name": "HEAVY_LOWER_TAIL230", "expression": "ts_quantile(where((dollar_volume > (1.5 * ts_mean(dollar_volume, 20))), (returns - mkt_ret), 0), 230, 0.03)", "mechanism": "The 3% quantile of excess returns on heavy-trading days over about a year captures crashes that came with volume; its predictive sign separates stocks free of informed dumping from those with it."},
+       {"name": "TAIL_FATNESS230", "expression": "((ts_quantile((returns - mkt_ret), 230, 0.97) - ts_quantile((returns - mkt_ret), 230, 0.03)) / (ts_std((returns - mkt_ret), 230) + 1e-06))", "mechanism": "The inter-tail width scaled by standard deviation measures how fat-tailed the annual excess-return distribution is, independent of volatility level; stocks with thinner tails (fewer jump events) should rank top."},
+       {"name": "UPPER_TAIL_DV_SHARE120", "expression": "(ts_sum(where(((returns - mkt_ret) > ts_quantile((returns - mkt_ret), 120, 0.9)), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "The share of half-year traded value that occurred on the stock's top-decile return days measures how much trading chases lottery-like up moves; stocks with a low share are less overpriced and should outperform."}
+     ]}
+  ]
+}
