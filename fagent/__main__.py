@@ -7,6 +7,7 @@
     python -m fagent portfolio ...              top-k portfolios and score deciles from saved predictions
     python -m fagent select-k                   validation vs test, and the portfolio size chosen on validation
     python -m fagent significance               paired Newey-West tests between libraries
+    python -m fagent optimize ...               validation-only search for the best configuration
     python -m fagent marginal ...               replay screened candidates with the marginal-value rule
 """
 from __future__ import annotations
@@ -19,7 +20,7 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 COMMANDS = {
     "demo": "fagent.demo", "mine": "fagent.mine", "evaluate": "fagent.evaluate", "summary": "fagent.analysis.summary",
     "portfolio": "fagent.analysis.portfolio", "select-k": "fagent.analysis.select_k",
-    "significance": "fagent.analysis.significance", "marginal": "fagent.marginal",
+    "significance": "fagent.analysis.significance", "marginal": "fagent.marginal", "optimize": "fagent.optimize",
 }
 
 

@@ -56,10 +56,15 @@ ARMS = {"csi300": {"1d": [("llm", None), ("random", None), ("gp", None)]},
 class Basis:
     """Per screening day: an orthonormal basis of what the library spans, and the ranked label."""
 
-    def __init__(self, ws, step: int = 2):
+    def __init__(self, ws, step: int = 2, years: tuple[int, ...] | None = None):
+        """``years``: calendar years to use (default: the screening years 2019-2021)."""
         seg = np.zeros(len(ws.day), bool)
-        for y in config.SCREEN_YEARS:
-            seg |= ws.segment[y]
+        if years is None:
+            for y in config.SCREEN_YEARS:
+                seg |= ws.segment[y]
+        else:
+            yr = pd.DatetimeIndex(ws.dates[ws.day]).year
+            seg = np.isin(yr, years)
         self.rows = np.flatnonzero(seg & (ws.day % step == 0) & np.isfinite(ws.label))
         day = ws.day[self.rows]
         self.days = np.unique(day)
@@ -104,6 +109,28 @@ class Basis:
             n = np.linalg.norm(r)
             if n > 1e-6:
                 self.Q[i] = np.column_stack([self.Q[i], (r / n).astype(np.float32)])
+
+
+def replay_list(basis: Basis, cands: list[dict], min_ic: float = MIN_RESIDUAL_IC, exclude: set[str] = frozenset()) -> dict[str, str]:
+    """The marginal-value rule on an explicit candidate list (each: expression, sign, round), in round order, strongest
+    residual first within a round. Returns {name: expression} of the accepted candidates; the basis is left as it was."""
+    base_Q = [Q.copy() for Q in basis.Q]
+    lib = {}
+    try:
+        for rnd in sorted({c["round"] for c in cands}):
+            batch = []
+            for c in [c for c in cands if c["round"] == rnd and c["expression"] not in exclude]:
+                z = basis.zcol(c["expression"])
+                batch.append((abs(np.mean(list(basis.residual_ic(basis.residual(z)).values()))), c, z))
+            for _, c, z in sorted(batch, key=lambda t: -t[0]):
+                res = basis.residual(z)
+                vals = np.array(list(basis.residual_ic(res).values())) * c["sign"]
+                if np.all(vals > 0) and vals.mean() >= min_ic:
+                    lib[c.get("name") or f"C{len(lib)}"] = c["expression"]
+                    basis.add(res)
+    finally:
+        basis.Q = base_Q
+    return lib
 
 
 def candidates(arm_dir: Path, max_round: int | None) -> list[dict]:

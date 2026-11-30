@@ -71,13 +71,14 @@ def lgb_fit_predict(ws, lib: dict[str, str], train: np.ndarray, valid: np.ndarra
         return x, rows[keep]
 
     p = dict(LGB_PARAMS, num_threads=ws.threads, **(params or {}))
+    rounds = int(p.pop("num_boost_round", LGB_ROUNDS))        # optional override (fagent.optimize)
     x, r = block(train, True)
     dtr = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), params=p, free_raw_data=True).construct()   # params: same binning as lgb.train
     del x
     x, r = block(valid, True)
     dva = lgb.Dataset(x, cs_rank_norm(lab[r], day[r]), reference=dtr, params=p, free_raw_data=True).construct()
     del x
-    booster = lgb.train(p, dtr, num_boost_round=LGB_ROUNDS, valid_sets=[dtr, dva], valid_names=["train", "valid"],
+    booster = lgb.train(p, dtr, num_boost_round=rounds, valid_sets=[dtr, dva], valid_names=["train", "valid"],
                         callbacks=[lgb.early_stopping(LGB_EARLY_STOP, verbose=False)])
     del dtr, dva
     pred = np.full(len(day), np.nan)
