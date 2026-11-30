@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N251", "note": "Mean upper shadow is weak (0.010), mean lower shadow flips and shadow-tilt instability has a stable IC (0.036-0.044) but is short-only; half-year candle shadows do not pick winners."},
+    {"node": "N252", "note": "Rank-based Amihud is weak (0.007); the Amihud shift has a stable IC (0.02-0.047) and Amihud instability is strong in 2019, but both residuals are near zero. Price impact is absorbed by volume and volatility features."},
+    {"node": "N253", "note": "Return autocorrelation was a repeat with a weak long side, rank autocorrelation flips and weekly excess-return autocorrelation is weak (0.009); serial correlation over half a year carries no usable signal."},
+    {"node": "N254", "note": "Coskewness is weak but consistently negative (~0.008); excess-return/market-volatility and idio-variance/market-variance correlations flip. Coskewness proxies are too noisy at a 120-day window."},
+    {"node": "N255", "note": "Late-session/market correlation has a stable IC (0.019-0.036) and good long side but zero residual (absorbed by CORR_INDEX120 and CLOSE_VWAP_GAP60_NEG); down-market late-day move flips and breadth beta is just below the threshold."},
+    {"node": "N256", "note": "New-high frequency, new-low frequency and their balance all flip sign in 2021 (positive in 2020); breakout frequency is regime dependent."},
+    {"node": "N257", "note": "Annual seasonality in weekly excess returns flips; monthly and rank seasonality are positive in all years but weak (0.009-0.013). Seasonality exists faintly but is below the IC bar."},
+    {"node": "N258", "note": "Long-lag rank mean, annual rank spread and rank-mean shift all have stable IC (0.017-0.037) but residuals below 0.005 or flipping; rank-based long-run reversal is absorbed by LAGGED_RANK_MEAN120 and RANK_RET_STD60_NEG."},
+    {"node": "N259", "note": "Climax age over a year is short-only, record-DV excess return has residuals that flip and dry-up loser flag flips; annual attention events add nothing beyond SPIKE_DAY_RET60."},
+    {"node": "N260", "note": "Sharpe-rank mean and idiosyncratic rank mean flip in 2021 (strong 2020); idiosyncratic rank dispersion is stable (0.033-0.042) but short-only. Beta-adjusted rank aggregates do not pick winners."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight gaps and what happens to them during the session reveal whether overnight news is confirmed by daytime traders: up-gaps that hold without being filled show real demand, while gaps that are routinely filled or reversed show noise-driven retail opening orders.",
+      "reason": "Gap-fill behaviour is an open/low/previous-close interaction that Alpha158 (built on same-day OHLC ratios and close-to-close momentum) does not encode, and persistent gap holding marks informed accumulation.",
+      "factors": [
+        {"name": "GAP_FILL_RATE120_NEG", "expression": "-((ts_sum(where((open > (1.01 * delay(close, 1))), (low < delay(close, 1)), 0), 120) / (ts_sum((open > (1.01 * delay(close, 1))), 120) + 1)))", "mechanism": "Measures the share of up-gaps over half a year that were filled back to the prior close; stocks whose up-gaps hold (top rank) have genuine demand and should continue to outperform."},
+        {"name": "GAP_INTRADAY_CORR120", "expression": "ts_corr(((open - delay(close, 1)) / delay(close, 1)), ((close - open) / open), 120)", "mechanism": "Correlation between the overnight gap and the following session's move; stocks whose day session confirms the overnight move (positive correlation) price news efficiently and are favoured by informed traders, so the top rank should earn more."},
+        {"name": "GAP_DOWN_HOLD120", "expression": "(ts_sum(where((open < (0.99 * delay(close, 1))), ((close - open) / open), 0), 120) / (ts_sum((open < (0.99 * delay(close, 1))), 120) + 1))", "mechanism": "Average intraday recovery after down-gaps; stocks where down-gaps are consistently bought during the session have patient buyers absorbing overnight selling, so they should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Behaviour on extreme market-breadth days reveals defensive quality: stocks that hold up when almost everything falls attract institutional support, while stocks that over-participate in euphoric broad rallies are lottery-like.",
+      "reason": "Conditioning on market-wide breadth extremes over a year isolates rare stress events that rolling 5-60 day betas and correlations average away.",
+      "factors": [
+        {"name": "PANIC_DAY_EXRET250", "expression": "(ts_sum(where((mkt_breadth < 0.2), (returns - mkt_ret), 0), 250) / (ts_sum((mkt_breadth < 0.2), 250) + 1))", "mechanism": "Average excess return on panic days (fewer than 20% of the pool rising) over a year; stocks that hold up best (top rank) have supportive holders and should outperform afterwards."},
+        {"name": "EUPHORIA_DAY_EXRET250_NEG", "expression": "-((ts_sum(where((mkt_breadth > 0.8), (returns - mkt_ret), 0), 250) / (ts_sum((mkt_breadth > 0.8), 250) + 1)))", "mechanism": "Negated average excess return on broad-rally days; stocks that do not chase euphoric days are less speculative, so the top rank avoids lottery-like overpricing."},
+        {"name": "INDEX_CRASH_EXRET250", "expression": "(ts_sum(where((index_ret < -0.02), (returns - index_ret), 0), 250) / (ts_sum((index_ret < -0.02), 250) + 1))", "mechanism": "Average return relative to the benchmark on index crash days; resilient stocks in sell-offs are quality names that the top rank should hold profitably."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The persistence and floor of trading activity over a year measure how stable a stock's investor base is: steady, persistent volume signals a committed holder base, while a volume floor far below its peaks signals intermittent speculative episodes.",
+      "reason": "Alpha158 volume features are short-window ratios and standard deviations; volume autocorrelation and the annual quantile spread of dollar volume describe the investor-base structure on a longer scale.",
+      "factors": [
+        {"name": "VOL_AUTOCORR120", "expression": "ts_corr(volume, delay(volume, 1), 120)", "mechanism": "Day-to-day autocorrelation of volume over half a year; high persistence means smooth, institution-like trading rather than bursts, so top-ranked stocks should outperform the speculative ones."},
+        {"name": "DV_FLOOR_RATIO250", "expression": "(ts_quantile(dollar_volume, 250, 0.1) / (ts_quantile(dollar_volume, 250, 0.9) + 1))", "mechanism": "Ratio of the annual 10th to 90th percentile of traded value; a high floor relative to peaks means attention is steady rather than episodic, which the top rank should reward."},
+        {"name": "DV_TREND_SLOPE120_NEG", "expression": "-((ts_slope(dollar_volume, 120) / (ts_mean(dollar_volume, 120) + 1)))", "mechanism": "Negated normalised half-year trend of traded value; stocks whose attention is fading rather than building are less crowded, so top-ranked names should earn higher forward returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality, how well the price follows a straight line over a long window and where it sits relative to that line, separates orderly institutional trends from noisy swings.",
+      "reason": "Regression-based fit and residual location over 120-250 days are path-shape measures distinct from Alpha158's raw momentum and price-position ratios.",
+      "factors": [
+        {"name": "TREND_R2_SIGNED250", "expression": "(ts_rsquare(close, 250) * sign(ts_slope(close, 250)))", "mechanism": "Signed R-squared of the annual price trend; smooth uptrends (top rank) reflect gradual information diffusion and should keep drifting up."},
+        {"name": "TREND_RESI250_NEG", "expression": "-((ts_resi(close, 250) / (ts_std(close, 250) + 1e-06)))", "mechanism": "Negated standardised residual of today's price from its annual trend line; stocks temporarily below their trend line should revert up toward it."},
+        {"name": "TREND_R2_RATIO60_250", "expression": "(ts_rsquare(close, 60) - ts_rsquare(close, 250))", "mechanism": "Difference in trend fit between the quarter and the year; a stock whose recent path has become more orderly than its annual path is entering a new directed regime that should persist."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of contemporaneous exposure to the market, the delay with which a stock incorporates market-wide news (lead-lag response) measures neglect and slow information diffusion, which is priced separately from beta.",
+      "reason": "Price-delay measures use lagged market returns, which contemporaneous beta, correlation and idiosyncratic volatility features do not contain.",
+      "factors": [
+        {"name": "LAG_MKT_CORR120", "expression": "ts_corr(returns, delay(mkt_ret, 1), 120)", "mechanism": "Correlation of a stock's return with yesterday's market return; stocks that respond late are neglected and earn a delay premium, so the sign chosen will rank the delay-premium stocks on top."},
+        {"name": "LAG_INDEX_CORR250", "expression": "ts_corr(returns, delay(index_ret, 1), 250)", "mechanism": "Annual correlation with the previous day's benchmark return; persistent slow response to index news indicates low information efficiency, which predicts returns."},
+        {"name": "PRICE_DELAY_RATIO120", "expression": "((ts_corr(returns, delay(mkt_ret, 1), 120) + ts_corr(returns, delay(mkt_ret, 2), 120)) / (abs(ts_corr(returns, mkt_ret, 120)) + 0.1))", "mechanism": "Share of market response arriving with a one- to two-day lag relative to the same-day response (Hou-Moskowitz price delay); high-delay stocks carry a neglect premium."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume spikes, the timing of volume troughs relative to price troughs and the frequency of heavy-volume down sessions (distribution days) reveal whether sellers are exhausted or still distributing.",
+      "reason": "Ordering of volume and price extremes and the count of high-volume down candles are event structures over 120-250 days that short-window volume ratios do not represent.",
+      "factors": [
+        {"name": "DRYUP_AGE250", "expression": "ts_argmin(dollar_volume, 250)", "mechanism": "Days since the year's quietest trading day; a recent volume trough marks seller exhaustion before accumulation, so the predictive sign ranks those recovering names on top."},
+        {"name": "VOL_PRICE_BOTTOM_LAG120", "expression": "((ts_argmin(volume, 120) - ts_argmin(close, 120)) / 120)", "mechanism": "Whether the volume trough came after the price trough (selling dried up after the low, a classic base) or before; stocks with a confirmed base should outperform."},
+        {"name": "DISTRIBUTION_DAYS120_NEG", "expression": "-(ts_mean(where((volume > ts_mean(volume, 20)), (close < open), 0), 120))", "mechanism": "Negated frequency of above-average-volume sessions closing below the open; few distribution days means little institutional selling, so top-ranked stocks should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of reversal in price, long-horizon reversal in risk and attention matters: stocks whose liquidity and volatility have risen sharply versus a year ago are crowded and later underperform, while those whose risk has normalised recover.",
+      "reason": "Year-over-year changes in traded value and range compare windows 180 days apart, a time scale the 5-60 day Alpha158 features and price-reversal factors do not cover.",
+      "factors": [
+        {"name": "DV_YOY_NEG", "expression": "-((ts_mean(dollar_volume, 60) / (delay(ts_mean(dollar_volume, 60), 180) + 1)))", "mechanism": "Negated ratio of current quarterly traded value to the same measure 180 days earlier; stocks whose attention has not inflated are less crowded and should outperform."},
+        {"name": "RANGE_YOY_NEG", "expression": "-((ts_mean((high / low), 60) / (delay(ts_mean((high / low), 60), 180) + 1e-06)))", "mechanism": "Negated change in the average daily range versus 180 days ago; stocks whose volatility regime has calmed should outperform those entering a turbulent phase."},
+        {"name": "VOL_TREND_SLOPE200_NEG", "expression": "-((ts_slope(ts_std(returns, 20), 200) / (ts_mean(ts_std(returns, 20), 200) + 1e-06)))", "mechanism": "Negated normalised trend of monthly volatility over 200 days; stocks with declining risk over the long run are de-risking and should be the long-side winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N107", "second_parent": "N35",
+      "hypothesis": "A thin annual upper tail and stable market exposure together identify steady, non-lottery stocks; the stability of the correlation with the market and the shape of downside co-movement refine annual distribution shape.",
+      "reason": "Combining tail shape with exposure stability via rank products and downside-only co-movement creates interactions absent from both Alpha158 and the single-concept library factors.",
+      "factors": [
+        {"name": "THIN_TAIL_X_STABLE_CORR", "expression": "(rank(-(ts_quantile((returns - mkt_ret), 250, 0.95))) * rank(-(ts_std(ts_corr(returns, mkt_ret, 40), 120))))", "mechanism": "Ranks stocks high when they both lack lottery-like annual upside and have stable market correlation; such steady names should outperform."},
+        {"name": "DOWNSIDE_CORR250", "expression": "ts_corr(where((mkt_ret < 0), returns, 0), where((mkt_ret < 0), mkt_ret, 0), 250)", "mechanism": "Correlation with the market on down days only; the predictive sign separates stocks that fall with the market from those that decouple in sell-offs."},
+        {"name": "EXSKEW_X_CORR_STAB", "expression": "(rank(-(ts_skew((returns - mkt_ret), 250))) * rank(-(ts_std(ts_corr(returns, index_ret, 40), 120))))", "mechanism": "Combines low excess-return skewness (not lottery) with stable index co-movement; the top rank are predictable low-speculation stocks that should earn more."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N80", "second_parent": "N169",
+      "hypothesis": "Long-run losers are good buys only when their cross-sectional rank behaviour is steady, and lagged quiet-day relative strength measured with ranks captures the persistent part of performance.",
+      "reason": "Interacting long-run reversal with rank dispersion conditions the reversal premium on stability, which neither the reversal factor nor rank-dispersion factors capture alone.",
+      "factors": [
+        {"name": "STEADY_LOSER_RANK", "expression": "(rank(-((delay(close, 20) / delay(close, 220)) - 1)) * rank(-(ts_std(rank(returns), 120))))", "mechanism": "High when a stock lost over the prior year but trades with steady daily ranks; steady losers revert upward without the lottery risk of volatile losers."},
+        {"name": "RANK_INFO_RATIO_LAG120", "expression": "delay((ts_mean((rank(returns) - 0.5), 120) / (ts_std(rank(returns), 120) + 0.01)), 20)", "mechanism": "Lagged information ratio of the daily rank over half a year; consistently above-median stocks with low rank dispersion show persistent relative strength that should continue."},
+        {"name": "QUIET20_RANK_MEAN_LAG", "expression": "delay((ts_sum(where((volume < ts_mean(volume, 20)), rank(returns), 0), 120) / (ts_sum((volume < ts_mean(volume, 20)), 120) + 1)), 20)", "mechanism": "Lagged average return rank on below-monthly-volume days; relative strength earned without attention reflects fundamental buying and should persist."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N35",
+      "hypothesis": "How a stock co-moves with the market specifically on its own heavy-volume days, and its beta on dry-up days, shows whether its attention shocks are systematic flows or stock-specific news.",
+      "reason": "Volume-conditioned market exposure links attention events with systematic risk, an interaction not in Alpha158 or in the unconditional beta and spike factors.",
+      "factors": [
+        {"name": "HEAVY_DAY_MKT_CORR120", "expression": "ts_corr(where((volume > ts_mean(volume, 20)), returns, 0), where((volume > ts_mean(volume, 20)), mkt_ret, 0), 120)", "mechanism": "Correlation with the market on above-average-volume days; stocks whose heavy trading follows market flows rather than idiosyncratic hype should be the long-side winners."},
+        {"name": "SPIKE_AGE_X_INDEX_CORR", "expression": "(rank(-(ts_argmax(volume, 60))) * rank(ts_corr(returns, index_ret, 60)))", "mechanism": "High when a recent volume spike meets strong index co-movement, marking systematic re-rating rather than speculative news; such stocks should outperform."},
+        {"name": "DRYUP_DAY_BETA120", "expression": "(ts_cov(where((volume < ts_mean(volume, 20)), returns, 0), mkt_ret, 120) / (ts_cov(mkt_ret, mkt_ret, 120) + 1e-12))", "mechanism": "Market beta measured on quiet days only; stocks that track the market even without attention are integrated, liquid names whose predictive-sign rank captures the pricing of passive co-movement."}
+      ]
+    }
+  ]
+}
