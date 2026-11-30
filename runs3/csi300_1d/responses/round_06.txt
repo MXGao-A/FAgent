@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day and 5-day return: residual correlation is negative in high-liquidity stocks (-0.011, -0.011) and positive in low-liquidity stocks (+0.007, +0.004)",
+      "mechanism": "In the most liquid members, short-term relative moves are mostly liquidity demand from large, fast flows (ETF creations, program trades, retail bursts) that market makers and arbitrageurs absorb at a temporary price concession, so they reverse. In the least liquid members, few traders follow the stock and firm-specific news is absorbed over several days, so the same relative move continues. A single reversal rule cannot fit both, so the model under-reverses liquid names and over-reverses illiquid ones.",
+      "direction": "Liquid stocks that recently underperformed the pool and illiquid stocks that recently outperformed it",
+      "factors": [
+        {"name": "LIQ_SIGNED_REVERSAL_5D", "expression": "(-(ts_sum((returns - mkt_ret), 5)) * (rank(ts_mean(dollar_volume, 20)) - 0.5))", "how": "The 5-day relative return is a reversal signal in liquid stocks and a continuation signal in illiquid stocks, with the sign set by centred liquidity rank."},
+        {"name": "LIQ_TOP_REVERSAL", "expression": "where((rank(ts_mean(dollar_volume, 20)) > 0.7), -(rank(ts_sum((returns - mkt_ret), 5))), 0.5)", "how": "Applies short-term reversal only to the most liquid 30% of members, where the liquidity-provision concession should be largest."},
+        {"name": "LIQ_SIGNED_REVERSAL_1D", "expression": "(-((returns - mkt_ret)) * zscore(log(ts_mean(dollar_volume, 60))))", "how": "Tests the same liquidity sign flip at a one-day horizon, using a continuous size-of-trading weight."}
+      ]},
+    {"id": "H2", "addresses": "new",
+      "mechanism": "Short-term reversal is the payment for providing liquidity. When market volatility spikes, market makers, quant funds and margin-funded traders cut risk and inventory capacity, so the same order-flow shock moves prices further from fair value and the later rebound is bigger. The accepted factors condition on market direction and breadth but not on market turbulence, which is a different state.",
+      "direction": "Recent relative losers on days when market volatility is high relative to its own history",
+      "factors": [
+        {"name": "TURBULENT_REVERSAL_5D", "expression": "(-(ts_sum((returns - mkt_ret), 5)) * (ts_std(mkt_ret, 20) > ts_mean(ts_std(mkt_ret, 20), 200)))", "how": "Uses relative 5-day reversal only when 20-day market volatility is above its 200-day average."},
+        {"name": "VOL_SPIKE_REVERSAL_3D", "expression": "where((ts_std(mkt_ret, 10) > ts_std(mkt_ret, 120)), -(rank(ts_sum((returns - mkt_ret), 3))), 0.5)", "how": "Applies a 3-day reversal only when short-term market volatility exceeds its longer-run level."},
+        {"name": "HIGHVOL_DAY_REVERSAL", "expression": "(-(rank((returns - mkt_ret))) * (ts_rank(ts_std(mkt_ret, 20), 120) > 0.7))", "how": "One-day relative reversal, switched on only in the top 30% of recent market-volatility regimes."}
+      ]},
+    {"id": "H3", "addresses": "return from 120 to 20 days ago and distance to the 250-day high are positive in low-volatility stocks (+0.011, +0.015) and after falling markets (+0.012)",
+      "mechanism": "In calm, low-volatility members the holders are mainly institutions that rebalance slowly as fundamental news diffuses, so intermediate-horizon relative strength persists. In high-volatility names the same past return mixes in retail overreaction, which partly reverses. Pooled across stocks, the model underweights intermediate momentum in low-volatility stocks.",
+      "direction": "Low-volatility stocks with strong 1-to-5-month relative performance or prices close to their 52-week high",
+      "factors": [
+        {"name": "LOWVOL_INTERMEDIATE_MOM", "expression": "(rank(ts_sum(delay((returns - mkt_ret), 20), 100)) * (1 - rank(ts_std(returns, 60))))", "how": "Weights intermediate relative momentum (skipping the last month) by low total volatility."},
+        {"name": "VOL_SCALED_MOM", "expression": "(ts_sum(delay((returns - mkt_ret), 20), 100) / ts_std(returns, 120))", "how": "Momentum per unit of risk, which favours steady low-volatility winners over volatile ones."},
+        {"name": "LOWVOL_NEAR_HIGH", "expression": "where((rank(ts_std(returns, 60)) < 0.4), rank((close / ts_max(high, 250))), 0.5)", "how": "Applies 52-week-high proximity only to the calmest 40% of members."}
+      ]},
+    {"id": "H4", "addresses": "new",
+      "mechanism": "Price limits together with T+1 stop limit-down and near-limit selling days from clearing: sell orders queue at the limit, panicked and margin-called holders keep selling into the next sessions, and the price overshoots before value buyers step in. The limit mechanics, unlike ordinary large losses, produce a delayed rebound once the queue clears.",
+      "direction": "Stocks that recently closed at or near the lower price limit",
+      "factors": [
+        {"name": "LIMIT_DOWN_COUNT", "expression": "ts_sum(limit_down, 10)", "how": "Counts recent limit-down closes, which should be followed by a rebound once the queued selling clears."},
+        {"name": "NEAR_LIMIT_DOWN_REL", "expression": "-(ts_sum((((low / delay(close, 1)) < 0.93) * (returns - mkt_ret)), 20))", "how": "Sums relative returns only on days that traded near the lower limit; the more negative they were, the larger the expected rebound."},
+        {"name": "LIMIT_DOWN_IN_SELLOFF", "expression": "(ts_sum(((low / delay(close, 1)) < 0.93), 20) * (ts_mean(mkt_breadth, 5) < 0.45))", "how": "Counts near-limit-down days only when the market is falling broadly, when forced selling rather than firm-specific news is most likely."}
+      ]},
+    {"id": "H5", "addresses": "new",
+      "mechanism": "Stocks whose own idiosyncratic swings grow when the whole market is turbulent offer lottery-like upside exactly when retail attention is highest, and they attract speculative demand during volatile periods. Investors overpay for this exposure to market volatility, so these stocks earn less afterwards. Alpha158 measures volatility levels, not how a stock's volatility co-moves with market turbulence.",
+      "direction": "Stocks whose volatility does not rise with market turbulence",
+      "factors": [
+        {"name": "IDIOVOL_MKTVOL_CORR", "expression": "-(ts_corr(abs((returns - mkt_ret)), abs(mkt_ret), 120))", "how": "Correlation between the stock's absolute idiosyncratic move and the absolute market move; a high correlation means its volatility is tied to market turbulence."},
+        {"name": "RANGE_MKTVOL_CORR", "expression": "-(ts_corr(log((high / low)), abs(mkt_ret), 60))", "how": "Uses the intraday range as the stock's volatility measure and correlates it with daily market turbulence."},
+        {"name": "ABSRET_MKTSTD_CORR", "expression": "-(ts_corr(abs(returns), ts_std(mkt_ret, 5), 120))", "how": "Correlates daily absolute returns with a smoothed market-volatility state."}
+      ]},
+    {"id": "H6", "addresses": "new",
+      "mechanism": "After a relative decline, a sharp contraction in volume shows that the sellers are exhausted: the forced and impatient holders have already exited and the remaining holders will not sell at these prices. The supply overhang has cleared, and the price rebounds once new buyers arrive. A decline that keeps heavy volume shows that distribution is still going on.",
+      "direction": "Recent relative losers whose volume has dried up",
+      "factors": [
+        {"name": "DRYUP_AFTER_DECLINE", "expression": "((ts_sum((returns - mkt_ret), 20) < 0) * -((ts_mean(volume, 5) / ts_mean(volume, 60))))", "how": "Among stocks that underperformed over 20 days, it favours those whose recent volume is low relative to the 60-day norm."},
+        {"name": "DRYUP_RANK_AFTER_DECLINE", "expression": "where((ts_sum((returns - mkt_ret), 20) < 0), (1 - ts_rank(ts_mean(volume, 3), 60)), 0.5)", "how": "For relative losers, it scores how close the 3-day volume is to its 60-day low."},
+        {"name": "REVERSAL_X_DRYUP", "expression": "(rank(-(ts_sum((returns - mkt_ret), 20))) * rank((ts_mean(volume, 60) / ts_mean(volume, 5))))", "how": "Interacts the 20-day relative reversal with volume contraction, so that a reversal counts only when selling has dried up."}
+      ]},
+    {"id": "H7", "addresses": "new",
+      "mechanism": "When informed or patient institutional buyers accumulate a stock, they absorb selling, so down days move the price little per unit traded while up days, which meet thin supply, move it a lot. The asymmetry in price impact between up and down days reveals latent demand that is not yet in the price. The accepted Amihud factors use symmetric impact.",
+      "direction": "Stocks with high price impact on up days relative to down days",
+      "factors": [
+        {"name": "IMPACT_ASYMMETRY", "expression": "log(((ts_sum(((returns > 0) * returns), 60) / ts_sum(((returns > 0) * dollar_volume), 60)) / (ts_sum(((returns < 0) * -(returns)), 60) / ts_sum(((returns < 0) * dollar_volume), 60))))", "how": "Ratio of Amihud illiquidity on up days to Amihud illiquidity on down days over 60 days."},
+        {"name": "REL_IMPACT_ASYMMETRY", "expression": "log(((ts_sum(((returns > mkt_ret) * (returns - mkt_ret)), 60) / ts_sum(((returns > mkt_ret) * volume), 60)) / (ts_sum(((returns < mkt_ret) * (mkt_ret - returns)), 60) / ts_sum(((returns < mkt_ret) * volume), 60))))", "how": "The same asymmetry with relative returns and share volume, which removes market moves."},
+        {"name": "DOWN_IMPACT_RANK", "expression": "(rank((ts_sum(((returns > 0) * returns), 40) / ts_sum(((returns > 0) * dollar_volume), 40))) - rank((ts_sum(((returns < 0) * -(returns)), 40) / ts_sum(((returns < 0) * dollar_volume), 40))))", "how": "Rank difference between up-day and down-day price impact over a shorter 40-day window."}
+      ]},
+    {"id": "H8", "addresses": "new",
+      "mechanism": "Retail investors chase the market: when the board turns red they pile into familiar, heavily discussed names, so these stocks' trading volume surges on market up days. This fear-of-missing-out demand overprices them, and the premium unwinds afterwards. The signal is how a stock's turnover reacts to the market, which differs from its return beta or breadth beta.",
+      "direction": "Stocks whose trading volume does not surge with market rallies",
+      "factors": [
+        {"name": "VOLUME_MKT_CORR", "expression": "-(ts_corr(log(volume), mkt_ret, 60))", "how": "Correlation between the stock's log volume and the market return; high values mark volume that rises on market up days."},
+        {"name": "DVOL_BREADTH_CORR", "expression": "-(ts_corr(log(dollar_volume), mkt_breadth, 120))", "how": "Correlation between traded value and market breadth, which is what retail traders watch."},
+        {"name": "VOLCHG_INDEX_CORR", "expression": "-(ts_corr(delta(log(volume), 1), index_ret, 120))", "how": "Correlation of daily changes in volume with the benchmark return, which removes slow volume trends."}
+      ]},
+    {"id": "H9", "addresses": "new",
+      "mechanism": "Stocks with many days of almost no price change are neglected by analysts and active traders, so news enters their prices with a lag, and investors demand a premium for the information friction and the illiquidity. Price stickiness measures this neglect directly, unlike traded value or volatility, and the neglect premium is not captured by either.",
+      "direction": "Stocks with a high frequency of near-zero daily moves",
+      "factors": [
+        {"name": "ZERO_RET_FREQ", "expression": "ts_mean((abs(returns) < 0.002), 60)", "how": "Fraction of the last 60 days with an absolute return below 0.2%."},
+        {"name": "ZERO_RELRET_FREQ", "expression": "ts_mean((abs((returns - mkt_ret)) < 0.003), 120)", "how": "Fraction of days on which the stock barely deviated from the pool, a sign of no firm-specific trading."},
+        {"name": "STICKY_LOW_LIQ", "expression": "(ts_mean((abs(returns) < 0.003), 60) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Price stickiness weighted by low trading activity, where neglect should be strongest."}
+      ]},
+    {"id": "H10", "addresses": "new; complements the after-rising and after-falling market conditioning with a market-volatility state",
+      "mechanism": "When market volatility jumps, funds with risk budgets, risk-parity and margin-constrained investors de-risk progressively over several days. They sell high-volatility and high-beta holdings and move into low-risk names, so the relative underperformance of risky stocks continues while the turbulence lasts. This de-risking depends on volatility, not on the market's direction, and the accepted factors only condition on direction.",
+      "direction": "Low-volatility and low-beta stocks when market volatility is elevated",
+      "factors": [
+        {"name": "TURBULENT_LOWVOL", "expression": "where((ts_std(mkt_ret, 10) > ts_std(mkt_ret, 120)), -(rank(ts_std(returns, 60))), 0.5)", "how": "Favours low total volatility only when short-term market volatility exceeds its longer-run level."},
+        {"name": "TURBULENT_LOW_IDIOVOL", "expression": "(-(rank(ts_std((returns - mkt_ret), 60))) * (ts_zscore(ts_std(mkt_ret, 20), 200) > 1))", "how": "Favours low idiosyncratic volatility only when market volatility is more than one standard deviation above its 200-day mean."},
+        {"name": "TURBULENT_LOW_BETA", "expression": "where((ts_std(index_ret, 20) > ts_mean(ts_std(index_ret, 20), 200)), -(rank(ts_cov(returns, mkt_ret, 60))), 0.5)", "how": "Favours low-beta stocks only when benchmark volatility is above its long-run average."}
+      ]}
+  ]
+}
