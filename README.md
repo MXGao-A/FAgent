@@ -184,7 +184,20 @@ seed 42 only:
 
 | Setting | Library | LightGBM one-shot / walk-forward | Ridge one-shot / walk-forward | Lasso one-shot / walk-forward |
 |---|---|---|---|---|
-LASSO_TABLE
+| CSI 300 1d | Alpha158 | 1.7% / 3.1% | 0.2% / -1.2% | -2.9% / 1.5% |
+| CSI 300 1d | Alpha158 + LLM | 6.1% / 5.8% | 5.7% / 6.0% | 6.5% / 4.6% |
+| CSI 300 1d | Alpha158 + Random | 4.1% / 4.9% | 4.0% / 2.7% | 4.2% / 5.5% |
+| CSI 300 1d | Alpha158 + GP | 0.1% / 3.8% | 2.5% / -0.1% | -4.5% / 3.2% |
+| CSI 300 5d | Alpha158 | 3.0% / 4.9% | 4.3% / 3.7% | 4.3% / 3.0% |
+| CSI 300 5d | Alpha158 + LLM | 4.8% / 5.1% | 8.0% / 7.4% | 7.8% / 8.6% |
+| CSI 300 5d | Alpha158 + Random | 3.4% / 3.5% | 6.8% / 5.9% | 7.5% / 5.9% |
+| CSI 300 5d | Alpha158 + GP | 0.9% / 1.9% | 2.6% / 5.2% | 4.9% / 4.4% |
+| CSI 1000 1d | Alpha158 | 13.8% / 14.3% | 9.8% / 5.8% | 7.7% / 5.2% |
+| CSI 1000 1d | Alpha158 + LLM | 15.6% / 15.5% | 7.5% / 5.6% | 7.7% / 9.8% |
+| CSI 1000 1d | Alpha158 + GP | 15.9% / 14.3% | 13.1% / 8.5% | 12.1% / 10.3% |
+| CSI 1000 5d | Alpha158 | 11.5% / 13.8% | 7.6% / 10.4% | 6.9% / 7.5% |
+| CSI 1000 5d | Alpha158 + LLM | 11.0% / 12.4% | 11.1% / 10.3% | 11.9% / 11.0% |
+| CSI 1000 5d | Alpha158 + GP | 10.8% / 13.1% | 11.2% / 4.8% | 14.4% / 11.5% |
 Walk-forward training helps Alpha158, random search and GP by 1-3 points under LightGBM and leaves the LLM library
 roughly unchanged, so part of the LLM's one-shot lead came from the other libraries decaying faster under a model
 fitted once. With linear models the LLM library leads more clearly (e.g. CSI 300 5-day Ridge 7.4% vs 3.7%): a linear
