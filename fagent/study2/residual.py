@@ -37,7 +37,7 @@ class Unexplained:
         pred = np.full(len(ws.day), np.nan)
         for y in MINE_YEARS:
             hold = ws.segment[y]
-            train = ws.segment["train"] & ~hold & ~before(ws, f"{y[1:]}-01-01", days)
+            train = ws.segment["train"] & ~hold & ~before(ws, ws.splits[y][0], days)
             p, _ = lgb_fit_predict(ws, lib, train, None, [hold], params=dict(num_boost_round=rounds, seed=SEED))
             pred[hold] = p[hold]
         ok = ws.segment["train"] & np.isfinite(pred) & np.isfinite(ws.label)
