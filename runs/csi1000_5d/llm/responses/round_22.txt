@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N201", "note": "Daily return autocorrelation has a stable negative IC but its residual is below 0.005 and the long side is negative in 2020-2021; the rank and weekly versions flip or are weak. Serial correlation is absorbed by Alpha158 reversal features."},
+    {"node": "N202", "note": "Open-at-high/low event frequencies all flip sign across years (|IC| < 0.02); discrete opening-extreme events are not priced."},
+    {"node": "N203", "note": "Coskewness with the market or index is weak (0.008) or flips; nonlinear market exposure adds nothing in CSI 1000."},
+    {"node": "N204", "note": "Amihud level is weak and down/up impact asymmetry flips; the Amihud shift has a strong IC (0.02-0.047) but the residual flips (absorbed by volume ratio and DV_LEVEL features)."},
+    {"node": "N205", "note": "Overnight-gap and close-pressure correlations with the index/breadth have stable IC (up to 0.045) and long side, but residuals are negative: they are absorbed by CORR_INDEX120 and CLOSE_VWAP_GAP60_NEG."},
+    {"node": "N206", "note": "Volume autocorrelation and volume chasing of past moves have stable IC (0.02-0.04) but residuals flip in 2021; DV rank persistence flips. Volume persistence is absorbed by VSTD and DV_LEVEL."},
+    {"node": "N207", "note": "Annual seasonality of returns flips, of ranks and dollar volume is weak (<0.015); calendar recurrence is not usable."},
+    {"node": "N208", "note": "Rank skew and mean-median gap have IC 0.02-0.03 in 2019-2020 but residuals near zero or flipping; floor instability flips. Rank-distribution shape is absorbed by existing rank factors."},
+    {"node": "N209", "note": "Quiet-day rank instability and floor are weak (<0.0125) and post-surge rank flips; volume-event conditioning of ranks adds nothing new."},
+    {"node": "N210", "note": "Beta instability has a strong stable IC (0.027-0.035) but is short-only; the combination with rank stability was a structural copy and monthly-rank market timing flips."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock behaves on market-wide stress days (low breadth) versus euphoric days (high breadth) reveals defensive demand: stocks that hold up when most of the pool falls have a committed holder base and continue to outperform.",
+      "reason": "Breadth-conditioned relative strength is a market-state interaction that Alpha158 single-stock features cannot represent, and resilient stocks attract flows after stress episodes.",
+      "factors": [
+        {"name": "WEAKDAY_EXRET120", "expression": "ts_sum(where(mkt_breadth < 0.3, returns - mkt_ret, 0), 120) / (ts_sum(mkt_breadth < 0.3, 120) + 1)", "mechanism": "Average excess return on days when fewer than 30% of the pool rose; top stocks are those that resist broad sell-offs and should keep attracting defensive demand."},
+        {"name": "WEAKDAY_RANK_MEAN120", "expression": "ts_sum(where(mkt_breadth < 0.3, rank(returns), 0), 120) / (ts_sum(mkt_breadth < 0.3, 120) + 1)", "mechanism": "Mean cross-sectional rank on weak-breadth days, robust to outliers; high-rank stocks are consistently resilient in stress and should outperform."},
+        {"name": "STRONGDAY_RANK_MEAN120_NEG", "expression": "-(ts_sum(where(mkt_breadth > 0.7, rank(returns), 0), 120) / (ts_sum(mkt_breadth > 0.7, 120) + 1))", "mechanism": "Negated mean rank on euphoric days; stocks that do not chase broad rallies are less speculative and avoid the subsequent unwinding, so they rank on top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality over half a year (how linear the log-price path is) and where the price sits relative to its own trend line distinguish orderly, information-driven drifts from noisy moves.",
+      "reason": "Alpha158 covers slope and R-square only up to 60 days; a 120-250 day trend fit and deviation from it are a different time scale.",
+      "factors": [
+        {"name": "TREND_QUALITY120", "expression": "ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120))", "mechanism": "Signed R-square of a 120-day log-price trend; top stocks rise along smooth paths, which indicates gradual information diffusion that continues."},
+        {"name": "TREND_DEVIATION250_NEG", "expression": "-(ts_resi(log(close), 250) / (ts_std(returns, 250) * 16 + 1e-06))", "mechanism": "Negated volatility-scaled deviation of the price from its annual trend line; stocks far below their own trend tend to revert toward it, so they rank on top."},
+        {"name": "TREND_ACCEL60", "expression": "ts_slope(log(close), 60) - delay(ts_slope(log(close), 60), 60)", "mechanism": "Change in the 60-day trend slope versus the prior 60 days; top stocks have accelerating trends, signalling new fundamental information not yet fully priced."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The co-movement of a stock's monthly price trend with its monthly liquidity trend over half a year separates fundamentally driven moves (price and participation rising together) from moves on fading participation.",
+      "reason": "This is a volume-price interaction at a monthly smoothing scale, unlike the daily price-volume correlations in Alpha158.",
+      "factors": [
+        {"name": "PRICE_LIQ_COTREND120", "expression": "ts_corr(ts_mean(returns, 20), ts_mean(log(dollar_volume + 1), 20), 120)", "mechanism": "Correlation of monthly mean return with monthly liquidity level; low values mean prices rise when attention fades (quiet accumulation), so the sign chosen by IC picks informed accumulation."},
+        {"name": "DV_TO_VOL_ELASTIC120_NEG", "expression": "-(ts_cov(log(dollar_volume + 1), ts_std(returns, 5), 120) / (ts_std(ts_std(returns, 5), 120) * ts_std(ts_std(returns, 5), 120) + 1e-12))", "mechanism": "Negated regression slope of liquidity on weekly volatility; stocks whose trading does not explode with volatility have less speculative clientele and outperform."},
+        {"name": "UPDAY_DV_SHARE120", "expression": "ts_sum(where(returns > mkt_ret, dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)", "mechanism": "Share of traded value done on days the stock beat the market; high share means buying pressure dominates participation, which should persist."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How concentrated a stock's trading is in a few heavy days over months (lumpy versus steady liquidity) measures reliance on episodic speculative flows; steady trading reflects institutional ownership that is rewarded.",
+      "reason": "Concentration of the dollar-volume distribution is a shape statistic not covered by volume mean/std ratios at 5-60 days.",
+      "factors": [
+        {"name": "DV_TAIL_CONCENTRATION120_NEG", "expression": "-(ts_quantile(dollar_volume, 120, 0.9) / (ts_median(dollar_volume, 120) + 1))", "mechanism": "Negated ratio of the 90th percentile to the median of traded value; steady-liquidity stocks rank on top and avoid post-speculation decline."},
+        {"name": "DV_SKEW120_NEG", "expression": "-(ts_skew(log(dollar_volume + 1), 120))", "mechanism": "Negated skew of log traded value; stocks without occasional trading bursts are less lottery-like and outperform."},
+        {"name": "DV_FLOOR_RATIO120", "expression": "ts_quantile(dollar_volume, 120, 0.1) / (ts_mean(dollar_volume, 120) + 1)", "mechanism": "Low-percentile liquidity relative to average; a high floor indicates a stable base of holders that keeps demand steady."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of the contemporaneous loading on the market, the delay with which a stock incorporates market-wide news (lagged market correlation) measures investor neglect and slow information processing.",
+      "reason": "Price delay (Hou-Moskowitz) is a lead-lag mechanism using lagged market fields, distinct from beta and idiosyncratic volatility.",
+      "factors": [
+        {"name": "PRICE_DELAY_MKT120", "expression": "ts_corr(returns, delay(mkt_ret, 1), 120)", "mechanism": "Correlation of today's return with yesterday's market return; the sign chosen by IC identifies neglected stocks that catch up slowly and earn a delay premium."},
+        {"name": "PRICE_DELAY_INDEX120", "expression": "ts_corr(returns, delay(index_ret, 1), 120) - ts_corr(returns, index_ret, 120) * 0.2", "mechanism": "Lagged index correlation net of a fraction of the contemporaneous one; stocks reacting late to the benchmark relative to their normal co-movement are under-followed."},
+        {"name": "WEEKLY_DELAY_MKT200", "expression": "ts_corr(ts_sum(returns, 5), delay(ts_sum(mkt_ret, 5), 5), 200)", "mechanism": "Correlation of weekly returns with the previous week's market return; a weekly scale captures slow diffusion that daily noise hides."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, overnight price-gap shocks (large opens away from the prior close) mark news arrival outside trading hours, and the excess drift and intraday follow-through after them show whether investors under- or over-react.",
+      "reason": "Gap events use open versus prior close, a different field and event definition from volume spikes.",
+      "factors": [
+        {"name": "GAP_EVENT_EXRET60", "expression": "ts_sum(where(abs(log(open) - log(delay(close, 1))) > 0.03, returns - mkt_ret, 0), 60)", "mechanism": "Sum of excess returns on large-gap days; the sign by IC picks stocks whose news shocks are under-reacted to and continue."},
+        {"name": "GAPDOWN_RECOVERY120", "expression": "ts_sum(where(open < delay(low, 1), close > delay(close, 1), 0), 120)", "mechanism": "Count of days the stock gapped below the prior low but closed up; frequent recoveries show strong dip-buying support, so these stocks outperform."},
+        {"name": "GAPUP_ABOVE_HIGH120_NEG", "expression": "-(ts_sum(open > delay(high, 1), 120))", "mechanism": "Negated frequency of opening above the prior high; repeated chased gap-ups mark speculative overpricing that reverses, so stocks without them rank on top."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of long-run price reversal, long-run attention decay matters: stocks whose liquidity has trended down for a year are neglected and cheap, while price trends unsupported by liquidity reverse.",
+      "reason": "Annual liquidity trends are a slow attention mechanism not represented by 5-60 day volume ratios or level.",
+      "factors": [
+        {"name": "DV_TREND250_NEG", "expression": "-(ts_slope(log(dollar_volume + 1), 250))", "mechanism": "Negated annual slope of log traded value; neglected stocks with fading attention carry a recovery premium and rank on top."},
+        {"name": "DV_RANK_DRIFT200_NEG", "expression": "-(ts_mean(rank(dollar_volume), 20) - delay(ts_mean(rank(dollar_volume), 20), 200))", "mechanism": "Negated change in cross-sectional liquidity rank over 200 days; stocks losing relative attention are under-owned and rebound."},
+        {"name": "PRICE_DV_TREND_GAP250", "expression": "rank(ts_slope(log(dollar_volume + 1), 250)) - rank(ts_slope(log(close), 250))", "mechanism": "Liquidity trend rank minus price trend rank; top stocks have rising participation without price gains, implying accumulation before repricing."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N35",
+      "hypothesis": "Asymmetric market exposure (co-movement in down markets versus up markets) and the stability of the stock-market correlation together identify stocks whose systematic risk is dependable and defensive.",
+      "reason": "Conditional correlations by market direction and correlation stability are interactions beyond plain beta or idiosyncratic volatility levels.",
+      "factors": [
+        {"name": "DOWNSIDE_CORR_GAP120_NEG", "expression": "-(ts_corr(where(mkt_ret < 0, returns, 0), where(mkt_ret < 0, mkt_ret, 0), 120) - ts_corr(where(mkt_ret > 0, returns, 0), where(mkt_ret > 0, mkt_ret, 0), 120))", "mechanism": "Negated excess of down-market over up-market correlation; stocks that participate in rallies but decouple in declines are favoured by investors and outperform."},
+        {"name": "MKT_CORR_INSTAB60_120_NEG", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 60), 120))", "mechanism": "Negated variability of the quarterly market correlation; stable exposure indicates a steady holder base, so these stocks rank on top."},
+        {"name": "CORR_PER_IDIO90", "expression": "ts_corr(returns, mkt_ret, 90) / (ts_std(returns - mkt_ret, 90) * 16 + 0.01)", "mechanism": "Market correlation per unit of idiosyncratic volatility; high values are systematic, low-noise stocks that avoid the idiosyncratic-volatility discount."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N107",
+      "hypothesis": "The tails of the excess-return distribution mean different things depending on whether they occur on heavy-trading or light-trading days: upper tails on heavy days are speculative and reverse, lower tails on light days are liquidity-driven and recover.",
+      "reason": "Conditioning distribution shape on liquidity state combines event and tail information in a way neither the volume features nor the plain annual tail factor contain; total look-back kept under 252.",
+      "factors": [
+        {"name": "HEAVYDAY_UPPER_TAIL180_NEG", "expression": "-(ts_quantile(where(dollar_volume > ts_mean(dollar_volume, 60), returns - mkt_ret, 0), 180, 0.95))", "mechanism": "Negated upper tail of excess returns on above-average-volume days; stocks without speculative heavy-volume pops avoid subsequent reversal."},
+        {"name": "LIGHTDAY_LOWER_TAIL180", "expression": "ts_quantile(where(dollar_volume < ts_median(dollar_volume, 60), returns - mkt_ret, 0), 180, 0.05)", "mechanism": "Lower tail of excess returns on light-volume days; mild quiet-day losses indicate absence of hidden selling, so high values outperform."},
+        {"name": "HEAVYDAY_SKEW180_NEG", "expression": "-(ts_skew(where(volume > ts_median(volume, 60), returns - mkt_ret, 0), 180))", "mechanism": "Negated skew of excess returns on above-median-volume days; lottery-like heavy-day payoffs are overpriced, so low-skew stocks rank on top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N80", "second_parent": "N107",
+      "hypothesis": "Long-run reversal is cleaner when measured relative to the width of the annual return distribution, and the lagged asymmetry of annual tails separates overpriced lottery winners from oversold losers.",
+      "reason": "Scaling the long-run move by the distribution's tail width and lagging tail asymmetry by a month combine reversal and shape information at a horizon away from short-term features.",
+      "factors": [
+        {"name": "LAGGED_TAIL_ASYM220_NEG", "expression": "-(delay(ts_quantile(returns - mkt_ret, 220, 0.95) + ts_quantile(returns - mkt_ret, 220, 0.05), 20))", "mechanism": "Negated lagged sum of upper and lower annual excess-return tails; stocks with right-skewed past payoffs are overpriced and lag, so left-skewed ones rank on top."},
+        {"name": "TAIL_SCALED_REVERSAL240_NEG", "expression": "-(((delay(close, 20) / delay(close, 240)) - 1) / (ts_quantile(returns, 240, 0.95) - ts_quantile(returns, 240, 0.05) + 0.0001))", "mechanism": "Negated long-run return per unit of annual tail width; large losses relative to normal dispersion signal oversold stocks that rebound."},
+        {"name": "LAGGED_RANK_SKEW200_NEG", "expression": "-(delay(ts_skew(rank(returns), 200), 20))", "mechanism": "Negated lagged skew of daily return ranks; stocks whose past ranks were right-skewed (occasional extreme winners) are lottery-priced and underperform."}
+      ]
+    }
+  ]
+}
