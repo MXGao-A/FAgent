@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N171", "note": "Capital-gains overhang at 120 and 250 days flips sign, and only 2020 is positive. The 20-250 cost-basis shift is positive every year but weak (0.012) and comes mostly from 2020. Anchoring on VWAP cost basis does not carry a stable signal, so prune."},
+    {"node": "N172", "note": "Every gap-fill and gap-extension form is a structural copy of ROC0 because it uses the over-used gap and intraday sub-formulas. This node cannot be expressed without them, so prune."},
+    {"node": "N173", "note": "120-day rank means of close/vwap, vwap-open and upper wick all flip sign, with 2020 opposite to the other years. Slow standing in VWAP-relative closing pressure is not a carrier, so prune."},
+    {"node": "N174", "note": "Frequencies of closing at the high, at the low, and their difference flip sign and are near zero (<0.01). Close-at-extreme event flags carry no signal in CSI 300, so prune."},
+    {"node": "N175", "note": "Quarterly seasonal rank is positive every year but weak (0.0138; 2020 only 0.004). The monthly form is weak, and the weekday gap form is too complex. Quarterly recurrence is a borderline ingredient."},
+    {"node": "N176", "note": "Standing history rank is strongly negative every year (about 0.02) but redundant with the reversal features. Trough age is weak, and the overnight rank slope flips. Position within the standing history is already in the standard features."},
+    {"node": "N177", "note": "Gap autocorrelation is negative every year but weak (0.007). The intraday-to-gap form is a ROC0 copy, and the close-pressure transmission flips. Cross-session transmission is not a carrier, so prune."},
+    {"node": "N178", "note": "Down-market excess momentum and high-52 minus beta flip in 2019, and idiosyncratic momentum is a copy of MOM_250_20. Idiosyncratic long-horizon strength adds nothing, so prune."},
+    {"node": "N179", "note": "Downside and vol-scaled rank slopes are negative every year but weak (0.008 and 0.012), and the R2-signed slope is a copy. The slope carrier works only on raw return rank."},
+    {"node": "N180", "note": "Weekly vol persistence and volume-leads-vol are weak (<0.01), and the range-minus-return clustering form is a RANGE copy. Weekly-scale clustering is not informative, so prune."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Market-relative returns earned on quiet, below-average-volume days reflect patient informed accumulation without attention, while returns on loud days are driven by attention and flows.",
+      "reason": "Informed buyers avoid moving prices on visible volume, so a quiet-day drift persists. Loud-day gains attract retail buying that later reverses.",
+      "factors": [
+        {"name": "QUIET_DAY_EXCESS120", "expression": "ts_mean(where(volume < ts_mean(volume, 20), returns - mkt_ret, 0), 120)", "mechanism": "Averages excess returns only on below-average-volume days, so the top-ranked stocks are those that drift up quietly, which is a sign of informed accumulation that continues."},
+        {"name": "QUIET_DAY_RANK120", "expression": "ts_mean(where(volume < ts_mean(volume, 20), rank(returns), 0.5), 120)", "mechanism": "Measures cross-sectional standing on quiet days only (neutral 0.5 otherwise), so the top-ranked stocks are steady quiet-day winners whose demand is not attention-driven."},
+        {"name": "QUIET_MINUS_LOUD_RANK120", "expression": "ts_mean(where(volume < ts_mean(volume, 20), rank(returns), 0.5), 120) - ts_mean(where(volume > ts_mean(volume, 20), rank(returns), 0.5), 120)", "mechanism": "Contrasts quiet-day with loud-day standing, so the top-ranked stocks gain without volume and do not depend on attention spikes, which should keep them from reversing."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The serial dependence of a stock's market-relative returns at daily and weekly scales shows whether its news is under-reacted to (positive autocorrelation) or over-reacted to (negative).",
+      "reason": "Stocks with positive excess-return autocorrelation incorporate information slowly, so recent strength continues. Over-reacting stocks mean-revert, and the 5-60 day features do not measure this.",
+      "factors": [
+        {"name": "EXCESS_AUTOCORR120", "expression": "ts_corr(returns - mkt_ret, delay(returns - mkt_ret, 1), 120)", "mechanism": "Measures day-to-day persistence of excess returns over 120 days. The ranking separates slowly diffusing stocks from over-reacting ones."},
+        {"name": "WEEKLY_EXCESS_AUTOCORR240", "expression": "ts_corr(ts_sum(returns - mkt_ret, 5), delay(ts_sum(returns - mkt_ret, 5), 5), 240)", "mechanism": "Measures week-to-week persistence of excess returns over a year, so the top-ranked stocks have trending relative performance driven by slow information diffusion."},
+        {"name": "RANK_AUTOCORR120", "expression": "ts_corr(rank(returns), delay(rank(returns), 1), 120)", "mechanism": "Measures the autocorrelation of daily cross-sectional standing, which is robust to outliers, so the top-ranked stocks keep their relative standing from day to day."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a year's move was earned matters (frog-in-the-pan): gains made through many small steady days persist, while gains concentrated in a few jump days are noticed, over-priced and reverse.",
+      "reason": "Investors under-react to continuous, gradual information and over-react to salient jumps. This uses the 240-day scale, which the standard features do not cover.",
+      "factors": [
+        {"name": "INFO_DISCRETENESS240", "expression": "sign(ts_sum(returns, 240)) * (ts_mean(returns < 0, 240) - ts_mean(returns > 0, 240))", "mechanism": "The information-discreteness score is low when the year's move came from many small same-direction days. Its negative sign picks continuous winners, which keep drifting."},
+        {"name": "EXCESS_DISCRETENESS240", "expression": "sign(ts_sum(returns - mkt_ret, 240)) * (ts_mean(returns < mkt_ret, 240) - ts_mean(returns > mkt_ret, 240))", "mechanism": "Applies the same discreteness test to market-relative returns, so the predictive side picks stocks that outperformed the market gradually, with no salient jumps."},
+        {"name": "RETURN_CONCENTRATION120", "expression": "ts_max(returns, 120) / (ts_sum(abs(returns), 120) + 0.0001)", "mechanism": "This is the share of total absolute movement contributed by the single best day. High values flag lottery-like jump stocks, so the predictive side favours stocks whose gains are spread out."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistent intraday support, meaning dips during the session that are repeatedly bought back to close in the upper part of the range, is a slow cross-sectional trait of stocks with patient buyers.",
+      "reason": "Slow 120-day standing in intraday close location and lower-wick buying is a different time scale from the 5-10 day RSV features. Upper-wick standing flipped, but the support side may behave differently.",
+      "factors": [
+        {"name": "CLOSE_LOC_RANK_MEAN120", "expression": "ts_mean(rank((close - low) / (high - low + 0.001 * close)), 120)", "mechanism": "Averages each day's cross-sectional rank of where the close sits in the range, so the top-ranked stocks persistently close near their highs because buyers absorb intraday supply."},
+        {"name": "LOWER_WICK_RANK_MEAN120", "expression": "ts_mean(rank((min(open, close) - low) / open), 120)", "mechanism": "Slow standing in lower-shadow length shows how often intraday dips are bought back. The top-ranked stocks have a dependable demand floor."},
+        {"name": "OPEN_LOC_RANK_MEAN120", "expression": "ts_mean(rank((open - low) / (high - low + 0.001 * close)), 120)", "mechanism": "Slow standing in where the open sits within the range separates stocks that rally from the open from those sold from the open. The predictive side picks sustained session buying."}
+      ]},
+    {"op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, a stock's loading on the spread between the cap-weighted benchmark and the equal-weighted pool (a large-cap versus broad-market style tilt) predicts returns as style leadership persists.",
+      "reason": "Style rotation between index heavyweights and the broad pool is slow and trending in A-shares. Stocks aligned with the leading style keep benefiting, and this market-relative behaviour is absent from the Alpha158 features.",
+      "factors": [
+        {"name": "STYLE_SPREAD_CORR120", "expression": "ts_corr(returns - mkt_ret, index_ret - mkt_ret, 120)", "mechanism": "Correlates the stock's excess return with the index-minus-pool spread, so the ranking measures its exposure to the large-cap style factor, which earns a persistent premium or discount."},
+        {"name": "INDEX_VS_POOL_CORR60", "expression": "ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60)", "mechanism": "Measures whether the stock tracks the cap-weighted benchmark more than the equal-weighted pool. The top-ranked stocks behave like heavyweights favoured by institutional flows."},
+        {"name": "STYLE_UP_EXCESS120", "expression": "ts_mean(where(index_ret > mkt_ret, returns - mkt_ret, 0), 120)", "mechanism": "Averages excess returns on days when heavyweights lead. The top-ranked stocks capture style-leadership days, which should continue while the style trend lasts."}
+      ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of the trajectory of cross-sectional standing, a stock's distance from its own year-long log-price trend line measures how stretched it is relative to its fundamental drift.",
+      "reason": "Deviations from a long trend line revert over weeks as overshoots fade, while the trend itself persists. The 250-day residual is outside the 60-day RESI features.",
+      "factors": [
+        {"name": "TREND_RESI250", "expression": "ts_resi(log(close), 250)", "mechanism": "Takes the residual of log price from its 250-day linear trend. The predictive side picks stocks trading below their trend line, which should revert upward toward the trend."},
+        {"name": "TREND_RESI_Z250", "expression": "ts_resi(log(close), 250) / (ts_std(returns, 60) * 8 + 0.01)", "mechanism": "Scales the trend-line deviation by recent volatility, so stretch is measured in risk units and the ranking is not dominated by volatile stocks."},
+        {"name": "VWAP_TREND_RESI120", "expression": "ts_resi(log(vwap), 120)", "mechanism": "Applies the residual from the 120-day trend to VWAP, which is less noisy than close, so it captures half-year overshoot of the average traded price."}
+      ]},
+    {"op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of the persistence of trading activity, the year-long coupling between price level and volume (whether rising prices draw participation) separates sustainable demand from fading interest.",
+      "reason": "Rallies confirmed by rising participation over months reflect broadening ownership, and diverging ones run out of buyers. The 250-day scale is beyond the 5-60 day CORR and CORD features.",
+      "factors": [
+        {"name": "PV_CORR250", "expression": "ts_corr(close, volume, 250)", "mechanism": "Correlates price level with volume over a year, so the ranking separates stocks whose participation rises with price from those with fading participation."},
+        {"name": "RET_DV_RANK_CORR250", "expression": "ts_corr(rank(returns), rank(dollar_volume), 250)", "mechanism": "Measures whether a stock's cross-sectional return standing coincides with its attention standing. The predictive side picks stocks whose good days are not attention-driven."},
+        {"name": "SMOOTH_PV_CORR230", "expression": "ts_corr(ts_mean(close, 20), ts_mean(volume, 20), 230)", "mechanism": "Uses monthly-smoothed price and volume to test slow co-trending of participation and price, which isolates ownership broadening from daily noise."}
+      ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N9",
+      "hypothesis": "Annual recurrence applies to risk too: a stock's volatility and risk-adjusted excess return in the year-ago version of the coming month predict recurring event risk and its reward.",
+      "reason": "Earnings and dividend calendars repeat yearly. A year-ago window that delivered high excess return per unit of risk, or calm, signals recurring favourable events.",
+      "factors": [
+        {"name": "SEASONAL_VOL_RATIO", "expression": "delay(ts_std(returns, 20), 228) / (ts_std(returns, 240) + 0.001)", "mechanism": "Compares year-ago volatility in the coming window with the annual norm. The predictive side flags stocks whose recurring event windows are calm rather than risky."},
+        {"name": "SEASONAL_IR", "expression": "delay(ts_sum(returns - mkt_ret, 20), 228) / (delay(ts_std(returns, 20), 228) + 0.005)", "mechanism": "This is the risk-adjusted excess return in the year-ago window. The top-ranked stocks had a recurring favourable event that was earned with low noise, so it is more likely to repeat."},
+        {"name": "SEASONAL_RANGE_RANK", "expression": "delay(ts_mean(rank(high / low), 20), 228)", "mechanism": "Measures year-ago cross-sectional range standing in the coming window, which forecasts recurring event volatility. The predictive sign picks stocks that are calm in their seasonal window."}
+      ]},
+    {"op": "crossover", "parent": "N145", "second_parent": "N5",
+      "hypothesis": "Long-horizon relative strength is more informative through the shape of the relative-strength line: how close it is to its 52-week high, how recently it peaked, and how consistent the standing has been.",
+      "reason": "This combines the standing-trajectory carrier with the 52-week-high anchoring mechanism. Stocks near the peak of their relative-strength line with consistent standing keep outperforming.",
+      "factors": [
+        {"name": "RS_HIGH_GAP250", "expression": "ts_sum(returns - mkt_ret, 60) - ts_max(ts_sum(returns - mkt_ret, 60), 190)", "mechanism": "Measures the gap between the current 60-day relative strength and its best level over the year. The top-ranked stocks sit at relative-strength highs, where anchoring delays the price response."},
+        {"name": "RS_PEAK_AGE230", "expression": "ts_argmax(ts_sum(returns - mkt_ret, 20), 230)", "mechanism": "Counts days since the monthly relative strength peaked. The predictive side favours stocks whose relative-strength leadership is recent and still unfolding."},
+        {"name": "STANDING_IR120", "expression": "(ts_mean(rank(returns), 120) - 0.5) / (ts_std(ts_mean(rank(returns), 20), 100) + 0.01)", "mechanism": "Divides half-year standing by the volatility of its monthly path, so the top-ranked stocks outperform consistently rather than in bursts."}
+      ]},
+    {"op": "crossover", "parent": "N145", "second_parent": "N3",
+      "hypothesis": "Changes in cross-sectional standing are more telling when tied to market breadth: stocks whose standing improves on narrow or falling days are defensive leaders, while those that rise only with broad rallies are high-beta followers.",
+      "reason": "This combines the standing carrier with the breadth-sensitivity ingredient that worked in BREADTH_CORR60. Defensive standing gained in weak markets reflects genuine demand.",
+      "factors": [
+        {"name": "STANDING_BREADTH_CORR120", "expression": "ts_corr(ts_mean(rank(returns), 5), ts_mean(mkt_breadth, 5), 120)", "mechanism": "Correlates weekly standing with weekly breadth. The ranking separates stocks that lead only in broad rallies from those that lead independently of the market."},
+        {"name": "NARROW_DAY_RANK_SLOPE120", "expression": "ts_slope(ts_mean(where(mkt_breadth < 0.5, rank(returns), 0.5), 20), 120)", "mechanism": "Measures the trend of standing on narrow or down-breadth days only, so the top-ranked stocks increasingly hold up when most stocks fall."},
+        {"name": "SELLOFF_STANDING120", "expression": "ts_mean(where(mkt_breadth < 0.3, rank(returns), 0.5), 120)", "mechanism": "Averages standing on broad sell-off days, so the top-ranked stocks are defensive leaders with resilient demand and tend to outperform afterwards."}
+      ]}
+  ]
+}
