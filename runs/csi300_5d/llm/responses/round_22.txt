@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N201", "note": "Gap-up fade and gap-down recovery frequency gaps flip sign; gap-size rank gap keeps one sign (0.025, 0.013, 0.022) but is short-only (2020 -8.3 bp). Overnight gap behaviour gives no long-side edge; close the branch."},
+    {"node": "N202", "note": "All year-scale traded-value/return couplings (abs, signed, value-change) flip across years. Value-return coupling is unstable; close the branch."},
+    {"node": "N203", "note": "Style-spread correlation gap keeps one sign but is weak (0.010); relative style correlation flips in 2021; small-cap-day beat gap is redundant (residual flips). Style exposure adds nothing stable."},
+    {"node": "N204", "note": "Range-relative correlation gap is a near miss (one sign, mean 0.0149 but 2020 ~0); up-range share and range-index correlation gaps flip. Volatility asymmetry is too weak."},
+    {"node": "N205", "note": "Value dry-up frequency gap is same-signed raw with good long bp (9, 1, 22) but redundant against CALM_DAY_FREQ_GAP; log-value std and skew gaps flip. Liquidity regularity is spanned."},
+    {"node": "N206", "note": "Open run-up and open-dip rank gaps keep one sign but are weak (0.014, 0.011); their balance flips. Intraday excursion from the open is too weak; close."},
+    {"node": "N207", "note": "Pool and index synchronicity gaps are consistently negative in all years (-0.009 to -0.013) but below the 0.015 threshold; breadth synchronicity flips. Stable but weak; a lagged or asymmetric version might be stronger."},
+    {"node": "N208", "note": "Monthly-relative breakouts and breakdown frequency gaps are strong raw but redundant vs BREAKOUT_FREQ_GAP230; relative-strength-high frequency flips in 2021. Breakout family stays saturated."},
+    {"node": "N209", "note": "CLOSE_ABOVE_VWAP_FREQ_GAP accepted (residual 0.007, 0.008, 0.000); VWAP beat-frequency and VWAP rank gaps are same-signed raw but redundant. The simple close-vs-VWAP flag is the useful VWAP ingredient."},
+    {"node": "N210", "note": "Quiet-day rank mean, loud-loss frequency and beat-minus-value-spike all flip in 2021 despite strong 2019-2020. Volume-filtered continuity shares the 2021 break."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Slow information diffusion: stocks whose returns respond to the previous day's index move (a lagged reaction) are under-followed, and a change in how much they lag (year versus quarter) signals shifting investor attention.",
+      "reason": "Delayed price response (Hou-Moskowitz) is a known predictor not captured by contemporaneous Alpha158 price-volume features, and the 250-minus-60 correlation gap template has stabilised market-relative correlations before.",
+      "factors": [
+        {"name": "LAG_INDEX_REL_CORR_GAP", "expression": "(ts_corr((returns - index_ret), delay(index_ret, 1), 250) - ts_corr((returns - index_ret), delay(index_ret, 1), 60))", "mechanism": "Measures how much more the stock's relative return followed yesterday's index over the year than over the last quarter; stocks that recently began reacting faster have attracted attention and should keep outperforming."},
+        {"name": "LAG_POOL_CORR_GAP", "expression": "(ts_corr(returns, delay(mkt_ret, 1), 250) - ts_corr(returns, delay(mkt_ret, 1), 60))", "mechanism": "Same delayed-response gap using the equal-weighted pool, capturing lagged reaction to broad market moves; a shrinking recent lag marks improving price discovery that precedes gains."},
+        {"name": "INTRADAY_LAG_INDEX_CORR_GAP", "expression": "(ts_corr(((close - open) / open), delay(index_ret, 1), 250) - ts_corr(((close - open) / open), delay(index_ret, 1), 60))", "mechanism": "Tests whether the session return (rather than the overnight gap) still digests the previous day's index move, separating slow intraday traders; top-ranked stocks are those whose sluggish response has recently faded."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetric market exposure: stocks that co-move with the index mainly on down days (downside correlation) carry crash risk that is priced, and recent changes in up- versus down-side coupling reveal a shift in holder base.",
+      "reason": "Downside beta and upside/downside asymmetry are documented risk premia; they use the sign-split benchmark return, which symmetric Alpha158 correlations do not represent.",
+      "factors": [
+        {"name": "DOWNSIDE_CORR_GAP", "expression": "(ts_corr(returns, min(index_ret, 0), 250) - ts_corr(returns, min(index_ret, 0), 60))", "mechanism": "Year-minus-quarter correlation with down-day index returns; stocks whose recent downside coupling fell below their norm have become defensive and should beat the pool."},
+        {"name": "UPSIDE_CORR_GAP", "expression": "(ts_corr(returns, max(index_ret, 0), 250) - ts_corr(returns, max(index_ret, 0), 60))", "mechanism": "Year-minus-quarter correlation with up-day index returns; the gap identifies stocks whose participation in rallies is changing, which the model can use to separate durable winners."},
+        {"name": "BETA_ASYM250", "expression": "(ts_corr(returns, max(index_ret, 0), 250) - ts_corr(returns, min(index_ret, 0), 250))", "mechanism": "Upside minus downside coupling over a year; stocks that join rallies but not sell-offs have convex payoff and persistent institutional support, so the top quintile should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality at long horizons: the efficiency of a price path (net move divided by total distance travelled) or its linear fit over a year identifies orderly trends driven by gradual information, which persist.",
+      "reason": "Alpha158 has slope and R-squared only up to 60 days and no path-efficiency ratio; orderly long trends reflect underreaction rather than speculative jumps.",
+      "factors": [
+        {"name": "EFFICIENCY_RATIO120", "expression": "((close - delay(close, 120)) / (ts_sum(abs(delta(close, 1)), 120) + 1e-12))", "mechanism": "Net half-year move divided by the sum of daily absolute moves; high values mean a smooth uptrend with little noise, which should continue."},
+        {"name": "REL_EFFICIENCY_GAP", "expression": "((ts_sum((returns - index_ret), 250) / (ts_sum(abs((returns - index_ret)), 250) + 1e-12)) - (ts_sum((returns - index_ret), 60) / (ts_sum(abs((returns - index_ret)), 60) + 1e-12)))", "mechanism": "Year-minus-quarter efficiency of benchmark-relative returns; a stock with an efficient yearly relative trend that paused recently should resume outperforming (frequency-gap analogue in magnitude form)."},
+        {"name": "SIGNED_RSQ250", "expression": "(sign(ts_slope(close, 250)) * ts_rsquare(close, 250))", "mechanism": "Signed linear-fit quality of the year-long price path; top-ranked stocks rise along a straight line, the signature of gradual information diffusion that persists."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Cross-sectional volatility standing: where a stock ranks within the pool on daily range or idiosyncratic move size, averaged over a year versus the last month, reveals transient attention shocks that later revert.",
+      "reason": "Cross-sectional rank averaging worked for intraday returns, and own-history calm-day gaps worked for range; ranking against peers removes market-wide volatility regimes that make level-based volatility factors flip.",
+      "factors": [
+        {"name": "RANGE_RANK_GAP", "expression": "(ts_mean(rank((high / low)), 250) - ts_mean(rank((high / low)), 20))", "mechanism": "Year-minus-month average pool rank of the daily range; stocks that became unusually calm relative to peers recently have shed speculative attention and should outperform."},
+        {"name": "IDIO_MOVE_RANK_GAP", "expression": "(ts_mean(rank(abs((returns - index_ret))), 250) - ts_mean(rank(abs((returns - index_ret))), 20))", "mechanism": "Same gap on the size of benchmark-relative moves; a recent fall in idiosyncratic agitation versus the yearly norm signals settled information and lower lottery demand."},
+        {"name": "WEEKVOL_RANK_GAP", "expression": "(ts_mean(rank(ts_std(returns, 5)), 240) - ts_mean(rank(ts_std(returns, 5)), 20))", "mechanism": "Year-minus-month rank of weekly volatility; top stocks are in a calm phase relative to their usual standing, which tends to precede steady gains."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how continuously relative price gains were earned, when traders choose to trade the stock: traded value that rises with index up days (signed attention) or with market breadth marks a stock bought in risk-on moods, and changes in that coupling reveal shifting demand.",
+      "reason": "Uses traded value against market fields rather than price continuity, so it should be orthogonal to beat-frequency factors; VOL_ABSMKT_CORR60 shows market-conditioned volume carries information.",
+      "factors": [
+        {"name": "VALUE_INDEX_CORR_GAP", "expression": "(ts_corr(log(dollar_volume), index_ret, 250) - ts_corr(log(dollar_volume), index_ret, 60))", "mechanism": "Year-minus-quarter correlation of traded value with signed index returns; stocks whose trading recently stopped chasing up markets have less speculative demand and should outperform."},
+        {"name": "VALUE_ABSINDEX_CORR_GAP", "expression": "(ts_corr(log(dollar_volume), abs(index_ret), 250) - ts_corr(log(dollar_volume), abs(index_ret), 60))", "mechanism": "Gap in how much the stock's trading responds to market-wide news intensity; a change in this sensitivity tracks the move between passive and attention-driven holders."},
+        {"name": "VALUE_BREADTH_CORR_GAP", "expression": "(ts_corr(log(dollar_volume), mkt_breadth, 250) - ts_corr(log(dollar_volume), mkt_breadth, 60))", "mechanism": "Correlation of traded value with breadth, year minus quarter; stocks traded heavily on broad rallies are retail-crowded, and a recent decline in that coupling should predict gains."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of where in the session momentum was earned, the time-scale structure of returns: a variance ratio above one (weekly returns more variable than daily returns imply) means trending, under-reacting prices, while below one means noise-driven mean reversion.",
+      "reason": "Variance ratios measure return autocorrelation over several lags at once, at a year scale that Alpha158 does not cover, and use only close-to-close returns, not VWAP.",
+      "factors": [
+        {"name": "VARIANCE_RATIO5_240", "expression": "(ts_std(pct_change(close, 5), 240) / ((ts_std(returns, 240) * 2.236) + 1e-12))", "mechanism": "Ratio of weekly to scaled daily volatility over a year; high values mark stocks whose news is absorbed slowly, so trends (and the model's momentum signals) persist."},
+        {"name": "REL_VARIANCE_RATIO240", "expression": "(ts_std(ts_sum((returns - index_ret), 5), 240) / ((ts_std((returns - index_ret), 240) * 2.236) + 1e-12))", "mechanism": "Same variance ratio on benchmark-relative returns, isolating idiosyncratic under-reaction from market trends; top-ranked stocks have persistent firm-specific drift."},
+        {"name": "VARIANCE_RATIO_GAP", "expression": "((ts_std(pct_change(close, 5), 240) / (ts_std(returns, 240) + 1e-12)) - (ts_std(pct_change(close, 5), 60) / (ts_std(returns, 60) + 1e-12)))", "mechanism": "Year-minus-quarter variance ratio; a stock that is usually trending but recently mean-reverting is in a temporary noise phase and should return to its drift."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon price strength, liquidity cost: the price impact per unit of traded value (range or relative move divided by the square root of value) measures illiquidity, and its recent change versus the yearly norm signals liquidity improvement that is priced.",
+      "reason": "Illiquidity premia and liquidity shocks are a separate mechanism from momentum; Alpha158 has volume ratios but no impact-per-value measures.",
+      "factors": [
+        {"name": "IMPACT_RANK_GAP", "expression": "(ts_mean(rank((((high / low) - 1) / sqrt(dollar_volume))), 250) - ts_mean(rank((((high / low) - 1) / sqrt(dollar_volume))), 20))", "mechanism": "Year-minus-month pool rank of range per square-root traded value; stocks whose price impact recently fell below their norm have improving liquidity, which draws buyers."},
+        {"name": "IDIO_IMPACT_RANK_GAP", "expression": "(ts_mean(rank((abs((returns - index_ret)) / sqrt(dollar_volume))), 250) - ts_mean(rank((abs((returns - index_ret)) / sqrt(dollar_volume))), 20))", "mechanism": "Same gap using the benchmark-relative move as the impact numerator, focusing on firm-specific price pressure per unit of trading."},
+        {"name": "IMPACT_LEVEL_RANK250", "expression": "ts_mean(rank((((high / low) - 1) / sqrt(dollar_volume))), 250)", "mechanism": "Year-long average illiquidity rank within the index; less liquid members earn an illiquidity premium over a 5-day hold."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N65", "second_parent": "N30",
+      "hypothesis": "Continuous index-beating earned in small steps and on ordinary-volume days, measured as a long-minus-recent frequency gap, identifies steady accumulation without speculative shocks.",
+      "reason": "Combines the working frequency-gap template from N65 with N30's exclusion of volume shocks and jumps, using thresholds not yet tried (1.5x volume, 3% step cap).",
+      "factors": [
+        {"name": "CALM_VOLUME_BEAT_FREQ_GAP", "expression": "(ts_mean(where((volume < (1.5 * ts_mean(volume, 60))), (returns > index_ret), 0.5), 190) - ts_mean(where((volume < (1.5 * ts_mean(volume, 60))), (returns > index_ret), 0.5), 20))", "mechanism": "Index-beat frequency on non-surge days, long minus recent; stocks that habitually beat the index quietly but paused recently should resume outperforming."},
+        {"name": "SMALL_STEP_BEAT_FREQ_GAP", "expression": "(ts_mean((((returns - index_ret) > 0) * ((returns - index_ret) < 0.03)), 250) - ts_mean((((returns - index_ret) > 0) * ((returns - index_ret) < 0.03)), 20))", "mechanism": "Frequency of modest (0-3%) index-beating days, year minus month, excluding jump days; small-step winners reflect gradual information flow that continues."},
+        {"name": "BEAT_GAP_MINUS_VALUE_SPIKES", "expression": "(rank((ts_mean((returns > index_ret), 250) - ts_mean((returns > index_ret), 20))) - rank(ts_sum((dollar_volume > (2.5 * ts_median(dollar_volume, 60))), 190)))", "mechanism": "Beat-frequency gap ranked against the count of traded-value spikes; the top stocks have continuity without event-driven trading that tends to reverse."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N59", "second_parent": "N95",
+      "hypothesis": "Breakouts carry information about who is trading: breakouts at the open (overnight demand) and breakouts in the volume-weighted price persist, while intraday breakouts that close below VWAP are failed distribution.",
+      "reason": "Combines N59's session-price ingredient (VWAP, open) with N95's breakout-frequency gap, using breakout definitions (open, VWAP at 60 days, failed high) not in the library.",
+      "factors": [
+        {"name": "OPEN_BREAKOUT_FREQ_GAP", "expression": "(ts_mean((open > delay(ts_max(high, 20), 1)), 230) - ts_mean((open > delay(ts_max(high, 20), 1)), 20))", "mechanism": "Frequency of opening above the prior monthly high, long minus recent; stocks that habitually gap through resistance have strong overnight demand and should resume rising."},
+        {"name": "FAILED_BREAKOUT_VWAP_FREQ_GAP", "expression": "(ts_mean(((high > delay(ts_max(high, 20), 1)) * (close < vwap)), 230) - ts_mean(((high > delay(ts_max(high, 20), 1)) * (close < vwap)), 20))", "mechanism": "Frequency of intraday breakouts that close below VWAP, long minus recent; after the predictive sign flip, stocks with few failed breakouts (sellers absent at highs) should outperform."},
+        {"name": "VWAP_BREAKOUT60_FREQ_GAP", "expression": "(ts_mean((vwap > delay(ts_max(vwap, 60), 1)), 190) - ts_mean((vwap > delay(ts_max(vwap, 60), 1)), 20))", "mechanism": "Frequency of new quarterly highs in the volume-weighted price, long minus recent; volume-backed breakouts at the quarterly scale mark durable demand."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N29", "second_parent": "N95",
+      "hypothesis": "Long-horizon strength is durable when the stock repeatedly sets half-year highs and its recent floor stays close to the yearly peak, while a strong yearly position without recent breakouts is a coiled, quiet winner.",
+      "reason": "Combines N29's yearly price position with N95's habitual-breakout measure at a half-year scale and with support levels, ingredients not yet combined in the library.",
+      "factors": [
+        {"name": "HIGH120_FREQ_GAP", "expression": "(ts_mean((close >= ts_max(close, 120)), 130) - ts_mean((close >= ts_max(close, 120)), 20))", "mechanism": "Frequency of half-year closing highs over six months minus the last month; stocks that kept setting long highs but paused recently should resume their trend."},
+        {"name": "FLOOR_YEAR_POS", "expression": "(ts_min(low, 20) / ts_max(high, 250))", "mechanism": "The monthly low relative to the 52-week high; a high floor means the stock holds near its peak on pullbacks, a sign of persistent demand that predicts gains."},
+        {"name": "YEAR_RANK_NO_RECENT_BREAKOUT", "expression": "(rank(ts_rank(vwap, 250)) - rank(ts_mean((close > delay(ts_max(close, 20), 1)), 20)))", "mechanism": "Yearly VWAP rank minus recent breakout frequency; strong stocks that are consolidating rather than chasing new highs avoid short-term reversal and should outperform."}
+      ]
+    }
+  ]
+}
