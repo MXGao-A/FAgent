@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (distance to 250-day high and 120-20 day return are positive in most subsets, but the model sees price relative to moving averages, not relative to the holders' volume-weighted cost basis)",
+      "mechanism": "Retail investors show a strong disposition effect: they sell winners to lock in gains and hold losers to avoid realizing losses. A stock trading far above the turnover-weighted cost basis of its holders faces persistent selling pressure that keeps its price below value, while one far below its holders' cost basis is propped up by holders who refuse to sell. As the overhang is worked off, prices move toward value.",
+      "direction": "Stocks trading well above their holders' volume-weighted average cost (large unrealized capital gains) do better than expected; stocks with large unrealized losses do worse.",
+      "factors": [
+        {"name": "CGO_VWAP_120", "expression": "log((close / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120))))", "how": "Capital gains overhang against the 120-day volume-weighted cost basis."},
+        {"name": "CGO_VWAP_250", "expression": "log((close / (ts_sum((vwap * volume), 250) / ts_sum(volume, 250))))", "how": "Same overhang measured against the annual cost basis, closer to the reference price of longer-term holders."},
+        {"name": "CGO_DECAY_120", "expression": "log((close / (decay_linear((vwap * volume), 120) / decay_linear(volume, 120))))", "how": "Cost basis that weights recent purchases more heavily, as holders who bought recently dominate the supply."}
+      ]},
+    {"id": "H2", "addresses": "correlation with the pool and the herding results (S2_04_18): extends them to the direction of the stock's move on one-sided days",
+      "mechanism": "On one-sided days retail flows lift or sink nearly every stock, so a stock that falls on a broad up day or rises on a broad down day is moving against the flow. That takes an informed trader with news, selling into the rally or buying into the panic. Such counter-herd moves carry information the market absorbs only slowly.",
+      "direction": "Stocks that rose on broad down days do better than expected; stocks that fell on broad up days do worse.",
+      "factors": [
+        {"name": "COUNTER_HERD_RET", "expression": "ts_sum((where((mkt_breadth > 0.75), min((returns - mkt_ret), 0), 0) + where((mkt_breadth < 0.25), max((returns - mkt_ret), 0), 0)), 120)", "how": "Sums only the market-relative moves made against the herd on one-sided days."},
+        {"name": "COUNTER_HERD_COUNT", "expression": "ts_sum((((mkt_breadth < 0.3) * (returns > 0)) - ((mkt_breadth > 0.7) * (returns < 0))), 120)", "how": "Counts days of rising against a broad decline minus days of falling against a broad rally."},
+        {"name": "COUNTER_HERD_VOL", "expression": "ts_sum(((where((mkt_breadth > 0.7), min((returns - mkt_ret), 0), 0) + where((mkt_breadth < 0.3), max((returns - mkt_ret), 0), 0)) * (dollar_volume / ts_mean(dollar_volume, 60))), 120)", "how": "Weights the counter-herd moves by abnormal traded value, since informed trades come with volume."}
+      ]},
+    {"id": "H3", "addresses": "5-day return is negative (high liquidity, falling market) while the 120-to-20-day return is positive: short-term reversal depends on the longer trend",
+      "mechanism": "Institutions that hold conviction winners use short-term pullbacks to add to positions, so a dip in a long-term relative winner is bought and reverses. In long-term losers, short-term bounces come from retail bottom-fishers and are sold into by holders who want out, while dips keep going as institutions keep cutting. Short-term reversal is therefore strong when it goes against the trend and weak or negative when it goes with it.",
+      "direction": "Long-term relative winners after a short-term pullback do better than expected; long-term losers after a short-term bounce do worse.",
+      "factors": [
+        {"name": "TREND_PULLBACK_REL", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (0.5 - rank(ts_sum((returns - mkt_ret), 5))))", "how": "Interacts intermediate relative momentum with the reversed 5-day relative return."},
+        {"name": "TREND_PULLBACK_HIGH", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (rank((ts_max(high, 10) / close)) - 0.5))", "how": "Uses the pullback from the 10-day high instead of the 5-day return."},
+        {"name": "TREND_PULLBACK_SLOPE", "expression": "((rank(ts_slope(log(close), 120)) - 0.5) * (0.5 - rank(delta(log(close), 5))))", "how": "Measures the trend with a 120-day log-price slope and interacts it with the 5-day reversal."}
+      ]},
+    {"id": "H4", "addresses": "new (volume / 60-day average shows little, but that ratio is per-stock; this measures a stock's share of the pool's attention)",
+      "mechanism": "Retail attention is a fixed budget spread across stocks, so what matters is how a stock's share of total trading changes, not its own volume ratio during a market-wide volume surge. Stocks that climb the liquidity ranking are absorbing new retail attention and get overbid, especially when the inflow comes with gains. Stocks that lose attention are neglected and become cheap.",
+      "direction": "Stocks whose traded-value rank in the pool has fallen do better than expected; stocks rising in the rank, especially together with relative gains, do worse.",
+      "factors": [
+        {"name": "ATTN_RANK_SHIFT", "expression": "-((rank(ts_mean(dollar_volume, 10)) - rank(ts_mean(dollar_volume, 120))))", "how": "Change in the stock's cross-sectional traded-value rank, short against long window."},
+        {"name": "ATTN_RANK_SLOPE", "expression": "-(ts_slope(rank(dollar_volume), 60))", "how": "Trend in the daily cross-sectional liquidity rank over 60 days."},
+        {"name": "ATTN_SHIFT_X_RET", "expression": "-(((rank(ts_mean(dollar_volume, 10)) - rank(ts_mean(dollar_volume, 120))) * (rank(ts_sum((returns - mkt_ret), 10)) - 0.5)))", "how": "Attention inflow together with relative gains (retail chasing) against inflow with losses (capitulation absorbed)."}
+      ]},
+    {"id": "H5", "addresses": "extension of the broken-limit result (S2_03_13) to the down side; limit-down closes themselves were rejected (R2.H7), this is a deep intraday dip that recovers",
+      "mechanism": "When a stock plunges intraday toward its down limit but closes well off the low, deep-pocketed informed buyers, often institutions or the controlling shareholder, absorbed the panic selling of margin-called and stop-loss retail. Their support marks a floor and signals that the selling was not information-driven, so the stock outperforms over the following days and weeks. The model sees the close and range, not the failed collapse.",
+      "direction": "Stocks with recent deep intraday plunges that were bought back up do better than expected.",
+      "factors": [
+        {"name": "DIP_RECOVERED", "expression": "ts_sum((((low / delay(close, 1)) < 0.94) * (close > ((high + low) / 2))), 120)", "how": "Counts days with an intraday drop of more than 6% that closed in the upper half of the range."},
+        {"name": "BROKEN_LIMIT_DOWN", "expression": "ts_sum((((low / delay(vwap, 1)) < 0.92) * (1 - limit_down)), 180)", "how": "Mirror of the accepted broken limit-up flag: traded near the down limit but did not close there."},
+        {"name": "DIP_BOUNCE_SIZE", "expression": "decay_linear((((low / delay(close, 1)) < 0.95) * log((close / low))), 60)", "how": "Size of the rebound off the low on deep-dip days, decayed so recent episodes count more."}
+      ]},
+    {"id": "H6", "addresses": "correlation with the pool and the rising versus falling market diagnostics; extends the market-state conditioning to beta itself",
+      "mechanism": "In sharp market selloffs, margin calls and fund redemptions force the sale of high-beta holdings first, pushing them below value; in sharp rallies, retail leverage overbids high-beta names. Both overshoots reverse within days once the forced or speculative flow stops. The model sees beta-like correlations but not their interaction with the size and sign of the latest market move.",
+      "direction": "High-beta stocks do better than expected after short market declines and worse after short market rallies.",
+      "factors": [
+        {"name": "BETA_X_MKT5", "expression": "((rank(ts_cov(returns, mkt_ret, 120)) - 0.5) * -(ts_sum(mkt_ret, 5)))", "how": "Market covariance (beta proxy) times the reversed 5-day market return."},
+        {"name": "BETA_X_BREADTH5", "expression": "((rank(ts_cov(returns, mkt_ret, 120)) - 0.5) * (0.5 - ts_mean(mkt_breadth, 5)))", "how": "Uses recent breadth as the market state instead of the market return."},
+        {"name": "DOWNBETA_X_MKT5", "expression": "((rank((ts_sum(where((mkt_ret < 0), returns, 0), 120) / ts_sum(where((mkt_ret < 0), mkt_ret, 0), 120))) - 0.5) * -(ts_sum(mkt_ret, 5)))", "how": "Downside beta interacted with the recent market move, isolating forced-selling sensitivity."}
+      ]},
+    {"id": "H7", "addresses": "new (correlation with the pool and size effects that flip between years; separates exposure to the cap-weighted index from exposure to the equal-weighted pool)",
+      "mechanism": "Index heavyweights that track the cap-weighted benchmark receive support flows when the index falls: state-backed funds, index-futures arbitrage and passive ETF creation buy the benchmark basket. Stocks that track the index more than the equal-weighted pool are therefore pushed back up after index declines and give back the gains after index-led rallies, while the gap between the cap-weighted and equal-weighted returns mean-reverts. The model sees correlations with neither benchmark split this way.",
+      "direction": "Stocks tied to the cap-weighted index more than to the pool do better than expected after index declines and worse after index rallies.",
+      "factors": [
+        {"name": "INDEX_TILT_X_IDX10", "expression": "((rank((ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60))) - 0.5) * -(ts_sum(index_ret, 10)))", "how": "Relative tilt toward the benchmark times the reversed 10-day index return."},
+        {"name": "INDEX_TILT_X_STYLE", "expression": "((rank((ts_corr(returns, index_ret, 120) - ts_corr(returns, mkt_ret, 120))) - 0.5) * (ts_sum(mkt_ret, 10) - ts_sum(index_ret, 10)))", "how": "Tilt times the reversed recent large-minus-equal-weight style return."},
+        {"name": "STYLE_BETA_REVERSAL", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60) * -(ts_sum((index_ret - mkt_ret), 20)))", "how": "Exposure to the large-cap style factor interacted with the reversed 20-day style return."}
+      ]},
+    {"id": "H8", "addresses": "new (recurring annual flow patterns are outside the 5-60 day features and every accepted factor)",
+      "mechanism": "A-share stocks face flows that recur on the same calendar each year: annual and semi-annual report seasons, dividend and placement cycles, index reviews in June and December, and lock-up schedules. Investors who extrapolate only recent price action do not anticipate these recurring pressures, so a stock's relative return in the same weeks of the previous year predicts its relative return now.",
+      "direction": "Stocks that outperformed the pool in the same calendar window one year ago do better than expected.",
+      "factors": [
+        {"name": "SEASONAL_REL_MONTH", "expression": "delay(ts_sum((returns - mkt_ret), 21), 231)", "how": "Market-relative return over trading days 231-251 ago, the calendar month around the target date one year earlier."},
+        {"name": "SEASONAL_REL_TARGET", "expression": "delay(ts_sum((returns - mkt_ret), 10), 238)", "how": "Narrower window centred on the target days one year earlier."},
+        {"name": "SEASONAL_RANK_MONTH", "expression": "delay(ts_mean(rank(returns), 21), 231)", "how": "Average daily cross-sectional rank over the same window, robust to outliers."}
+      ]},
+    {"id": "H9", "addresses": "distance to the 250-day high is positive in every subset; splits a drawdown by how recent it is",
+      "mechanism": "A sharp fresh drop from a recent high triggers mechanical drawdown controls, stop-losses and margin calls among institutions and leveraged retail, so the selling overshoots and reverts. A drawdown from a high set long ago reflects a slow fundamental re-rating that retail anchoring keeps from correcting. The accepted factor uses the depth of the drawdown; its timing adds information.",
+      "direction": "Stocks deep below a recently set high (fresh drawdowns) do better than expected; stocks below an old high do not.",
+      "factors": [
+        {"name": "DD_X_HIGH_AGE_250", "expression": "((rank((ts_max(high, 250) / close)) - 0.5) * (rank(ts_argmax(high, 250)) - 0.5))", "how": "Depth of the annual drawdown interacted with when in the window the high occurred."},
+        {"name": "DD_X_HIGH_AGE_120", "expression": "((rank((ts_max(high, 120) / close)) - 0.5) * (rank(ts_argmax(high, 120)) - 0.5))", "how": "Same interaction on a half-year horizon."},
+        {"name": "FRESH_X_DEEP_DD", "expression": "((rank((ts_max(high, 20) / close)) - 0.5) * (rank((ts_max(high, 250) / close)) - 0.5))", "how": "Fresh 20-day drawdown interacted with the annual drawdown depth."}
+      ]},
+    {"id": "H10", "addresses": "daily range 20-day mean is negative in high liquidity and high recent return; asks whether the range comes from market-wide or stock-specific activity",
+      "mechanism": "When a stock's daily range and turnover widen on days the whole market is volatile or herding, its activity reflects market-wide information priced by institutions. When its range and turnover spike on calm market days, it is a stand-alone retail story traded on attention, and it is overpriced. The model sees range and volume levels, not how they co-move with market turbulence.",
+      "direction": "Stocks whose volatility and turnover move with market turbulence do better than expected; those whose activity bursts on calm market days do worse.",
+      "factors": [
+        {"name": "RANGE_MKT_COMMONALITY", "expression": "ts_corr(log((high / low)), abs(mkt_ret), 60)", "how": "Correlation of the stock's daily range with the absolute market move."},
+        {"name": "RANGE_IDX_COMMONALITY", "expression": "ts_corr(log((high / low)), abs(index_ret), 120)", "how": "Same commonality against the cap-weighted index over a longer window."},
+        {"name": "TURNOVER_HERD_COMMONALITY", "expression": "ts_corr(log(dollar_volume), abs((mkt_breadth - 0.5)), 60)", "how": "Whether the stock's trading activity rises on one-sided herding days or on calm, mixed days."}
+      ]}
+  ]
+}
