@@ -28,7 +28,11 @@
   "SHADOW_RATIO": "(high - close) / (close - low + 1e-12)",
   "BODY_RATIO": "(close - open) / (high - low + 1e-12)",
   "MA_RATIO5_10": "ts_mean(close, 5) / ts_mean(close, 10) - 1",
-  "MA_RATIO10_20": "ts_mean(close, 10) / ts_mean(close, 20) - 1"
+  "MA_RATIO10_20": "ts_mean(close, 10) / ts_mean(close, 20) - 1",
+  "VOL_ABSMKT_CORR60": "ts_corr(log((volume + 1)), abs(mkt_ret), 60)",
+  "QUIET_HIGH52": "(rank((close / ts_max(high, 250))) - rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 240) + 1))))",
+  "FAILED_LIMITUP60": "ts_sum(((((high / delay(close, 1)) - 1) > 0.095) * (1 - limit_up)), 60)",
+  "SPIKE_DAY_RET60": "ts_sum(where((volume > (2 * ts_mean(volume, 120))), (returns - mkt_ret), 0), 60)"
  },
  "origin": {
   "ROC0": "seed",
@@ -50,7 +54,11 @@
   "SHADOW_RATIO": "seed",
   "BODY_RATIO": "seed",
   "MA_RATIO5_10": "seed",
-  "MA_RATIO10_20": "seed"
+  "MA_RATIO10_20": "seed",
+  "VOL_ABSMKT_CORR60": "round 2",
+  "QUIET_HIGH52": "round 2",
+  "FAILED_LIMITUP60": "round 2",
+  "SPIKE_DAY_RET60": "round 2"
  },
  "family": {
   "ROC0": "ROC0",
@@ -72,9 +80,86 @@
   "SHADOW_RATIO": "ROC0",
   "BODY_RATIO": "ROC0",
   "MA_RATIO5_10": "ROC5",
-  "MA_RATIO10_20": "ROC20"
+  "MA_RATIO10_20": "ROC20",
+  "VOL_ABSMKT_CORR60": "VOL_ABSMKT_CORR60",
+  "QUIET_HIGH52": "QUIET_HIGH52",
+  "FAILED_LIMITUP60": "FAILED_LIMITUP60",
+  "SPIKE_DAY_RET60": "SPIKE_DAY_RET60"
  },
- "stats": {},
+ "stats": {
+  "VOL_ABSMKT_CORR60": {
+   "rank_ic": {
+    "y2019": 0.0355,
+    "y2020": 0.0068,
+    "y2021": 0.0271
+   },
+   "residual_ic": {
+    "v2019": 0.005,
+    "v2020": 0.0093,
+    "v2021": 0.0177
+   },
+   "long_bp": {
+    "y2019": 9.76,
+    "y2020": -11.38,
+    "y2021": 2.26
+   },
+   "turnover": 0.02
+  },
+  "QUIET_HIGH52": {
+   "rank_ic": {
+    "y2019": 0.0165,
+    "y2020": 0.0302,
+    "y2021": 0.0132
+   },
+   "residual_ic": {
+    "v2019": 0.0121,
+    "v2020": 0.0059,
+    "v2021": 0.0092
+   },
+   "long_bp": {
+    "y2019": -0.53,
+    "y2020": 13.38,
+    "y2021": 2.65
+   },
+   "turnover": 0.016
+  },
+  "FAILED_LIMITUP60": {
+   "rank_ic": {
+    "y2019": -0.0147,
+    "y2020": -0.0119,
+    "y2021": -0.0245
+   },
+   "residual_ic": {
+    "v2019": -0.0042,
+    "v2020": -0.0087,
+    "v2021": -0.0054
+   },
+   "long_bp": {
+    "y2019": NaN,
+    "y2020": NaN,
+    "y2021": NaN
+   },
+   "turnover": 0.014
+  },
+  "SPIKE_DAY_RET60": {
+   "rank_ic": {
+    "y2019": -0.0317,
+    "y2020": -0.037,
+    "y2021": -0.0212
+   },
+   "residual_ic": {
+    "v2019": -0.0008,
+    "v2020": -0.0139,
+    "v2021": -0.0018
+   },
+   "long_bp": {
+    "y2019": 10.73,
+    "y2020": 0.6,
+    "y2021": 9.01
+   },
+   "turnover": 0.02
+  }
+ },
  "tree": {
   "R": {
    "parent": null,
@@ -95,7 +180,9 @@
    "hypothesis": "Price-limit events (limit-up / limit-down hits) are discrete attention and order-imbalance shocks whose aftermath is not captured by continuous price-volume features.",
    "reason": "A-share daily limits truncate price discovery, so stocks that recently hit limits carry unresolved demand or supply and attention-driven retail flows that persist or revert over the next week.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Limit-up counts and recency were the most sign-stable signals (negative in all three years) but too weak (|IC| 0.011-0.013); limit-down counts are noise. Limit events may work better as interactions such as a failed limit attempt or a limit with a volume spike than as raw counts."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -108,7 +195,9 @@
    "hypothesis": "Stocks' systematic exposure to the market (beta, downside beta) and their risk-adjusted relative strength versus the benchmark are priced and are not represented in single-stock Alpha158 features.",
    "reason": "Betting-against-beta and downside-risk effects, plus benchmark-relative information ratio, use the market fields and capture co-movement rather than own-price patterns.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Beta, downside beta and information ratio all flip sign in 2021 (Y3). Plain market exposure is a regime bet, not a stable cross-sectional premium, so later market-relative ideas should be conditional, for example on down-market days, rather than full-sample exposures."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -121,7 +210,9 @@
    "hypothesis": "Overnight (close-to-open) and intraday (open-to-close) returns are driven by different investor clienteles, and their accumulated gap tells which side is pushing the stock.",
    "reason": "In A-shares retail orders concentrate at the open while institutions trade intraday; persistent overnight gains reverse while intraday gains persist, a decomposition absent from close-to-close features.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Intraday momentum is negative in all three years but weak (0.0147). Overnight momentum and the gap tug-of-war flip sign. The intraday-reversal side is the only usable part, and it probably needs market conditioning or event conditioning."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -134,7 +225,9 @@
    "hypothesis": "Liquidity level and liquidity trend (Amihud price impact, traded value relative to its own yearly norm) carry an illiquidity premium and attention information.",
    "reason": "Alpha158 uses volume ratios over at most 60 days but not price impact per unit of traded value or year-long liquidity shifts; illiquid stocks command a premium and liquidity surges signal attention.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Amihud, liquidity trend and size-like liquidity level all flip in one year (size flips in 2021). Liquidity level is a regime-dependent size proxy. The time-series structure of volume (persistence, burstiness) has not been tested yet."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -147,7 +240,9 @@
    "hypothesis": "Long-horizon price information (12-1 momentum, 52-week-high proximity, yearly price rank) operates on time scales beyond Alpha158's 60-day maximum.",
    "reason": "Anchoring on the 52-week high and slow diffusion of fundamental news create drift at 6-12 month horizons that short-window features cannot represent.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Best raw magnitude (12-1 momentum 0.03-0.07 in 2019-2020) but every factor reverses in 2021, the year the crowded large-cap trend unwound. Long-horizon price level alone is regime-bound, so the next step is an event-driven drift mechanism, or crowding conditioning via liquidity."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -160,7 +255,9 @@
    "hypothesis": "Lottery-like return distributions (extreme maximum daily return, positive skewness, co-skewness with the market) are overpriced by retail-dominated A-share investors.",
    "reason": "Preference for skewness makes lottery stocks overvalued and subsequently underperform, a distributional property not captured by mean/std based features.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Lottery measures are weak or unstable. Skewness is consistently negative but only about 0.008, and max return flips. Among CSI 300 large caps, lottery demand is too small an effect."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -173,7 +270,9 @@
    "hypothesis": "Returns realised on high-volume days versus low-volume days, and the gain relative to the volume-weighted cost basis, separate informed flow from noise.",
    "reason": "Price moves on heavy volume reflect informed or crowded trading while quiet-day moves are liquidity noise; capital-gains overhang versus the turnover-weighted cost basis drives disposition-effect selling.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "High-volume-day return sum is negative in all years (mean 0.021) with positive 2019 long bp, but its residual IC is about 0, so Alpha158 volume/return features already span it at 20 days. Low-volume returns and CGO are unstable. Use longer windows or market-adjusted returns to escape the span."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -186,7 +285,9 @@
    "hypothesis": "Persistent intraday microstructure (close relative to VWAP, upper and lower shadows averaged over weeks) reveals late-session buying pressure and rejected price levels.",
    "reason": "Alpha158 uses single-day candle shapes; their multi-week averages and the close-versus-VWAP gap capture repeated end-of-day institutional flow and supply overhead that persist.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Close-vs-VWAP over 20 days is negative in every year but weak (0.013). Shadows are unstable. A persistent close above VWAP signals mild reversal, so it may help as an ingredient but not on its own."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -199,7 +300,9 @@
    "hypothesis": "Volatility regimes (short versus long realised volatility, idiosyncratic volatility, downside share of volatility) predict returns beyond the level of short-window volatility.",
    "reason": "The idiosyncratic-volatility puzzle and volatility-regime shifts reflect changing uncertainty and limits to arbitrage, using long windows and market-adjusted returns not in Alpha158.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "The short/long volatility ratio is negative in every year but weak (0.011). Idiosyncratic volatility and downside share flip. Volatility level is regime-dependent, and volatility structure (autocorrelation, range vs close-to-close) is untested."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -212,11 +315,143 @@
    "hypothesis": "Trend quality (how smooth and consistent a price path is) predicts continuation better than raw return magnitude.",
    "reason": "Smooth trends built from many small moves are under-noticed (frog-in-the-pan) and persist, while jumpy trends attract attention and revert; consistency against the market is a market-relative signal.",
    "round": 1,
-   "notes": [],
+   "notes": [
+    "Trend R2, efficiency and beat-market fraction swing strongly with the 2020 momentum regime and flip in 2021. Trend smoothness behaves like momentum and has the same year-3 instability."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.0126
+  },
+  "N11": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The serial-correlation structure of a stock's returns (short-lag autocorrelation, variance ratio, gap-vs-session reversal) measures how much of its price movement is liquidity-driven overreaction versus information, separate from the level of past returns.",
+   "reason": "Stocks whose returns mean-revert strongly are dominated by noise traders and are priced with a temporary discount or premium that unwinds, while trending stocks carry slow-diffusing information; Alpha158 captures return levels and volatility, not their autocorrelation.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00583
+  },
+  "N12": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Discrete trading-activity shocks (days with volume far above the stock's half-year norm, and how recently the peak-volume day happened) are attention events whose aftermath is a predictable reversal, a time-since-event structure that ratio features do not encode.",
+   "reason": "Retail attention spikes bring buying pressure that overshoots and decays over the next week, so recently over-attended stocks underperform while stocks whose attention peak is far in the past have digested it; Alpha158 volume features are smooth ratios and not event counts or recency.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.00637
+  },
+  "N13": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Failed price-limit attempts and large gaps are order-imbalance events: a stock that touches the limit-up band intraday but closes below it reveals strong supply absorbing demand, and frequent large up-gaps reveal crowded overnight retail demand.",
+   "reason": "Combining a limit touch with a non-limit close is an event flag absent from Alpha158 and from plain limit counts (which were sign-stable but weak), and it should sharpen the reversal effect of attention-driven buying.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.00643
+  },
+  "N14": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The ratio of intraday range-based volatility to close-to-close volatility, plus the share of the daily range captured by the candle body over months, measures intraday noise (wasted price movement) as distinct from net volatility.",
+   "reason": "Stocks with large intraday ranges but little net close-to-close movement are dominated by intraday speculative churn and mispricing that is corrected later, while body-dominated stocks move on information; Alpha158 has per-day candle shapes and volatility levels but not their multi-week ratio.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01513
+  },
+  "N15": {
+   "parent": "N5",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the long-horizon price level, drift after discrete news-like events (large overnight gaps, ideally with heavy volume) carries information that markets underreact to for weeks, a medium-horizon event mechanism using open and volume, not the trailing price path.",
+   "reason": "Post-event drift (like post-earnings drift) comes from slow incorporation of discrete news and should be less exposed to momentum-crowding reversals such as 2021, because it conditions on event days and not on total trend.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01387
+  },
+  "N16": {
+   "parent": "N7",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Whether a stock's trading activity is synchronised with market-wide moves or driven by stock-specific events shows the type of flow: idiosyncratic volume reveals informed or stock-specific demand, while market-synchronised volume is passive or macro flow.",
+   "reason": "This uses volume's relation to market fields rather than to the stock's own returns, which Alpha158 cannot represent, and informed idiosyncratic trading predicts continuation, while signed idiosyncratic shocks capture news direction.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01623
+  },
+  "N17": {
+   "parent": "N4",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "The time-series structure of trading volume (persistence, burstiness, trend steepness relative to its noise) separates steady institutional participation from sporadic retail bursts, which is a different mechanism from the liquidity level or price impact.",
+   "reason": "Persistent volume reflects patient informed accumulation that keeps pushing prices, while bursty, skewed volume reflects attention episodes that reverse; Alpha158 has volume means and stds but not their autocorrelation, skew or trend t-stat.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02037
+  },
+  "N18": {
+   "parent": "N5",
+   "second_parent": "N4",
+   "op": "crossover",
+   "hypothesis": "Long-horizon winners underreact to information only while they are not crowded: long-term strength combined with flat or falling trading activity (quiet momentum) should persist, while long-term strength with surging turnover is crowded and reverses, as in 2021.",
+   "reason": "Conditioning momentum on the liquidity trend targets the crowding mechanism that made every N5 factor flip in 2021, and the interaction is not linear in either ingredient or in Alpha158.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01013
+  },
+  "N19": {
+   "parent": "N3",
+   "second_parent": "N2",
+   "op": "crossover",
+   "hypothesis": "How a stock's overnight and intraday returns relate to the market separates investor clienteles: overnight demand that holds during market weakness reveals institutional conviction, while intraday co-movement with the index reveals passive or index flow.",
+   "reason": "Conditioning the session split (N3) on market states (N2) gives regime-robust measures, unlike full-sample beta, which flipped in 2021, and Alpha158 has no session-split or market-relative features.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02267
+  },
+  "N20": {
+   "parent": "N7",
+   "second_parent": "N2",
+   "op": "crossover",
+   "hypothesis": "Volume-conditioned returns become more informative once they are market-adjusted and measured over longer windows: heavy-volume idiosyncratic buying, especially during broad market weakness, marks informed accumulation that the raw 20-day high-volume return (redundant with Alpha158) misses.",
+   "reason": "Removing the market component and extending the window moves the signal away from the Alpha158 span (raw short-window returns and volume), and accumulation in weak-breadth markets is a conditional interaction that linear features cannot reproduce.",
+   "round": 2,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02193
   }
  },
  "rounds": [
@@ -247,6 +482,38 @@
    "library_size": 20,
    "families": 7,
    "seconds": 25.6
+  },
+  {
+   "round": 2,
+   "expanded": [
+    "N11",
+    "N12",
+    "N13",
+    "N14",
+    "N15",
+    "N16",
+    "N17",
+    "N18",
+    "N19",
+    "N20"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 14,
+    "redundant": 6,
+    "accepted": 4,
+    "short_only": 3,
+    "weak": 3
+   },
+   "accepted": 4,
+   "library_size": 24,
+   "families": 11,
+   "seconds": 25.0
   }
  ],
  "families_ready": true
