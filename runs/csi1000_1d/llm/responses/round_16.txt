@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N141", "note": "Downside-upside correlation gap flips sign, coskewness is just below threshold (0.0149) and breadth-minus-return correlation is weak (0.007); higher-moment market co-movement is not usable."},
+    {"node": "N142", "note": "Annual and monthly return seasonality (raw and idiosyncratic) is weak (<0.005) or flips sign; only the existing weekly lag structure carries anything."},
+    {"node": "N143", "note": "VWAP position within the range has raw IC ~0.015-0.02 but is weak at 20 days and short_only at 60 days (negative 2019-2020 long bp); where volume trades intraday only identifies losers."},
+    {"node": "N144", "note": "TREND_ACCEL240 was accepted (residual IC -0.005/-0.008/-0.007); short-horizon acceleration and slope shift have strong raw IC but negative 2020-2021 long bp, so only the long-horizon curvature works on the long side."},
+    {"node": "N145", "note": "Corwin-Schultz spread has strong raw IC -0.036 but zero residual, Roll spread is unstable and the AR spread was too complex; spread estimators are spanned by range and volatility features."},
+    {"node": "N146", "note": "Flat-day frequency is short_only, tiny-range frequency flips sign and the flat-frequency shift is weak; zero-return illiquidity flags do not pick winners."},
+    {"node": "N147", "note": "Momentum x attention interactions are weak (<=0.011) or unstable; the momentum life cycle carries no stable signal in CSI 1000."},
+    {"node": "N148", "note": "Overnight-volume correlation collapsed to a VRATIO10 copy, and volume-weighted intraday returns (all days or limit-up days) have raw IC 0.02-0.03 but residuals ~0; volume x session split is spanned."},
+    {"node": "N149", "note": "Post-limit-down intraday return, failed limit openings and limit-up overnight share are all weak (0.007-0.0148); limit-session behaviour is exhausted."},
+    {"node": "N150", "note": "Intraday/overnight benchmark correlation gap and overnight return on weak-breadth days are just below threshold (~0.014) and the down-vs-up market intraday gap flips sign; session-level market co-movement is marginal."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regime structure beyond the 5-60 day level: short volatility relative to half-year volatility, the volatility of volatility, and the downside share of variance distinguish calm accumulating stocks from stocks in unstable regimes.",
+      "reason": "Alpha158 measures volatility levels but not regime shifts or the stability of volatility itself; stocks with unstable or downside-dominated risk are lottery-like and are overpriced by retail investors, so calm stable-regime stocks should outperform.",
+      "factors": [
+        {"name": "VOL_COMPRESS10_120", "expression": "(ts_std(returns, 10) / (ts_std(returns, 120) + 1e-12))", "mechanism": "Ratio of 10-day to 120-day return volatility flags stocks in a volatility expansion regime; low-ratio (compressed) stocks avoid the post-expansion underperformance and rank at the top after sign flip."},
+        {"name": "VOLOFVOL60", "expression": "(ts_std(ts_std(returns, 5), 60) / (ts_mean(ts_std(returns, 5), 60) + 1e-12))", "mechanism": "Coefficient of variation of weekly volatility over a quarter measures how erratic the risk regime is; stocks with stable volatility carry less uncertainty premium mispricing and should be the winners."},
+        {"name": "DOWNSIDE_SEMI_SHARE120", "expression": "(ts_sum((min(returns, 0) * min(returns, 0)), 120) / (ts_sum((returns * returns), 120) + 1e-12))", "mechanism": "Share of half-year variance coming from down days separates crash-prone from upside-volatile stocks; the predictive sign picks stocks whose risk profile is priced too cheaply."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Amihud price impact (absolute return per unit of traded value) at long horizons, its recent shock, and its asymmetry between down and up days measure liquidity cost and one-sided liquidity withdrawal.",
+      "reason": "Alpha158 has volume ratios but no return-per-traded-value measure; an illiquidity premium and the selling-pressure signal of impact concentrated on down days are distinct from volume and volatility levels.",
+      "factors": [
+        {"name": "AMIHUD120", "expression": "ts_mean((abs(returns) / (dollar_volume + 1)), 120)", "mechanism": "Half-year average price impact per yuan traded ranks stocks by illiquidity; the predictive sign selects stocks earning the illiquidity premium (or avoiding the illiquid-loser tail)."},
+        {"name": "AMIHUD_SHOCK10_120", "expression": "(ts_mean((abs(returns) / (dollar_volume + 1)), 10) / (ts_mean((abs(returns) / (dollar_volume + 1)), 120) + 1e-15))", "mechanism": "A jump in recent price impact relative to its half-year norm signals liquidity withdrawal that temporarily depresses prices; the predictive sign picks stocks about to recover or avoid continued deterioration."},
+        {"name": "AMIHUD_DOWN_SHARE60", "expression": "(ts_sum(where((returns < 0), (abs(returns) / (dollar_volume + 1)), 0), 60) / (ts_sum((abs(returns) / (dollar_volume + 1)), 60) + 1e-15))", "mechanism": "Share of price impact accumulated on down days shows whether liquidity disappears mainly when the stock falls (thin bids); stocks with balanced impact have deeper support and should rank on top after sign flip."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock behaves relative to the pool on market stress days (benchmark crashes, very low breadth) versus strong rally days reveals defensive quality versus high-beta speculative demand at a yearly horizon.",
+      "reason": "Conditioning on rare market-wide extreme days isolates crash resilience and convexity, which unconditional correlations and momentum in Alpha158 do not capture; resilient stocks attract steady institutional demand.",
+      "factors": [
+        {"name": "CRASH_DAY_REL250", "expression": "ts_sum(where((index_ret < -0.02), (returns - mkt_ret), 0), 250)", "mechanism": "Cumulative pool-relative return on benchmark crash days over a year measures crash resilience; the predictive sign picks stocks whose stress-day behaviour precedes outperformance."},
+        {"name": "WEAK_BREADTH_REL120", "expression": "ts_mean(where((mkt_breadth < 0.25), (returns - mkt_ret), 0), 120)", "mechanism": "Average relative return on days when fewer than a quarter of stocks rose shows who is bought when the whole market is sold; the top stocks after sign flip are those with genuine idiosyncratic support."},
+        {"name": "RALLY_MINUS_CRASH_REL250", "expression": "(ts_sum(where((index_ret > 0.02), (returns - mkt_ret), 0), 250) - ts_sum(where((index_ret < -0.02), (returns - mkt_ret), 0), 250))", "mechanism": "Relative return on rally days minus that on crash days measures market convexity (speculative beta); stocks with low speculative convexity are less overpriced and should be the winners after sign flip."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Exposure to the small-cap style (the equal-weighted pool minus the benchmark index) and recent changes in that exposure capture style rotation that single-market betas miss.",
+      "reason": "mkt_ret minus index_ret is a daily small-versus-benchmark style return; stocks loading heavily on it are crowded small-cap bets, and shifts in loading reveal stocks migrating between style buckets, none of which Alpha158 measures.",
+      "factors": [
+        {"name": "SIZE_STYLE_BETA120", "expression": "(ts_cov(returns, (mkt_ret - index_ret), 120) / ((ts_std((mkt_ret - index_ret), 120) * ts_std((mkt_ret - index_ret), 120)) + 1e-12))", "mechanism": "Half-year regression beta of the stock on the equal-weight-minus-index style return measures small-cap style loading; the predictive sign selects the side of the style crowding that earns the premium."},
+        {"name": "EW_MINUS_INDEX_CORR60", "expression": "(ts_corr(returns, mkt_ret, 60) - ts_corr(returns, index_ret, 60))", "mechanism": "Correlation with the equal-weighted pool minus correlation with the benchmark shows whether the stock trades with the retail small-cap crowd or with the index; the top-ranked side after sign flip avoids crowded co-movement."},
+        {"name": "STYLE_CORR_SHIFT20_120", "expression": "(ts_corr(returns, (mkt_ret - index_ret), 20) - ts_corr(returns, (mkt_ret - index_ret), 120))", "mechanism": "A recent jump in correlation with the small-cap style return relative to the half-year norm flags stocks newly pulled into the speculative style trade; the predictive sign picks stocks before the style flow reverses."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the size of idiosyncratic overshoot, the persistence of shocks (autocorrelation of absolute returns and of daily ranges) measures how slowly a stock digests information.",
+      "reason": "Strong volatility clustering indicates prolonged disagreement and retail attention cycles, while weak clustering indicates efficient absorption of news; this is a second-moment dynamic that level-based volatility features do not represent.",
+      "factors": [
+        {"name": "ABSRET_AUTOCORR120", "expression": "ts_corr(abs(returns), delay(abs(returns), 1), 120)", "mechanism": "Lag-1 autocorrelation of absolute returns over half a year measures volatility clustering; the predictive sign picks stocks whose shocks fade quickly and are less exposed to lingering speculative swings."},
+        {"name": "RANGE_AUTOCORR60", "expression": "ts_corr((high / low), delay((high / low), 1), 60)", "mechanism": "Day-to-day persistence of the high-low range captures clustering of intraday disagreement; the predictive sign selects stocks with orderly, non-persistent price discovery."},
+        {"name": "ABSRET_AUTOCORR_LAG5_120", "expression": "ts_corr(abs(returns), delay(abs(returns), 5), 120)", "mechanism": "Weekly-lag autocorrelation of absolute returns measures long-memory volatility from recurring attention cycles; the top-ranked stocks after sign flip have no recurring speculative bursts."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of short-window limit-up closes, rarer structural trading events over a year (suspensions, limit-down crashes, and fresh 60-day breakouts) mark firms with information risk or renewed institutional interest.",
+      "reason": "Suspensions and limit-down closes over a full year are corporate-event and distress markers, while the frequency of fresh breakouts captures persistent demand; these yearly event counts operate on a time scale and fields not covered by LIMITUP_FREQ60.",
+      "factors": [
+        {"name": "SUSPEND_FREQ250", "expression": "ts_sum(suspended, 250)", "mechanism": "Number of suspended days over a year flags firms with restructuring or information-risk events; the predictive sign selects stocks whose event history precedes outperformance."},
+        {"name": "LIMITDOWN_FREQ250", "expression": "ts_mean(limit_down, 250)", "mechanism": "Yearly frequency of limit-down closes measures distress and forced-selling history; after the sign flip the top stocks are those free of crash events and their lingering overhang."},
+        {"name": "BREAKOUT_FREQ250", "expression": "ts_mean((close > delay(ts_max(close, 60), 1)), 250)", "mechanism": "Fraction of days over a year on which the close set a new 60-day high measures persistent demand; the predictive sign picks stocks with durable accumulation rather than one-off spikes."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, the dynamics of trading activity itself (volume persistence, the long-run trend in traded value, and the coupling of volume with absolute moves) separate steady liquidity from transient attention.",
+      "reason": "Alpha158 has volume ratios but not volume autocorrelation, the slope of traded value over half a year, or the volume-to-absolute-return link; transient attention bursts are followed by reversals while steady liquidity is not.",
+      "factors": [
+        {"name": "VOL_AUTOCORR60", "expression": "ts_corr(volume, delay(volume, 1), 60)", "mechanism": "Day-to-day autocorrelation of volume measures whether activity is persistent or burst-driven; the predictive sign picks stocks whose trading is steady and not driven by fleeting attention."},
+        {"name": "DV_TREND120", "expression": "(ts_slope(dollar_volume, 120) / (ts_mean(dollar_volume, 120) + 1))", "mechanism": "Normalised half-year slope of traded value captures the gradual rise or fade of investor interest; the predictive sign selects stocks on the right side of the slow attention cycle."},
+        {"name": "VOL_ABSRET_CORR120", "expression": "ts_corr(volume, abs(returns), 120)", "mechanism": "Correlation between volume and absolute return measures how much trading is news- or speculation-driven; the predictive sign picks stocks whose volume is less tied to price jumps."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N144",
+      "hypothesis": "Limit-up events interact with the curvature of the price path: accelerating limit-up frequency, limit-ups that come after a long run-up, and limit attention combined with recent trend acceleration indicate late-stage speculative blow-offs.",
+      "reason": "Limit-ups at the end of an accelerating trend are exhaustion signals while limit-ups from a base are not; combining the event with the trend's curvature should isolate overpriced blow-off stocks so the opposite side wins.",
+      "factors": [
+        {"name": "LIMITUP_FREQ_ACCEL", "expression": "(ts_sum(limit_up, 30) - (ts_sum(delay(limit_up, 30), 90) / 3))", "mechanism": "Recent 30-day limit-up count minus the average 30-day count of the prior 90 days measures acceleration in limit attention; after the sign flip top stocks are those not in an accelerating speculative frenzy."},
+        {"name": "PRE_LIMITUP_RUN120", "expression": "ts_mean(where((limit_up > 0), ((close / delay(close, 20)) - 1), 0), 120)", "mechanism": "Average 20-day run-up at the time of each limit-up over half a year distinguishes blow-off boards from base breakouts; the predictive sign picks stocks whose limit-ups were not exhaustion moves."},
+        {"name": "LIMIT_X_ACCEL60", "expression": "(rank(ts_sum(limit_up, 120)) * rank((log((close / delay(close, 20))) - (log((delay(close, 20) / delay(close, 60))) / 2))))", "mechanism": "Product of limit-up attention rank and trend-acceleration rank flags stocks that are both heavily boarded and curving upward; the bottom of this product (top after sign flip) avoids late-stage bubbles."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N44", "second_parent": "N122",
+      "hypothesis": "Idiosyncratic moves are more likely to reverse when they come with ranked abnormal trading activity: the cross-sectional coupling of idiosyncratic returns with traded-value surprises and with lagged range standing measures attention-driven overshoot.",
+      "reason": "Idiosyncratic returns that occur on relatively heavy activity days are attention-driven and revert, while those on normal activity are informed; ranking within the day removes market-wide volume cycles, which Alpha158 time-series correlations keep.",
+      "factors": [
+        {"name": "RANK_IDIO_DVOL_CORR120", "expression": "ts_corr(rank((returns - mkt_ret)), rank((dollar_volume / ts_mean(dollar_volume, 60))), 120)", "mechanism": "Half-year correlation of the daily idio-return rank with the daily traded-value-surprise rank measures how much relative gains depend on attention; the predictive sign picks stocks whose gains are not attention-driven."},
+        {"name": "VOLWEIGHTED_IDIO_REV20", "expression": "(ts_sum(((returns - mkt_ret) * rank((volume / ts_mean(volume, 10)))), 20) / (ts_std(returns, 60) + 1e-12))", "mechanism": "Monthly idiosyncratic return weighted by the day's cross-sectional volume-surprise rank and scaled by risk emphasises loud overshoots; the predictive sign buys stocks whose loud idio moves are due to revert upward."},
+        {"name": "RANK_IDIO_LAGRANGE_CORR60", "expression": "ts_corr(rank((returns - mkt_ret)), delay(rank((high / low)), 1), 60)", "mechanism": "Correlation of today's relative return rank with yesterday's range rank shows whether wide-range attention days are followed by relative gains or losses; the predictive sign picks stocks where attention is followed by strength."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N44", "second_parent": "N1",
+      "hypothesis": "Short-term idiosyncratic overshoot reverts more strongly in stocks carrying recent price-limit attention, and the idiosyncratic response after limit-down closes reveals whether forced selling was overdone.",
+      "reason": "Limit events mark retail attention and constrained price discovery; scaling idiosyncratic overshoot by limit attention should concentrate the reversal effect, which neither LIMITUP_FREQ60 nor the idio z-score alone captures.",
+      "factors": [
+        {"name": "LIMIT_ATTN_IDIO_REV5", "expression": "(((ts_sum(limit_up, 60) + ts_sum(limit_down, 60)) + 1) * (ts_sum((returns - mkt_ret), 5) / (ts_std(returns, 60) + 1e-12)))", "mechanism": "Weekly risk-scaled idio return amplified by the number of recent limit closes concentrates reversal in attention stocks; after the sign flip top stocks are limit-attention names that recently undershot."},
+        {"name": "POST_LIMITDOWN_IDIO120", "expression": "ts_mean(where((delay(limit_down, 1) > 0), (returns - mkt_ret), 0), 120)", "mechanism": "Average pool-relative return on days after a limit-down close measures whether forced selling was absorbed or continued; the predictive sign picks stocks with resilient post-crash behaviour."},
+        {"name": "LIMITUP_IDIO_DRAWDOWN20", "expression": "where((ts_sum(limit_up, 20) > 0), (ts_min((returns - mkt_ret), 20) / (ts_std(returns, 60) + 1e-12)), 0)", "mechanism": "Worst risk-scaled idio day in the last month, only for stocks with a recent limit-up, captures sharp post-board shakeouts; the predictive sign picks boarded stocks whose shakeout is an overshoot set to revert."}
+      ]
+    }
+  ]
+}
