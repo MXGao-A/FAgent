@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N11", "note": "Lagged market response is not stable: lag correlation and lag beta flip sign; DELAY_SHARE120 has a stable negative IC but its residual mostly duplicates CORR_INDEX120 and flips in 2021. Delayed reaction adds little beyond contemporaneous co-movement."},
+    {"node": "N12", "note": "Frog-in-the-pan and path-efficiency measures flip sign across years; up-streak share is short-only. Information discreteness does not give a stable signal in CSI 1000."},
+    {"node": "N13", "note": "Activity-sentiment co-movement is weak: the volume-breadth correlation flips in 2021, and the dollar-volume/|mkt| correlation and excess-return autocorrelation have a stable IC but residual IC below 0.005 with one year at about zero."},
+    {"node": "N14", "note": "Long-horizon price-volume correlations are unstable or redundant; TURN_RANK250 was invalid because its look-back exceeded 252. Slow accumulation/distribution measured by correlation does not add information."},
+    {"node": "N15", "note": "Range and volume commonality with market moves has a positive IC but no long side and is absorbed by Alpha158 volatility; co-crash counts are unstable. Volatility commonality is not a substitute for return co-movement."},
+    {"node": "N16", "note": "Volume-distribution shape (skew, peak/median) is unstable; the dollar-volume quantile gap has a strong IC and long side in 2019-2020 but fades in 2021, and its residual flips sign, so it is mostly a liquidity-volatility proxy."},
+    {"node": "N17", "note": "Productive: VOL_SPIKE_AGE60 and SPIKE_DAY_RET60 joined, both negative (recent spikes and spike-day outperformance reverse); dry-up counts are unstable. Event timing and event-day returns carry information the ratios do not."},
+    {"node": "N18", "note": "Idiosyncratic limit/jump events keep a strong negative IC but are redundant after the library, and limit counts give no long-side measurement (too many ties at zero); continuous measures are needed."},
+    {"node": "N19", "note": "HIGHDV_INTRA20 joined (intraday gains on heavy trading reverse); gap-based measures fail (short-only or unstable) and the gap sub-formula is now banned. The intraday leg conditioned on liquidity is the working ingredient."},
+    {"node": "N20", "note": "Overnight-gap distribution shape is weak (|IC| < 0.015) or short-only; the lottery effect does not sit in overnight gaps."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price efficiency at the weekly scale (variance ratios, intraday noise relative to close-to-close volatility) separates stocks whose prices trend smoothly from those dominated by noise trading.",
+      "reason": "Stocks whose weekly variance falls short of daily variance have overreacted and reverse, while noise-dominated stocks carry a liquidity premium. Alpha158 measures volatility levels, not their ratio across time scales.",
+      "factors": [
+        {"name": "VR5_60", "expression": "ts_std(delta(log(close), 5), 60) / (ts_std(returns, 60) * 2.236 + 1e-12)", "mechanism": "A ratio of 5-day to scaled 1-day volatility below 1 marks negative autocorrelation (overreaction); ranking on this picks stocks whose recent moves are persistent or due to correct."},
+        {"name": "NOISE_RATIO20", "expression": "ts_mean(log(high / low), 20) / (ts_std(returns, 20) + 1e-12)", "mechanism": "Large intraday ranges relative to close-to-close volatility mean intraday swings that cancel by the close; such noise-trader activity earns a reversal or liquidity premium that the top-ranked side collects."},
+        {"name": "WEEKLY_AUTOCORR120", "expression": "ts_corr(delta(log(close), 5), delay(delta(log(close), 5), 5), 120)", "mechanism": "The autocorrelation of non-overlapping weekly returns tests whether the stock's weekly moves persist or reverse; the predictive sign selects stocks whose next 5-day move is likely to be in their favour."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How returns are spread across heavy and light trading days matters: a gain on quiet days is a slow, uncontested drift, while a gain on heavy volume is attention-driven and reverses.",
+      "reason": "Volume-weighted and equal-weighted momentum differ exactly by when the move happened. Alpha158 has plain momentum and volume ratios but not their interaction across days.",
+      "factors": [
+        {"name": "VW_MOM_GAP20", "expression": "ts_sum(returns * volume, 20) / (ts_sum(volume, 20) + 1) - ts_mean(returns, 20)", "mechanism": "A positive gap means returns came on heavy-volume days (attention) and should reverse, a negative gap means quiet-day drift; the predictive sign picks stocks whose gains are uncontested."},
+        {"name": "QUIET_DAY_EXRET60", "expression": "ts_sum(where(volume < ts_median(volume, 60), returns - mkt_ret, 0), 60)", "mechanism": "Market-relative return accumulated on below-median-volume days measures slow informed drift; stocks rising without attention should keep outperforming."},
+        {"name": "LOGDV_WEIGHTED_EXRET60", "expression": "ts_sum((returns - mkt_ret) * log(dollar_volume + 1), 60) / (ts_sum(log(dollar_volume + 1), 60) + 1e-12) - ts_mean(returns - mkt_ret, 60)", "mechanism": "A softer, log-traded-value weighting of excess returns isolates how far a stock's quarterly outperformance leans on liquid days; top-ranked stocks under the predictive sign have the more durable kind of gain."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The elasticity of trading activity to price moves (how much volume a given move draws, and whether up moves or down moves draw it) separates informed trading from disagreement-driven trading.",
+      "reason": "Volume that responds strongly to idiosyncratic moves signals disagreement and overpricing; a shift in price impact per unit of traded value signals changing liquidity risk. Alpha158 correlates volume with signed changes, not with move size or its asymmetry.",
+      "factors": [
+        {"name": "VOL_ABSEXRET_CORR60", "expression": "ts_corr(log(volume + 1), abs(returns - mkt_ret), 60)", "mechanism": "A high correlation of volume with idiosyncratic move size means trading flares on news (disagreement); the predictive sign picks stocks with calmer, less speculative trading that should outperform."},
+        {"name": "VOL_UPDOWN_ASYM60", "expression": "ts_corr(log(volume + 1), max(returns, 0), 60) - ts_corr(log(volume + 1), max(-returns, 0), 60)", "mechanism": "Volume that responds more to gains than to losses marks buying-driven attention, which reverses; volume that responds to losses marks capitulation, after which the top-ranked names rebound."},
+        {"name": "AMIHUD_SHIFT20_120", "expression": "log((ts_mean(abs(returns), 20) / (ts_mean(dollar_volume, 20) + 1)) + 1e-12) - log((ts_mean(abs(returns), 120) / (ts_mean(dollar_volume, 120) + 1)) + 1e-12)", "mechanism": "A rise in price impact per unit of traded value relative to its half-year norm signals a liquidity shock that is compensated by higher subsequent returns for the top-ranked stocks."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Behaviour in cross-sectional rank space, free of return magnitude (average daily rank, rank instability, drift in traded-value rank), carries relative-strength and attention information that raw-return features distort through outliers.",
+      "reason": "Averaging daily ranks puts the same weight on every day and removes the jump days that dominate ROC and volatility features; a drift in a stock's liquidity rank captures migration of investor attention relative to peers.",
+      "factors": [
+        {"name": "RANK_RET_MEAN60", "expression": "ts_mean(rank(returns), 60)", "mechanism": "Consistently beating peers on most days, rather than on a few jump days, marks steady relative strength; the predictive sign selects stocks whose consistent relative performance continues or reverts."},
+        {"name": "RANK_RET_STD60", "expression": "ts_std(rank(returns), 60)", "mechanism": "Instability of daily cross-sectional rank is an outlier-free idiosyncratic risk measure; low-instability names should earn the low-risk premium on the long side."},
+        {"name": "RANK_DV_SLOPE60", "expression": "ts_slope(rank(dollar_volume), 60)", "mechanism": "A stock climbing the pool's liquidity ranking draws growing attention relative to peers, which is overpricing that reverses; the predictive sign picks stocks whose relative liquidity is changing in the favourable direction."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of loading on the market, the loading on within-pool style spreads (cap-weighted index versus equal-weighted pool, i.e. size within CSI 1000, and market breadth) prices style rotation risk.",
+      "reason": "index_ret minus mkt_ret is a size-factor return inside the pool; stocks that behave like larger caps or like narrow-market winners are exposed to a different, persistently priced risk than plain beta.",
+      "factors": [
+        {"name": "SIZE_STYLE_CORR120", "expression": "ts_corr(returns - mkt_ret, index_ret - mkt_ret, 120)", "mechanism": "Correlation of excess returns with the large-versus-small spread inside the pool measures effective size-style exposure; the predictive sign picks stocks on the side of the style premium."},
+        {"name": "SIZE_STYLE_BETA60", "expression": "ts_cov(returns - mkt_ret, index_ret - mkt_ret, 60) / ((ts_std(index_ret - mkt_ret, 60) * ts_std(index_ret - mkt_ret, 60)) + 1e-12)", "mechanism": "The quarterly beta to the size spread captures recent style drift (stocks being re-classified by investors); top-ranked names gain from the persistence of style flows."},
+        {"name": "BREADTH_EXCESS_CORR120", "expression": "ts_corr(returns - mkt_ret, mkt_breadth, 120)", "mechanism": "Stocks that outperform when breadth is narrow are defensive, quality-like holdings, while those that outperform on broad rallies are high-beta speculation; the predictive sign selects the side that earns a premium."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Trading interruptions and long-range price extremes are non-volume events: suspensions (and the repricing on resumption) and the time since the half-year high and low mark information shocks that the market absorbs slowly.",
+      "reason": "Suspended stocks resume with pent-up information that is incorporated over several days; the timing of 120-day extremes lies outside the 60-day Alpha158 IMAX/IMIN windows.",
+      "factors": [
+        {"name": "SUSP_COUNT120", "expression": "ts_sum(suspended, 120)", "mechanism": "Recent trading suspensions mark corporate events (restructurings, announcements) whose repricing persists; the predictive sign picks the side that keeps drifting favourably after resumption."},
+        {"name": "RESUME_EXRET60", "expression": "ts_sum(where(delay(suspended, 1) > 0, returns - mkt_ret, 0), 60)", "mechanism": "The market-relative return on resumption days gives the direction of the suspended news; under-reaction means the top-ranked stocks keep outperforming."},
+        {"name": "EXTREME_TIMING120", "expression": "ts_argmin(close, 120) - ts_argmax(close, 120)", "mechanism": "Whether the half-year high is more recent than the low measures the age and order of the long-range extremes; stocks that recently set highs after an old trough are in confirmed recovery, and the predictive sign selects them."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N19", "second_parent": "",
+      "hypothesis": "Within-day timing of trading pressure (close versus VWAP weighted by traded value), intraday co-movement with the market and the share of variance that occurs intraday rather than overnight reveal institutional versus retail order flow, without using gap ratios.",
+      "reason": "Institutions trade through the session and at the close, while retail flow concentrates at the open; stocks dominated by institutional intraday flow have better information.",
+      "factors": [
+        {"name": "CLOSE_VWAP_DV10", "expression": "ts_sum(((close - vwap) / vwap) * dollar_volume, 10) / (ts_sum(dollar_volume, 10) + 1)", "mechanism": "Closes above VWAP on heavy-value days mean late-session buying pressure (often institutional); the predictive sign picks stocks with informed late accumulation."},
+        {"name": "INTRA_MKT_CORR60", "expression": "ts_corr((close - open) / open, mkt_ret, 60)", "mechanism": "Stocks whose intraday leg tracks the market are traded on systematic information during the session rather than on idiosyncratic opening orders; the predictive sign selects the better-priced group."},
+        {"name": "INTRA_VAR_SHARE60", "expression": "ts_std((close - open) / open, 60) / (ts_std(returns, 60) + 1e-12)", "mechanism": "A high share of variance arising intraday rather than overnight marks session trading over overnight retail gaps; the ranking tests which variance source is compensated."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N19", "second_parent": "N6",
+      "hypothesis": "Lottery demand shows up as extreme gains conditioned on liquidity: extreme gains on thin trading are noise, extreme intraday gains on heavy trading are attention-driven overpricing, and spikes in price impact mark lottery-like illiquidity.",
+      "reason": "MAX_RET20 was short-only and HIGHDV_INTRA20 worked once conditioned on liquidity; conditioning the extreme gain on the liquidity state should separate the two and add a long-side edge.",
+      "factors": [
+        {"name": "THIN_MAX_RET20", "expression": "ts_max(where(dollar_volume < ts_mean(dollar_volume, 20), returns, 0), 20)", "mechanism": "The largest gain on below-average-value days measures lottery-like jumps without broad participation; the predictive sign avoids these overpriced names and favours stocks without them."},
+        {"name": "HIGHDV_MAX_INTRA20", "expression": "ts_max(where(dollar_volume > ts_mean(dollar_volume, 20), (close / open) - 1, 0), 20)", "mechanism": "The biggest intraday gain on heavy trading is peak attention-driven lottery buying, which reverses; the top-ranked side under the predictive sign holds stocks not caught in such frenzies."},
+        {"name": "ILLIQ_PEAK_RATIO20", "expression": "ts_max(abs(returns) / (dollar_volume + 1), 20) / (ts_mean(abs(returns) / (dollar_volume + 1), 20) + 1e-12)", "mechanism": "A spike in price impact relative to its monthly average marks a day where small trades moved the price a lot (lottery-like fragility); the ranking captures its reversal and its liquidity premium."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N1",
+      "hypothesis": "Price-limit events mean different things depending on the volume around them: a limit-up sealed on light volume shows one-sided conviction, while a limit-up on a volume spike shows distribution to late buyers.",
+      "reason": "Raw limit counts were absorbed by momentum and volatility, and volume-event timing worked; volume-conditioned limit measures separate conviction from distribution.",
+      "factors": [
+        {"name": "LU_VOLUME_SHARE60", "expression": "ts_sum(limit_up * volume, 60) / (ts_sum(volume, 60) + 1)", "mechanism": "The share of quarterly volume traded on limit-up days measures how much speculative turnover was attracted by limit events; the predictive sign avoids heavily distributed names."},
+        {"name": "LU_QUIET_MINUS_SPIKE60", "expression": "ts_sum(limit_up * (volume < ts_mean(volume, 60)), 60) - ts_sum(limit_up * (volume > (2 * ts_mean(volume, 60))), 60)", "mechanism": "Light-volume limit-ups (sealed, conviction) minus spike-volume limit-ups (distribution) tests the volume-conditioned meaning of limit events; the top-ranked side holds conviction names."},
+        {"name": "LIMIT_VOLSPIKE_AGE60", "expression": "ts_argmax((limit_up + limit_down + 1) * volume, 60)", "mechanism": "Days since the strongest volume event, with limit days weighted up, dates the last speculative climax; the further back it is, the more of the reversal has played out, and the predictive sign uses this."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N6",
+      "hypothesis": "Volume confirmation of the tails of the return distribution matters: extreme gains on abnormal volume are lottery chasing, extreme losses on abnormal volume are capitulation, and big gains on quiet volume are under-noticed information.",
+      "reason": "Spike-day returns worked and lottery measures were short-only; combining the return tail with the volume state should give the lottery signal a long side (capitulated or quietly rising names).",
+      "factors": [
+        {"name": "TOPRET_VOLCONF60", "expression": "ts_sum(where(returns > ts_quantile(returns, 60, 0.9), log((volume + 1) / (ts_mean(volume, 60) + 1)), 0), 60)", "mechanism": "Abnormal volume on the stock's top-decile return days measures how far its best days were driven by attention; the predictive sign favours gains not driven by crowds."},
+        {"name": "BOTRET_CAPITULATION60", "expression": "ts_sum(where(returns < ts_quantile(returns, 60, 0.1), log((volume + 1) / (ts_mean(volume, 60) + 1)), 0), 60)", "mechanism": "Heavy volume on the worst return days marks capitulation by forced or panicked sellers, after which prices rebound, so top-ranked names under the predictive sign are rebound candidates."},
+        {"name": "QUIET_BIGUP60", "expression": "ts_sum((returns > 0.05) * (volume < ts_mean(volume, 60)), 60)", "mechanism": "Large gains on below-average volume are information events that did not attract lottery traders; these under-noticed moves should continue for the top-ranked names."}
+      ]
+    }
+  ]
+}
