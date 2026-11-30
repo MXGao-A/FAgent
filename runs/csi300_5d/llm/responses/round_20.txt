@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N181", "note": "Closing-location rank mean is strong in 2020 (0.051) but flips in 2021; the 230/20 gap keeps one sign but is weak (0.012); upper-shadow rank is weak. Closing location adds nothing stable beyond intraday rank; close the branch."},
+    {"node": "N182", "note": "Relative skew, semivol ratio and jackpot score all flip in 2021 after positive 2019-2020. Lottery preference is a regime effect in CSI 300; close the branch."},
+    {"node": "N183", "note": "Limit-down frequency is near zero (0.004), suspension frequency and limit-up cooling flip. Constrained-trading events are too rare in CSI 300; close the branch."},
+    {"node": "N184", "note": "Traded-value rank shift and stability flip; value-rank/return correlation keeps one sign but is short-only (2020 -17 bp). Attention share is a size/regime proxy; close the branch."},
+    {"node": "N185", "note": "Weekly rank persistence is weak and flips; extreme-day balance and daily rank std are strong in 2019-2020 (0.04-0.06) but flip in 2021. Cross-sectional standing persistence shares the 2021 momentum break."},
+    {"node": "N186", "note": "VWAP range position rank flips (strong only 2020); volume-weighted relative return keeps one sign raw (-0.03 to -0.04) but is redundant and its long bp flips. VWAP placement is spanned; close the branch."},
+    {"node": "N187", "note": "Seasonal value surge and seasonal abs relative move flip; seasonal range surge is weak (0.009). Seasonality of attention and range carries no premium; only seasonal relative returns work."},
+    {"node": "N188", "note": "Top-position frequency gap was empty (threshold on rank too sparse); weekly floor rise and beat-with-floor-rise frequencies are strong 2019-2020 but flip in 2021. Short-scale support continuity shares the 2021 break."},
+    {"node": "N189", "note": "Two forms were empty (nested monthly rank mean thresholded at 0.5 gives degenerate values) and the third exceeded depth. Monthly continuity of intraday ranks is not expressible usefully; close the branch."},
+    {"node": "N190", "note": "Quiet-day intraday rank and quiet-minus-loud flip in 2021; intraday rank minus volume surge is strong raw (0.03, 0.06) but residual flips in 2021. Volume filters do not stabilise the intraday rank signal."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Accumulation versus distribution: institutional buying shows up as index-beating days on rising volume and selling as index-lagging days on rising volume; the net balance of these volume-confirmed days over months reveals persistent order flow.",
+      "reason": "Large investors split orders over weeks, so volume-confirmed relative moves are autocorrelated and lead future relative returns, a counting signal not present in Alpha158 volume ratios or correlations.",
+      "factors": [
+        {"name": "ACC_DIST_NET60", "expression": "(ts_mean(((returns > index_ret) * (volume > delay(volume, 1))), 60) - ts_mean(((returns < index_ret) * (volume > delay(volume, 1))), 60))", "mechanism": "Counts accumulation days minus distribution days over a quarter; top-ranked stocks are under persistent volume-backed buying that should continue."},
+        {"name": "DOWN_VALUE_SHARE120", "expression": "-((ts_sum(where((returns < mkt_ret), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "Low share of traded value occurring on market-lagging days means little selling pressure; top-ranked stocks have supply exhausted and buying dominant."},
+        {"name": "ACC_DIST_SIGN_GAP", "expression": "(ts_mean(where((volume > delay(volume, 1)), sign((returns - index_ret)), 0), 230) - ts_mean(where((volume > delay(volume, 1)), sign((returns - index_ret)), 0), 20))", "mechanism": "Long-run volume-confirmed relative direction minus the last month's; top-ranked stocks are long-run accumulated names in a temporary distribution pause, which should revert upward."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The timing of yearly extremes, not their level, carries information: a recent 52-week high that came after the yearly low marks an orderly uptrend, while a long time since the high marks fading interest.",
+      "reason": "Anchoring on salient extreme dates makes investors underreact to fresh highs; argmax/argmin timing is a different statistic from the price-position ratios in Alpha158.",
+      "factors": [
+        {"name": "HIGH_RECENCY250", "expression": "ts_argmax(high, 250)", "mechanism": "Position of the yearly high within the window; stocks whose high is most recent are in fresh uptrends that anchoring investors underprice."},
+        {"name": "HIGH_AFTER_LOW250", "expression": "(ts_argmax(close, 250) - ts_argmin(close, 250))", "mechanism": "Positive when the yearly high came after the yearly low, i.e. the year's path is low-then-high; such stocks carry an orderly trend that should persist."},
+        {"name": "REL_LOW_RECENCY", "expression": "ts_argmin(ts_sum((returns - index_ret), 60), 190)", "mechanism": "Timing of the worst quarterly relative performance within the year; stocks whose relative trough is far in the past have recovered and keep outperforming."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Days when the benchmark index and market breadth disagree (index up on narrow breadth, or index down while most stocks rise) separate large-cap flow from broad flow; a stock's relative behaviour on these divergence days reveals which clientele supports it.",
+      "reason": "SEASONAL_UPBREADTH_REL shows breadth-conditioned relative returns carry information; divergence days isolate rotation flows that persist and are not captured by unconditional momentum.",
+      "factors": [
+        {"name": "NARROW_RALLY_LEAD250", "expression": "ts_sum(where(((index_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 250)", "mechanism": "Relative return on days the index rose on narrow breadth; top-ranked stocks are leaders of concentrated institutional buying that tends to continue."},
+        {"name": "BROAD_DIP_REL250", "expression": "ts_sum(where(((index_ret < 0) * (mkt_breadth > 0.5)), (returns - mkt_ret), 0), 250)", "mechanism": "Relative return on days the index fell but most stocks rose; top-ranked stocks gain with broad participation even when heavyweights are sold, a sign of diffuse sustained demand."},
+        {"name": "DIVERGENCE_DAY_REL120", "expression": "ts_sum(where((abs(((index_ret > 0) - (mkt_breadth > 0.5))) > 0), (returns - index_ret), 0), 120)", "mechanism": "Cumulative index-relative return over all index-breadth divergence days in half a year; stocks winning on rotation days are favoured by the rotating flow and should keep outperforming."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Extending the accepted cross-sectional rank averaging of intraday returns: year-long average daily ranks of session features measured on down-index days or relative to volume-weighted prices capture persistent buy-side support.",
+      "reason": "Daily cross-sectional ranks remove market regimes, and year-long averaging isolates persistent clientele behaviour, which INTRADAY_RANK_MEAN250 showed adds residual information.",
+      "factors": [
+        {"name": "DOWNDAY_INTRADAY_RANK250", "expression": "ts_mean(where((index_ret < 0), rank((close / open)), 0.5), 250)", "mechanism": "Average intraday rank on falling-index days; stocks that are bought during the session when the market falls have resilient demand and outperform."},
+        {"name": "VWAP_OPEN_RANK250", "expression": "ts_mean(rank((vwap / open)), 250)", "mechanism": "Year-long average rank of the session's traded price over its open; top-ranked stocks are habitually bought after the open, reflecting informed intraday demand."},
+        {"name": "VWAP_PRIORCLOSE_RANK250", "expression": "ts_mean(rank((vwap / delay(close, 1))), 250)", "mechanism": "Average rank of the day's volume-weighted price versus the prior close; persistently high-ranked stocks trade above yesterday's settlement, a sign of steady accumulation."}
+      ]},
+    {"op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how continuously relative gains were earned, the volatility regime of the daily range: stocks whose ranges are calm relative to their own history and to the pool, especially on down-index days, are in orderly states that precede steady gains.",
+      "reason": "Range compression reflects declining disagreement and low-risk premia mispricing; using high/low ranks and regime shifts differs from close-to-close beat frequencies.",
+      "factors": [
+        {"name": "CALM_DAY_FREQ_GAP", "expression": "(ts_mean(((high / low) < ts_median((high / low), 60)), 190) - ts_mean(((high / low) < ts_median((high / low), 60)), 20))", "mechanism": "Long-run frequency of calm-range days minus the last month's; top-ranked stocks are normally calm names in a temporary agitated phase that should settle and recover."},
+        {"name": "DOWNDAY_RANGE_RANK250", "expression": "-(ts_mean(where((index_ret < 0), rank((high / low)), 0.5), 250))", "mechanism": "Low average range rank on down-index days identifies stocks that stay orderly in sell-offs; their low crash risk is underpriced by lottery-seeking investors."},
+        {"name": "RANGE_RANK_SHIFT", "expression": "(ts_mean(rank((high / low)), 250) - ts_mean(rank((high / low)), 20))", "mechanism": "Year-average range rank minus the last month's; top-ranked stocks have recently become calmer than usual relative to the pool, signalling resolved uncertainty and subsequent drift."}
+      ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of where in the session momentum was earned, convexity with the benchmark: stocks whose relative returns rise with the size of index moves in either direction (positive coskewness) are hedges that investors overprice, while concave stocks are underpriced.",
+      "reason": "Coskewness is a priced risk distinct from beta and volatility; it uses squared and absolute index moves which no Alpha158 feature or library factor contains.",
+      "factors": [
+        {"name": "REL_CONVEXITY250", "expression": "ts_corr((returns - index_ret), abs(index_ret), 250)", "mechanism": "Correlation of relative returns with absolute index moves; after flipping to its predictive sign, stocks with the priced (concave) profile earn a coskewness premium."},
+        {"name": "COSKEW250", "expression": "(ts_mean(((returns * index_ret) * index_ret), 250) / ((ts_std(returns, 250) * ts_mean((index_ret * index_ret), 250)) + 1e-12))", "mechanism": "Standardised coskewness of the stock with the index over a year; negative-coskew stocks bear crash-time risk and should earn higher future returns."},
+        {"name": "REL_CONVEXITY_GAP", "expression": "(ts_corr((returns - index_ret), abs(index_ret), 250) - ts_corr((returns - index_ret), abs(index_ret), 60))", "mechanism": "Change in convexity from the year to the quarter; a recent shift in the stock's role during large market moves signals re-pricing that continues over the next week."}
+      ]},
+    {"op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of the level of long-horizon strength, the stock's own follow-through behaviour: how much it continued (or reversed) on the day after its own extreme cross-sectional days over the past year reveals a persistent underreaction or overreaction trait.",
+      "reason": "Investor-base composition is persistent, so a stock's historical post-extreme drift predicts how it reacts to its next news; event-conditioned next-day returns are not represented by Alpha158.",
+      "factors": [
+        {"name": "WINNER_FOLLOWTHROUGH250", "expression": "ts_sum(where((delay(rank(returns), 1) > 0.9), (returns - mkt_ret), 0), 250)", "mechanism": "Cumulative relative return on days after the stock was a top-decile performer; high values mark underreacting stocks whose good news keeps being priced in."},
+        {"name": "LOSER_BOUNCE250", "expression": "ts_sum(where((delay(rank(returns), 1) < 0.1), (returns - mkt_ret), 0), 250)", "mechanism": "Cumulative relative return on days after bottom-decile days; stocks that habitually bounce after sell-offs have strong dip-buying support and outperform."},
+        {"name": "FOLLOWTHROUGH_NET250", "expression": "ts_sum(where((delay(rank(returns), 1) > 0.9), (returns - mkt_ret), where((delay(rank(returns), 1) < 0.1), (mkt_ret - returns), 0)), 250)", "mechanism": "Net continuation after both extreme up and extreme down days; high values mark stocks with slow information diffusion where recent relative moves keep going."}
+      ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N30",
+      "hypothesis": "Momentum earned in volume-weighted session prices is most durable when it accrues on ordinary-volume days rather than during volume shocks.",
+      "reason": "VWAP-based gains reflect broad traded consensus and quiet-day drift reflects slow informed accumulation; their intersection should be less spanned than either alone.",
+      "factors": [
+        {"name": "QUIET_VWAP_REL_MOM120", "expression": "ts_sum(where((volume < ts_mean(volume, 120)), (((vwap / delay(vwap, 1)) - 1) - index_ret), 0), 120)", "mechanism": "Cumulative index-relative VWAP return on below-average-volume days; top-ranked stocks drift up quietly at traded prices, a sign of patient accumulation that persists."},
+        {"name": "VWAP_MOM_NO_SURGE", "expression": "(rank(((delay(vwap, 20) / delay(vwap, 140)) - 1)) - rank((ts_max(dollar_volume, 120) / (ts_mean(dollar_volume, 240) + 1))))", "mechanism": "Intermediate VWAP momentum skipping the last month, minus the peak traded-value surge; top-ranked stocks rose without attention spikes and continue."},
+        {"name": "QUIET_VWAP_OPEN_RANK", "expression": "ts_mean(where((volume < ts_median(volume, 120)), rank((vwap / open)), 0.5), 120)", "mechanism": "Average session VWAP-over-open rank on quiet days; stocks bought within the session without volume excitement have informed demand and outperform."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N30",
+      "hypothesis": "Continuous relative gains are most durable when earned on calm-range days and without traded-value surges, separating steady accumulation from attention-driven runs.",
+      "reason": "Beat frequency captures continuity and calmness/no-surge filters remove attention noise; using range and traded value as filters is different from earlier volume-level filters.",
+      "factors": [
+        {"name": "CALM_BEAT_FREQ230", "expression": "ts_mean(where(((high / low) < ts_median((high / low), 20)), (returns > index_ret), 0.5), 230)", "mechanism": "Frequency of beating the index on calm-range days over most of a year; top-ranked stocks win steadily in orderly sessions, signalling durable demand."},
+        {"name": "BEAT_FREQ_MINUS_VALUE_SURGE", "expression": "(rank(ts_mean((returns > index_ret), 250)) - rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 250) + 1))))", "mechanism": "Year beat frequency minus the recent traded-value surge; top-ranked stocks win continuously while attention is low, so the trend is not yet crowded."},
+        {"name": "NOSURGE_BEAT_GAP", "expression": "(ts_mean(((returns > index_ret) * (volume < (1.5 * ts_mean(volume, 20)))), 230) - ts_mean(((returns > index_ret) * (volume < (1.5 * ts_mean(volume, 20)))), 20))", "mechanism": "Long-run frequency of beats on non-surge days minus the last month's; top-ranked stocks are steady quiet winners in a temporary lull that should revert upward."}
+      ]},
+    {"op": "crossover", "parent": "N95", "second_parent": "N30",
+      "hypothesis": "Breakouts at the quarterly scale are most durable when they occur on dry volume and when the stock's volume distribution has no extreme spikes.",
+      "reason": "Low-volume breakouts indicate absence of sellers rather than crowding, and a non-skewed volume history shows the trend is not event-driven; this uses quarterly highs and volume skew not in the library.",
+      "factors": [
+        {"name": "QUIET_HIGH60_FREQ_GAP", "expression": "(ts_mean(((close >= ts_max(close, 60)) * (volume < ts_mean(volume, 20))), 190) - ts_mean(((close >= ts_max(close, 60)) * (volume < ts_mean(volume, 20))), 20))", "mechanism": "Long-run frequency of quarterly highs made on below-average volume minus the recent frequency; top-ranked stocks habitually break out quietly and are in a pause before the next leg."},
+        {"name": "DRY_BREAKOUT_VOLUME", "expression": "-(ts_mean(where((close >= ts_max(close, 60)), (volume / ts_mean(volume, 60)), 1), 190))", "mechanism": "Low relative volume on quarterly-high days means breakouts met no supply; such stocks continue rising."},
+        {"name": "HIGH60_FREQ_MINUS_VOLSKEW", "expression": "(rank(ts_mean((close >= ts_max(close, 60)), 190)) - rank(ts_skew(volume, 120)))", "mechanism": "Frequency of quarterly highs minus volume skewness; top-ranked stocks reach new highs often without spiky event volume, a durable trend."}
+      ]}
+  ]
+}
