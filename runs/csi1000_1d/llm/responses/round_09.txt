@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N71", "note": "Capital-gains overhang versions (60/120-day VWAP cost, cost shift) are redundant or weak: CGO has raw IC -0.04/-0.02/-0.03 but a negative 2020 long side and residual near zero, so price-vs-holder-cost is spanned by Alpha158 price-position and MA features."},
+    {"node": "N72", "note": "Attention-share factors (rank of dollar volume, its shift and z-score) have the strongest raw IC of the round (-0.058) but are short-only or redundant with Alpha158 volume ratios; market attention share is a short-side signal."},
+    {"node": "N73", "note": "Return autocorrelation and variance ratios are weak (|IC| < 0.01) or unstable; only the 120-day idiosyncratic autocorrelation reaches -0.02 raw IC and it is redundant, so serial dependence carries no new information."},
+    {"node": "N74", "note": "Cross-sectional rank persistence is weak, rank skew is unstable and extreme-rank frequency is short-only; consistency of relative strength is not usable."},
+    {"node": "N75", "note": "Close-vs-VWAP pressure measures are redundant with VWAP_CLOSE_GAP_STD60, weak or sign-unstable; end-of-day pressure is already in the library."},
+    {"node": "N76", "note": "Gap-down frequency over 120 days was accepted (residual -0.006/-0.013/-0.001, positive long bp), while gap recovery and gap fade were structurally identical to ROC0; event-frequency forms avoid the candle-return structure."},
+    {"node": "N77", "note": "Close location and VWAP position on heavy-volume days are weak or redundant and post-volume-spike returns are unstable; heavy-day candle placement adds nothing."},
+    {"node": "N78", "note": "Beta-adjusted and index-relative idiosyncratic overshoots have strong raw IC (-0.049) but negative 2020-2021 long side or zero residual, and the correlation interaction is unstable; baseline choice does not rescue short-horizon overshoot."},
+    {"node": "N79", "note": "Market-conditioned limit-up volume is redundant with LIMITUP_FREQ60 and undefined on the long side, the idiosyncratic post-limit volume return is just below threshold (0.0147); limit-volume dynamics are saturated."},
+    {"node": "N80", "note": "Limit-up gap share is short-only, post-limit intraday return equals ROC0 structurally and post-limit-down overnight return has positive raw IC but residual flips in 2021; the overnight/intraday split of limit events is exhausted."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trend quality, meaning how efficiently price travels from start to end of a window rather than how far it travels, separates orderly institutional accumulation from noisy retail churning.",
+      "reason": "Alpha158 measures return size and volatility separately but not path efficiency; noisy, inefficient price paths in small caps indicate speculative churning that underperforms, while smooth paths indicate informed flow.",
+      "factors": [
+        {"name": "PATH_EFF60", "expression": "(abs((close - delay(close, 60))) / (ts_sum(abs(delta(close, 1)), 60) + 1e-12))", "mechanism": "Kaufman efficiency ratio over 60 days: net move divided by total path length; stocks with efficient (directional, low-noise) paths should be ranked top if efficiency marks informed trading and churning marks speculative overpricing."},
+        {"name": "SMOOTH_RET_RATIO40", "expression": "(ts_sum(returns, 40) / (ts_sum(abs(returns), 40) + 1e-12))", "mechanism": "Signed fraction of absolute daily movement that is net drift over 40 days; it tests whether consistency of direction, not size of the move, predicts returns, with the predictive sign letting either orderly gainers or orderly losers rank top."},
+        {"name": "TREND_R2_40", "expression": "ts_rsquare(close, 40)", "mechanism": "R-squared of price on time over 40 days measures linearity of the trend irrespective of direction; high-quality linear trends reflect steady information incorporation and their stocks should outperform noisy ones."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price stickiness and absorption: days on which the stock barely moves (zero-return days, tiny ranges, or heavy volume with no price change) reveal illiquidity and hidden supply/demand absorption.",
+      "reason": "The Lesmond zero-return measure and volume-without-price-change capture trading-cost and absorption effects that Alpha158 ratios of volume and volatility do not encode as event frequencies.",
+      "factors": [
+        {"name": "ZERO_RET_FREQ60", "expression": "ts_mean((abs(returns) < 0.002), 60)", "mechanism": "Fraction of near-zero-return days over 60 days (Lesmond illiquidity); stocks that rarely trade at a fixed price are liquid and attention-neutral, and the illiquid sticky names carry a premium or penalty that the predictive sign picks up."},
+        {"name": "TINY_RANGE_FREQ60", "expression": "ts_mean((((high - low) / open) < 0.02), 60)", "mechanism": "Frequency of compressed trading ranges over 60 days flags dormant stocks; dormant names avoid the lottery overpricing of volatile CSI 1000 stocks and should rank in the long side."},
+        {"name": "ABSORB_FREQ60", "expression": "ts_mean(((volume > (1.5 * ts_mean(volume, 20))) * (abs(returns) < 0.01)), 60)", "mechanism": "Frequency of heavy-volume days with almost no price change measures absorption by a patient large counterparty; frequent absorption implies informed accumulation and the top-ranked stocks should drift up."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How much a stock is traded on market-wide down days relative to up days shows whether it is a liquidity source sold in panics or a refuge bought in sell-offs.",
+      "reason": "Market-conditioned volume allocation is market-relative behaviour that Alpha158 (pure own-history volume features) cannot represent; stocks dumped in broad sell-offs suffer temporary price pressure and stocks bought in them carry demand.",
+      "factors": [
+        {"name": "DOWNMKT_VOL_RATIO60", "expression": "(ts_mean(where((mkt_ret < 0), volume, 0), 60) / (ts_mean(where((mkt_ret > 0), volume, 0), 60) + 1))", "mechanism": "Ratio of volume traded on market-down days to market-up days over 60 days; stocks with heavy trading in sell-offs are liquidity sources whose forced selling reverts, or panic victims, and the sign selects which group wins."},
+        {"name": "SELLOFF_RELVOL120", "expression": "ts_mean(where((mkt_breadth < 0.3), (volume / ts_mean(volume, 20)), 0), 120)", "mechanism": "Average abnormal volume on broad sell-off days (fewer than 30% of stocks rising) over 120 days captures capitulation exposure; low capitulation volume marks stable holder bases that should outperform."},
+        {"name": "DOWNMKT_RANGE_SHARE60", "expression": "(ts_sum(where((mkt_ret < 0), ((high - low) / open), 0), 60) / (ts_sum(((high - low) / open), 60) + 1e-12))", "mechanism": "Share of total intraday range realised on market-down days tests whether a stock's volatility is concentrated in broad declines; stocks whose turbulence arrives with the market rather than idiosyncratically should rank top."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Multi-day candle patterns (inside days, outside days, rising lows) describe range compression and expansion relative to the previous day, a two-day intraday-structure dimension absent from single-day candle features.",
+      "reason": "Alpha158 KMID/KLEN/KSFT features are one-day shapes; the frequency of inside/outside bars measures volatility clustering and indecision at a different scale, which technical traders act on and which can predict breakout or exhaustion.",
+      "factors": [
+        {"name": "INSIDE_DAY_FREQ60", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 60)", "mechanism": "Frequency of inside days over 60 days measures persistent range compression and indecision; compressed, quietly consolidating stocks should outperform churning ones."},
+        {"name": "OUTSIDE_DAY_FREQ60", "expression": "ts_mean(((high > delay(high, 1)) * (low < delay(low, 1))), 60)", "mechanism": "Frequency of engulfing outside days marks repeated two-sided battles and speculative swings; with the predictive (negative) sign, stocks with few outside days rank top."},
+        {"name": "HIGHER_LOW_FREQ20", "expression": "(ts_mean((low > delay(low, 1)), 20) - ts_mean((high < delay(high, 1)), 20))", "mechanism": "Share of days with rising lows minus share with falling highs over 20 days measures support building versus resistance; stocks where buyers keep lifting the floor should rank top if support persists."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the size of idiosyncratic moves, the timing of extreme days (how recently the worst return, best return or peak volume occurred) matters because attention and price pressure decay with time since the event.",
+      "reason": "Event recency is a time-since variable that Alpha158 does not compute for returns and volume over long windows; fresh shocks are still reverting while old ones have been absorbed.",
+      "factors": [
+        {"name": "DAYS_SINCE_WORST60", "expression": "ts_argmin(returns, 60)", "mechanism": "Position of the worst daily return in the last 60 days measures how fresh the largest drop is; with the predictive sign, stocks whose crash is recent (still rebounding) or old (absorbed) rank top."},
+        {"name": "DAYS_SINCE_BEST60", "expression": "ts_argmax(returns, 60)", "mechanism": "Position of the best daily return measures recency of the largest jump; recent jumps carry unresolved lottery overpricing, so stocks whose best day is long past should rank top."},
+        {"name": "DAYS_SINCE_VOLPEAK120", "expression": "ts_argmax(volume, 120)", "mechanism": "Position of the 120-day peak-volume day dates the last attention shock; stocks far from their attention peak have no residual hype and should outperform recently spiked names."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of price limits, volume extremes at the low end (volume drying up relative to its recent peak) mark seller exhaustion and the end of distribution phases.",
+      "reason": "Alpha158 volume features are means and standard deviations; minimum-to-maximum volume ratios and long-horizon volume percentiles capture supply exhaustion that precedes rebounds.",
+      "factors": [
+        {"name": "VOL_DRYUP10_60", "expression": "(ts_min(volume, 10) / (ts_max(volume, 60) + 1))", "mechanism": "Recent minimum volume relative to the 60-day peak: a very low ratio means trading has dried up after a burst, sellers are exhausted, and those stocks should rank top under the negative sign."},
+        {"name": "VOL_PCTILE120", "expression": "ts_rank(ts_mean(volume, 5), 120)", "mechanism": "Percentile of the 5-day average volume within its half-year history places current activity on a long scale that Alpha158 short ratios miss; low-percentile, neglected stocks should outperform."},
+        {"name": "DRYUP_AFTER_DROP", "expression": "((ts_min(volume, 10) / (ts_max(volume, 60) + 1)) * ((close / ts_max(close, 60)) - 1))", "mechanism": "Interacts volume dry-up with drawdown from the 60-day high: stocks that fell and then went quiet show exhausted selling, and the sign of the product ranks them for rebound."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, the location within the day's range at which the bulk of volume trades (VWAP relative to high and low) reveals whether volume is bought at the lows or sold at the highs.",
+      "reason": "VWAP placement relative to the full range (not the open or close) is an intraday-structure signal of where liquidity is provided; persistent trading near lows indicates accumulation.",
+      "factors": [
+        {"name": "VWAP_RANGE_POS20", "expression": "ts_mean(((vwap - low) / ((high - low) + (0.0001 * close))), 20)", "mechanism": "Average position of VWAP inside the daily range over 20 days; volume concentrated near the lows signals buyers absorbing supply cheaply, and those stocks should rank top under the predictive sign."},
+        {"name": "VWAP_RANGE_POS_STD60", "expression": "ts_std(((vwap - low) / ((high - low) + (0.0001 * close))), 60)", "mechanism": "Variability of VWAP placement measures unstable, two-sided intraday flow; stocks with consistent placement have steady clientele and should outperform erratic ones."},
+        {"name": "VWAP_HIGH_GAP60", "expression": "ts_mean(((high / vwap) - 1), 60)", "mechanism": "Average distance from VWAP up to the daily high measures how far prices are spiked above where volume trades; large spikes are thin speculative pushes that fade, so low values rank top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N70", "second_parent": "N41",
+      "hypothesis": "After a limit-up, whether the next days trade on quiet or loud volume separates locked-in conviction (quiet follow-through) from board-breaking distribution (loud follow-through).",
+      "reason": "N70 showed post-limit volume jumps are informative and N41 showed volume-conditioned returns matter; the return earned on quiet versus loud post-limit days distinguishes informed holding from retail exit.",
+      "factors": [
+        {"name": "POST_LIMITUP_QUIET_RET120", "expression": "ts_mean(where(((ts_sum(delay(limit_up, 1), 5) > 0) * (volume < ts_mean(volume, 20))), returns, 0), 120)", "mechanism": "Average return on below-normal-volume days within five days after a limit-up; quiet gains after a limit reflect locked holders and slow diffusion, so high values should rank top."},
+        {"name": "POST_LIMITUP_LOUD_MINUS_QUIET120", "expression": "(ts_mean(where(((ts_sum(delay(limit_up, 1), 5) > 0) * (volume > ts_mean(volume, 20))), returns, 0), 120) - ts_mean(where(((ts_sum(delay(limit_up, 1), 5) > 0) * (volume < ts_mean(volume, 20))), returns, 0), 120))", "mechanism": "Loud-minus-quiet return spread restricted to post-limit windows; returns made on loud days are attention-driven and revert, so low spreads rank top under the negative sign."},
+        {"name": "POST_LIMITUP_QUIET_FREQ120", "expression": "ts_mean(((delay(limit_up, 1) > 0) * (volume < delay(volume, 1))), 120)", "mechanism": "Frequency of days after a limit-up on which volume shrinks rather than explodes; shrinking volume means the board held without distribution, and such stocks should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N44", "second_parent": "N4",
+      "hypothesis": "Changes in a stock's idiosyncratic share of risk, and idiosyncratic overshoot measured over a medium horizon against the benchmark index, capture decoupling events that neither the level of co-movement nor short overshoots contain.",
+      "reason": "IDIO_SHARE60 is a level; a sudden rise in idiosyncratic share relative to its own history marks fresh stock-specific news or speculation, and medium-horizon index-relative drift scaled by its own history avoids the short-horizon reversal Alpha158 already spans.",
+      "factors": [
+        {"name": "IDIO_SHARE_Z20_120", "expression": "ts_zscore((ts_std((returns - mkt_ret), 20) / (ts_std(returns, 20) + 1e-12)), 120)", "mechanism": "Z-score of the 20-day idiosyncratic risk share against its 120-day history flags stocks newly decoupled from the market; recent decoupling means speculative stock-specific flow that reverts, so low values rank top."},
+        {"name": "IDX_REL_Z40_120", "expression": "ts_zscore(ts_sum((returns - index_ret), 40), 120)", "mechanism": "Z-score of the 40-day benchmark-relative return against its own 120-day history measures medium-horizon overshoot versus the index; stocks unusually far below their normal relative path should revert up and rank top."},
+        {"name": "IDIO_CUM60_SCALED", "expression": "(ts_sum((returns - mkt_ret), 60) / (ts_std((returns - mkt_ret), 120) + 1e-12))", "mechanism": "Quarter-length market-relative return in units of idiosyncratic risk tests overshoot at a slower scale than Alpha158 momentum; the predictive sign ranks either risk-adjusted laggards (reversion) or leaders (drift) top."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N41",
+      "hypothesis": "Stocks with a recent history of price-limit events behave differently on quiet days: quiet drift after limit-downs reflects slow absorption of bad news, while quiet drift in limit-prone stocks reflects persistent informed demand.",
+      "reason": "Limit events create constrained price discovery and quiet days show slow diffusion; conditioning quiet-day returns on limit history isolates the delayed-adjustment component.",
+      "factors": [
+        {"name": "POST_LIMITDOWN_QUIET_RET120", "expression": "ts_mean(where(((ts_sum(delay(limit_down, 1), 10) > 0) * (volume < ts_mean(volume, 20))), returns, 0), 120)", "mechanism": "Average quiet-day return in the ten days after a limit-down; continued quiet declines show bad news still diffusing, so stocks with quiet recovery rank top under the predictive sign."},
+        {"name": "LIMIT_X_QUIET_RET", "expression": "(rank(ts_sum(limit_up, 120)) * rank(ts_mean(where((volume < ts_mean(volume, 20)), returns, 0), 60)))", "mechanism": "Interaction of limit-up frequency with quiet-day return drift; limit-prone stocks that also drift up on quiet days have demand beyond attention spikes, and the product ranks them top."},
+        {"name": "QUIET_RET_EX_LIMIT60", "expression": "ts_mean(where(((volume < ts_mean(volume, 20)) * (ts_sum(limit_up, 5) < 1) * (ts_sum(limit_down, 5) < 1)), returns, 0), 60)", "mechanism": "Quiet-day returns excluding windows near limit events remove constrained-price noise so that slow information diffusion is measured cleanly; persistent quiet drift should continue and the top stocks outperform."}
+      ]
+    }
+  ]
+}
