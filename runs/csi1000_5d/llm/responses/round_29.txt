@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N271", "note": "52-week high proximity, high age and annual range position all flip sign (positive only in 2020); anchoring on the annual high is regime dependent in CSI 1000."},
+    {"node": "N272", "note": "Volatility and range term structures have stable negative IC (0.02-0.05) but are short-only in every form; volatility regime shifts flag losers, not winners."},
+    {"node": "N273", "note": "Log age is weak (0.014) though positive each year; young-stock drawdown and youth x lottery flip. Listing age is not a usable standalone signal."},
+    {"node": "N274", "note": "Open-at-high/low frequencies and open-location asymmetry are weak or flip; where the open sits in the bar carries no signal."},
+    {"node": "N275", "note": "Range/absolute-return correlation with market volatility has positive IC every year (0.017-0.043) but residuals flip in 2021; volatility-exposure is absorbed by CORR_INDEX120."},
+    {"node": "N276", "note": "Squeeze rank is strong (0.03-0.056) but short-only; narrow-range frequency and squeeze x trend flip. Range compression flags losers only."},
+    {"node": "N277", "note": "Annual span is stable (0.03) but redundant with volatility features; span ratio and peak/trough order flip. Annual price span adds nothing."},
+    {"node": "N278", "note": "Excess returns in market tails and up/down beta asymmetry all flip; tail-conditional market exposure is regime dependent."},
+    {"node": "N279", "note": "Volume/market-move correlation is short-only, its stability is weak and attention-decouple correlation flips; market-driven trading activity is not a long signal."},
+    {"node": "N280", "note": "Best-month rank and extreme-rank balance flip, weekly rank skew is weak (0.010); weekly/monthly rank distribution shape is saturated by existing rank factors."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Within CSI 1000, the cap-weighted index minus the equal-weighted pool return is a large-versus-small style factor; a stock's co-movement with this size spread captures style exposure that plain beta and volatility features do not.",
+      "reason": "Stocks that behave like the larger members of the pool are more institutionally held and less exposed to small-cap speculative crashes, earning a steadier premium.",
+      "factors": [
+        {"name": "SIZE_SPREAD_CORR120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Correlates the stock's excess return with the large-minus-equal-weight spread over half a year; top stocks trade like large, quality members and should outperform the speculative tail."},
+        {"name": "SIZE_SPREAD_BETA250", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 250) / ((ts_std((index_ret - mkt_ret), 250) * ts_std((index_ret - mkt_ret), 250)) + 1e-12))", "mechanism": "Annual loading of excess return on the size spread measures the magnitude of large-cap-like behaviour; high loaders benefit from the persistent institutional preference for larger names."},
+        {"name": "SIZE_SPREAD_CORR_SHIFT", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60) - ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 250))", "mechanism": "A recent rise in size-spread co-movement means the stock is being newly adopted by index-tracking and institutional flows, which pushes its price up over the next week."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Liquidity depth shows up in how much volume a stock absorbs on days its price barely moves; stocks that trade heavily without price change have deep two-sided markets.",
+      "reason": "Deep, sticky markets indicate patient institutional liquidity provision and lower liquidity risk, while stocks whose volume only arrives with big moves are driven by momentum chasers who reverse.",
+      "factors": [
+        {"name": "TINY_MOVE_VOLUME_SHARE120", "expression": "(ts_sum(where((abs(returns) < 0.005), volume, 0), 120) / (ts_sum(volume, 120) + 1))", "mechanism": "Share of half-year volume traded on near-flat days; high share means volume is absorbed without impact, marking deep liquid stocks that outperform speculative ones."},
+        {"name": "STICKY_DAY_FREQ120", "expression": "ts_mean((abs(returns) < 0.003), 120)", "mechanism": "Frequency of near-zero-return days measures price stickiness; stocks with frequent quiet days are low-attention and avoid the post-hype reversal of active stocks."},
+        {"name": "UP_DV_SHARE120", "expression": "(ts_sum(where((returns > 0), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Share of traded value done on up days; a low share means buying is quiet and selling is loud (exhausted sellers), and the sign test lets the model pick the side with persistent accumulation."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Day-over-day bar relations (closing beyond the previous day's high or low, inside days) measure whether price moves are accepted by the market over half a year, independent of the size of returns.",
+      "reason": "Stocks that repeatedly close above the prior high are under steady accumulation, while frequent closes below the prior low show distribution; this is a count of acceptance events, not a return magnitude.",
+      "factors": [
+        {"name": "FOLLOW_THROUGH_BALANCE120", "expression": "(ts_mean((close > delay(high, 1)), 120) - ts_mean((close < delay(low, 1)), 120))", "mechanism": "Net frequency of closes beyond the previous bar's extremes; top stocks have upside breaks accepted more often than downside ones, reflecting persistent demand."},
+        {"name": "INSIDE_DAY_FREQ120", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 120)", "mechanism": "Frequency of inside bars measures orderly, consolidating trading; stocks that consolidate often are less speculative and should earn steadier returns."},
+        {"name": "DOWN_BREAK_RECOVERY120", "expression": "(ts_sum(((low < delay(low, 1)) * (close > delay(close, 1))), 120) / (ts_sum((low < delay(low, 1)), 120) + 1))", "mechanism": "Fraction of days that broke the prior low yet closed up; high values mean dips below support are bought, signalling hidden demand that lifts future returns."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The annual-scale relation between where a stock closes in its bar, its returns and abnormal volume reveals whether heavy trading is buying or selling pressure, beyond the 5-60 day price-volume correlations in Alpha158.",
+      "reason": "When heavy-volume days close near the high, informed buyers are accumulating; when they close near the low, distribution is under way and future returns are weak.",
+      "factors": [
+        {"name": "CLV_VOLUME_CORR120", "expression": "ts_corr(((close - low) / max((high - low), (0.002 * close))), (volume / ts_mean(volume, 20)), 120)", "mechanism": "Correlates close location with relative volume over half a year; top stocks close strong on heavy days, marking accumulation that continues."},
+        {"name": "PV_RANK_CORR250", "expression": "ts_corr(rank(returns), rank((volume / ts_mean(volume, 20))), 250)", "mechanism": "Annual correlation between cross-sectional return rank and relative-volume rank, a longer and market-relative version of price-volume correlation; the sign test selects the side where volume confirms or contradicts moves."},
+        {"name": "DOWNSIDE_VOLUME_ELASTICITY120", "expression": "ts_corr(min((returns - mkt_ret), 0), (volume / ts_mean(volume, 20)), 120)", "mechanism": "How strongly abnormal volume rises on underperforming days; stocks whose selling is low-volume have no forced sellers and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of daily return beta, market synchronicity measured by sign agreement, cross-sectional rank response to breadth and weekly-scale co-movement captures how a stock participates in market moves at different granularities.",
+      "reason": "Weekly-scale and sign-based synchronicity filter out daily noise and asynchronous trading, identifying stocks whose market participation is genuine rather than driven by idiosyncratic speculation.",
+      "factors": [
+        {"name": "SIGN_AGREEMENT120", "expression": "ts_mean((sign(returns) * sign(mkt_ret)), 120)", "mechanism": "Average sign agreement with the pool counts direction rather than magnitude; highly synchronous stocks are less idiosyncratic-news driven and avoid lottery reversals."},
+        {"name": "RANK_BREADTH_CORR120", "expression": "ts_corr(rank(returns), mkt_breadth, 120)", "mechanism": "Whether a stock ranks high on broad-rally days; low values mark defensive stocks whose standing does not depend on market euphoria, and the sign test picks the rewarded side."},
+        {"name": "WEEKLY_INDEX_CORR250", "expression": "ts_corr(ts_sum(returns, 5), ts_sum(index_ret, 5), 250)", "mechanism": "Annual correlation of overlapping weekly returns with the index captures slow co-movement missed by daily correlation; well-integrated stocks earn a steadier premium."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of discrete volume spikes, the concentration of trading across days (how unevenly volume is spread over a quarter or half-year) measures whether interest is broad and steady or episodic.",
+      "reason": "Episodic, concentrated trading reflects retail attention bursts that are followed by underperformance, while evenly spread volume reflects continuous institutional participation.",
+      "factors": [
+        {"name": "VOLUME_HHI60_NEG", "expression": "-((ts_sum((volume * volume), 60) / ((ts_sum(volume, 60) * ts_sum(volume, 60)) + 1)))", "mechanism": "Negative Herfindahl index of daily volume over a quarter; top stocks have evenly spread trading and avoid post-attention reversal."},
+        {"name": "TOP_DAY_DV_SHARE120_NEG", "expression": "-((ts_max(dollar_volume, 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "Negative share of half-year traded value done on the single busiest day; stocks without a dominant attention day are not burdened by trapped buyers."},
+        {"name": "VOLUME_MEDIAN_MEAN120", "expression": "(ts_median(volume, 120) / (ts_mean(volume, 120) + 1))", "mechanism": "Median-to-mean volume ratio measures the skew of trading activity; a ratio near one means steady participation, which should outperform skewed, burst-driven names."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, the consistency and acceleration of the annual price path matter: how often monthly returns were positive and whether the second half-year differed from the first.",
+      "reason": "Consistency of monthly gains reflects gradual information diffusion that persists, while sharp acceleration signals overreaction that reverses.",
+      "factors": [
+        {"name": "MONTHLY_WIN_FREQ230", "expression": "ts_mean((close > delay(close, 20)), 230)", "mechanism": "Fraction of days on which the trailing monthly return was positive over a year; consistent winners carry slow-diffusing good news and keep outperforming."},
+        {"name": "HALF_YEAR_ACCEL_NEG", "expression": "-(((close / delay(close, 120)) - (delay(close, 120) / delay(close, 240))))", "mechanism": "Negative difference between the latest and prior half-year returns; stocks whose performance decelerated or recovered gradually avoid overreaction reversal."},
+        {"name": "BELOW_ANNUAL_MA_FREQ120", "expression": "ts_mean((close < ts_mean(close, 250)), 120)", "mechanism": "How long the stock has traded below its annual average; persistent sub-average trading identifies neglected stocks primed for long-horizon mean reversion."}
+      ]},
+    {"op": "crossover", "parent": "N107", "second_parent": "N35",
+      "hypothesis": "The scale-free shape of the annual excess-return distribution and the floor and stability of market correlation over a year jointly describe steady stocks: thin upper tails relative to dispersion and a market link that never breaks down.",
+      "reason": "Stocks whose extreme days are small relative to their normal dispersion and whose market correlation stays stable are not lottery-like and are not prone to idiosyncratic blowups, so they earn the low-risk premium.",
+      "factors": [
+        {"name": "UPPER_TAIL_TO_DISP250_NEG", "expression": "-((ts_quantile((returns - mkt_ret), 250, 0.97) / (ts_std((returns - mkt_ret), 250) + 1e-06)))", "mechanism": "Upper-tail quantile divided by dispersion isolates tail shape from volatility level; stocks with thin relative upper tails lack lottery appeal and outperform."},
+        {"name": "INDEX_CORR_FLOOR250", "expression": "ts_quantile(ts_corr(returns, index_ret, 20), 250, 0.1)", "mechanism": "The lowest decile of monthly index correlation over a year; stocks whose market link never collapses are free of episodic idiosyncratic shocks."},
+        {"name": "INDEX_CORR_INSTAB250_NEG", "expression": "-(ts_std(ts_corr(returns, index_ret, 20), 250))", "mechanism": "Negative annual dispersion of monthly index correlation; stable market exposure marks predictable stocks that avoid regime-shift losses."}
+      ]},
+    {"op": "crossover", "parent": "N107", "second_parent": "N169",
+      "hypothesis": "Robust location and upper-tail shape of a stock's annual cross-sectional rank distribution separate typical-day strength from lottery days.",
+      "reason": "A high median daily rank reflects steady relative strength that persists, while a high upper-rank tail relative to the median reflects lottery days that reverse.",
+      "factors": [
+        {"name": "ANNUAL_MEDIAN_RANK250", "expression": "ts_median(rank(returns), 250)", "mechanism": "Median daily cross-sectional rank over a year captures typical-day relative strength immune to extreme days; steady winners keep winning."},
+        {"name": "RANK_UPPER_EXCESS250_NEG", "expression": "-((ts_quantile(rank(returns), 250, 0.95) - ts_median(rank(returns), 250)))", "mechanism": "Negative gap between the 95th-percentile and median daily rank; stocks without outsized top-rank days are not lottery-like and outperform."},
+        {"name": "WEEKLY_RANK_UPPER_Q250_NEG", "expression": "-(ts_quantile(ts_mean(rank(returns), 5), 250, 0.9))", "mechanism": "Negative upper decile of weekly average rank over a year; stocks that never had a euphoric week avoid the hangover of speculative buying."}
+      ]},
+    {"op": "crossover", "parent": "N80", "second_parent": "N107",
+      "hypothesis": "Long-run losers are good buys only if their annual excess-return distribution has no lottery tail, and the lower tail of quiet-day excess returns shows whether the decline was orderly.",
+      "reason": "Losers without lottery days were sold for fundamental-neutral reasons and revert, while quiet-day crashes reveal informed selling that continues.",
+      "factors": [
+        {"name": "THIN_TAIL_LOSER250", "expression": "where((close < delay(close, 250)), -(ts_quantile((returns - mkt_ret), 250, 0.97)), -(0.2))", "mechanism": "Among annual losers, ranks by thinness of the upper tail and pushes winners to the bottom; top stocks are non-lottery losers that mean-revert."},
+        {"name": "QUIET_LOWER_TAIL250", "expression": "ts_quantile(where((volume < ts_mean(volume, 20)), (returns - mkt_ret), 0), 250, 0.03)", "mechanism": "Lower-tail excess return on low-volume days over a year; stocks with no large quiet-day drops lack informed selling and outperform."},
+        {"name": "LAGGED_LOWER_TAIL230", "expression": "delay(ts_quantile((returns - mkt_ret), 230, 0.03), 20)", "mechanism": "Lower-tail excess return of the year ending a month ago; stocks with thin historical crash tails are stable and earn a risk-adjusted premium after short-term noise is skipped."}
+      ]}
+  ]
+}
