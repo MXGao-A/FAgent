@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N81", "note": "Path efficiency is weak (0.0118) and fades in 2021, the signed smooth-return ratio has raw IC -0.03 but zero residual and a negative 2020 long side, and trend R2 flips sign; trend quality is spanned by Alpha158 momentum."},
+    {"node": "N82", "note": "Zero-return frequency has a stable positive raw IC (0.013-0.021) but no long side, tiny-range frequency is structurally RANGE and heavy-volume absorption is near zero; price stickiness is a short-side signal at best."},
+    {"node": "N83", "note": "Down-market volume ratio flips in 2021 and sell-off relative volume has raw IC -0.02 with positive long bp but residual near zero; trading on market down days is spanned by Alpha158 volume ratios."},
+    {"node": "N84", "note": "Inside-day and outside-day frequencies are sign-unstable and near zero, and the higher-low balance is weak (0.0134) and decays after 2019; multi-day candle patterns carry no stable information."},
+    {"node": "N85", "note": "Days since the worst return is unstable, days since the best return is redundant with a negative 2020 long side, and days since the volume peak was a repeat; timing of extreme days is spanned."},
+    {"node": "N86", "note": "Volume dry-up ratios flip sign and the 120-day volume percentile has strong raw IC (-0.05) but zero residual; low-end volume extremes are captured by Alpha158 volume features."},
+    {"node": "N87", "note": "VWAP position in the range is weak, and its std and the high-VWAP gap have raw IC -0.017 to -0.035 but zero residual next to VWAP_CLOSE_GAP_STD60 and RANGE; intraday volume location is exhausted."},
+    {"node": "N88", "note": "Post-limit-up quiet returns and the loud-minus-quiet split are weak (<= 0.0123), and the quiet follow-through frequency is redundant with undefined long bp; follow-through volume after limits adds nothing."},
+    {"node": "N89", "note": "Changes in idiosyncratic share, index-relative 40-day z-scores and 60-day scaled idio drift all have raw IC -0.02 to -0.037 but residuals near zero with mixed signs; medium-horizon idio overshoot is saturated by IDIO_CUM_ZSCORE20_120 and IDIO_SHARE60."},
+    {"node": "N90", "note": "Quiet-day drift after limit-downs or excluding limits is weak (positive IC 0.008-0.011), and the limit x quiet-return interaction is zero; quiet drift around limits is not usable."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "Asymmetric co-movement with the market (higher correlation in down markets than up markets, and co-skewness with squared market moves) is a priced risk that Alpha158, which has no market fields, cannot represent.",
+     "reason": "Investors demand compensation for stocks that crash with the market and avoid stocks with positive co-skewness (lottery-like in market rallies), so downside-protected, negatively co-skewed stocks are mispriced in a predictable direction.",
+     "factors": [
+       {"name": "DOWNSIDE_CORR_GAP120", "expression": "(ts_corr(returns, min(mkt_ret, 0), 120) - ts_corr(returns, max(mkt_ret, 0), 120))", "mechanism": "Measures how much more the stock co-moves with falling than with rising markets; the sign chosen by IC picks stocks whose asymmetric downside exposure is mispriced."},
+       {"name": "COSKEW120", "expression": "ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 120)", "mechanism": "Correlation of idiosyncratic return with squared market moves captures co-skewness; stocks that do not outperform on big market days lack lottery appeal and should earn more."},
+       {"name": "DOWNMKT_REL120", "expression": "(ts_sum(where((mkt_ret < -0.01), (returns - mkt_ret), 0), 120) / (ts_sum((mkt_ret < -0.01), 120) + 1))", "mechanism": "Average excess return on market down days measures defensive resilience, which reflects holder conviction and is not contained in unconditional momentum."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The spread between the equal-weighted pool return and the benchmark index return is a small-cap style factor; a stock's loading on this spread and changes in it reveal style crowding that standard features ignore.",
+     "reason": "Style rotations between the smallest and larger CSI 1000 names are persistent and crowded loadings revert, so exposure to the small-minus-index spread should predict relative returns.",
+     "factors": [
+       {"name": "SIZE_SPREAD_CORR60", "expression": "ts_corr(returns, (mkt_ret - index_ret), 60)", "mechanism": "Correlation with the equal-weight-minus-index spread measures small-cap style loading; the predictive sign selects the side of the style that is favoured or not yet crowded."},
+       {"name": "SIZE_SPREAD_CORR_CHG", "expression": "(ts_corr(returns, (mkt_ret - index_ret), 20) - ts_corr(returns, (mkt_ret - index_ret), 120))", "mechanism": "A recent jump in style loading flags stocks newly swept into small-cap speculative flows, which tend to reverse, so low-change stocks should outperform."},
+       {"name": "INDEX_MINUS_POOL_CORR120", "expression": "(ts_corr(returns, index_ret, 120) - ts_corr(returns, mkt_ret, 120))", "mechanism": "Stocks that track the cap-weighted benchmark more than the equal-weighted pool behave like larger, institutionally held names, and the predictive sign picks the better-priced group."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The asymmetry of the return distribution over half a year (downside semi-deviation share, tail asymmetry, balance of large up and down days) captures crash risk and lottery features that the symmetric volatility features in Alpha158 miss.",
+     "reason": "Retail investors overpay for right-skewed stocks and underweight stocks whose risk is mostly on the upside, so stocks with relatively small downside tails should earn higher future returns.",
+     "factors": [
+       {"name": "DOWN_SEMIDEV_SHARE120", "expression": "(ts_std(min(returns, 0), 120) / (ts_std(returns, 120) + 1e-12))", "mechanism": "Share of total volatility coming from down days isolates crash risk from total risk; the predictive sign selects stocks whose risk composition is mispriced."},
+       {"name": "TAIL_ASYM120", "expression": "(ts_quantile(returns, 120, 0.9) + ts_quantile(returns, 120, 0.1))", "mechanism": "Sum of the upper and lower decile returns is a robust skew measure; strongly right-skewed lottery stocks are overpriced, so low tail asymmetry should win."},
+       {"name": "BIG_MOVE_BALANCE120", "expression": "(ts_mean((returns < -0.05), 120) - ts_mean((returns > 0.05), 120))", "mechanism": "Net frequency of large down minus large up days counts discrete jumps rather than their size, separating jump direction from volatility level."}
+     ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+     "hypothesis": "The lead-lag between volume and volatility shows whether trading is informed (volume leads price moves) or reactive (volume follows price moves), and the elasticity of volume to idiosyncratic shocks reflects attention.",
+     "reason": "Volume that precedes large moves signals informed accumulation whose information is not yet in prices, while volume that only chases past moves signals retail feedback trading that reverts.",
+     "factors": [
+       {"name": "VOL_LEADS_VOLATILITY60", "expression": "(ts_corr(delay(volume, 1), abs(returns), 60) - ts_corr(volume, delay(abs(returns), 1), 60))", "mechanism": "Positive values mean yesterday's volume predicts today's move more than past moves predict volume, i.e. informed rather than chasing trading, and the predictive sign picks the informed side."},
+       {"name": "VOL_ABSRET_CORR120", "expression": "ts_corr(log((volume + 1)), abs(returns), 120)", "mechanism": "Tight coupling of volume with absolute moves marks attention-driven trading; stocks whose volume is less driven by price swings should be less overpriced."},
+       {"name": "VOLCHG_IDIO_SHOCK_CORR60", "expression": "ts_corr(delta(log((volume + 1)), 1), abs((returns - mkt_ret)), 60)", "mechanism": "Elasticity of volume changes to idiosyncratic shocks measures how much stock-specific news triggers trading; high elasticity indicates retail overreaction that the IC sign exploits."}
+     ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+     "hypothesis": "Instead of short-term idiosyncratic overshoot, a stock's relative performance during rare market-wide panic and euphoria days over a full year reveals who holds it and how it is valued under stress.",
+     "reason": "Stocks that hold up in broad sell-offs have committed holders and are under-appreciated, while stocks that lead euphoric days are speculative favourites; these extreme-day behaviours are slow-moving and absent from Alpha158.",
+     "factors": [
+       {"name": "PANIC_REL250", "expression": "(ts_sum(where((mkt_breadth < 0.2), (returns - mkt_ret), 0), 250) / (ts_sum((mkt_breadth < 0.2), 250) + 1))", "mechanism": "Average excess return on days when fewer than 20% of stocks rise measures stress resilience; resilient stocks should outperform afterwards."},
+       {"name": "EUPHORIA_REL250", "expression": "(ts_sum(where((mkt_breadth > 0.8), (returns - mkt_ret), 0), 250) / (ts_sum((mkt_breadth > 0.8), 250) + 1))", "mechanism": "Excess return on broad rally days flags speculative high-beta favourites, which are overpriced, so the sign flip picks stocks that lag in euphoria."},
+       {"name": "PANIC_MINUS_EUPHORIA250", "expression": "(ts_mean(where((mkt_breadth < 0.2), (returns - mkt_ret), 0), 250) - ts_mean(where((mkt_breadth > 0.8), (returns - mkt_ret), 0), 250))", "mechanism": "Combines stress resilience with lack of euphoria participation into one defensive-quality score, favouring stocks with asymmetric extreme-day behaviour."}
+     ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+     "hypothesis": "Instead of price-limit events, the concentration of trading and price movement in a few days (volume Herfindahl, jump share of variance) separates event-driven stocks from steadily traded ones.",
+     "reason": "Stocks whose activity is concentrated in bursts are attention-driven and overpriced after the bursts, while steady trading reflects continuous information flow; concentration is a shape measure that ratios and stds in Alpha158 do not capture.",
+     "factors": [
+       {"name": "VOL_HHI60", "expression": "(ts_sum((volume * volume), 60) / ((ts_sum(volume, 60) * ts_sum(volume, 60)) + 1))", "mechanism": "Herfindahl index of daily volume over 60 days is high when trading is concentrated in few days; low-concentration stocks should outperform burst-driven ones."},
+       {"name": "RET_JUMP_SHARE120", "expression": "(ts_sum(where((abs(returns) > 0.05), (returns * returns), 0), 120) / (ts_sum((returns * returns), 120) + 1e-12))", "mechanism": "Share of realized variance coming from jumps above 5% separates jump risk from diffusive risk; jump-dominated stocks carry lottery demand and should underperform."},
+       {"name": "MAXDAY_DV_SHARE60", "expression": "(ts_max(dollar_volume, 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "Share of 60-day traded value done on the single busiest day measures how event-dominated trading is; the predictive sign favours stocks without one dominant attention spike."}
+     ]},
+    {"op": "mutate", "parent": "N70", "second_parent": "",
+     "hypothesis": "Instead of volume around limit days, the calendar seasonality of volume and volatility (same weekday and same position in the monthly cycle as the target day) carries predictable flows.",
+     "reason": "Heston-Sadka style seasonality arises from recurring institutional and retail flows; volume and volatility that recur on the target weekday imply predictable price pressure, and this periodic structure is not in Alpha158's rolling windows.",
+     "factors": [
+       {"name": "VOL_SEASON5", "expression": "((((delay(volume, 3) + delay(volume, 8)) + delay(volume, 13)) + delay(volume, 18)) / ((4 * ts_mean(volume, 20)) + 1))", "mechanism": "Relative volume on past days sharing the target day's weekday predicts recurring trading pressure on that weekday; the IC sign chooses whether heavy recurring volume helps or hurts."},
+       {"name": "ABSRET_SEASON5", "expression": "((((abs(delay(returns, 3)) + abs(delay(returns, 8))) + abs(delay(returns, 13))) + abs(delay(returns, 18))) / ((4 * ts_mean(abs(returns), 20)) + 1e-06))", "mechanism": "Relative volatility on the target weekday measures recurring risk on that day; stocks with calm recurring target days should avoid seasonal sell pressure."},
+       {"name": "MONTHLY_SEASON21", "expression": "(((delay(returns, 19) + delay(returns, 40)) + delay(returns, 61)) / 3)", "mechanism": "Average return one, two and three trading months before the target day captures monthly-cycle seasonality from salary and fund-flow calendars, a time scale different from WEEKLY_SEASON5."}
+     ]},
+    {"op": "crossover", "parent": "N70", "second_parent": "N2",
+     "hypothesis": "Limit-ups sealed from the open (one-price boards driven by overnight news) differ from boards built intraday by day traders, and volume bursts on large gap-up days combine overnight news with trading intensity.",
+     "reason": "Overnight-news boards reflect hard information and continue, while intraday-built boards and heavy-volume gap-ups reflect speculative chasing that reverses; the split uses open/high/low structure that LIMITUP_FREQ60 ignores.",
+     "factors": [
+       {"name": "INTRADAY_BOARD_SHARE120", "expression": "(ts_sum((limit_up * (low < (0.97 * high))), 120) / (ts_sum(limit_up, 120) + 1))", "mechanism": "Share of limit-ups that traded at least 3% below the high (boards built intraday) measures speculative board-chasing; stocks with fewer such boards should outperform."},
+       {"name": "SEALED_BOARD120", "expression": "ts_sum((limit_up * (low > (0.99 * high))), 120)", "mechanism": "Counts one-price limit-ups that were sealed all day, marking hard overnight news whose drift the IC sign exploits separately from total limit frequency."},
+       {"name": "GAPUP_VOLJUMP120", "expression": "ts_mean(where((open > (1.03 * delay(close, 1))), (volume / (delay(volume, 1) + 1)), 0), 120)", "mechanism": "Average volume jump on large gap-up days measures how much overnight news attracts chasing volume; heavy chasing is attention that reverts, so low values should win."}
+     ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N4",
+     "hypothesis": "Price-limit events mean different things for market-synchronous stocks (theme or sector-wide limits) and idiosyncratic stocks, and a jump in market correlation around limit activity marks a stock pulled into a crowded theme.",
+     "reason": "Limits in idiosyncratic stocks reflect firm news, while limits in highly correlated stocks reflect theme speculation that unwinds; conditioning limit counts on co-movement isolates the speculative component.",
+     "factors": [
+       {"name": "LIMIT_SYNC_X", "expression": "(rank(ts_sum((limit_up + limit_down), 120)) * rank(ts_corr(returns, mkt_ret, 60)))", "mechanism": "High for limit-prone stocks that also move with the market (theme plays); the sign flip favours stocks without crowded theme exposure."},
+       {"name": "LIMIT_BETA_SHIFT60", "expression": "(ts_sum(limit_up, 60) * (ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120)))", "mechanism": "Limit-up activity combined with a recent rise in market correlation flags stocks newly absorbed into a market-wide speculative wave, which should underperform."},
+       {"name": "POST_LIMIT_IDX_REL120", "expression": "ts_mean(where((delay(ts_sum(limit_up, 5), 1) > 0), (returns - index_ret), 0), 120)", "mechanism": "Benchmark-relative return in the week after limit-ups measures whether limit shocks keep outperforming the index; continuation versus fade is learned through the IC sign."}
+     ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N2",
+     "hypothesis": "Whether a stock's idiosyncratic shocks and its market co-movement are realised during the trading session or overnight tells which clientele drives the stock, and intraday idiosyncratic overshoot reverts differently from total overshoot.",
+     "reason": "Intraday idiosyncratic moves are driven by retail day traders and revert, whereas moves delivered overnight carry news; separating the session in market-relative terms gives information neither IDIO factors nor ROC0 contain.",
+     "factors": [
+       {"name": "INTRA_BETA_GAP60", "expression": "(ts_corr(((close / open) - 1), mkt_ret, 60) - ts_corr(returns, mkt_ret, 60))", "mechanism": "Positive values mean market co-movement happens inside the session rather than overnight, marking day-trader dominated stocks; the IC sign selects the better clientele."},
+       {"name": "IDIO_SHOCK_INTRA_AGREE60", "expression": "ts_mean(where((abs((returns - mkt_ret)) > 0.03), (sign((close - open)) * sign((returns - mkt_ret))), 0), 60)", "mechanism": "Measures whether large idiosyncratic shocks are built intraday (agreement) or delivered overnight and faded during the day; intraday-built shocks are chasing that reverts."},
+       {"name": "IDIO_INTRA_Z20", "expression": "(ts_sum((((close / open) - 1) - mkt_ret), 20) / (ts_std((returns - mkt_ret), 120) + 1e-12))", "mechanism": "Cumulative market-relative intraday return scaled by idiosyncratic risk isolates session-driven overshoot; stocks far below should rebound and those far above revert."}
+     ]}
+  ]
+}
