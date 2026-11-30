@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day and 5-day return carry opposite signs in low vs high liquidity stocks; extends the accepted weekly recurrence factors",
+     "mechanism": "Weekly recurring flows such as weekday retail habits, margin settlement and fund subscription days are about the same size across stocks. In illiquid names each yuan moves the price more and liquidity providers are scarcer, so the pressure from these flows, and the reversal after it, is larger. How much a weekly flow reverts therefore depends on the stock's price impact, which the accepted unconditional weekly factors leave out.",
+     "direction": "Illiquid, high-impact stocks that fell relative to the pool one and two weeks before the target day (and illiquid stocks that rose should do worse)",
+     "factors": [
+       {"name": "WK_REV_ILLIQ", "expression": "-((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) * rank(ts_mean((abs(returns) / dollar_volume), 60)))", "how": "Scales the weekly lagged relative returns by the stock's average price impact per unit traded."},
+       {"name": "WK_INTRADAY_SMALL", "expression": "-((delay(log((close / open)), 3) + delay(log((close / open)), 8)) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Weights the weekly lagged intraday session move by low traded value."},
+       {"name": "WK_CLOSEPRESS_ILLIQ", "expression": "-((delay(log((close / vwap)), 3) + delay(log((close / vwap)), 8)) * rank(ts_mean((abs(returns) / dollar_volume), 60)))", "how": "Scales the weekly lagged closing-auction pressure by price impact."}
+     ]},
+    {"id": "H2", "addresses": "extends the accepted monthly band factor (S2_22_55) and the abnormal-turnover weekly factor (S2_22_54)",
+     "mechanism": "Monthly flows tied to calendar dates (payroll inflows, fund subscriptions, wealth-product rollovers, month-end dressing) arrive as large orders on days of abnormal turnover and are often executed late in the session or after the open. Over a lag band that matches the same calendar date last month, the relative move on abnormal-volume days and the session or closing pressure are the parts that recur and then revert. Relative moves on normal-volume days are mostly noise.",
+     "direction": "Stocks that fell on abnormal turnover, closed below VWAP or traded below their open around the same calendar date last month",
+     "factors": [
+       {"name": "MO_BAND_ABVOL", "expression": "-(delay(ts_mean(((returns - mkt_ret) * (dollar_volume > ema(dollar_volume, 20))), 4), 17))", "how": "Takes the monthly-band average of relative returns made only on abnormal-turnover days."},
+       {"name": "MO_BAND_CLOSEPRESS", "expression": "-(delay(ts_mean(log((close / vwap)), 4), 17))", "how": "Takes the monthly-band average of closing pressure versus VWAP."},
+       {"name": "MO_BAND_VWAPOPEN", "expression": "-(delay(ts_mean(log((vwap / open)), 4), 17))", "how": "Takes the monthly-band average of where the session's volume traded relative to the open."}
+     ]},
+    {"id": "H3", "addresses": "daily range, 20-day mean is negative mainly in high liquidity (-0.020) and low recent return (-0.018) stocks",
+     "mechanism": "Under T+1, day-traders who bottom-fish liquid losers can enter and exit them cheaply, and their churning shows up as wide daily ranges after a decline. They hold up the price of falling liquid names that institutions are still selling, so wide-range liquid losers stay overpriced and keep sliding. Accepted factors condition range on the market state (S2_08_25) or on winners (S2_16_39), not on liquid losers whose ranges widen regardless of the market.",
+     "direction": "Liquid recent losers with narrow or contracting ranges should do better than liquid losers with wide or expanding ranges",
+     "factors": [
+       {"name": "LIQ_LOSER_RANGE", "expression": "-((rank(ts_mean(log((high / low)), 20)) * (1 - rank(ts_sum((returns - mkt_ret), 20)))) * rank(ts_mean(dollar_volume, 60)))", "how": "A triple interaction of range level, relative loss and liquidity."},
+       {"name": "LOSER_RANGE_EXPAND", "expression": "-((rank(ts_median(log((high / low)), 5)) - rank(ts_median(log((high / low)), 120))) * (1 - rank(ts_sum((returns - mkt_ret), 20))))", "how": "Range expansion relative to the stock's own norm, applied to relative losers."},
+       {"name": "LOSER_RANGE_TURN", "expression": "-((rank((ts_mean(log((high / low)), 10) / ts_mean(log((high / low)), 120))) * rank((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 120)))) * (1 - rank(ts_sum((returns - mkt_ret), 10))))", "how": "Requires both range and turnover to expand after a short-term relative loss."}
+     ]},
+    {"id": "H4", "addresses": "volatility relative to the pool is negative in Y1, Y3, Y4, strongest in low liquidity (-0.016) and low volatility (-0.013) stocks",
+     "mechanism": "Idiosyncratic moves made on below-normal turnover are not driven by information. A thin book lets small retail orders or promoters push the price around, and under short-sale constraints that noise goes with overpricing. Idiosyncratic moves on heavy turnover are information that gets absorbed. What matters is the share of a stock's idiosyncratic variation that happens on quiet days, which total volatility features cannot isolate.",
+     "direction": "Stocks whose idiosyncratic moves happen mostly on heavy-volume days rather than quiet days",
+     "factors": [
+       {"name": "QUIET_IDIO_SHARE", "expression": "-((ts_mean((abs((returns - mkt_ret)) * (dollar_volume < ema(dollar_volume, 20))), 40) / ts_mean(abs((returns - mkt_ret)), 40)))", "how": "The fraction of absolute idiosyncratic movement that occurs on below-normal turnover days."},
+       {"name": "QUIET_IDIO_STD", "expression": "-(ts_std(where((dollar_volume < ts_median(dollar_volume, 40)), (returns - mkt_ret), 0), 40))", "how": "The idiosyncratic volatility counted on quiet days only."},
+       {"name": "QUIET_VS_LOUD", "expression": "-(log(((ts_mean((abs((returns - mkt_ret)) * (dollar_volume < ema(dollar_volume, 20))), 60) + 0.0001) / (ts_mean((abs((returns - mkt_ret)) * (1 - (dollar_volume < ema(dollar_volume, 20)))), 60) + 0.0001))))", "how": "The log ratio of idiosyncratic movement on quiet days to that on loud days."}
+     ]},
+    {"id": "H5", "addresses": "return from 120 to 20 days ago is positive in Y2-Y4 but negative in Y1; new interaction with listing age",
+     "mechanism": "In young listings, the holders are mostly retail and the valuation anchors are weak, so a multi-month relative run reflects speculative extrapolation that reverses as lockups end and attention fades. In mature stocks with institutional holders, the same run reflects slow position building and continues. The model sees momentum and accepted age factors separately, not how the meaning of momentum changes with age.",
+     "direction": "Mature stocks with strong intermediate relative momentum, and young stocks with weak momentum",
+     "factors": [
+       {"name": "AGE_MOM", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 120), 20)) - 0.5) * (rank(log(age)) - 0.5))", "how": "Signed interaction of 120-to-20-day relative momentum with listing age."},
+       {"name": "AGE_MOM_60", "expression": "((rank(ts_sum((returns - mkt_ret), 60)) - 0.5) * (rank(log(age)) - 0.5))", "how": "The same interaction on a shorter 60-day relative momentum."},
+       {"name": "YOUNG_MOM", "expression": "-(((age < 750) * rank(delay(ts_sum((returns - mkt_ret), 120), 20))))", "how": "Penalises intermediate momentum only in stocks listed for less than about three years."}
+     ]},
+    {"id": "H6", "addresses": "extends the accepted weekly abnormal-turnover factor (S2_22_54) with an asymmetry",
+     "mechanism": "Recurring weekly selling, from margin settlement, redemption days and retail weekday profit-taking, demands liquidity that patient buyers supply only at a discount, so it reverts strongly. Recurring buying is partly absorbed by holders who are happy to sell, because short-sale constraints cap only the arbitrage of overpricing. The reversal of recurring flow pressure should therefore come mostly from the down moves made on abnormal turnover.",
+     "direction": "Stocks that fell on abnormal turnover one and two weeks (or one calendar month) before the target day",
+     "factors": [
+       {"name": "WK_ABVOL_DOWN", "expression": "-((delay((min((returns - mkt_ret), 0) * (dollar_volume > ema(dollar_volume, 20))), 3) + delay((min((returns - mkt_ret), 0) * (dollar_volume > ema(dollar_volume, 20))), 8)))", "how": "Only negative relative moves on abnormal-turnover days at weekly lags."},
+       {"name": "WK_ABVOL_DOWN_INTRA", "expression": "-((delay((min(log((close / open)), 0) * (dollar_volume > ema(dollar_volume, 20))), 3) + delay((min(log((close / open)), 0) * (dollar_volume > ema(dollar_volume, 20))), 8)))", "how": "Only intraday session declines on abnormal-turnover days at weekly lags."},
+       {"name": "MO_ABVOL_DOWN", "expression": "-(delay(ts_mean((min((returns - mkt_ret), 0) * (dollar_volume > ema(dollar_volume, 20))), 4), 17))", "how": "Abnormal-volume relative declines averaged over the monthly calendar band."}
+     ]},
+    {"id": "H7", "addresses": "new: recurring attention rather than recurring price pressure",
+     "mechanism": "Retail attention to particular stocks recurs on the same weekday and the same calendar phase of the month, through newsletters, broker notes, app pushes and payday cash. Attention-driven traders are net buyers on their attention days (Barber-Odean), so a stock whose turnover spiked at the same lag a week or a month ago will draw net buying again on the target day, whatever direction the earlier price moved. This is a recurrence of activity, not of the signed return the accepted weekly factors use.",
+     "direction": "Stocks with abnormal turnover or range one and two weeks, or one calendar month, before the target day",
+     "factors": [
+       {"name": "WK_ATTN_TURN", "expression": "(delay(log((dollar_volume / ema(dollar_volume, 20))), 3) + delay(log((dollar_volume / ema(dollar_volume, 20))), 8))", "how": "Abnormal traded value at weekly lags, without its direction."},
+       {"name": "WK_ATTN_RANGE", "expression": "(delay((log((high / low)) - ema(log((high / low)), 20)), 3) + delay((log((high / low)) - ema(log((high / low)), 20)), 8))", "how": "Abnormal intraday range at weekly lags as an attention proxy."},
+       {"name": "MO_ATTN_TURN", "expression": "delay(ts_mean(log((dollar_volume / ema(dollar_volume, 20))), 4), 17)", "how": "Abnormal traded value averaged over the monthly calendar band."}
+     ]},
+    {"id": "H8", "addresses": "distance to the 250-day high is positive in Y2-Y4, strongest in high liquidity (+0.017) and low recent return (+0.014) stocks",
+     "mechanism": "When breadth sentiment deteriorates relative to its long-run baseline, leveraged retail and drawdown-constrained funds de-risk and sell what they can, regardless of fundamentals. Market-linked, liquid stocks far below their annual high are where that forced selling lands, and they recover as the de-risking ends. Accepted factors condition the gap on market return (S2_18_45) but not on breadth falling below its baseline.",
+     "direction": "Liquid, market-linked stocks far below their annual high, when breadth is below its long-run norm",
+     "factors": [
+       {"name": "DIST_BREADTH", "expression": "((rank(log((ts_max(high, 250) / close))) - 0.5) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 10)))", "how": "Signed interaction of the gap to the annual high with breadth deterioration versus its baseline."},
+       {"name": "DIST_CORR_BREADTH", "expression": "(((rank(log((ts_max(high, 250) / close))) * rank(ts_corr(returns, mkt_ret, 60))) - 0.25) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 10)))", "how": "Restricts the effect to market-linked names far below their high and conditions it on breadth deterioration."},
+       {"name": "DIST_LIQ_BREADTH", "expression": "(((rank(log((ts_max(high, 250) / vwap))) - 0.5) * rank(ts_mean(dollar_volume, 60))) * max((ts_mean(mkt_breadth, 120) - ema(mkt_breadth, 10)), 0))", "how": "Liquid names far below their high, active only when breadth is below its 120-day norm."}
+     ]},
+    {"id": "H9", "addresses": "daily range negative in rising markets (-0.012); extends S2_17_42 (closing-auction deviation) with a sentiment condition",
+     "mechanism": "Stocks whose close or open often deviates sharply from the session VWAP have thin call auctions that small retail orders move, which marks them as retail trading vehicles. Their speculative premium builds when new retail money arrives after breadth improves or the market rallies, and it unwinds when sentiment sours. S2_17_42 uses the auction-noise marker unconditionally, so it averages over the regimes.",
+     "direction": "Stocks with quiet, orderly auctions after breadth improves or the market rallies; noisy-auction stocks after breadth deteriorates",
+     "factors": [
+       {"name": "CLOSEDEV_BREADTH", "expression": "-((rank(ema(abs(log((close / vwap))), 20)) - 0.5) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)))", "how": "Closing-auction noise interacted with the change in breadth versus its long-run baseline."},
+       {"name": "CLOSEDEV_MKT", "expression": "-((rank(ema(abs(log((close / vwap))), 20)) * max(ts_sum(mkt_ret, 15), 0)))", "how": "Closing-auction noise penalised only after market rallies."},
+       {"name": "GAPSIZE_BREADTH", "expression": "-((rank(ema(abs(log((open / delay(close, 1)))), 20)) - 0.5) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)))", "how": "Opening-auction gap size interacted with the change in breadth."}
+     ]},
+    {"id": "H10", "addresses": "limit-up closes negative in low recent return stocks (-0.011); generalises S2_05_20 beyond sealed limit-ups",
+     "mechanism": "Any sharp short-term run-up, sealed limit or not, that is then given back leaves buyers trapped near the peak. They sell into every rebound to break even, and the informed holders who distributed at the top do not return, so a round-trip stock carries a supply overhang and keeps lagging. The model sees short-term momentum but not the shape of the path, so it treats a round-trip like a stock that never moved.",
+     "direction": "Stocks whose short-term peak was modest or still holds; round-trip stocks, which spiked and gave the gain back, should do worse",
+     "factors": [
+       {"name": "ROUNDTRIP_20", "expression": "-((rank(log((ts_max(high, 20) / delay(close, 20)))) * rank(log((ts_max(high, 20) / close)))))", "how": "Product of the size of the run-up to the 20-day peak and the giveback from it."},
+       {"name": "ROUNDTRIP_VOL", "expression": "-(((rank(log((ts_max(high, 20) / close))) * rank((ts_max(dollar_volume, 20) / ts_mean(dollar_volume, 120)))) * rank(log((ts_max(high, 20) / delay(close, 20))))))", "how": "Adds the peak turnover burst, which marks how many buyers are trapped."},
+       {"name": "ROUNDTRIP_40", "expression": "-(((ts_max(high, 40) / delay(close, 40)) > 1.2) * log((ts_max(high, 40) / close)))", "how": "An event flag for a 20% run-up within 40 days times the giveback since the peak."}
+     ]}
+  ]
+}
