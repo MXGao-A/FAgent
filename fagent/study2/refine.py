@@ -97,12 +97,12 @@ def mutate(expr: str, rng: random.Random) -> str | None:
     return dsl.to_string(out)
 
 
-def tune(un, expr: str, min_ic: float, seed: int = 0) -> dict:
+def tune(un, expr: str, min_ic: float, seed: int = 0, score=None) -> dict:
     """Best variant of ``expr`` against the current unexplained return. Returns the chosen expression with every
     variant tried (expression, residual IC by year)."""
     ws, rng = un.ws, random.Random(seed)
 
-    def score(e: str):
+    def default_score(e: str):
         try:
             col = ws.column(e)
             if not np.nanstd(col[un.rows]) > 0:
@@ -113,6 +113,7 @@ def tune(un, expr: str, min_ic: float, seed: int = 0) -> dict:
         ok, mean = verdict(ic, min_ic)
         return (mean if ok else None), ic
 
+    score = score or default_score       # score(expr) -> (signed score or None if the variant fails, details)
     base, base_ic = score(expr)
     if base is None:
         return {"expression": expr, "tried": []}

@@ -18,10 +18,13 @@ from ..workspace import corr_by_day
 from .setup import MINE_YEARS, SEED, before, embargoed
 
 
-def choose_rounds(ws, lib: dict[str, str], days: int) -> int:
-    """Early-stopping point of LightGBM trained on 2016-2018 and validated on 2019 (set once per search)."""
-    train = embargoed(ws, ws.segment["y2016"] | ws.segment["y2017"] | ws.segment["y2018"], days)
-    _, it = lgb_fit_predict(ws, lib, train, ws.segment["y2019"], [], params=dict(seed=SEED))
+def choose_rounds(ws, lib: dict[str, str], days: int, years: tuple[str, ...] = MINE_YEARS) -> int:
+    """Early-stopping point of LightGBM trained on every mining year but the last and validated on the last (set
+    once per search; study 2: 2016-2018 / 2019)."""
+    train = np.zeros(len(ws.day), bool)
+    for y in years[:-1]:
+        train |= ws.segment[y]
+    _, it = lgb_fit_predict(ws, lib, embargoed(ws, train, days), ws.segment[years[-1]], [], params=dict(seed=SEED))
     return max(int(it), 10)
 
 
@@ -32,10 +35,10 @@ def demean_by_day(x: np.ndarray, day: np.ndarray) -> np.ndarray:
 class Unexplained:
     """Cross-fitted predictions of a library and the unexplained return on the mining rows."""
 
-    def __init__(self, ws, lib: dict[str, str], rounds: int, days: int):
-        self.ws = ws
+    def __init__(self, ws, lib: dict[str, str], rounds: int, days: int, years: tuple[str, ...] = MINE_YEARS):
+        self.ws, self.years = ws, years
         pred = np.full(len(ws.day), np.nan)
-        for y in MINE_YEARS:
+        for y in years:
             hold = ws.segment[y]
             train = ws.segment["train"] & ~hold & ~before(ws, ws.splits[y][0], days)
             p, _ = lgb_fit_predict(ws, lib, train, None, [hold], params=dict(num_boost_round=rounds, seed=SEED))
@@ -73,10 +76,10 @@ class Unexplained:
         self.u = self.u - b[self.day] * z
 
 
-def verdict(ic: dict[str, float], min_ic: float) -> tuple[bool, float]:
+def verdict(ic: dict[str, float], min_ic: float, n_years: int = len(MINE_YEARS)) -> tuple[bool, float]:
     """Same sign in every mining year and mean magnitude >= ``min_ic``. Returns (passes, signed mean)."""
     v = np.array(list(ic.values()))
-    if len(v) < len(MINE_YEARS) or not np.all(np.isfinite(v)):
+    if len(v) < n_years or not np.all(np.isfinite(v)):
         return False, float("nan")
     mean = float(v.mean())
     return bool((np.all(v > 0) or np.all(v < 0)) and abs(mean) >= min_ic), mean

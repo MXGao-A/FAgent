@@ -10,6 +10,8 @@
     python -m fagent marginal ...               replay screened candidates with the marginal-value rule
     python -m fagent study2 ...                 study 2: search guided by where the model is wrong
     python -m fagent study2-final ...           study 2: validation and the one test evaluation
+    python -m fagent study3 ...                 study 3: six mining years, cluster redundancy, model-based stop
+    python -m fagent study3-final ...           study 3: the one test evaluation
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ COMMANDS = {
     "portfolio": "fagent.analysis.portfolio", "select-k": "fagent.analysis.select_k",
     "significance": "fagent.analysis.significance", "marginal": "fagent.marginal",
     "study2": "fagent.study2.search", "study2-final": "fagent.study2.final",
+    "study3": "fagent.study3.search", "study3-final": "fagent.study3.final",
 }
 
 

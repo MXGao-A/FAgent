@@ -72,3 +72,13 @@ def test_degenerate_formulas_are_caught():
     assert degenerate(dsl.parse("-ts_mean(log(vwap / vwap), 10)"))
     assert degenerate(dsl.parse("ts_corr(close, close, 10)"))
     assert not degenerate(dsl.parse("-ts_mean(log(close / vwap), 10)"))
+
+
+def test_clusters_catch_a_copy_of_a_group(un):
+    from fagent.study3.clusters import Clusters
+    lib = {"a": "ts_mean(returns, 5)", "b": "ts_mean(returns, 10)", "c": "ts_std(returns, 20)"}
+    cl = Clusters(un, lib, step=1)
+    c, members = cl.max_corr(cl.zsub(un.ws.column("ts_mean(returns, 7)")))
+    assert c > 0.8 and set(members) & {"a", "b"}
+    c2, _ = cl.max_corr(cl.zsub(un.ws.column("volume / ts_mean(volume, 60)")))
+    assert c2 < c
