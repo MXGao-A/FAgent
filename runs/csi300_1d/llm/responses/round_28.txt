@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N261", "note": "Listing age flips sign in raw, age-scaled momentum and age-minus-vol forms (|IC| <= 0.012). Listing maturity carries no stable signal in CSI 300, so prune."},
+    {"node": "N262", "note": "Lagged-index correlation is negative every year but weak (0.011-0.012); the 250-day excess form is strong raw (0.010-0.027) but its residual flips in 2019. Price delay is consistent but redundant or weak."},
+    {"node": "N263", "note": "MAX-type lottery measures are negative but weak (0.007-0.011); the extreme-day net share is positive every year but weak (0.013) and near zero in 2021. Lottery demand is too weak, so prune."},
+    {"node": "N264", "note": "Return-volume-change correlation flips in 2021; rank correlation and the 60-vs-250 shift are negative every year but weak (0.009-0.010). Long-horizon price-volume coupling is too weak, so prune."},
+    {"node": "N265", "note": "Quiet-day excess drift is positive every year and just misses the bar (0.0149); the skipped quiet-day rank form is strong (0.014-0.031) but redundant with XS_RANK_MEAN120. Quiet-day drift is a near-miss ingredient."},
+    {"node": "N266", "note": "Volume-surge vs range and body elasticities flip in every form (|IC| <= 0.007). Volume-volatility elasticity is not a carrier, so prune."},
+    {"node": "N267", "note": "Traded-value standing shift is negative every year but weak (0.012-0.014); the z-scored form passes IC (0.015) but is short-only in 2020. DV standing trajectory is consistent but flags losers."},
+    {"node": "N268", "note": "52-week-high minus vol clustering just misses (0.0146); momentum and trend-Sharpe forms are strong raw (0.019-0.022) but redundant with MOM_250_20. Trend plus non-persistence stays redundant."},
+    {"node": "N269", "note": "Vol-adjusted excess acceleration and low-VoV inflection are negative every year with positive long bp but fully redundant (residual ~0); range-contraction product flips. Acceleration in any scaling is already spanned."},
+    {"node": "N270", "note": "Market attention times 52-week high and trend-signed attention flip; attention plus skip-momentum is strong raw (0.013-0.028) but redundant. Market attention combined with trend level adds nothing; try asymmetric attention."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing pressure: stocks that persistently close above their day's VWAP have buyers (often informed or institutional) pushing late in the session, and this persistent demand continues to lift prices.",
+      "reason": "Late-session order flow in A-shares is dominated by institutions and is a known carrier of information that daily close-to-close features do not isolate.",
+      "factors": [
+        {"name": "CLOSE_VWAP_RANK60", "expression": "ts_mean(rank(((close / vwap) - 1)), 60)", "mechanism": "Averages the cross-sectional standing of close relative to VWAP over a quarter, so top-ranked stocks are those with persistent late-day buying that should continue to outperform."},
+        {"name": "CLOSE_VWAP_VOLADJ120", "expression": "(ts_mean(((close / vwap) - 1), 120) / (ts_std(returns, 120) + 0.005))", "mechanism": "Measures half-year closing pressure in units of the stock's own volatility, so top stocks have demand at the close that is large relative to their noise."},
+        {"name": "CLOSE_VWAP_SHIFT20_120", "expression": "(ts_mean(rank(((close / vwap) - 1)), 15) - ts_mean(rank(((close / vwap) - 1)), 120))", "mechanism": "Captures a recent rise in late-session buying relative to the stock's half-year norm, flagging new accumulation before it shows in prices."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Illiquidity premium (Amihud): stocks whose prices move a lot per unit of traded value are costly to trade and earn a compensating return.",
+      "reason": "Price impact per yuan traded is a liquidity characteristic not represented by Alpha158 volume ratios, which are scale-free within a stock.",
+      "factors": [
+        {"name": "AMIHUD_LOG120", "expression": "(log((ts_mean(abs(returns), 120) + 0.0001)) - log((ts_mean(dollar_volume, 120) + 1)))", "mechanism": "Log ratio of average absolute return to average traded value over half a year; top stocks are the least liquid and should earn the illiquidity premium."},
+        {"name": "AMIHUD_RANK_GAP120", "expression": "ts_mean((rank(abs(returns)) - rank(dollar_volume)), 120)", "mechanism": "Averages the daily gap between move-size standing and traded-value standing, so top stocks consistently move more than their liquidity warrants."},
+        {"name": "AMIHUD_SHIFT20_250", "expression": "(log((ts_mean(abs(returns), 20) + 0.0001)) - log((ts_mean(dollar_volume, 20) + 1))) - (log((ts_mean(abs(returns), 250) + 0.0001)) - log((ts_mean(dollar_volume, 250) + 1)))", "mechanism": "Change in illiquidity from the yearly to the monthly level; stocks whose liquidity has dried up recently carry a rising required return."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang (Grinblatt-Han): the disposition effect makes holders with unrealised gains sell too early, so prices under-react; the gap between price and the volume-weighted cost basis predicts drift.",
+      "reason": "A turnover-weighted reference price differs from equal-weight moving averages in Alpha158 because it weights days by how much stock changed hands.",
+      "factors": [
+        {"name": "CGO120", "expression": "((close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) - 1)", "mechanism": "Distance of price above the 120-day volume-weighted cost basis; top stocks have large unrealised gains whose disposition selling delays price discovery, leaving upward drift."},
+        {"name": "CGO250_VOLADJ", "expression": "(((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1) / (ts_std(returns, 250) + 0.005))", "mechanism": "Yearly overhang in volatility units, so top stocks hold gains that are large relative to their risk and should keep drifting."},
+        {"name": "CGO_BASIS_GAP60_250", "expression": "((ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1)) - 1)", "mechanism": "Compares the recent cost basis with the yearly one; top stocks have holders re-buying at higher prices, i.e. the shareholder base is rolling up its reference point."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Robust relative strength: the median and lower quantiles of daily market-relative returns measure the typical day, ignoring jumps; stocks that win on the typical day are steadily bought.",
+      "reason": "Mean-based momentum in Alpha158 is dominated by a few large days; quantiles capture a different, distribution-shape aspect of relative strength.",
+      "factors": [
+        {"name": "MEDIAN_EXCESS_VOLADJ120", "expression": "(ts_median((returns - mkt_ret), 120) / (ts_std(returns, 120) + 0.005))", "mechanism": "Median daily excess return over half a year, risk-scaled; top stocks beat the market on the typical day, a steady accumulation signal."},
+        {"name": "LOWER_QUARTILE_EXCESS120", "expression": "ts_quantile((returns - mkt_ret), 120, 0.25)", "mechanism": "Lower quartile of daily excess return; top stocks rarely underperform badly on ordinary days, showing persistent support."},
+        {"name": "QUANTILE_ASYM_EXCESS250", "expression": "((ts_quantile((returns - mkt_ret), 250, 0.75) + ts_quantile((returns - mkt_ret), 250, 0.25)) / (ts_std(returns, 250) + 0.005))", "mechanism": "Sum of upper and lower quartiles of yearly excess returns measures where the body of the distribution sits, so top stocks have positively shifted typical days."}
+      ]},
+    {"op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, post-event drift after abnormal volume shocks: the market-relative return on days with a volume spike reveals news whose price impact is incompletely absorbed.",
+      "reason": "Event-conditioned returns use volume spikes as news flags, a different trigger and time scale from fixed calendar lags.",
+      "factors": [
+        {"name": "SPIKE_DAY_EXCESS60", "expression": "ts_sum(((returns - mkt_ret) * (volume > (2 * ts_mean(volume, 60)))), 60)", "mechanism": "Sums excess returns earned on volume-spike days in the last quarter; top stocks had positive news events that should continue to drift."},
+        {"name": "SPIKE_DAY_EXCESS120_VOLADJ", "expression": "(ts_sum(((returns - mkt_ret) * (dollar_volume > (2 * ts_median(dollar_volume, 60)))), 120) / (ts_std(returns, 120) + 0.005))", "mechanism": "Half-year sum of excess returns on traded-value spike days in volatility units, so top stocks had large positive informed events relative to their noise."},
+        {"name": "SPIKE_MINUS_NORMAL_EXCESS120", "expression": "(ts_mean(((returns - mkt_ret) * (volume > (2 * ts_mean(volume, 60)))), 120) - ts_mean(((returns - mkt_ret) * (volume < ts_mean(volume, 60))), 120))", "mechanism": "Contrasts excess returns on spike days with ordinary days; top stocks gain on news days rather than on noise, marking information-driven winners."}
+      ]},
+    {"op": "mutate", "parent": "N193", "second_parent": "",
+      "hypothesis": "Instead of what drives volume, directional money flow: the share of traded value occurring on days a stock beats the market shows whether capital is entering or leaving it.",
+      "reason": "Signed traded-value balance (money flow) is a flow measure that Alpha158's unsigned volume ratios and correlations do not split by direction relative to the market.",
+      "factors": [
+        {"name": "UP_DV_SHARE120", "expression": "(ts_sum((dollar_volume * (returns > mkt_ret)), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Fraction of half-year traded value on outperforming days; top stocks attract net capital on their winning days, a sign of accumulation."},
+        {"name": "UP_DV_SHARE_SHIFT20_120", "expression": "((ts_sum((dollar_volume * (returns > mkt_ret)), 20) / (ts_sum(dollar_volume, 20) + 1)) - (ts_sum((dollar_volume * (returns > mkt_ret)), 120) / (ts_sum(dollar_volume, 120) + 1)))", "mechanism": "Recent rise in up-day money-flow share relative to the half-year level flags new buying interest."},
+        {"name": "IMPACT_ASYM120", "expression": "log(((ts_sum(max((returns - mkt_ret), 0), 120) / (ts_sum((dollar_volume * (returns > mkt_ret)), 120) + 1)) + 1e-12) / ((ts_sum(max((mkt_ret - returns), 0), 120) / (ts_sum((dollar_volume * (returns < mkt_ret)), 120) + 1)) + 1e-12))", "mechanism": "Ratio of price gain per yuan on up days to price loss per yuan on down days; top stocks rise easily and fall only on heavy selling, indicating thin supply."}
+      ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of the trajectory of standing, market-state dependence: stocks whose excess returns rise after the market has been trending up are pro-cyclical with market momentum, and their sensitivity is priced.",
+      "reason": "Conditioning on the lagged market trend uses market fields and a regime dimension absent from Alpha158's own-price features.",
+      "factors": [
+        {"name": "EXCESS_MKTTREND_CORR120", "expression": "ts_corr((returns - mkt_ret), delay(ts_sum(mkt_ret, 20), 1), 120)", "mechanism": "Correlation of daily excess return with the market's prior-month return; top stocks outperform when market momentum is up, capturing a trend-following clientele."},
+        {"name": "EXCESS_MKTTREND_CORR250", "expression": "ts_corr((returns - mkt_ret), delay(ts_sum(index_ret, 20), 1), 250)", "mechanism": "Yearly version using the benchmark index trend, measuring a stable pro-momentum exposure that should be rewarded."},
+        {"name": "TREND_SIGNED_EXCESS120", "expression": "ts_mean(((returns - mkt_ret) * sign(delay(ts_sum(index_ret, 20), 1))), 120)", "mechanism": "Average excess return signed by the prior index trend, so top stocks earn excess in the direction of the market's trend."}
+      ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N33",
+      "hypothesis": "Calendar-recurring strength is more reliable for stocks whose own trading activity and volatility do not persist, because their flows are driven by scheduled events rather than self-reinforcing trading.",
+      "reason": "Combining the seasonal standing ingredient with low persistence filters out stocks whose one-year-ago returns were noise from clustered trading.",
+      "factors": [
+        {"name": "SEASON_EXCESS_MINUS_VOLPERSIST", "expression": "(rank(delay(ts_sum((returns - mkt_ret), 20), 228)) - rank(ts_corr(volume, delay(volume, 1), 120)))", "mechanism": "Top stocks did well in the coming window a year ago and have low volume persistence, so their recurring event flows dominate."},
+        {"name": "SEASON_RANK15_X_NONCLUSTER", "expression": "(delay(ts_mean(rank(returns), 15), 228) * (1 - ts_corr(abs(returns), delay(abs(returns), 1), 120)))", "mechanism": "Seasonal standing weighted by the absence of volatility clustering, so seasonality is trusted most where returns are event-driven."},
+        {"name": "SEASON_RANK_PLUS_DV_NONPERSIST", "expression": "(rank(delay(ts_mean(rank(returns), 15), 228)) + rank(-ts_corr(dollar_volume, delay(dollar_volume, 1), 120)))", "mechanism": "Adds seasonal standing to low traded-value persistence, ranking first stocks with both recurring strength and non-sticky trading."}
+      ]},
+    {"op": "crossover", "parent": "N193", "second_parent": "N5",
+      "hypothesis": "Market attention is informative when it is directional: stocks whose volume rises on index up days rather than down days attract trend-following buyers, and this works best for smooth long-horizon trends.",
+      "reason": "Splitting market attention by index direction separates bullish participation from panic trading, a distinction neither symmetric attention nor trend level captures.",
+      "factors": [
+        {"name": "ATTN_UPDOWN_ASYM120", "expression": "(ts_corr((volume / ts_mean(volume, 60)), max(index_ret, 0), 120) - ts_corr((volume / ts_mean(volume, 60)), max(-index_ret, 0), 120))", "mechanism": "Volume response to index up moves minus response to down moves; top stocks draw buyers in rallies rather than sellers in selloffs."},
+        {"name": "ATTN_ASYM_PLUS_TREND_R2", "expression": "(rank((ts_corr((volume / ts_mean(volume, 60)), max(index_ret, 0), 120) - ts_corr((volume / ts_mean(volume, 60)), max(-index_ret, 0), 120))) + rank((ts_rsquare(log(close), 250) * sign(ts_slope(log(close), 250)))))", "mechanism": "Ranks first stocks with bullish market attention and a smooth rising yearly trend, both signs of persistent demand."},
+        {"name": "TREND_R2_MINUS_ATTN", "expression": "(rank(ts_rsquare(log(close), 120)) - rank(ts_corr((volume / ts_mean(volume, 60)), abs(index_ret), 120)))", "mechanism": "Top stocks have smooth half-year price paths and little market-driven volume, i.e. orderly trends driven by own fundamentals."}
+      ]},
+    {"op": "crossover", "parent": "N33", "second_parent": "N9",
+      "hypothesis": "Persistence matters relative to the volatility regime: volatility clustering during a vol expansion signals a lasting uncertainty shock, while non-persistent activity in a calm regime signals orderly trading.",
+      "reason": "Interacting persistence with the short-versus-long volatility ratio separates transient spikes from regime shifts, which neither ingredient does alone.",
+      "factors": [
+        {"name": "VOLCLUSTER_X_VOLTERM", "expression": "(ts_corr(abs(returns), delay(abs(returns), 1), 120) * (ts_std(returns, 20) / (ts_std(returns, 120) + 0.001)))", "mechanism": "High values mark persistent volatility in an expanding regime; after flipping to its predictive sign, top stocks are those in calm, non-clustered states that outperform."},
+        {"name": "RANGE_WEEKLY_PERSIST120", "expression": "ts_corr(((high / low) - 1), delay(((high / low) - 1), 5), 120)", "mechanism": "Correlation of the daily range with its value a week earlier measures how long uncertainty episodes last; low persistence marks stocks whose risk resolves quickly."},
+        {"name": "VOL_WEEKLY_PERSIST_MINUS_VOLTERM", "expression": "(rank(ts_corr(volume, delay(volume, 5), 120)) - rank((ts_std(returns, 20) / (ts_std(returns, 250) + 0.001))))", "mechanism": "Top stocks have stable weekly participation and a contracting volatility regime, a combination of steady interest without new uncertainty."}
+      ]}
+  ]
+}
