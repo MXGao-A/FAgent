@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N161", "note": "120-day trend R2 and extreme ordering flip sign across years and the slope of the monthly rank mean is redundant; trend-quality and extreme-timing measures carry no stable signal."},
+    {"node": "N162", "note": "Lagged index, market and breadth correlations are weak (|IC| <= 0.018) or flip; one-day delayed market response is not priced in CSI 1000."},
+    {"node": "N163", "note": "Stress-day and rally-day relative strength flips in 2021 despite a 0.039 IC in 2020; breadth-conditioned relative strength is regime-dependent."},
+    {"node": "N164", "note": "True gap-up hold has stable IC (~-0.03) and a long side but zero residual, net gap count is weak and gap-down absorption was a ROC0 copy; true gaps are absorbed by existing features."},
+    {"node": "N165", "note": "Signed path efficiency is redundant with a -19 bp 2020 long side, absolute efficiency is null and excess-return efficiency flips; path efficiency is just momentum."},
+    {"node": "N166", "note": "DV rank slope has stable IC but is short-only, DV rank trend quality and quiet accumulation are redundant; attention-rank trends add no long-side information."},
+    {"node": "N167", "note": "Annual signed volume flow is weak and annual price-volume correlations flip; the annual direction-volume relation carries no signal."},
+    {"node": "N168", "note": "Quiet-day rank mean was accepted (residual 0.006-0.009 in 2020-2021); spike-day lower rank quantile is redundant and the spike-quiet gap is short-only. Quiet-day rank conditioning is the working form."},
+    {"node": "N169", "note": "Monthly rank instability was accepted (residual 0.004-0.007); rank IQR is short-only and index-correlation instability is redundant. Stability of rank-based measures works, correlation stability does not."},
+    {"node": "N170", "note": "Quiet-day index correlation was accepted (residual 0.0025-0.010); spike-day beta flips and calm-market attention flips. Quiet-day co-movement is the usable split."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The stability of a stock's cross-sectional liquidity rank measures how dependable its investor base is: stocks whose attention rank jumps around are driven by episodic speculative flows and underperform, while stocks with a steady liquidity position outperform.",
+      "reason": "Alpha158 measures volume relative to the stock's own short history (5-60 days); the variability of the cross-sectional dollar-volume rank over half a year is a different, market-relative liquidity-regime concept, analogous to the working RANK_RET_STD60_NEG for returns.",
+      "factors": [
+        {"name": "DV_RANK_STD120_NEG", "expression": "-(ts_std(rank(dollar_volume), 120))", "mechanism": "Negative half-year dispersion of the daily dollar-volume rank ranks steady-liquidity stocks on top, which should outperform episodic speculative names."},
+        {"name": "DV_RANK_FLOOR_GAP120", "expression": "(ts_quantile(rank(dollar_volume), 120, 0.1) - ts_mean(rank(dollar_volume), 120))", "mechanism": "A liquidity floor close to the average attention rank means trading never dries up relative to peers, so top-ranked stocks have a persistent investor base and lower liquidity-crash risk."},
+        {"name": "DV_RANK_RANGE60_NEG", "expression": "-((ts_max(rank(dollar_volume), 60) - ts_min(rank(dollar_volume), 60)))", "mechanism": "A narrow quarterly range of the attention rank flags stocks without attention bursts, which avoid the post-hype underperformance of names that briefly become crowded."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where within the daily range the volume trades and how often prices are rejected from the highs, averaged over months, reveals persistent informed buying or distribution that single-day candle features miss.",
+      "reason": "Alpha158 candle features (KUP, KLOW, KSFT) are single-day; long-window averages of VWAP location inside the range and of shadow shares capture persistent intraday supply/demand imbalance at a different time scale.",
+      "factors": [
+        {"name": "VWAP_MID_POS60", "expression": "ts_mean(((vwap - ((high + low) / 2)) / ((high - low) + (0.001 * close))), 60)", "mechanism": "A VWAP persistently below the range midpoint means volume trades low in the range (accumulation at cheap prices), so the predictive-sign top group holds stocks with sustained hidden demand."},
+        {"name": "UPPER_SHADOW_SHARE120", "expression": "ts_mean(((high - max(open, close)) / ((high - low) + (0.001 * close))), 120)", "mechanism": "A high half-year share of the range spent as upper shadow marks repeated selling into strength; flipping to the predictive sign puts stocks without overhead supply on top."},
+        {"name": "LOWER_SHADOW_RANK60", "expression": "ts_mean(rank(((min(open, close) - low) / close)), 60)", "mechanism": "Stocks whose intraday dips are bought back more than peers' over a quarter have dependable support buyers and should lead in the next week."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The cross-sectional alignment between a stock's attention rank and its return rank shows whether volume follows good news (informed) or bad news (distribution); attention that leads relative returns indicates information diffusion.",
+      "reason": "Alpha158 correlates price with own log-volume in time series; rank-on-rank correlation removes market-wide volume and return swings and isolates stock-specific attention-return alignment.",
+      "factors": [
+        {"name": "RANK_RET_DV_CORR120", "expression": "ts_corr(rank(returns), rank(dollar_volume), 120)", "mechanism": "A high correlation between daily return rank and attention rank means the stock trades heavily when it outperforms; flipping to the predictive sign puts stocks whose attention comes with information (not speculation) on top."},
+        {"name": "LEAD_ATTENTION_RANK_CORR120", "expression": "ts_corr(rank(returns), delay(rank(dollar_volume), 1), 120)", "mechanism": "Correlation of today's relative return with yesterday's attention rank measures whether attention precedes outperformance, identifying slow information diffusion that continues into the holding window."},
+        {"name": "EXRET_UPDAY_DV_SHARE60", "expression": "(ts_sum(where((returns > mkt_ret), dollar_volume, 0), 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "The share of quarterly traded value occurring on market-beating days measures net buying pressure relative to the market, ranking stocks with dominant buyer-initiated attention by predictive sign."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Investors anchor on the annual high and low: stocks near their 52-week high are under-reacted to good news (anchoring), while stocks barely off their annual low remain under selling pressure, a time scale beyond Alpha158's 60-day price position.",
+      "reason": "The 52-week-high effect is documented separately from momentum; Alpha158 price position stops at 60 days, so annual-range anchoring is outside its span.",
+      "factors": [
+        {"name": "PRICE_POS250", "expression": "((close - ts_min(low, 250)) / ((ts_max(high, 250) - ts_min(low, 250)) + (0.001 * close)))", "mechanism": "Position within the annual range ranks stocks by distance from their annual anchor; the predictive-sign top quintile selects either anchored-near-high winners or deep-range reverters, whichever is stable."},
+        {"name": "ANNUAL_HIGH_GAP250", "expression": "((close / ts_max(high, 250)) - 1)", "mechanism": "Stocks closest to their 52-week high have news that investors under-react to because of anchoring, so they should keep outperforming."},
+        {"name": "VOLSCALED_LOW_DIST250", "expression": "(((close / ts_min(low, 250)) - 1) / ((ts_std(returns, 250) * 15.8) + 0.01))", "mechanism": "Distance from the annual low in units of annual volatility separates genuine recoveries from noise, ranking stocks with meaningful recoveries by predictive sign."}
+      ]},
+    {"op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of exposure to the equal-weighted market, exposure to the large-versus-small style spread (benchmark index minus equal-weighted pool) is priced: stocks that behave like large caps inside CSI 1000 attract institutional demand.",
+      "reason": "index_ret minus mkt_ret is a size-style return series orthogonal to the market factor; loading on it is a style exposure not represented by beta, idiosyncratic volatility or Alpha158.",
+      "factors": [
+        {"name": "STYLE_SPREAD_CORR120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "mechanism": "Correlation of the stock's excess return with the index-minus-pool spread measures large-cap-like behaviour; top-ranked stocks by predictive sign benefit from institutional style flows."},
+        {"name": "STYLE_SPREAD_BETA120", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 120) / (ts_std((index_ret - mkt_ret), 120) * ts_std((index_ret - mkt_ret), 120) + 1e-08))", "mechanism": "The slope on the style spread measures the size of the large-cap tilt, so stocks with the predictive-sign extreme loading capture persistent style premia."},
+        {"name": "RANK_BREADTH_CORR120", "expression": "ts_corr(rank(returns), mkt_breadth, 120)", "mechanism": "Whether a stock's relative rank rises on broad up days measures cyclical versus defensive behaviour independent of return magnitudes; the predictive-sign top group holds stocks with favourable breadth exposure."}
+      ]},
+    {"op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, intraday range events mark information shocks: abnormal range expansions carry post-event drift in their excess return, and range compressions (volatility squeezes) precede quiet outperformance.",
+      "reason": "Range shocks are price-uncertainty events that can happen without volume spikes; counts and conditional drifts over 60-120 days are outside Alpha158's level-based range features.",
+      "factors": [
+        {"name": "RANGE_SPIKE_EXRET120", "expression": "ts_sum(where((((high - low) / open) > (2 * ts_mean(((high - low) / open), 60))), (returns - mkt_ret), 0), 120)", "mechanism": "Summed excess returns on range-shock days capture how uncertainty events resolved; the predictive sign selects stocks whose shocks were overreactions or underreactions that continue to correct."},
+        {"name": "RANGE_SQUEEZE_COUNT60", "expression": "ts_sum((((high - low) / open) < (0.6 * ts_mean(((high - low) / open), 60))), 60)", "mechanism": "A high count of compressed-range days marks a volatility squeeze with low disagreement, which should favour calm stocks with less lottery overpricing."},
+        {"name": "RANGE_SHOCK_AGE120", "expression": "ts_argmax(((high - low) / open), 120)", "mechanism": "Days since the largest range shock measure how far the stock has moved past its last uncertainty event, ranking stocks by stage of post-shock drift."}
+      ]},
+    {"op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of long-run price reversal, long-run volatility regimes are priced: stocks whose current risk has risen far above their annual norm are in a speculative episode and underperform, while those calming relative to their own year outperform.",
+      "reason": "Alpha158 volatility features stop at 60 days and are levels; ratios against a 250-day baseline measure regime shifts on a different time scale.",
+      "factors": [
+        {"name": "VOL_REGIME20_250_NEG", "expression": "-((ts_std(returns, 20) / (ts_std(returns, 250) + 1e-06)))", "mechanism": "A low ratio of monthly to annual volatility flags stocks calming relative to their own norm, which should outperform stocks in a speculative volatility episode."},
+        {"name": "VOL_TREND120_NEG", "expression": "-((ts_slope(ts_std(returns, 20), 120) / (ts_mean(ts_std(returns, 20), 120) + 1e-06)))", "mechanism": "A falling half-year trend in monthly volatility indicates stabilising risk, so top-ranked stocks are leaving uncertainty behind."},
+        {"name": "RANK_ABSRET_SHIFT20_250_NEG", "expression": "-((ts_mean(rank(abs(returns)), 20) - ts_mean(rank(abs(returns)), 250)))", "mechanism": "The shift in the stock's cross-sectional move-size rank against its annual level measures market-relative volatility regime change, putting relatively calming stocks on top."}
+      ]},
+    {"op": "crossover", "parent": "N169", "second_parent": "N35",
+      "hypothesis": "Stable cross-sectional rank behaviour combined with stable, symmetric market exposure of that rank identifies dependable stocks: rank-based measures of co-movement are more robust than return correlations.",
+      "reason": "N169 showed rank-based stability works while correlation stability is redundant; replacing returns by ranks inside the exposure-stability measure combines both working ingredients.",
+      "factors": [
+        {"name": "RANK_MKT_CORR_INSTAB120_NEG", "expression": "-(ts_std(ts_corr(rank(returns), mkt_ret, 20), 120))", "mechanism": "Low variability of the monthly correlation between the stock's relative rank and the market return means stable market-relative behaviour, which should be rewarded with steady outperformance."},
+        {"name": "RANK_UPDOWN_ASYM120", "expression": "(ts_mean(where((mkt_ret > 0), rank(returns), 0.5), 120) - ts_mean(where((mkt_ret < 0), rank(returns), 0.5), 120))", "mechanism": "The gap between the stock's average rank on up and down market days measures rank beta; the predictive-sign top group holds stocks with the rewarded up/down asymmetry."},
+        {"name": "RANK_STAB_X_DOWN_RANK120", "expression": "(rank(-(ts_std(rank(returns), 60))) * rank(ts_mean(where((mkt_ret < 0), rank(returns), 0.5), 120)))", "mechanism": "Stocks with stable daily ranks that also hold up relative to peers on down-market days combine low noise with defensive demand, both of which predict winners."}
+      ]},
+    {"op": "crossover", "parent": "N17", "second_parent": "N107",
+      "hypothesis": "The annual return-distribution tails mean different things depending on volume: big quiet up-moves are informed and persist, big up-moves on spikes are lottery overpricing, and large down-moves on spikes are capitulations.",
+      "reason": "ANNUAL_UPPER_TAIL250_NEG is in the library unconditioned; splitting the tail by volume state adds the attention dimension that the existing tail and spike factors do not combine.",
+      "factors": [
+        {"name": "QUIET_UPPER_TAIL250", "expression": "ts_quantile(where((volume < (0.7 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 250, 0.97)", "mechanism": "Large excess gains made on low volume are informed rather than speculative, so the predictive-sign top group holds stocks with quietly earned upside."},
+        {"name": "SPIKE_LOWER_TAIL250", "expression": "ts_quantile(where((volume > (1.5 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 250, 0.03)", "mechanism": "The size of the worst high-volume losses over a year measures capitulation intensity; flipped to the predictive sign it selects stocks whose sellers have been flushed out."},
+        {"name": "EXTREME_RANK_ATTENTION_CORR250", "expression": "ts_corr(abs((rank(returns) - 0.5)), rank((volume / ts_mean(volume, 20))), 250)", "mechanism": "How tightly abnormal attention coincides with extreme relative returns measures whether tail moves are attention-driven; stocks whose extremes come without crowding should rank on top by predictive sign."}
+      ]},
+    {"op": "crossover", "parent": "N80", "second_parent": "N107",
+      "hypothesis": "Long-run drift earned quietly and the shape of the lagged annual rank distribution together separate persistent winners: the median and asymmetry of lagged ranks are robust to single lottery days, and quietly earned upside persists.",
+      "reason": "LAGGED_RANK_MEAN120 works; replacing the mean with the median or skew of lagged ranks and measuring the quiet share of upside combines lagged rank momentum with distribution shape.",
+      "factors": [
+        {"name": "LAGGED_RANK_MEDIAN230", "expression": "delay(ts_median(rank(returns), 230), 20)", "mechanism": "The median daily rank over the past year excluding the last month measures typical relative performance immune to lottery days, so high-median stocks continue to win."},
+        {"name": "LAGGED_RANK_SKEW120", "expression": "delay(ts_skew(rank(returns), 120), 20)", "mechanism": "Skew of the lagged rank distribution distinguishes outperformance from few extreme days versus many steady days; the predictive-sign top group holds steady winners."},
+        {"name": "QUIET_UPSIDE_SHARE250", "expression": "(ts_sum(where((volume < (0.8 * ts_mean(volume, 60))), max((returns - mkt_ret), 0), 0), 250) / (ts_sum(max((returns - mkt_ret), 0), 250) + 1e-06))", "mechanism": "The share of annual excess upside earned on quiet days measures how much of a stock's gains came without attention; quietly earned gains reflect information and persist."}
+      ]}
+  ]
+}
