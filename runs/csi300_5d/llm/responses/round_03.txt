@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N11", "note": "All three serial-correlation measures (return autocorrelation, variance ratio, gap-session correlation) flip sign and stay below |IC| 0.025. Return-path autocorrelation carries no stable cross-sectional premium in CSI 300, so drop this branch."},
+    {"node": "N12", "note": "Volume-spike counts and peak recency are strongly negative on their own (|IC| 0.02-0.05) but sit inside the Alpha158 volume span (residual about 0). Only the market-adjusted spike-day return was accepted. Spikes add information only when tied to what happened on the spike day."},
+    {"node": "N13", "note": "The failed limit-up count is negative in every year and was accepted with a small but stable residual. Plain large-gap counts and crash-recovery counts flip in 2021. The useful part is the failed or locked limit event itself, not gap size."},
+    {"node": "N14", "note": "Range versus close-to-close volatility and body share flip. VWAP-deviation volatility is consistently negative but short-only (it penalises losers and does not pick winners). Intraday-shape dispersion is a risk/short signal, not a long one."},
+    {"node": "N15", "note": "Gap-event drift and gap-session returns flip. Event idiosyncratic return over 20-120 days is negative but weak (0.014). Overnight gaps among large caps are not reliable news events, so continuation after news is not visible here."},
+    {"node": "N16", "note": "The correlation of volume with |mkt_ret| was accepted, with a residual that grows into 2021. Volume-breadth correlation is strong but redundant, and the idiosyncratic shock sign is short-only. Market-synchronised activity is a real dimension, and attention measured relative to the market is worth more exploration."},
+    {"node": "N17", "note": "Volume autocorrelation is strongly negative in 2019-2020 but redundant and near zero in 2021. Volume skew flips, and the volume trend t-stat is weak. The time-series shape of volume is largely spanned by Alpha158 volume ratios."},
+    {"node": "N18", "note": "QUIET_HIGH52 (52-week-high proximity minus the dollar-volume trend) was accepted with positive residual in all years. The quiet 12-1 momentum product and the momentum-per-impact variant flip. Price-level anchoring with a crowding penalty is more stable than return momentum."},
+    {"node": "N19", "note": "The correlation of intraday return with the index is positive in every year but short-only. Overnight return on down-market days is negative but weak, and intraday relative return on weak-breadth days flips in 2020. Clientele splits by market state give weak long-side signals."},
+    {"node": "N20", "note": "Accumulation on weak-market days over 120 days has good long bp in all years but is redundant, and its residual flips in 2021. The plain high-volume idiosyncratic sum flips. Longer market-adjusted volume conditioning works on its own but needs a component outside the Alpha158 span."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock behaves relative to the pool on large market-down days versus large market-up days, normalised by the number of such days, reveals defensive demand that the standard unconditional momentum features do not separate.",
+      "reason": "Stocks that hold up on index stress days have patient institutional holders and lower forced-selling risk, and this asymmetric conditional behaviour is measured only on rare days, so 5-60 day Alpha158 averages dilute it.",
+      "factors": [
+        {"name": "CRASH_DAY_REL120", "expression": "ts_sum(where(index_ret < -0.015, returns - mkt_ret, 0), 120) / (ts_sum(index_ret < -0.015, 120) + 1)", "mechanism": "Averages the stock's excess return over the pool on index drops of more than 1.5% in the last 120 days. Top-ranked stocks resisted sell-offs, which signals sticky demand that should continue to support the price."},
+        {"name": "RALLY_DAY_REL120", "expression": "ts_sum(where(index_ret > 0.015, returns - mkt_ret, 0), 120) / (ts_sum(index_ret > 0.015, 120) + 1)", "mechanism": "Averages the stock's excess return on strong index-up days. Stocks that lagged in rallies (low values) are not chased by momentum flows, so if the sign turns out negative the top-ranked laggards should catch up."},
+        {"name": "STRESS_ASYM120", "expression": "ts_mean(where(index_ret < -0.01, returns - mkt_ret, 0), 120) - ts_mean(where(index_ret > 0.01, returns - mkt_ret, 0), 120)", "mechanism": "Takes the stock's relative performance on down-market days minus its relative performance on up-market days. A high value marks defensive, low-beta-like resilience that is not momentum, and such names should outperform in a long-only top bucket."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the opening auction prices the stock relative to the day's volume-weighted price, and whether the session runs up or down from the open, captures overnight retail demand that is corrected during the session.",
+      "reason": "In China A-shares, retail investors place orders that hit the call auction. A persistently rich open versus VWAP signals overpricing by retail, while a cheap open signals that informed buyers accumulate during the day.",
+      "factors": [
+        {"name": "OPEN_VWAP_DEV20", "expression": "ts_mean(open / vwap - 1, 20)", "mechanism": "Measures how far the open sits above the day's VWAP over 20 days. Stocks that open cheaply relative to where volume trades (low values) are bought during the session and should outperform once the predictive sign is applied."},
+        {"name": "OPEN_EXCURSION_BAL60", "expression": "ts_mean((high - open) / (high - low + 1e-12) - (open - low) / (high - low + 1e-12), 60)", "mechanism": "Compares the upward excursion from the open with the downward one, as a share of the range, over 60 days. Persistent buying after the open reveals intraday accumulation, so top-ranked stocks should continue to rise."},
+        {"name": "OPEN_VWAP_DOWNMKT60", "expression": "ts_mean(where(mkt_ret < 0, open / vwap - 1, 0), 60)", "mechanism": "Measures open richness versus VWAP only on down-market days, when retail optimism is least justified. Stocks whose opens stay cheap on such days have little retail froth and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Asymmetry between the upper and lower tails of a stock's 120-day idiosyncratic return distribution, measured with robust quantiles rather than moments, prices crash risk versus upside optionality over a time scale beyond Alpha158.",
+      "reason": "Investors overpay for positive tails and demand compensation for left tails. Quantile-based measures are robust to single outliers that made skew and max-return unstable before.",
+      "factors": [
+        {"name": "TAIL_ASYM120", "expression": "ts_quantile(returns, 120, 0.95) + ts_quantile(returns, 120, 0.05)", "mechanism": "Adds the 95th and 5th return percentiles, so a positive value means a fatter right tail than left tail. Stocks with a fatter left tail (low values) earn a crash-risk premium, which the predictive sign assigns to the top bucket."},
+        {"name": "IDIO_TAIL_ASYM120", "expression": "ts_quantile(returns - mkt_ret, 120, 0.9) + ts_quantile(returns - mkt_ret, 120, 0.1)", "mechanism": "Applies the same tail asymmetry to market-adjusted returns at the 10% and 90% quantiles, isolating stock-specific lottery features. Names with no idiosyncratic upside lottery appeal are not overpriced and should outperform."},
+        {"name": "IDIO_MEDIAN_MEAN_GAP120", "expression": "ts_median(returns - mkt_ret, 120) - ts_mean(returns - mkt_ret, 120)", "mechanism": "Takes the typical-day excess return minus the average excess return. A high value means steady small gains with a few large losses rather than gains carried by rare jumps, and that steadiness should persist."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The dynamics of volatility (its own variability, persistence and trend over 60-120 days) rather than its level separate stable firms from firms in information transition.",
+      "reason": "Volatility level is regime-dependent and spanned by Alpha158, but unstable or rising volatility marks unresolved uncertainty that investors avoid, which should create a premium for stable-volatility names.",
+      "factors": [
+        {"name": "RANGE_VOLVOL60", "expression": "ts_std(log(high / low), 60) / (ts_mean(log(high / low), 60) + 1e-12)", "mechanism": "Takes the coefficient of variation of the daily range over 60 days. Stocks with a steady range (low values) have resolved uncertainty and should outperform those with erratic volatility bursts."},
+        {"name": "RANGE_TREND120", "expression": "ts_slope(log(high / low), 120) / (ts_mean(log(high / low), 120) + 1e-12)", "mechanism": "Measures the normalised trend of the daily range over 120 days. Calming stocks (negative slope) are emerging from an information episode and attract re-entry flows, so they should rank top under the predictive sign."},
+        {"name": "RANGE_PERSIST120", "expression": "ts_corr(log(high / low), delay(log(high / low), 1), 120)", "mechanism": "Measures the day-to-day autocorrelation of the range, which captures volatility clustering. Stocks with low clustering have no lingering shock regime, so they carry less risk of continuation shocks and should do better as long picks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N16", "second_parent": "",
+      "hypothesis": "Instead of the time-series synchronisation of volume with the market, a stock's cross-sectional share of the pool's trading attention (rank of dollar volume) and how it shifts reveal investor rotation into or out of the name.",
+      "reason": "The rank of dollar volume within the index removes market-wide volume swings that Alpha158 volume ratios embed. Rising attention share without price confirmation, or unstable attention, marks speculative rotation that reverses.",
+      "factors": [
+        {"name": "ATTN_SHARE_CHG", "expression": "ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 120)", "mechanism": "Measures the change in the stock's cross-sectional rank of traded value, recent versus half-year. Names losing attention share (low values) have exhausted rotation selling and should outperform once the sign is applied."},
+        {"name": "ATTN_RANK_STD60", "expression": "ts_std(rank(dollar_volume), 60)", "mechanism": "Measures the volatility of the stock's attention rank. Steady-attention names held by stable clienteles should beat names that pop in and out of the market's focus."},
+        {"name": "ATTN_RET_RANK_CORR120", "expression": "ts_corr(rank(dollar_volume), rank(returns), 120)", "mechanism": "Measures how closely the stock's daily attention rank tracks its daily return rank. A low value means heavy trading on down days and quiet up days, which indicates accumulation by informed buyers, so those stocks should outperform under the predictive sign."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N18", "second_parent": "",
+      "hypothesis": "Instead of long-horizon trend strength, recurring annual flows (earnings season, dividend and index-rebalance calendars) make a stock's relative performance and trading in the same calendar window one year ago predictive of the coming week.",
+      "reason": "Return seasonality (Heston-Sadka) arises from predictable recurring order flow. It uses a lag of about 240 days that no Alpha158 feature or library factor touches.",
+      "factors": [
+        {"name": "SEASONAL_REL_RET20", "expression": "delay(ts_sum(returns - mkt_ret, 20), 230)", "mechanism": "Takes the stock's excess return over the 20-day window that ended about 230 trading days ago, which brackets the coming week a year earlier. Stocks that outperformed then face the same recurring demand again and should rank top."},
+        {"name": "SEASONAL_REL_RET10", "expression": "delay(ts_sum(returns - mkt_ret, 10), 240)", "mechanism": "Applies a narrower 10-day excess-return window aligned with the 5-day holding period one year earlier, sharpening the seasonal flow signal for the top-ranked names."},
+        {"name": "SEASONAL_VOL_Y1", "expression": "delay(ts_mean(log(volume + 1), 10), 240) - ts_mean(log(volume + 1), 250)", "mechanism": "Measures whether this calendar window brought abnormal trading a year ago relative to the yearly norm. Recurring event windows with heavy activity (announcements, dividends) carry an announcement premium for the top-ranked stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N13", "second_parent": "",
+      "hypothesis": "Instead of limit and gap events, where the stock closes inside its daily range on heavy-volume days, and how often it closes at the extremes, reveals end-of-session order imbalance from informed traders.",
+      "reason": "Institutional orders in A-shares concentrate near the close. Closing at the high on heavy volume signals informed demand that carries into following days, while closing at the low signals distribution.",
+      "factors": [
+        {"name": "HEAVY_CLOSE_LOC60", "expression": "ts_mean(where(volume > 1.5 * ts_mean(volume, 60), (close - low) / (high - low + 1e-12), 0.5), 60)", "mechanism": "Averages the close location within the range only on days with volume above 1.5 times its 60-day mean, with 0.5 elsewhere. Stocks that close strong when heavy money trades should outperform."},
+        {"name": "CLOSE_EXTREME_BAL60", "expression": "ts_sum(close > high * 0.997, 60) - ts_sum(close < low * 1.003, 60)", "mechanism": "Counts closes at the day's high minus closes at the day's low over 60 days. A high balance means repeated late-session buying pressure, which should continue."},
+        {"name": "CLOSE_AT_LOW_CNT60", "expression": "ts_sum(close < low * 1.003, 60)", "mechanism": "Counts days that closed at the low, which signals persistent late selling or distribution. Under the predictive sign, stocks without such days rank top and avoid the ongoing supply overhang."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N13", "second_parent": "N12",
+      "hypothesis": "Price-limit and breakout events are informative mainly through the volume that accompanies them: breakouts that fail on a volume spike mark distribution, while limit-ups locked on light volume mark one-sided demand.",
+      "reason": "The working ingredient of N13 (failed limit attempts) and of N12 (volume relative to a long norm) combine into an event whose meaning depends on flow, and Alpha158 cannot express that interaction.",
+      "factors": [
+        {"name": "SPIKE_FAILED_BREAK60", "expression": "ts_sum((high / delay(close, 1) - 1 > 0.06) * (close / high < 0.97) * (volume > 2 * ts_mean(volume, 60)), 60)", "mechanism": "Counts days that ran up more than 6%, gave back more than 3% from the high and traded twice the normal volume, which is classic distribution into strength. Stocks without such failures rank top under the negative sign."},
+        {"name": "QUIET_LIMITUP120", "expression": "ts_sum(limit_up * (volume < ts_mean(volume, 60)), 120)", "mechanism": "Counts limit-up closes on below-average volume, which means the board was locked with few sellers willing to trade. That one-sided demand should continue as drift for the top-ranked stocks."},
+        {"name": "LIMITUP_SPIKE_SHARE120", "expression": "ts_sum(limit_up, 120) / (ts_sum(volume > 2 * ts_mean(volume, 60), 120) + 1)", "mechanism": "Measures the share of volume-spike days that ended at a limit-up. A high share means the heavy trading was buying that the limit capped rather than distribution, so those stocks should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N18", "second_parent": "N5",
+      "hypothesis": "Long-horizon price strength (52-week-high proximity, yearly price rank, intermediate idiosyncratic momentum) persists when it is achieved calmly, with no rise in volatility and no lottery spikes, rather than when it is crowded.",
+      "reason": "N18 showed that a crowding penalty stabilises long-horizon signals. Volatility and extreme-return penalties are a different crowding proxy from the dollar-volume trend already in the library.",
+      "factors": [
+        {"name": "CALM_HIGH52", "expression": "rank(close / ts_max(high, 250)) - rank(ts_std(returns, 20) / (ts_std(returns, 240) + 1e-12))", "mechanism": "Takes proximity to the 52-week high minus the short-to-long volatility ratio. Stocks near their highs with calm volatility have anchored investors who underreact, so they should continue upward."},
+        {"name": "STEADY_YEAR_RANK", "expression": "rank(ts_rank(close, 250)) - rank(ts_max(returns, 60))", "mechanism": "Takes the yearly price rank minus the largest daily return of the last 60 days. Top stocks reached high price levels without lottery jumps, which marks fundamental drift rather than speculative attention."},
+        {"name": "QUIET_IDIO_MOM", "expression": "rank(delay(ts_sum(returns - mkt_ret, 230), 20)) - rank(ts_std(returns - mkt_ret, 60))", "mechanism": "Takes the 12-1 market-adjusted momentum rank minus the idiosyncratic volatility rank. Winners with low idiosyncratic risk are under-arbitraged, so their trend should continue."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N18", "second_parent": "N12",
+      "hypothesis": "Long-horizon strength built without discrete volume shocks (quiet-day drift, few spikes, no recent attention peak) reflects gradual underreaction, while strength from spike days is already priced.",
+      "reason": "N12 showed that spike-related measures are strongly negative, and N18 showed that quiet long-horizon strength is positive. Separating the two at a 120-250 day scale targets information the 5-60 day Alpha158 features lack.",
+      "factors": [
+        {"name": "HIGH52_NO_SPIKE", "expression": "rank(close / ts_max(high, 250)) - rank(ts_sum(volume > 2 * ts_mean(volume, 120), 120))", "mechanism": "Takes 52-week-high proximity minus the count of volume spikes over 120 days. Stocks near their highs that got there without attention events should drift higher."},
+        {"name": "QUIET_DAY_DRIFT180", "expression": "ts_sum(where(volume < ts_mean(volume, 60), returns - mkt_ret, 0), 180)", "mechanism": "Sums the market-adjusted return earned on below-average-volume days over 180 days. Gains made quietly reflect gradual informed accumulation that has not yet been fully priced, so the top-ranked stocks should continue."},
+        {"name": "HIGH52_SPIKE_RECENCY", "expression": "rank(close / ts_max(high, 250)) * rank(ts_argmax(volume, 120))", "mechanism": "Multiplies 52-week-high proximity by the timing of the 120-day volume peak. This favours strong stocks whose attention peak has faded, where the attention-driven reversal is already over and underreaction drift dominates."}
+      ]
+    }
+  ]
+}

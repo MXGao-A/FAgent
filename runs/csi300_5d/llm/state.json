@@ -32,7 +32,11 @@
   "VOL_ABSMKT_CORR60": "ts_corr(log((volume + 1)), abs(mkt_ret), 60)",
   "QUIET_HIGH52": "(rank((close / ts_max(high, 250))) - rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 240) + 1))))",
   "FAILED_LIMITUP60": "ts_sum(((((high / delay(close, 1)) - 1) > 0.095) * (1 - limit_up)), 60)",
-  "SPIKE_DAY_RET60": "ts_sum(where((volume > (2 * ts_mean(volume, 120))), (returns - mkt_ret), 0), 60)"
+  "SPIKE_DAY_RET60": "ts_sum(where((volume > (2 * ts_mean(volume, 120))), (returns - mkt_ret), 0), 60)",
+  "RANGE_VOLVOL60": "(ts_std(log((high / low)), 60) / (ts_mean(log((high / low)), 60) + 1e-12))",
+  "HIGH52_NO_SPIKE": "(rank((close / ts_max(high, 250))) - rank(ts_sum((volume > (2 * ts_mean(volume, 120))), 120)))",
+  "STEADY_YEAR_RANK": "(rank(ts_rank(close, 250)) - rank(ts_max(returns, 60)))",
+  "SEASONAL_REL_RET20": "delay(ts_sum((returns - mkt_ret), 20), 230)"
  },
  "origin": {
   "ROC0": "seed",
@@ -58,7 +62,11 @@
   "VOL_ABSMKT_CORR60": "round 2",
   "QUIET_HIGH52": "round 2",
   "FAILED_LIMITUP60": "round 2",
-  "SPIKE_DAY_RET60": "round 2"
+  "SPIKE_DAY_RET60": "round 2",
+  "RANGE_VOLVOL60": "round 3",
+  "HIGH52_NO_SPIKE": "round 3",
+  "STEADY_YEAR_RANK": "round 3",
+  "SEASONAL_REL_RET20": "round 3"
  },
  "family": {
   "ROC0": "ROC0",
@@ -84,7 +92,11 @@
   "VOL_ABSMKT_CORR60": "VOL_ABSMKT_CORR60",
   "QUIET_HIGH52": "QUIET_HIGH52",
   "FAILED_LIMITUP60": "FAILED_LIMITUP60",
-  "SPIKE_DAY_RET60": "SPIKE_DAY_RET60"
+  "SPIKE_DAY_RET60": "SPIKE_DAY_RET60",
+  "RANGE_VOLVOL60": "RANGE_VOLVOL60",
+  "HIGH52_NO_SPIKE": "HIGH52_NO_SPIKE",
+  "STEADY_YEAR_RANK": "STEADY_YEAR_RANK",
+  "SEASONAL_REL_RET20": "SEASONAL_REL_RET20"
  },
  "stats": {
   "VOL_ABSMKT_CORR60": {
@@ -158,6 +170,78 @@
     "y2021": 9.01
    },
    "turnover": 0.02
+  },
+  "RANGE_VOLVOL60": {
+   "rank_ic": {
+    "y2019": -0.0548,
+    "y2020": -0.0632,
+    "y2021": -0.0006
+   },
+   "residual_ic": {
+    "v2019": -0.0256,
+    "v2020": -0.0133,
+    "v2021": -0.005
+   },
+   "long_bp": {
+    "y2019": 15.75,
+    "y2020": 54.34,
+    "y2021": -4.52
+   },
+   "turnover": 0.013
+  },
+  "HIGH52_NO_SPIKE": {
+   "rank_ic": {
+    "y2019": 0.024,
+    "y2020": 0.0536,
+    "y2021": 0.0009
+   },
+   "residual_ic": {
+    "v2019": 0.0041,
+    "v2020": 0.0181,
+    "v2021": 0.0069
+   },
+   "long_bp": {
+    "y2019": 9.71,
+    "y2020": 43.71,
+    "y2021": -14.39
+   },
+   "turnover": 0.008
+  },
+  "STEADY_YEAR_RANK": {
+   "rank_ic": {
+    "y2019": 0.007,
+    "y2020": 0.0416,
+    "y2021": 0.0078
+   },
+   "residual_ic": {
+    "v2019": 0.004,
+    "v2020": 0.0002,
+    "v2021": 0.0166
+   },
+   "long_bp": {
+    "y2019": -13.77,
+    "y2020": 18.44,
+    "y2021": 0.0
+   },
+   "turnover": 0.023
+  },
+  "SEASONAL_REL_RET20": {
+   "rank_ic": {
+    "y2019": 0.0169,
+    "y2020": 0.0287,
+    "y2021": 0.0167
+   },
+   "residual_ic": {
+    "v2019": 0.0116,
+    "v2020": 0.0066,
+    "v2021": 0.0007
+   },
+   "long_bp": {
+    "y2019": 12.98,
+    "y2020": 30.46,
+    "y2021": 17.31
+   },
+   "turnover": 0.062
   }
  },
  "tree": {
@@ -330,7 +414,9 @@
    "hypothesis": "The serial-correlation structure of a stock's returns (short-lag autocorrelation, variance ratio, gap-vs-session reversal) measures how much of its price movement is liquidity-driven overreaction versus information, separate from the level of past returns.",
    "reason": "Stocks whose returns mean-revert strongly are dominated by noise traders and are priced with a temporary discount or premium that unwinds, while trending stocks carry slow-diffusing information; Alpha158 captures return levels and volatility, not their autocorrelation.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "All three serial-correlation measures (return autocorrelation, variance ratio, gap-session correlation) flip sign and stay below |IC| 0.025. Return-path autocorrelation carries no stable cross-sectional premium in CSI 300, so drop this branch."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -343,7 +429,9 @@
    "hypothesis": "Discrete trading-activity shocks (days with volume far above the stock's half-year norm, and how recently the peak-volume day happened) are attention events whose aftermath is a predictable reversal, a time-since-event structure that ratio features do not encode.",
    "reason": "Retail attention spikes bring buying pressure that overshoots and decays over the next week, so recently over-attended stocks underperform while stocks whose attention peak is far in the past have digested it; Alpha158 volume features are smooth ratios and not event counts or recency.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "Volume-spike counts and peak recency are strongly negative on their own (|IC| 0.02-0.05) but sit inside the Alpha158 volume span (residual about 0). Only the market-adjusted spike-day return was accepted. Spikes add information only when tied to what happened on the spike day."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -356,7 +444,9 @@
    "hypothesis": "Failed price-limit attempts and large gaps are order-imbalance events: a stock that touches the limit-up band intraday but closes below it reveals strong supply absorbing demand, and frequent large up-gaps reveal crowded overnight retail demand.",
    "reason": "Combining a limit touch with a non-limit close is an event flag absent from Alpha158 and from plain limit counts (which were sign-stable but weak), and it should sharpen the reversal effect of attention-driven buying.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "The failed limit-up count is negative in every year and was accepted with a small but stable residual. Plain large-gap counts and crash-recovery counts flip in 2021. The useful part is the failed or locked limit event itself, not gap size."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -369,7 +459,9 @@
    "hypothesis": "The ratio of intraday range-based volatility to close-to-close volatility, plus the share of the daily range captured by the candle body over months, measures intraday noise (wasted price movement) as distinct from net volatility.",
    "reason": "Stocks with large intraday ranges but little net close-to-close movement are dominated by intraday speculative churn and mispricing that is corrected later, while body-dominated stocks move on information; Alpha158 has per-day candle shapes and volatility levels but not their multi-week ratio.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "Range versus close-to-close volatility and body share flip. VWAP-deviation volatility is consistently negative but short-only (it penalises losers and does not pick winners). Intraday-shape dispersion is a risk/short signal, not a long one."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -382,7 +474,9 @@
    "hypothesis": "Instead of the long-horizon price level, drift after discrete news-like events (large overnight gaps, ideally with heavy volume) carries information that markets underreact to for weeks, a medium-horizon event mechanism using open and volume, not the trailing price path.",
    "reason": "Post-event drift (like post-earnings drift) comes from slow incorporation of discrete news and should be less exposed to momentum-crowding reversals such as 2021, because it conditions on event days and not on total trend.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "Gap-event drift and gap-session returns flip. Event idiosyncratic return over 20-120 days is negative but weak (0.014). Overnight gaps among large caps are not reliable news events, so continuation after news is not visible here."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -395,7 +489,9 @@
    "hypothesis": "Whether a stock's trading activity is synchronised with market-wide moves or driven by stock-specific events shows the type of flow: idiosyncratic volume reveals informed or stock-specific demand, while market-synchronised volume is passive or macro flow.",
    "reason": "This uses volume's relation to market fields rather than to the stock's own returns, which Alpha158 cannot represent, and informed idiosyncratic trading predicts continuation, while signed idiosyncratic shocks capture news direction.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "The correlation of volume with |mkt_ret| was accepted, with a residual that grows into 2021. Volume-breadth correlation is strong but redundant, and the idiosyncratic shock sign is short-only. Market-synchronised activity is a real dimension, and attention measured relative to the market is worth mo"
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -408,7 +504,9 @@
    "hypothesis": "The time-series structure of trading volume (persistence, burstiness, trend steepness relative to its noise) separates steady institutional participation from sporadic retail bursts, which is a different mechanism from the liquidity level or price impact.",
    "reason": "Persistent volume reflects patient informed accumulation that keeps pushing prices, while bursty, skewed volume reflects attention episodes that reverse; Alpha158 has volume means and stds but not their autocorrelation, skew or trend t-stat.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "Volume autocorrelation is strongly negative in 2019-2020 but redundant and near zero in 2021. Volume skew flips, and the volume trend t-stat is weak. The time-series shape of volume is largely spanned by Alpha158 volume ratios."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -421,7 +519,9 @@
    "hypothesis": "Long-horizon winners underreact to information only while they are not crowded: long-term strength combined with flat or falling trading activity (quiet momentum) should persist, while long-term strength with surging turnover is crowded and reverses, as in 2021.",
    "reason": "Conditioning momentum on the liquidity trend targets the crowding mechanism that made every N5 factor flip in 2021, and the interaction is not linear in either ingredient or in Alpha158.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "QUIET_HIGH52 (52-week-high proximity minus the dollar-volume trend) was accepted with positive residual in all years. The quiet 12-1 momentum product and the momentum-per-impact variant flip. Price-level anchoring with a crowding penalty is more stable than return momentum."
+   ],
    "n": 3,
    "n_screened": 1,
    "n_accepted": 1,
@@ -434,7 +534,9 @@
    "hypothesis": "How a stock's overnight and intraday returns relate to the market separates investor clienteles: overnight demand that holds during market weakness reveals institutional conviction, while intraday co-movement with the index reveals passive or index flow.",
    "reason": "Conditioning the session split (N3) on market states (N2) gives regime-robust measures, unlike full-sample beta, which flipped in 2021, and Alpha158 has no session-split or market-relative features.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "The correlation of intraday return with the index is positive in every year but short-only. Overnight return on down-market days is negative but weak, and intraday relative return on weak-breadth days flips in 2020. Clientele splits by market state give weak long-side signals."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
@@ -447,11 +549,143 @@
    "hypothesis": "Volume-conditioned returns become more informative once they are market-adjusted and measured over longer windows: heavy-volume idiosyncratic buying, especially during broad market weakness, marks informed accumulation that the raw 20-day high-volume return (redundant with Alpha158) misses.",
    "reason": "Removing the market component and extending the window moves the signal away from the Alpha158 span (raw short-window returns and volume), and accumulation in weak-breadth markets is a conditional interaction that linear features cannot reproduce.",
    "round": 2,
-   "notes": [],
+   "notes": [
+    "Accumulation on weak-market days over 120 days has good long bp in all years but is redundant, and its residual flips in 2021. The plain high-volume idiosyncratic sum flips. Longer market-adjusted volume conditioning works on its own but needs a component outside the Alpha158 span."
+   ],
    "n": 3,
    "n_screened": 0,
    "n_accepted": 0,
    "best_score": 0.02193
+  },
+  "N21": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "How a stock behaves relative to the pool on large market-down days versus large market-up days, normalised by the number of such days, reveals defensive demand that the standard unconditional momentum features do not separate.",
+   "reason": "Stocks that hold up on index stress days have patient institutional holders and lower forced-selling risk, and this asymmetric conditional behaviour is measured only on rare days, so 5-60 day Alpha158 averages dilute it.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01787
+  },
+  "N22": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Where the opening auction prices the stock relative to the day's volume-weighted price, and whether the session runs up or down from the open, captures overnight retail demand that is corrected during the session.",
+   "reason": "In China A-shares, retail investors place orders that hit the call auction. A persistently rich open versus VWAP signals overpricing by retail, while a cheap open signals that informed buyers accumulate during the day.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.0112
+  },
+  "N23": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "Asymmetry between the upper and lower tails of a stock's 120-day idiosyncratic return distribution, measured with robust quantiles rather than moments, prices crash risk versus upside optionality over a time scale beyond Alpha158.",
+   "reason": "Investors overpay for positive tails and demand compensation for left tails. Quantile-based measures are robust to single outliers that made skew and max-return unstable before.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00977
+  },
+  "N24": {
+   "parent": "R",
+   "second_parent": "",
+   "op": "explore",
+   "hypothesis": "The dynamics of volatility (its own variability, persistence and trend over 60-120 days) rather than its level separate stable firms from firms in information transition.",
+   "reason": "Volatility level is regime-dependent and spanned by Alpha158, but unstable or rising volatility marks unresolved uncertainty that investors avoid, which should create a premium for stable-volatility names.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01463
+  },
+  "N25": {
+   "parent": "N16",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of the time-series synchronisation of volume with the market, a stock's cross-sectional share of the pool's trading attention (rank of dollar volume) and how it shifts reveal investor rotation into or out of the name.",
+   "reason": "The rank of dollar volume within the index removes market-wide volume swings that Alpha158 volume ratios embed. Rising attention share without price confirmation, or unstable attention, marks speculative rotation that reverses.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.02033
+  },
+  "N26": {
+   "parent": "N18",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of long-horizon trend strength, recurring annual flows (earnings season, dividend and index-rebalance calendars) make a stock's relative performance and trading in the same calendar window one year ago predictive of the coming week.",
+   "reason": "Return seasonality (Heston-Sadka) arises from predictable recurring order flow. It uses a lag of about 240 days that no Alpha158 feature or library factor touches.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.01043
+  },
+  "N27": {
+   "parent": "N13",
+   "second_parent": "",
+   "op": "mutate",
+   "hypothesis": "Instead of limit and gap events, where the stock closes inside its daily range on heavy-volume days, and how often it closes at the extremes, reveals end-of-session order imbalance from informed traders.",
+   "reason": "Institutional orders in A-shares concentrate near the close. Closing at the high on heavy volume signals informed demand that carries into following days, while closing at the low signals distribution.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.01463
+  },
+  "N28": {
+   "parent": "N13",
+   "second_parent": "N12",
+   "op": "crossover",
+   "hypothesis": "Price-limit and breakout events are informative mainly through the volume that accompanies them: breakouts that fail on a volume spike mark distribution, while limit-ups locked on light volume mark one-sided demand.",
+   "reason": "The working ingredient of N13 (failed limit attempts) and of N12 (volume relative to a long norm) combine into an event whose meaning depends on flow, and Alpha158 cannot express that interaction.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 0,
+   "n_accepted": 0,
+   "best_score": 0.00847
+  },
+  "N29": {
+   "parent": "N18",
+   "second_parent": "N5",
+   "op": "crossover",
+   "hypothesis": "Long-horizon price strength (52-week-high proximity, yearly price rank, intermediate idiosyncratic momentum) persists when it is achieved calmly, with no rise in volatility and no lottery spikes, rather than when it is crowded.",
+   "reason": "N18 showed that a crowding penalty stabilises long-horizon signals. Volatility and extreme-return penalties are a different crowding proxy from the dollar-volume trend already in the library.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.03147
+  },
+  "N30": {
+   "parent": "N18",
+   "second_parent": "N12",
+   "op": "crossover",
+   "hypothesis": "Long-horizon strength built without discrete volume shocks (quiet-day drift, few spikes, no recent attention peak) reflects gradual underreaction, while strength from spike days is already priced.",
+   "reason": "N12 showed that spike-related measures are strongly negative, and N18 showed that quiet long-horizon strength is positive. Separating the two at a 120-250 day scale targets information the 5-60 day Alpha158 features lack.",
+   "round": 3,
+   "notes": [],
+   "n": 3,
+   "n_screened": 1,
+   "n_accepted": 1,
+   "best_score": 0.0215
   }
  },
  "rounds": [
@@ -514,6 +748,38 @@
    "library_size": 24,
    "families": 11,
    "seconds": 25.0
+  },
+  {
+   "round": 3,
+   "expanded": [
+    "N21",
+    "N22",
+    "N23",
+    "N24",
+    "N25",
+    "N26",
+    "N27",
+    "N28",
+    "N29",
+    "N30"
+   ],
+   "ops": {
+    "explore": 4,
+    "mutate": 3,
+    "crossover": 3
+   },
+   "n": 30,
+   "statuses": {
+    "unstable": 14,
+    "redundant": 6,
+    "accepted": 4,
+    "weak": 4,
+    "short_only": 2
+   },
+   "accepted": 4,
+   "library_size": 28,
+   "families": 15,
+   "seconds": 30.5
   }
  ],
  "families_ready": true
