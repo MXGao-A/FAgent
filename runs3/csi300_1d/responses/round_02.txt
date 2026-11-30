@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day and 5-day return: positive residual in low-liquidity stocks (+0.008/+0.004), negative in high-liquidity stocks (-0.010/-0.010)",
+      "mechanism": "In heavily traded large caps, short-term price moves are mostly driven by retail order-flow imbalance and liquidity demand, which market makers and arbitrageurs absorb and then reverse. In thinly traded members, information diffuses slowly through few participants, so short-term moves partly continue. The model applies one average reversal strength to both groups.",
+      "direction": "Recent losers among high-liquidity stocks and recent winners among low-liquidity stocks",
+      "factors": [
+        {"name": "LIQ_COND_REVERSAL", "expression": "((rank(ts_mean(dollar_volume, 20)) - 0.5) * -(zscore(ts_sum((returns - mkt_ret), 5))))", "how": "Market-relative 5-day return is reversed in proportion to how liquid the stock is, and turned into continuation for illiquid names."},
+        {"name": "VOLUME_CONFIRMED_REVERSAL", "expression": "-((zscore(ts_sum((returns - mkt_ret), 5)) * zscore((ts_mean(volume, 5) / ts_mean(volume, 60)))))", "how": "Moves made on abnormally high volume are liquidity-demand moves that reverse, while low-volume moves carry information and persist."},
+        {"name": "LIQ_SPLIT_REVERSAL", "expression": "where((rank(ts_mean(dollar_volume, 20)) > 0.5), -(rank(pct_change(close, 5))), rank(pct_change(close, 5)))", "how": "Reversal of the 5-day return is applied only to the liquid half and flipped to continuation for the illiquid half."}
+      ]},
+    {"id": "H2", "addresses": "low-volatility stocks: positive residual on 1-day (+0.009), 5-day (+0.009) and 20-day return (+0.014)",
+      "mechanism": "Low-volatility CSI 300 members are held mainly by institutions that rebalance gradually, so their relative moves reflect information and trend over the following weeks. High-volatility names are retail-dominated and their moves are noise that reverses. The model treats short-term return as reversal regardless of volatility.",
+      "direction": "Low-volatility stocks with recent market-relative gains",
+      "factors": [
+        {"name": "LOWVOL_REL_MOMENTUM", "expression": "((0.5 - rank(ts_std(returns, 60))) * zscore(ts_sum((returns - mkt_ret), 20)))", "how": "20-day market-relative return counts as momentum in low-volatility stocks and as reversal in high-volatility stocks."},
+        {"name": "LOWVOL_ONLY_MOMENTUM", "expression": "where((rank(ts_std(returns, 20)) < 0.4), rank(ts_sum((returns - mkt_ret), 10)), 0.5)", "how": "Ranks the 10-day relative return only inside the calmest 40% of stocks and stays neutral elsewhere."},
+        {"name": "QUIET_TREND", "expression": "(decay_linear((returns - mkt_ret), 20) / ts_mean((high / low), 60))", "how": "Recent relative return per unit of typical intraday range: gains earned quietly should persist."}
+      ]},
+    {"id": "H3", "addresses": "return from 120 to 20 days ago and distance to the 250-day high: positive residual after falling markets (+0.016) but not after rising markets (-0.002)",
+      "mechanism": "During market declines, funds and the national team concentrate buying in proven winners (flight to quality) and sell laggards to meet redemptions, so intermediate-term winners keep outperforming. During rallies, retail money rotates into beaten-down junk and momentum stalls. Intermediate momentum is therefore valuable mainly after falling markets.",
+      "direction": "Intermediate-term winners and stocks close to their 52-week high after the market has fallen",
+      "factors": [
+        {"name": "BEAR_STATE_MOMENTUM", "expression": "(-(ts_sum(mkt_ret, 20)) * zscore(log((delay(close, 20) / delay(close, 120)))))", "how": "Scales 6-1 month momentum by the size of the recent market decline, flipping it after strong rallies."},
+        {"name": "BEAR_BREADTH_NEAR_HIGH", "expression": "((0.5 - ts_mean(mkt_breadth, 20)) * rank((close / ts_max(high, 252))))", "how": "Closeness to the 52-week high is rewarded when market breadth has been weak."},
+        {"name": "INDEX_DOWN_RESID_MOM", "expression": "where((ts_sum(index_ret, 20) < 0), rank(ts_sum(delay((returns - mkt_ret), 20), 100)), 0.5)", "how": "Uses market-relative intermediate momentum only when the benchmark index fell over the last month."}
+      ]},
+    {"id": "H4", "addresses": "falling market: 1-day return residual turns positive (+0.007) while it is negative or flat after rising markets",
+      "mechanism": "On market down days, institutional holders and state-backed funds defend the stocks they own, so stocks that hold up while the pool falls reveal support from patient buyers that keeps working over the next days. Outperformance on up days is mostly retail chasing and reverses. The model sees the return but not the market state on which it was earned.",
+      "direction": "Stocks that outperformed the pool on recent down-market days",
+      "factors": [
+        {"name": "DOWN_DAY_RESILIENCE_10", "expression": "(ts_sum(((returns - mkt_ret) * (mkt_ret < 0)), 10) / (ts_sum((mkt_ret < 0), 10) + 1))", "how": "Average excess return on market down days over the last two weeks."},
+        {"name": "WEAK_BREADTH_OUTPERF", "expression": "ts_sum(((returns - mkt_ret) * (mkt_breadth < 0.3)), 20)", "how": "Accumulates excess return only on days when fewer than 30% of members rose."},
+        {"name": "BREADTH_WEIGHTED_EXCESS", "expression": "ema(((returns - mkt_ret) * (0.5 - mkt_breadth)), 10)", "how": "Excess returns are weighted positively on weak-breadth days and negatively on strong-breadth days, so up-day chasing is penalised."}
+      ]},
+    {"id": "H5", "addresses": "limit-up closes over 60 days: negative residual in most years, strongest after rising markets (-0.015)",
+      "mechanism": "Stocks that recently had limit-up or near-limit days remain on retail watchlists; in hot markets, speculative money keeps them overpriced long after the event, and the overpricing unwinds slowly once attention moves on. The existing factor captures 7%+ days with a short half-life; the stale, longer-horizon part of the event history, and stocks that have not yet given back the move, are not covered.",
+      "direction": "Stocks without recent limit-up history, especially after rising markets; former limit-up stocks that have already corrected",
+      "factors": [
+        {"name": "STALE_LIMITUP_HOT_MKT", "expression": "(-((ts_sum(limit_up, 60) - ts_sum(limit_up, 10))) * ts_sum(mkt_ret, 20))", "how": "Limit-up events from 2 to 12 weeks ago are penalised when the market has rallied and rewarded after selloffs."},
+        {"name": "GAPUP_SURGE_HOT_BREADTH", "expression": "(-(ts_sum((((high / delay(close, 1)) > 1.05) * ((returns - mkt_ret) > 0.05)), 60)) * (ts_mean(mkt_breadth, 10) > 0.5))", "how": "Counts large gap-up surge days in the last quarter and penalises them only in broad-rally regimes."},
+        {"name": "UNCORRECTED_LIMITUP", "expression": "(-((ts_sum(limit_up, 60) > 0)) * rank((close / ts_min(low, 60))))", "how": "Among stocks with a recent limit-up, those still far above their 60-day low have not yet corrected the overshoot."}
+      ]},
+    {"id": "H6", "addresses": "daily range 20-day mean: negative residual, especially after rising markets (-0.019) and in low-volatility stocks (-0.014)",
+      "mechanism": "Under T+1, retail day traders recycle existing holdings intraday, creating wide intraday swings that do not move the close much. A large range relative to net movement marks speculative churn and attention, which inflates prices and reverts. Trending stocks with orderly paths reflect institutional accumulation.",
+      "direction": "Stocks whose price path is efficient (net move large relative to intraday range)",
+      "factors": [
+        {"name": "RANGE_TO_ABSRET", "expression": "-((ts_mean(log((high / low)), 20) / ts_mean(abs(returns), 20)))", "how": "Ratio of intraday range to close-to-close movement: high values mean churn without net price discovery."},
+        {"name": "PATH_EFFICIENCY", "expression": "(abs((close - delay(close, 20))) / ts_sum((high - low), 20))", "how": "Net 20-day move divided by the total intraday distance travelled."},
+        {"name": "RANGE_VS_CC_VOL", "expression": "-((ts_mean(((high - low) / vwap), 10) / ts_std(returns, 60)))", "how": "Recent intraday range relative to longer-run close-to-close volatility flags fresh speculative churn."}
+      ]},
+    {"id": "H7", "addresses": "new",
+      "mechanism": "Less-followed members incorporate market-wide news with a lag of one or more days because their investors trade less often and analysts cover them less. When the market has moved, those stocks still have to catch up to their beta-implied move. Alpha158 has no market inputs, so it cannot see this delayed response.",
+      "direction": "Lagging stocks after market rises (and away from them after market falls); stocks below their beta-implied recent move",
+      "factors": [
+        {"name": "LAG2_MKT_RESPONSE", "expression": "(ts_corr(returns, delay(mkt_ret, 2), 120) * mkt_ret)", "how": "Sensitivity to the market two days earlier, times today's market return, predicts the t+2 move."},
+        {"name": "LAGGED_BETA_CATCHUP", "expression": "((ts_corr(returns, delay(mkt_ret, 1), 120) + ts_corr(returns, delay(mkt_ret, 2), 120)) * ts_sum(mkt_ret, 3))", "how": "Combined lag-1 and lag-2 response, times the last three days of market moves."},
+        {"name": "BETA_IMPLIED_GAP", "expression": "(((ts_sum(mkt_ret, 5) * ts_corr(returns, mkt_ret, 60)) * (ts_std(returns, 60) / ts_std(mkt_ret, 60))) - ts_sum(returns, 5))", "how": "Beta-implied 5-day return minus the realised return: stocks that have not caught up yet should catch up."}
+      ]},
+    {"id": "H8", "addresses": "correlation with the pool 60 days: positive residual (Y1 +0.030), notably in low-liquidity (+0.012) and low-volatility (+0.012) stocks",
+      "mechanism": "Stocks entering institutional and ETF portfolios start to co-move with the pool because flows hit them together with other holdings. Rising comovement therefore marks new institutional demand that is still being built, while decoupling marks retail-driven idiosyncratic trading. This matters most in less liquid members, where flow has a larger price impact.",
+      "direction": "Stocks with rising comovement with the market, especially less liquid and calm ones",
+      "factors": [
+        {"name": "CORR_SHIFT", "expression": "(ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120))", "how": "Short-window minus long-window correlation with the pool captures newly acquired comovement."},
+        {"name": "INDEX_CORR_ILLIQ", "expression": "(ts_corr(returns, index_ret, 60) * (1 - rank(ts_mean(dollar_volume, 20))))", "how": "Comovement with the benchmark counts more in the less liquid members."},
+        {"name": "CORR_LOWVOL", "expression": "(ts_corr(returns, mkt_ret, 60) * (0.5 - rank(ts_std(returns, 20))))", "how": "Comovement rewarded in low-volatility stocks and penalised in high-volatility stocks."}
+      ]},
+    {"id": "H9", "addresses": "distance to the 250-day high: positive residual in low-volatility (+0.017) and high-recent-return (+0.018) stocks",
+      "mechanism": "Anchoring on the 52-week high slows the price response to good news most when nothing draws attention to the stock: calm, low-volume approaches to the high attract no momentum chasers, so the drift that follows is not yet priced. Noisy, high-volume approaches are already crowded.",
+      "direction": "Calm, low-volume stocks near or breaking their 52-week high",
+      "factors": [
+        {"name": "NEAR_HIGH_LOWVOL", "expression": "(rank((close / ts_max(high, 252))) * (1 - rank(ts_std(returns, 60))))", "how": "Closeness to the 52-week high counts only when volatility is low."},
+        {"name": "QUIET_NEW_HIGHS", "expression": "(ts_sum((close >= ts_max(close, 252)), 20) * (1 - rank((ts_mean(volume, 20) / ts_mean(volume, 120)))))", "how": "Counts recent 52-week closing highs that were made without a volume surge."},
+        {"name": "HIGH_PROX_VOL_COMPRESS", "expression": "(rank((ts_max(high, 20) / ts_max(high, 252))) - rank((ts_std(returns, 20) / ts_std(returns, 252))))", "how": "The recent high is close to the yearly high while volatility is compressed relative to its own history."}
+      ]},
+    {"id": "H10", "addresses": "return from 120 to 20 days ago and distance to the 250-day high (positive residual in Y2/Y5 and after falling markets)",
+      "mechanism": "Retail investors show the disposition effect: they sell winners too early and hold losers. Stocks where the average holder sits on an unrealised gain face early selling that holds the price below fair value, so they drift up later; stocks with a large unrealised loss face selling at break-even that caps rebounds. The volume-weighted cost basis captures this better than plain price momentum.",
+      "direction": "Stocks trading above their volume-weighted cost basis (capital gains overhang)",
+      "factors": [
+        {"name": "CGO_120", "expression": "(1 - ((ts_sum((vwap * volume), 120) / ts_sum(volume, 120)) / close))", "how": "Unrealised gain relative to the 120-day volume-weighted average purchase price."},
+        {"name": "CGO_250_LOG", "expression": "(log(close) - log((ts_sum(dollar_volume, 250) / ts_sum(volume, 250))))", "how": "Log distance of the price from the one-year volume-weighted cost basis."},
+        {"name": "LOSS_OVERHANG", "expression": "min(log(((close * ts_sum(volume, 120)) / ts_sum(dollar_volume, 120))), 0)", "how": "Only the depth of the unrealised loss matters: heavy loss overhang caps rebounds through break-even selling."}
+      ]}
+  ]
+}
