@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N111", "note": "Overnight/intraday split: the 230/20 overnight gap keeps one raw sign (0.014, 0.010, 0.022) but its residual flips in 2019; overnight-up frequency is weak (0.014) and intraday-minus-overnight is a copy of ROC0. Overnight split is spanned by the candle features; close the branch."},
+    {"node": "N112", "note": "Return-tail frequency: bottom-decile frequency gap is negative every year (-0.044, -0.019, -0.021) but redundant with negative 2020 long bp; top-decile gap was empty and middle-pack frequency flips in 2021. Tail-landing frequency is a volatility proxy."},
+    {"node": "N113", "note": "Serial dependence (variance ratio, lag-1 autocorrelation, weekly relative autocorrelation) is weak (<= 0.0095) or flips. Return autocorrelation at daily/weekly scale is not priced in CSI 300; close the branch."},
+    {"node": "N114", "note": "Price stickiness (near-zero move frequency, index-tracking frequency, and its gap) flips sign in 2021 in all three forms. Neglect measured by stickiness is a regime bet; close the branch."},
+    {"node": "N115", "note": "Consolidation patterns (inside days, NR7, bullish outside days) all flip across years with |IC| <= 0.027. Candlestick consolidation frequency adds nothing; close the branch."},
+    {"node": "N116", "note": "Weekly volume-return interaction flips (corr, lead) or is short-only (relative value response, 2021 long bp -14). Weekly price-volume coupling is not a long-side signal; close the branch."},
+    {"node": "N117", "note": "Path efficiency of price and relative moves is strong in 2020 (0.05-0.064) but negative in 2021 for all three, including the skip-month version. Efficiency is another momentum proxy sharing the 2021 break."},
+    {"node": "N118", "note": "BEAT_BREAKOUT_FREQ_GAP was accepted (residual 0.007, 0.011, 0.004); relative-line highs and the beat share of breakouts flip in 2021. Again only the plain 230/20 long-minus-short frequency template survives."},
+    {"node": "N119", "note": "Rank combinations of breakout gap with value-peak or spike penalties are structural copies of BREAKOUT_FREQ_GAP230; calm-range breakouts flip in 2021. Filtering breakouts by range or volume does not add."},
+    {"node": "N120", "note": "Holding breakouts (close>VWAP, gap-hold) flip in 2021 by a hair; VWAP-above-prior-high gap keeps its sign but residual flips in 2020. Breakout-quality variants are saturated; new gap-template ingredients must be outside breakouts."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Annual seasonality extends beyond plain relative return sums: how often a stock beat the benchmark, and how strongly it closed within its daily range, in the same calendar window one year ago predicts its coming week.",
+      "reason": "Recurring corporate calendars (earnings, dividends, index reviews, fund window dressing) create stock-specific demand that repeats each year; frequency and close-location measures capture that demand with less noise than return sums.",
+      "factors": [
+        {"name": "SEASONAL_BEAT_FREQ20", "expression": "delay(ts_mean((returns > index_ret), 20), 230)", "mechanism": "Fraction of days the stock beat the index in the 20-day window roughly one year earlier; stocks that won consistently in this season last year tend to win again as the same calendar flows recur."},
+        {"name": "SEASONAL_ALIGNED_REL10", "expression": "delay(ts_sum((returns - index_ret), 10), 236)", "mechanism": "Relative return over the 10 days aligned with the coming holding week one trading year ago; top stocks had seasonal demand in exactly this window and should repeat."},
+        {"name": "SEASONAL_CLOSE_STRENGTH", "expression": "delay(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 20), 230)", "mechanism": "Average close location within the daily range in the same season last year; stocks that closed near their highs then had persistent seasonal buying pressure that recurs."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A habit of strong closes (finishing in the upper half or at the top of the day's range) over a year, relative to the last month, marks steady accumulation whose recent pause tends to end.",
+      "reason": "The long-minus-short frequency template works for return beats and breakouts; applying it to intraday close location uses the open/high/low/close structure that Alpha158 only sees at short windows.",
+      "factors": [
+        {"name": "CLOSE_UPPER_HALF_FREQ_GAP", "expression": "(ts_mean((close > ((high + low) / 2)), 230) - ts_mean((close > ((high + low) / 2)), 20))", "mechanism": "Year-long frequency of closing above the range midpoint minus the recent frequency; habitually strong closers that have recently closed weakly are temporarily mispriced and rebound."},
+        {"name": "CLOSE_AT_HIGH_FREQ_GAP", "expression": "(ts_mean((close > (0.995 * high)), 230) - ts_mean((close > (0.995 * high)), 20))", "mechanism": "Long-run frequency of closing at the day's high minus the recent frequency; persistent end-of-day demand that recently lapsed tends to return, lifting the top-ranked names."},
+        {"name": "UPPER_SHADOW_FREQ_GAP", "expression": "(ts_mean(((high - max(open, close)) > (max(open, close) - min(open, close))), 230) - ts_mean(((high - max(open, close)) > (max(open, close) - min(open, close))), 20))", "mechanism": "Long-run minus recent frequency of days with an upper shadow longer than the body; the predictive sign separates stocks whose recent selling into strength is unusual relative to their own habit."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A year free of large idiosyncratic crashes and price-limit events, especially in seasoned stocks, marks a stable holder base; such stocks outperform when combined measures overcome the weakness of each alone.",
+      "reason": "Seasoning and limit-event signs were stable but individually weak (N104); idiosyncratic crash counts are an event flag not represented in Alpha158's moment-based volatility features.",
+      "factors": [
+        {"name": "IDIO_CRASH_FREQ_GAP", "expression": "(ts_mean(((returns - mkt_ret) < -0.04), 230) - ts_mean(((returns - mkt_ret) < -0.04), 20))", "mechanism": "Long-run minus recent frequency of large market-relative down days; with predictive sign, stocks whose recent crash rate is unusual for them (or habitually crash-free) separate winners."},
+        {"name": "SEASONED_NO_CRASH", "expression": "(rank(age) - rank(ts_sum(((returns - mkt_ret) < -0.05), 250)))", "mechanism": "Ranks long-listed stocks with few idiosyncratic crashes in the past year highest; a stable institutional holder base with no forced selling supports steady excess returns."},
+        {"name": "SEASONED_LIMIT_FREE", "expression": "(rank(age) - rank(ts_sum((limit_up + limit_down), 250)))", "mechanism": "Combines listing seasoning with absence of price-limit events; low-speculation seasoned names avoid the reversal that follows speculative episodes and should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The stability of a stock's daily cross-sectional return rank over a year (consistent mid-to-high placement versus erratic jumps between tails) measures the quality of its relative performance.",
+      "reason": "Rank-based dispersion removes market-wide moves and fat tails, giving a market-relative consistency measure that raw volatility features do not express.",
+      "factors": [
+        {"name": "RANK_RET_STD250", "expression": "ts_std(rank(returns), 250)", "mechanism": "Volatility of the stock's daily cross-sectional return rank; with the predictive sign, stocks with steady relative placement (lottery-free) outperform erratic ones."},
+        {"name": "RANK_IR_GAP230", "expression": "((ts_mean(rank(returns), 230) - ts_mean(rank(returns), 20)) / (ts_std(rank(returns), 230) + 0.01))", "mechanism": "Long-minus-short mean daily rank scaled by rank volatility; consistently high-ranked stocks in a temporary slump are the most reliable rebound candidates."},
+        {"name": "RANK_RET_VALUE_CORR250", "expression": "ts_corr(rank(returns), rank(dollar_volume), 250)", "mechanism": "Year-long correlation between the stock's daily return rank and traded-value rank; the predictive sign separates stocks whose heavy-trading days are buying days from those where attention brings selling."}
+      ]},
+    {"op": "mutate", "parent": "N65", "second_parent": "",
+      "hypothesis": "Instead of how often daily returns beat the market, how much of the year the price spends in the upper zone of its own recent range, and how often weekly relative returns are positive, compared with the last month.",
+      "reason": "Time spent in the upper zone and weekly win rates use price location and a weekly time scale rather than daily return comparisons, so they should correlate less with the daily beat-frequency factors.",
+      "factors": [
+        {"name": "UPPER_ZONE_FREQ_GAP", "expression": "(ts_mean((close > ts_quantile(close, 20, 0.8)), 230) - ts_mean((close > ts_quantile(close, 20, 0.8)), 20))", "mechanism": "Year-long minus recent share of days closing in the top fifth of the trailing month's prices; habitually strong stocks whose recent placement lapsed tend to resume."},
+        {"name": "WEEKLY_BEAT_FREQ_GAP", "expression": "(ts_mean((pct_change(close, 5) > ts_sum(index_ret, 5)), 230) - ts_mean((pct_change(close, 5) > ts_sum(index_ret, 5)), 20))", "mechanism": "Long-minus-short frequency of beating the index over rolling weeks; weekly consistency filters daily noise and top-ranked names revert toward their habitual out-performance."},
+        {"name": "ABOVE_MONTH_MEAN_FREQ_GAP", "expression": "(ts_mean((low > ts_mean(close, 20)), 230) - ts_mean((low > ts_mean(close, 20)), 20))", "mechanism": "Frequency of whole trading days spent above the monthly average, long run minus recent; stocks with a durable support habit that recently broke tend to recover."}
+      ]},
+    {"op": "mutate", "parent": "N59", "second_parent": "",
+      "hypothesis": "Instead of VWAP versus close within the day, whether gains came on heavy-volume or light-volume days across months, and how much relative return was earned per unit of daily range.",
+      "reason": "Volume-weighting of returns across days and range-normalised relative returns are interactions of volume or range with returns that the standard features (single correlations, ratios) do not represent.",
+      "factors": [
+        {"name": "VW_RET_TILT120", "expression": "((ts_sum((returns * volume), 120) / (ts_sum(volume, 120) + 1)) - ts_mean(returns, 120))", "mechanism": "Volume-weighted minus equal-weighted mean return over six months; the predictive sign identifies stocks whose informed heavy-volume days point in a direction the price has not fully followed."},
+        {"name": "RANGE_ADJ_REL_GAP", "expression": "(ts_mean(((returns - index_ret) / (((high - low) / close) + 0.005)), 230) - ts_mean(((returns - index_ret) / (((high - low) / close) + 0.005)), 20))", "mechanism": "Relative return per unit of daily range, long run minus recent; stocks that habitually gain efficiently against the index but stalled recently are expected to resume."},
+        {"name": "DV_WEIGHTED_REL_DRIFT", "expression": "delay((ts_sum(((returns - mkt_ret) * dollar_volume), 120) / (ts_sum(dollar_volume, 120) + 1)), 20)", "mechanism": "Skip-month traded-value-weighted relative return; gains made on high-value days reflect institutional buying that persists, so top-ranked names keep outperforming."}
+      ]},
+    {"op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of the level of long-horizon strength, drawdown resilience: how deep the stock's worst monthly setback was over the year and how often it has been in a 10% drawdown, long run versus recent.",
+      "reason": "Drawdown depth and frequency are path-dependent tail measures, not returns or moment-based volatility, and resilient stocks attract steady holders that reduce downside and support returns.",
+      "factors": [
+        {"name": "WORST_DRAWDOWN20_230", "expression": "ts_min((close / ts_max(close, 20)), 230)", "mechanism": "Deepest one-month drawdown over the past year; stocks whose worst setback was shallow are resilient and should outperform (sign chosen by data)."},
+        {"name": "REL_WORST_MONTH230", "expression": "ts_min(ts_sum((returns - index_ret), 20), 230)", "mechanism": "Worst 20-day relative return within the year; names without a severe relative collapse carry less overhang from trapped holders and continue to perform."},
+        {"name": "DRAWDOWN_FREQ_GAP", "expression": "(ts_mean((close < (0.9 * ts_max(close, 20))), 230) - ts_mean((close < (0.9 * ts_max(close, 20))), 20))", "mechanism": "Long-run minus recent share of days spent 10% below the monthly high; the predictive sign separates habitually resilient stocks in an unusual recent drawdown, which tend to recover."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N89",
+      "hypothesis": "The long-minus-short beat frequency works best when the beats are meaningful: large margin beats, rising outright on index-down days, and consecutive beats, each compared year versus month.",
+      "reason": "N89 showed down-index conditioning adds residual information to beat frequency; strengthening the beat definition (margin, absolute rise, persistence) should isolate genuine relative demand.",
+      "factors": [
+        {"name": "BIG_BEAT_FREQ_GAP", "expression": "(ts_mean((returns > (index_ret + 0.01)), 230) - ts_mean((returns > (index_ret + 0.01)), 20))", "mechanism": "Long-minus-short frequency of beating the index by more than 1%; stocks with a habit of decisive wins that recently paused are expected to resume winning."},
+        {"name": "DOWN_DAY_RISE_FREQ_GAP", "expression": "(ts_mean(where((index_ret < 0), (returns > 0), 0.5), 230) - ts_mean(where((index_ret < 0), (returns > 0), 0.5), 20))", "mechanism": "Frequency of rising outright on index-down days, year minus month; defensive demand that recently lapsed reverts, favouring top-ranked names."},
+        {"name": "BEAT_STREAK_FREQ_GAP", "expression": "(ts_mean(((returns > index_ret) * (delay(returns, 1) > delay(index_ret, 1))), 230) - ts_mean(((returns > index_ret) * (delay(returns, 1) > delay(index_ret, 1))), 20))", "mechanism": "Long-minus-short frequency of back-to-back index beats; persistent multi-day relative demand is a stronger sign of accumulation and its recent absence is temporary."}
+      ]},
+    {"op": "crossover", "parent": "N59", "second_parent": "N95",
+      "hypothesis": "Breakouts that are confirmed by volume-weighted prices or followed through over the next week mark durable demand; their long-run frequency versus the recent month predicts returns.",
+      "reason": "Breakout frequency gaps work (N95), and VWAP measures session-wide demand (N59); follow-through and VWAP-level breakouts test whether breakouts are earned rather than end-of-day prints.",
+      "factors": [
+        {"name": "VWAP_BREAKOUT_FREQ_GAP", "expression": "(ts_mean((vwap > delay(ts_max(vwap, 20), 1)), 230) - ts_mean((vwap > delay(ts_max(vwap, 20), 1)), 20))", "mechanism": "Long-minus-short frequency of the session VWAP making a new monthly high; habitual volume-weighted breakouts that recently paused signal lasting demand."},
+        {"name": "CLOSE_OVER_VWAP_HIGH60_GAP", "expression": "(ts_mean((close > delay(ts_max(vwap, 60), 1)), 230) - ts_mean((close > delay(ts_max(vwap, 60), 1)), 20))", "mechanism": "Frequency of closing above the prior quarter's highest VWAP, year minus month; stocks repeatedly clearing the cost of recent buyers have supply absorbed and resume once the pause ends."},
+        {"name": "BREAKOUT_FOLLOWTHROUGH_GAP", "expression": "(ts_mean(((delay(close, 5) > delay(ts_max(high, 20), 6)) * (close > delay(close, 5))), 230) - ts_mean(((delay(close, 5) > delay(ts_max(high, 20), 6)) * (close > delay(close, 5))), 20))", "mechanism": "Frequency of breakouts above the prior monthly high that kept rising over the next week, long run minus recent; stocks whose breakouts habitually follow through attract persistent buyers."}
+      ]},
+    {"op": "crossover", "parent": "N65", "second_parent": "N29",
+      "hypothesis": "Long-horizon strength is most persistent when it is continuous: the share of the year in which the stock's monthly relative return was positive, or it sat high in its quarterly range, compared with the recent month.",
+      "reason": "Frequency forms of strength (continuity) survived the 2021 momentum break better than strength levels; applying continuity to monthly relative strength and range position combines both ingredients.",
+      "factors": [
+        {"name": "REL_MONTH_POS_FREQ_GAP", "expression": "(ts_mean((ts_sum((returns - index_ret), 20) > 0), 230) - ts_mean((ts_sum((returns - index_ret), 20) > 0), 20))", "mechanism": "Share of the year with a positive rolling monthly relative return minus the recent share; continuously strong stocks in a recent relative dip tend to resume outperforming."},
+        {"name": "QUARTER_RANK_HABIT_GAP", "expression": "(ts_mean(ts_rank(close, 60), 190) - ts_mean(ts_rank(close, 60), 20))", "mechanism": "Average position in the trailing quarter's price range over most of the year minus the recent average; stocks habitually near their highs but recently lower are favoured."},
+        {"name": "BEAT_HABIT_MINUS_RECENT_POS", "expression": "(rank(ts_mean((returns > index_ret), 230)) - rank(ts_rank(close, 20)))", "mechanism": "Combines a year-long index-beat habit with a low current position in the monthly range; continuous winners caught at a temporary low offer the best entry for the coming week."}
+      ]}
+  ]
+}
