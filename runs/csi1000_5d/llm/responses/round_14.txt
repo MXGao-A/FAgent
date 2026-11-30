@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N121", "note": "Correlation with the index-minus-pool size spread works in 2019-2020 but flips in 2021 in all three variants (IC -0.006 to -0.017); the size/style spread exposure is not stable and should be dropped."},
+    {"node": "N122", "note": "DV rank instability was a repeat, the 20/250 DV rank shift has stable IC (0.016-0.049) but a -13.5 bp long side in 2020, and DV-return rank correlation flips; attention-rank dynamics are short-only or already tested."},
+    {"node": "N123", "note": "Half-year upper and lower shadows have very stable IC (0.023-0.033) but negative long side every year, and close location flips; persistent shadows only identify losers to avoid."},
+    {"node": "N124", "note": "Distance to the 52-week high, its vol-adjusted form and annual range position all flip sign (positive only in 2020); 52-week-high anchoring is not usable in CSI 1000."},
+    {"node": "N125", "note": "Persistent range rank is short-only (long side -7 to -19 bp) and VWAP rank instability is redundant (residual flips); the cross-sectional rank of intraday risk adds no long-side information."},
+    {"node": "N126", "note": "Half-year high/VWAP and VWAP/low excursions have the most stable IC seen (0.034-0.038) but are short-only every year; the excursion-DV correlation is weak. VWAP excursions mark losers, not winners."},
+    {"node": "N127", "note": "Annual excess skew flips, the annual median excess return is redundant (residual ~0) and the weekly idio std exceeded the look-back limit; the centre and asymmetry of the annual distribution add nothing."},
+    {"node": "N128", "note": "Low-vol losers flip in 2021, annual index beta is weak (0.012) and idio share is redundant despite a long side; conditioning long reversal on risk is exhausted."},
+    {"node": "N129", "note": "Two of three factors were invalid (nested windows exceeded 252 days) and the annual DV rank tail flips; annual attention tails remain untested properly but the valid one is unstable."},
+    {"node": "N130", "note": "Index-integration of losers is weak (0.007), flips, or is a structural copy of LONG_REVERSAL_60_250; loser-market integration is used up and should not be revisited."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price discreteness and flat-trading days measure illiquidity and neglect that is not captured by volume levels: stocks that frequently close almost unchanged, or that absorb heavy trading without moving, earn a liquidity-provision premium.",
+      "reason": "Zero-return frequency (Lesmond) is a transaction-cost proxy distinct from Amihud and dollar-volume levels, and volume absorbed on flat days signals patient accumulation that later shows in prices.",
+      "factors": [
+        {"name": "FLAT_DAY_SHARE120", "expression": "ts_mean((abs(returns) < 0.003), 120)", "mechanism": "Counts the share of nearly unchanged closes over half a year; high-share stocks are neglected and illiquid, so they carry a liquidity premium and should outperform."},
+        {"name": "FLAT_DAY_VOLUME_SHARE120", "expression": "(ts_sum(where((abs(returns) < 0.003), volume, 0), 120) / (ts_sum(volume, 120) + 1))", "mechanism": "Measures how much of the half-year volume traded on days with no price move; heavy flat-day volume means supply was absorbed without a price concession, so top stocks should rise once the selling is exhausted."},
+        {"name": "FLAT_DAY_SHIFT20_250", "expression": "(ts_mean((abs(returns) < 0.003), 20) - ts_mean((abs(returns) < 0.003), 250))", "mechanism": "Compares the recent frequency of flat closes with the annual norm; stocks that have recently gone quiet after selling dries up should outperform as the liquidity premium is earned."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Investors anchor on their volume-weighted purchase price: the gap between the current price and the annual volume-weighted cost basis (capital gains overhang) drives disposition selling, and the migration of the cost basis shows whether holders are in profit.",
+      "reason": "Grinblatt-Han capital gains overhang uses a volume-weighted reference price rather than the 52-week high or a simple moving average, so it is a different anchor from Alpha158 MA ratios.",
+      "factors": [
+        {"name": "CGO_VWAP250", "expression": "((close / ((ts_sum(dollar_volume, 250) / (ts_sum(volume, 250) + 1)) + 1e-06)) - 1)", "mechanism": "Ratio of price to the annual volume-weighted cost basis; stocks whose holders are in unrealised loss are held back by disposition-averse sellers less often once below, and ranking by the predictive sign selects the side where anchoring underprices."},
+        {"name": "COST_BASIS_MIGRATION120_250", "expression": "((ts_sum(dollar_volume, 120) / (ts_sum(volume, 120) + 1)) / ((ts_sum(dollar_volume, 250) / (ts_sum(volume, 250) + 1)) + 1e-06) - 1)", "mechanism": "Measures whether the half-year cost basis sits above or below the annual one, i.e. whether recent buyers paid more than older holders; the predictive sign picks stocks whose new holder base is least likely to sell into recovery."},
+        {"name": "CGO_X_LOWVOL", "expression": "(rank(-(((close / ((ts_sum(dollar_volume, 250) / (ts_sum(volume, 250) + 1)) + 1e-06)) - 1))) * rank(-(ts_std(returns, 120))))", "mechanism": "Interacts an unrealised-loss overhang with low volatility; calm stocks trading below holders' cost basis are oversold by anchoring without fundamental risk and should rebound."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The relation between direction and intraday range reveals speculative demand: stocks whose ranges widen on up days are chased by speculators and later give back gains, while stocks whose ranges widen on down days suffer forced selling that reverts.",
+      "reason": "Return-volatility asymmetry (a leverage-effect analogue) uses high/low with sign of returns, which Alpha158 does not combine; it captures who drives volatility rather than its level.",
+      "factors": [
+        {"name": "RET_RANGE_CORR120", "expression": "ts_corr(returns, (high / low), 120)", "mechanism": "Correlation of daily return with the day's range over half a year; low values mean volatility comes from sell-offs (forced selling that reverts), so after flipping to the predictive sign the top stocks should outperform."},
+        {"name": "UPDAY_RANGE_SHARE120", "expression": "(ts_sum(where((returns > 0), ((high / low) - 1), 0), 120) / (ts_sum(((high / low) - 1), 120) + 1e-06))", "mechanism": "Share of total half-year range made on up days; a high share marks speculative chasing that later disappoints, so the low-share stocks should win."},
+        {"name": "EXRET_RANGE_RANKCORR250", "expression": "ts_corr(rank((returns - mkt_ret)), rank((high / low)), 250)", "mechanism": "Annual correlation of a stock's cross-sectional return rank with its cross-sectional range rank, removing market-wide volatility; stocks that are relatively volatile on relative down days are temporarily oversold and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a past return was earned matters: a move made by many small consistent steps (continuous information) persists, while one made by a few jumps is discounted (frog-in-the-pan information discreteness); the annual win rate against the pool measures this consistency.",
+      "reason": "Information discreteness uses the count of beating days rather than return magnitude, so it is weakly tied to Alpha158 ROC/SUMP magnitudes and to the library's tail factors.",
+      "factors": [
+        {"name": "WIN_RATE250", "expression": "ts_mean((returns > mkt_ret), 250)", "mechanism": "Fraction of days in a year the stock beat the pool; consistently beating stocks have continuous, under-reacted good news and should keep outperforming."},
+        {"name": "INFO_DISCRETENESS230", "expression": "(sign(((delay(close, 20) / delay(close, 250)) - 1)) * (ts_mean((returns < mkt_ret), 230) - ts_mean((returns > mkt_ret), 230)))", "mechanism": "Frog-in-the-pan ID: sign of the annual return times the excess of losing over winning days; low ID (continuous moves) stocks are under-reacted and the top of the flipped factor should outperform."},
+        {"name": "WIN_RATE_SHIFT20_250", "expression": "(ts_mean((returns > mkt_ret), 20) - ts_mean((returns > mkt_ret), 250))", "mechanism": "Recent versus annual win rate; a jump in the frequency of beating days signals a new continuous information flow that the market has not priced, so top-ranked stocks should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of return exposure, liquidity exposure to the market is priced: stocks whose trading activity collapses when the market falls carry liquidity risk (Acharya-Pedersen) and earn a premium, while those that stay liquid in sell-offs are safe and expensive.",
+      "reason": "Uses dollar volume against market returns, not return covariances, so it measures a different systematic risk from beta and idiosyncratic volatility.",
+      "factors": [
+        {"name": "REL_DV_MKT_CORR120", "expression": "ts_corr((dollar_volume / (ts_mean(dollar_volume, 20) + 1)), mkt_ret, 120)", "mechanism": "Correlation of relative trading activity with the pool return; stocks whose liquidity rises with the market and dries up in sell-offs bear liquidity risk and should earn higher returns."},
+        {"name": "DOWNMKT_DV_SHARE120", "expression": "(ts_sum(where((mkt_ret < 0), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Share of half-year trading value done on market down days; stocks traded mainly in sell-offs are used as liquidity sources and become temporarily cheap, so the predictive-sign top quintile should outperform."},
+        {"name": "DOWNMKT_REL_VOLUME120", "expression": "ts_mean(where((index_ret < 0), (volume / (ts_mean(volume, 20) + 1)), 1), 120)", "mechanism": "Average relative volume on benchmark down days; stocks dumped heavily when the index falls are hit by non-fundamental selling and should rebound."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, price-level tests mark supply and demand: failed breakdowns (a new 20-day low that closes in the upper half of the bar) reveal hidden buyers, and failed breakouts (a new 20-day high closing weak) reveal hidden sellers.",
+      "reason": "Uses high/low/close bar structure relative to recent extremes, a technical event flag not represented by Alpha158 continuous price-position features.",
+      "factors": [
+        {"name": "FAILED_BREAKDOWN60", "expression": "ts_sum(((low <= ts_min(low, 20)) * ((close - low) > (high - close))), 60)", "mechanism": "Counts days in a quarter where the stock hit a 20-day low but closed in the upper half of its range; repeated rejection of lower prices shows buyers defending a level, so these stocks should outperform."},
+        {"name": "FAILED_BREAKOUT60_NEG", "expression": "-(ts_sum(((high >= ts_max(high, 20)) * ((high - close) > (close - low))), 60))", "mechanism": "Negative count of days that made a 20-day high but closed in the lower half; stocks without supply overhead at highs should outperform those where sellers keep rejecting breakouts."},
+        {"name": "NET_LEVEL_REJECTION60", "expression": "(ts_sum(((low <= ts_min(low, 20)) * ((close - low) > (high - close))), 60) - ts_sum(((high >= ts_max(high, 20)) * ((high - close) > (close - low))), 60))", "mechanism": "Net balance of rejected breakdowns over rejected breakouts; a positive balance means demand dominates at extremes and top stocks should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of the cumulative long-run return, discrete price shocks relative to a stock's own volatility carry post-event drift: shocks without abnormal volume are information (continuation), shocks with attention are noise.",
+      "reason": "Volatility-standardised price jumps are event flags at the half-year scale that Alpha158's continuous momentum and volatility features do not isolate.",
+      "factors": [
+        {"name": "PRICE_SHOCK_DRIFT120", "expression": "ts_sum(where((abs(returns) > (3 * ts_std(returns, 60))), (returns - mkt_ret), 0), 120)", "mechanism": "Sums excess returns on 3-sigma days over half a year; under-reaction to discrete news implies drift in the shock's direction, so top stocks should outperform."},
+        {"name": "QUIET_POS_SHOCK_COUNT120", "expression": "ts_sum((((returns - mkt_ret) > (2.5 * ts_std(returns, 60))) * (volume < ts_mean(volume, 60))), 120)", "mechanism": "Counts large positive excess-return days that happened on below-average volume; such jumps reflect information rather than speculation and are under-reacted, so these stocks should keep rising."},
+        {"name": "SHOCK_RECENCY120", "expression": "ts_argmax((abs((returns - mkt_ret)) / (ts_std(returns, 60) + 1e-06)), 120)", "mechanism": "Days since the largest standardised excess move; the predictive sign separates stocks still in post-shock drift from those whose shock has been absorbed."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N53",
+      "hypothesis": "Long-run losers whose volume has dried up have exhausted their sellers and revert, while losers still trading heavily are still being distributed; the volume dry-up flag sharpens long-run reversal.",
+      "reason": "LOSER_VOLUME_REVIVAL shows heavy trading in losers is bad; the dry-up count and spike timing are different event-based ingredients for the same seller-exhaustion mechanism.",
+      "factors": [
+        {"name": "LOSER_DRYUP20", "expression": "where((delay(close, 20) < delay(close, 250)), ts_sum((volume < (0.5 * ts_mean(volume, 60))), 20), 0)", "mechanism": "For annual losers, counts recent days with volume below half its quarterly norm; exhausted selling in losers precedes reversal, so top stocks should outperform."},
+        {"name": "LOSER_SPIKE_AGE120", "expression": "where((delay(close, 20) < delay(close, 250)), ts_argmax(volume, 120), 0)", "mechanism": "For annual losers, days since the half-year volume climax; losers far past their capitulation climax have finished distribution and should rebound."},
+        {"name": "DRYUP_X_LONG_REVERSAL", "expression": "(rank(-((delay(close, 20) / delay(close, 250)) - 1)) * rank(ts_sum((volume < (0.5 * ts_mean(volume, 60))), 20)))", "mechanism": "Interaction of annual losing with recent volume dry-up; stocks that fell a lot and are no longer being sold should earn the reversal premium."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N80",
+      "hypothesis": "Long-run losers revert once their risk stabilises: a loser whose recent volatility has fallen well below its annual level has finished repricing, while relative performance on market down days reveals whether the decline was defensive or forced.",
+      "reason": "Combines the risk ingredient (volatility) of N4 with the long-reversal ingredient of N80 through a volatility-normalisation flag and market-state conditioning rather than levels.",
+      "factors": [
+        {"name": "LOSER_VOL_CALM", "expression": "where((delay(close, 20) < delay(close, 250)), -((ts_std(returns, 20) / (ts_std(returns, 250) + 1e-06))), -1)", "mechanism": "For annual losers, the negative ratio of recent to annual volatility; losers that have calmed down have stopped repricing and should revert upward."},
+        {"name": "DOWNMKT_EXRET250", "expression": "ts_sum(where((mkt_ret < 0), (returns - mkt_ret), 0), 250)", "mechanism": "Annual excess return earned only on market down days; the predictive sign picks stocks whose weakness came in forced sell-offs and reverts."},
+        {"name": "UPMKT_MINUS_DOWNMKT_EXRET250", "expression": "(ts_mean(where((mkt_ret > 0), (returns - mkt_ret), 0), 250) - ts_mean(where((mkt_ret < 0), (returns - mkt_ret), 0), 250))", "mechanism": "Asymmetry of annual excess return between up and down markets; it separates high-beta-like behaviour from defensive behaviour, and the predictive sign selects the side that the market mis-prices at the reversal horizon."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N107",
+      "hypothesis": "Lottery overpricing in the annual upper tail and systematic co-movement interact: the upper-tail penalty applies to idiosyncratic lottery stocks, so stocks with small cross-sectional upper tails and high benchmark integration are the cleanest winners.",
+      "reason": "Uses rank-based tails (which removed market noise successfully in RANK_LOWQ120) and an interaction of two working library ingredients rather than re-scaling one.",
+      "factors": [
+        {"name": "RANK_HIGHQ250_NEG", "expression": "-(ts_quantile(rank(returns), 250, 0.95))", "mechanism": "Negative annual 95th percentile of the daily cross-sectional rank; stocks that rarely land at the top of the pool are not lottery-priced and should outperform."},
+        {"name": "CORR_X_LOW_TAIL", "expression": "(rank(ts_corr(returns, index_ret, 120)) * rank(-(ts_quantile((returns - mkt_ret), 250, 0.97))))", "mechanism": "Interacts benchmark integration with a small annual upper tail; integrated non-lottery stocks escape both overpricing channels and should outperform."},
+        {"name": "LOWER_TAIL_EXRET250", "expression": "ts_quantile((returns - mkt_ret), 250, 0.03)", "mechanism": "Annual 3rd percentile of excess returns (crash exposure); the predictive sign picks stocks whose crash risk is mispriced relative to their 5-day forward return."}
+      ]
+    }
+  ]
+}
