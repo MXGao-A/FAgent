@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "daily range 20-day mean is negative in every segment and strongest among low-volatility stocks (-0.021), where close-to-close volatility is small but ranges are wide",
+     "mechanism": "Under T+1, day-traders who already hold a stock push its price up and down within the session and reverse their own trades before the close, so the range is wide while the net close-to-close move stays small. A high ratio of intraday range to close-to-close volatility marks a retail churning vehicle whose speculative demand overprices it. Stocks whose ranges are about as large as their net moves are priced by directional, informed trading.",
+     "direction": "stocks with a low intraday range relative to their close-to-close volatility (little intraday reversal) do better",
+     "factors": [
+       {"name": "RANGE_TO_CCVOL", "expression": "-(log((ts_mean(log((high / low)), 20) / ts_std(returns, 20))))", "how": "Takes the log ratio of the average intraday range to close-to-close volatility, a variance-ratio measure of intraday mean reversion, and shorts the high values."},
+       {"name": "RANGE_TO_ABSRET_60", "expression": "-((ts_mean(log((high / low)), 60) / ts_mean(abs(returns), 60)))", "how": "Same idea over a longer window, with mean absolute daily return as the denominator, which is less sensitive to single jumps."},
+       {"name": "WICK_SHARE", "expression": "-(ts_mean(((log((high / low)) - abs(log((close / open)))) / max(log((high / low)), 0.001)), 20))", "how": "Measures the share of each day's range made of shadows (traded and then given back) rather than the candle body, which is a direct count of intraday reversal."}
+     ]},
+    {"id": "H2", "addresses": "volatility relative to the pool is negative in all segments, though the model and accepted factors use total volatility only",
+     "mechanism": "Retail investors pay for upside volatility (lottery-like spikes) and do not mind downside volatility much, while institutions with drawdown limits avoid downside volatility and demand a premium for holding it. Total volatility mixes the two, so it averages a strong negative effect from upside volatility with a weaker or positive effect from downside volatility. Splitting relative volatility into semivariances separates overpriced lottery stocks from stocks that are simply risky.",
+     "direction": "stocks whose relative volatility comes mostly from down moves (negative relative skew) do better; stocks with mostly upside relative volatility do worse",
+     "factors": [
+       {"name": "BAD_MINUS_GOOD_VOL", "expression": "(rank(ts_mean(signed_power(min((returns - mkt_ret), 0), 2), 40)) - rank(ts_mean(signed_power(max((returns - mkt_ret), 0), 2), 40)))", "how": "Takes the rank of downside relative semivariance minus the rank of upside relative semivariance over 40 days."},
+       {"name": "SEMISTD_RATIO", "expression": "log((ts_std(min((returns - mkt_ret), 0), 60) / ts_std(max((returns - mkt_ret), 0), 60)))", "how": "Takes the log ratio of the dispersion of negative to positive market-relative returns over 60 days."},
+       {"name": "QUANTILE_SKEW", "expression": "-((ts_quantile((returns - mkt_ret), 60, 0.9) + ts_quantile((returns - mkt_ret), 60, 0.1)))", "how": "A robust tail-asymmetry measure: a right tail longer than the left gives a positive sum, which is shorted."}
+     ]},
+    {"id": "H3", "addresses": "overnight gap 20-day mean is positive and intraday return 20-day mean is negative in nearly all segments; accepted factors use only a 20-day correlation and the relative size of overnight and intraday moves, not the long-run signed split",
+     "mechanism": "Different clienteles trade in different parts of the day: institutions and informed traders act at the open and in the call auction, while retail flows dominate the session. Over months, a stock whose cumulative return was earned overnight is being accumulated by the informed clientele, and one that rises intraday but gives it back overnight is propped up by retail. This tug of war resolves slowly in favour of the overnight clientele.",
+     "direction": "stocks with persistently positive overnight returns relative to their intraday returns over several months do better",
+     "factors": [
+       {"name": "OVN_MINUS_INTRA_120", "expression": "(ts_sum(log((open / delay(close, 1))), 120) - ts_sum(log((close / open)), 120))", "how": "Takes cumulative overnight return minus cumulative intraday return over about six months."},
+       {"name": "OVN_TSTAT_120", "expression": "(ts_mean(log((open / delay(close, 1))), 120) / ts_std(log((open / delay(close, 1))), 120))", "how": "Measures how consistently a stock gaps up overnight, as the t-statistic of its overnight returns."},
+       {"name": "OPEN_VS_PRIOR_VWAP_60", "expression": "delay(ts_sum(log((open / delay(vwap, 1))), 60), 5)", "how": "Sums the move from the prior session's average traded price to the next open over 60 days, skipping the last week to avoid short-term reversal."}
+     ]},
+    {"id": "H4", "addresses": "distance to the 250-day high is positive in all segments and strongest among low-volatility stocks (+0.019)",
+     "mechanism": "Calm, institutionally held stocks that trade far below their annual high were sold for portfolio reasons such as drawdown control, redemptions and window dressing rather than bad news, and patient holders buy them back as the selling ends. A volatile stock far below its high is usually a broken retail story with no such support. The reward to distance from the high should therefore sit in calm stocks.",
+     "direction": "low-volatility stocks trading far below their annual high do better",
+     "factors": [
+       {"name": "CALM_DRAWDOWN", "expression": "(rank(log((ts_max(high, 250) / close))) * (1 - rank(ts_std(returns, 60))))", "how": "Multiplies the ranked distance below the annual high by the rank of low 60-day volatility."},
+       {"name": "NARROW_RANGE_DRAWDOWN", "expression": "(rank(log((ts_max(high, 250) / close))) * (1 - rank(ts_mean(log((high / low)), 40))))", "how": "Same interaction, with the average intraday range as the measure of calm."},
+       {"name": "LOWIDIO_DRAWDOWN_120", "expression": "((rank(log((ts_max(high, 120) / close))) - 0.5) * (0.5 - rank(ts_std((returns - mkt_ret), 60))))", "how": "Centred interaction of distance below the six-month high with low idiosyncratic volatility, which tests whether the sign of the drawdown effect flips between calm and volatile stocks."}
+     ]},
+    {"id": "H5", "addresses": "correlation with the pool is positive in all segments; the model sees co-movement with the equal-weighted pool but not with the cap-weighted benchmark",
+     "mechanism": "From 2016 to 2019, index funds, insurers and northbound Stock Connect money flowed into the stocks that drive the cap-weighted benchmark, while the equal-weighted pool reflects the retail-dominated average stock. A stock that tracks the benchmark more closely than it tracks the pool belongs to the institutional large-cap style and receives these steady inflows. Price-volume features cannot tell which of the two factors a stock loads on.",
+     "direction": "stocks that co-move with the cap-weighted index (the large-cap style) more than with the equal-weighted pool do better",
+     "factors": [
+       {"name": "INDEX_MINUS_POOL_CORR", "expression": "(ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60))", "how": "Takes the difference between a stock's 60-day correlation with the benchmark and with the equal-weighted pool."},
+       {"name": "STYLE_CORR_120", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "how": "Correlates the stock's pool-relative return with the large-minus-average style return over 120 days."},
+       {"name": "STYLE_BETA_120", "expression": "(ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 120) / ts_cov((index_ret - mkt_ret), (index_ret - mkt_ret), 120))", "how": "Estimates the stock's regression beta on the large-cap style return, which measures the size of its exposure, not just its correlation."}
+     ]},
+    {"id": "H6", "addresses": "return from 120 to 20 days ago is positive overall and strongest after a falling market (+0.013), while it is flat after a rising market; extends the market-state momentum mechanism of S2_03_14 to the breadth-change state of S2_12_31",
+     "mechanism": "When breadth deteriorates relative to its long-run norm, retail money leaves and institutions keep their high-conviction relative winners while dumping weak names, so intermediate momentum continues. When breadth improves, new retail money rotates into beaten-down names and momentum crashes. The trigger is the change in breadth sentiment, which accepted factors use for volatility but not for momentum or drawdown.",
+     "direction": "intermediate relative winners do better after breadth has deteriorated below its norm; losers and stocks far below their high do better after breadth has improved",
+     "factors": [
+       {"name": "MOM_X_BREADTH_DROP", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 120), 20)) - 0.5) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 10)))", "how": "Multiplies ranked 120-to-20-day relative momentum by how far recent breadth sits below its one-year average."},
+       {"name": "DRAWDOWN_X_BREADTH_RISE", "expression": "((rank(log((ts_max(high, 250) / close))) - 0.5) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)))", "how": "Tests whether being far below the annual high pays when breadth improves and hurts when it deteriorates."},
+       {"name": "MOM20_X_BREADTH_DROP", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 5)))", "how": "Same conditioning on a one-month horizon with a faster breadth signal."}
+     ]},
+    {"id": "H7", "addresses": "among low-volatility stocks the size proxy is positive (+0.012) and range is negative (-0.021); the model's IC is weakest in low-volatility stocks",
+     "mechanism": "Large, steadily traded, calm stocks are the core holdings of mutual funds, insurers and northbound investors, whose steady allocation inflows push their prices up gradually, and few retail traders compete for them. The size or the volatility alone is diluted by small calm neglected stocks and by large volatile stocks with heavy retail participation. Only the combination identifies the institutional core.",
+     "direction": "large, liquid and calm stocks do better than the model expects",
+     "factors": [
+       {"name": "LARGE_CALM", "expression": "(rank(ts_mean(dollar_volume, 60)) * (1 - rank(ts_std(returns, 60))))", "how": "Multiplies the rank of traded value by the rank of low volatility."},
+       {"name": "STEADY_LIQ_NO_JUMPS", "expression": "(rank(ts_min(dollar_volume, 60)) * (1 - rank(ts_max(abs((returns - mkt_ret)), 60))))", "how": "Uses a stock's worst-day liquidity and the absence of extreme relative days, which picks names that are always liquid and never spike."},
+       {"name": "LARGE_INDEXLINKED_NARROW", "expression": "((rank(ts_mean(dollar_volume, 120)) * rank(ts_corr(returns, index_ret, 120))) * (1 - rank(ts_mean(log((high / low)), 60))))", "how": "Adds benchmark co-movement as a sign of institutional ownership, together with a narrow average range."}
+     ]},
+    {"id": "H8", "addresses": "new; the mirror image of S2_12_30 (big relative up days in rallies) for big relative down days in sell-offs",
+     "mechanism": "After a market sell-off, brokers raise margin haircuts and risk controls on stocks that recently crashed, and panicking leveraged retail holders dump these names first. The forced selling pushes them below value, and they rebound when the sell-off pressure fades. Without a recent market drop the same crash history carries no forced-selling discount.",
+     "direction": "stocks with recent large relative down days do better after a market sell-off",
+     "factors": [
+       {"name": "CRASH_COUNT_X_SELLOFF", "expression": "(ts_sum(((returns - mkt_ret) < -0.05), 40) * max(-(ts_sum(mkt_ret, 3)), 0))", "how": "Counts relative crash days over 40 days and turns the count on only when the market fell over the last three days."},
+       {"name": "CRASH_COUNT_X_WEAK_BREADTH", "expression": "(ts_sum(((returns - mkt_ret) < -0.05), 60) * (0.5 - ema(mkt_breadth, 5)))", "how": "Same event count, conditioned on recent breadth, which is negative in broad rallies and positive in broad declines."},
+       {"name": "LIMITDOWN_X_SELLOFF", "expression": "(ts_sum(limit_down, 120) * max(-(ts_sum(mkt_ret, 5)), 0))", "how": "Uses sealed limit-down closes as the crash event, conditioned on a five-day market decline."}
+     ]},
+    {"id": "H9", "addresses": "new; limit-up closes over 60 days are negative overall, but accepted factors treat all limit-ups alike",
+     "mechanism": "A limit-up sealed with a narrow range and little turnover (a 'one-word' board, or a gap to near the limit) means holders refuse to sell into hard news, so the move continues once the limit releases. A limit-up reached after a wide, heavily traded session means retail chasers met large holders distributing, and it reverses. The quality of the seal separates informed repricing from retail overbidding.",
+     "direction": "stocks with tightly sealed, low-turnover limit-ups do better; those with loose, high-turnover limit-ups do worse",
+     "factors": [
+       {"name": "TIGHT_MINUS_LOOSE_LIMIT", "expression": "(ts_sum((limit_up * ((high / low) < 1.02)), 20) - ts_sum((limit_up * ((high / low) > 1.05)), 20))", "how": "Takes the number of narrow-range limit-up days minus wide-range limit-up days over the last month."},
+       {"name": "QUIET_MINUS_HEAVY_LIMIT", "expression": "(ts_sum((limit_up * (dollar_volume < ts_mean(dollar_volume, 20))), 20) - ts_sum((limit_up * (dollar_volume > (2 * ts_mean(dollar_volume, 20)))), 20))", "how": "Splits limit-ups by whether they came on below-average or more than double turnover."},
+       {"name": "GAP_LIMIT_MINUS_REVERSAL_LIMIT", "expression": "(ts_sum((limit_up * (low > (1.05 * delay(close, 1)))), 20) - ts_sum((limit_up * (low < delay(close, 1))), 20))", "how": "Separates limit-ups where the stock never traded much below +5% from those where it first traded below the previous close."}
+     ]},
+    {"id": "H10", "addresses": "size proxy is positive in low-volatility and high-recent-return stocks; extends the breadth-change state of S2_12_31 from volatility to liquidity and size",
+     "mechanism": "When breadth sentiment deteriorates relative to its long-run baseline, retail investors withdraw from small, thinly traded names and money crowds into large, liquid stocks (flight to liquidity). When breadth improves, new retail money rotates into small caps. The model sees size but not the state-dependent sign of its premium, and accepted factors condition illiquidity only on the level of breadth.",
+     "direction": "large, liquid stocks do better after breadth has fallen below its norm; small stocks do better after it has improved",
+     "factors": [
+       {"name": "SIZE_X_BREADTH_DROP", "expression": "((rank(ts_mean(dollar_volume, 60)) - 0.5) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 10)))", "how": "Multiplies the centred rank of traded value by how far breadth sits below its one-year baseline."},
+       {"name": "INDEXCORR_X_BREADTH_DROP", "expression": "((rank(ts_corr(returns, index_ret, 60)) - 0.5) * (ts_mean(mkt_breadth, 250) - ema(mkt_breadth, 10)))", "how": "Same state, using benchmark co-movement as the measure of large-cap, institutional character."},
+       {"name": "SIZE_X_MKT_DROP", "expression": "((rank(ts_mean(dollar_volume, 60)) - 0.5) * -(ts_sum(mkt_ret, 10)))", "how": "Conditions the size tilt on the recent pool return instead of breadth, which tests whether the trigger is sentiment breadth or price level."}
+     ]}
+  ]
+}
