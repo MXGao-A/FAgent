@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N151", "note": "Short/long vol compression has strong raw IC (-0.026 to -0.029) but is short_only (long bp negative every year); vol-of-vol is weak (0.011) and downside semivariance share is redundant with 2020 long bp -4.4; volatility regimes only flag losers."},
+    {"node": "N152", "note": "Amihud level and down-share flip sign; the 10/120 Amihud shock has IC ~0.026 but no long side (2019-2020 long bp negative); price impact does not pick winners."},
+    {"node": "N153", "note": "Relative returns on crash, weak-breadth and rally days are all weak (<=0.0055) or unstable; market-stress behaviour carries no signal."},
+    {"node": "N154", "note": "Small-cap style beta, EW-minus-index correlation and style correlation shift are unstable or weak (<0.008); style exposure is not predictive inside CSI 1000."},
+    {"node": "N155", "note": "Absolute-return and range autocorrelation have raw IC ~-0.026 with good long bp but residuals are mixed-sign; lag-5 version is weak; shock persistence is spanned by volatility features."},
+    {"node": "N156", "note": "Suspension frequency is weak, annual limit-down frequency is redundant (residual 2021 ~0) and breakout frequency exceeded the look-back limit; rare structural events add little."},
+    {"node": "N157", "note": "Volume autocorrelation sits exactly at threshold (0.0150), dollar-volume trend is redundant with mixed residual signs and volume-absret correlation is empty; activity dynamics are marginal."},
+    {"node": "N158", "note": "Limit-up acceleration is weak (0.0125), pre-limit run-up is redundant and limit x acceleration rank product is unstable; limit-up x curvature interactions fail."},
+    {"node": "N159", "note": "Ranked idio-vs-dollar-volume correlation is redundant, volume-weighted idio reversal collapsed to VRATIO10 and ranked idio vs lagged range is weak; ranked activity x idio is exhausted."},
+    {"node": "N160", "note": "Limit-attention-scaled idio reversal copies LIMITUP_FREQ60, post-limit-down idio drift is weak (0.0104) and limit-up idio drawdown has huge raw IC but zero residual and erratic long bp; limit x idio is saturated."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How overnight gaps resolve during the session (up-gaps that get filled versus gaps that extend) reveals whether opening demand is informed or retail noise.",
+      "reason": "Repeatedly filled up-gaps indicate noise buying that is sold into, while gaps that extend reflect informed demand; Alpha158 has no gap-resolution features.",
+      "factors": [
+        {"name": "GAPUP_FILL_FREQ120", "expression": "ts_mean(((open > (1.02 * delay(close, 1))) * (low < delay(close, 1))), 120)", "mechanism": "Counts days where a 2%+ up-gap is fully filled intraday; stocks with few failed gaps (low values) should outperform because their opening demand is not being faded."},
+        {"name": "GAPUP_EXTENSION60", "expression": "ts_mean(where((open > (1.01 * delay(close, 1))), ((close / open) - 1), 0), 60)", "mechanism": "Average intraday follow-through after up-gaps; stocks whose gaps extend rather than fade carry informed demand and should be ranked on the predictive sign."},
+        {"name": "GAPDOWN_RECOVERY120", "expression": "ts_mean(((open < (0.98 * delay(close, 1))) * (close > delay(close, 1))), 120)", "mechanism": "Frequency of down-gaps that recover to close above the prior close; strong dip absorption by buyers marks resilient stocks expected to outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The consistency and trend of a stock's cross-sectional relative standing over months (how often it beats the pool and whether its momentum rank is rising) captures slow relative strength not in raw momentum levels.",
+      "reason": "Frequency-based and rank-trend measures of outperformance are robust to outliers and lottery days that dominate return sums in small caps.",
+      "factors": [
+        {"name": "BEAT_MKT_FREQ120", "expression": "ts_mean((returns > mkt_ret), 120)", "mechanism": "Share of days a stock beats the equal-weighted pool; a steady winner without big jumps should keep outperforming, or the sign flips if frequent small wins mean crowding."},
+        {"name": "REL_RANK_MEAN20_120", "expression": "(ts_mean(rank(returns), 20) - ts_mean(rank(returns), 120))", "mechanism": "Change in the average daily cross-sectional return rank, a percentile version of relative strength immune to extreme days; ranked on its predictive sign."},
+        {"name": "MOM_RANK_SLOPE120", "expression": "ts_slope(rank((close / delay(close, 60))), 120)", "mechanism": "Slope of the stock's 60-day momentum rank over half a year; steadily improving relative standing signals gradual information diffusion that should continue."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Anchoring to annual extremes: distance to the 250-day high and low and time since the annual high shape investor behaviour beyond the 60-day price position Alpha158 covers.",
+      "reason": "The 52-week-high effect (George-Hwang) works through anchoring; investors under-react near the annual high, and the annual horizon is outside Alpha158's windows.",
+      "factors": [
+        {"name": "HIGH250_RATIO", "expression": "((close / ts_max(high, 250)) - 1)", "mechanism": "Closeness to the annual high; stocks near the 52-week high are under-reacted to and should outperform when ranked on the predictive sign."},
+        {"name": "DAYS_SINCE_HIGH250", "expression": "ts_argmax(close, 250)", "mechanism": "Position of the annual closing high in the window; a recent annual high marks fresh strength while a stale one marks a faded story."},
+        {"name": "HIGH_LOW250_POS", "expression": "((close - ts_min(low, 250)) / ((ts_max(high, 250) - ts_min(low, 250)) + 1e-6))", "mechanism": "Annual stochastic position of the close; ranks stocks by where they sit within their one-year range, an anchoring measure at a horizon longer than RSV features."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of the distribution of trading activity and returns (volume skewness, concentration of traded value on a single day, long-window return skewness) separates steady accumulation from episodic speculation.",
+      "reason": "Episodic, spike-dominated trading is typical of retail speculation that reverses, while evenly spread volume reflects steady institutional flow.",
+      "factors": [
+        {"name": "VOL_SKEW60", "expression": "ts_skew(volume, 60)", "mechanism": "Skewness of daily volume; low skew (evenly spread trading) marks steady flow and should outperform spike-driven names."},
+        {"name": "DV_MAXSHARE60", "expression": "(ts_max(dollar_volume, 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "Share of 60-day traded value done on the single busiest day; heavy concentration flags a one-off attention event that tends to reverse."},
+        {"name": "RET_SKEW120", "expression": "ts_skew(returns, 120)", "mechanism": "Half-year return skewness; positively skewed lottery stocks are overpriced, so low-skew stocks rank as winners."}
+      ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the size of idiosyncratic overshoot, the speed at which a stock absorbs market-wide news (price delay: correlation of its return with the previous day's market return) measures neglect.",
+      "reason": "Slowly adjusting, neglected stocks earn a premium (Hou-Moskowitz delay), and lagged co-movement is not among Alpha158 features.",
+      "factors": [
+        {"name": "LAG_MKT_CORR120", "expression": "ts_corr(returns, delay(mkt_ret, 1), 120)", "mechanism": "Correlation with yesterday's pool return; high values mean the stock reacts late to common news, a neglect premium for top-ranked names on the predictive sign."},
+        {"name": "LAG_INDEX_CORR60", "expression": "ts_corr(returns, delay(index_ret, 1), 60)", "mechanism": "Lagged co-movement with the benchmark over three months; captures shorter-term changes in information speed."},
+        {"name": "DELAY_GAP120", "expression": "(ts_corr(returns, delay(mkt_ret, 1), 120) - ts_corr(returns, mkt_ret, 120))", "mechanism": "Lagged minus contemporaneous market correlation, a delay measure net of plain beta; stocks with high relative delay are slow incorporators."}
+      ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of regulatory price-limit closes, self-made extremes: new 20-day highs and lows and the volume they come with show breakout conviction or selling exhaustion.",
+      "reason": "New lows on shrinking volume signal exhausted sellers, and new highs on light volume are sustainable; volume at range extremes is not in Alpha158.",
+      "factors": [
+        {"name": "NEWLOW_VOLRATIO120", "expression": "ts_mean(where((close <= ts_min(close, 20)), (volume / (ts_mean(volume, 60) + 1)), 0), 120)", "mechanism": "Average relative volume on new-20-day-low days; low values mean quiet selling exhaustion that should precede rebounds."},
+        {"name": "NEWHIGH_MINUS_NEWLOW120", "expression": "(ts_mean((close >= ts_max(close, 20)), 120) - ts_mean((close <= ts_min(close, 20)), 120))", "mechanism": "Net frequency of breakout days versus breakdown days over half a year; ranked on its predictive sign to pick persistent breakout names."},
+        {"name": "NEWHIGH_VOLRATIO120", "expression": "ts_mean(where((close >= ts_max(close, 20)), (volume / (ts_mean(volume, 60) + 1)), 0), 120)", "mechanism": "Relative volume on breakout days; breakouts on modest volume are less crowded and should hold better than frenzied ones."}
+      ]},
+    {"op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, whether a stock's trading activity is driven by market-wide moves or by its own news (commonality of volume with market moves and breadth), and its shift in cross-sectional attention rank.",
+      "reason": "Stocks traded only when the market moves are passive beta vehicles, while idiosyncratic attention shifts mark new information; liquidity commonality earns a premium.",
+      "factors": [
+        {"name": "VOL_MKTMOVE_CORR60", "expression": "ts_corr(volume, abs(mkt_ret), 60)", "mechanism": "Correlation of volume with the size of market moves; high liquidity commonality stocks carry systematic liquidity risk and should be ranked on the predictive sign."},
+        {"name": "VOL_BREADTH_CORR60", "expression": "ts_corr(volume, mkt_breadth, 60)", "mechanism": "Whether the stock is traded more on broad up days or broad down days; heavy trading on weak-breadth days marks forced selling that rebounds."},
+        {"name": "ATTN_RANK_SHIFT20_120", "expression": "(ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 120))", "mechanism": "Change in cross-sectional liquidity standing; a surge in relative attention tends to be followed by reversal, so low shifts rank as winners."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N144",
+      "hypothesis": "Long-horizon limit attention interacts with price curvature: limit-down history combined with accelerating recovery, and curvature measured on limit-up days, separate exhausted attention from fresh repricing.",
+      "reason": "Limit events mark attention shocks; whether the long trend is bending afterwards tells whether the shock is reversing (losers) or being absorbed (winners).",
+      "factors": [
+        {"name": "LIMITDOWN_X_ACCEL120", "expression": "(ts_sum(limit_down, 120) * (log((close / delay(close, 20))) - (log((delay(close, 20) / delay(close, 120))) / 5)))", "mechanism": "Recovery acceleration in stocks that hit limit-down recently; crash victims whose path is bending upward are capitulation rebounds expected to continue."},
+        {"name": "LIMITUP_CURVATURE120", "expression": "ts_mean(where((limit_up > 0), (log((close / delay(close, 60))) - log((delay(close, 60) / delay(close, 120)))), 0), 120)", "mechanism": "Price curvature measured at limit-up days; boards that cap an accelerating run are late-stage attention and should underperform."},
+        {"name": "LIMIT_ATTN_MINUS_MOM", "expression": "(rank(ts_sum(limit_up, 240)) - rank(log((close / delay(close, 60)))))", "mechanism": "Annual limit-up attention not matched by recent momentum; names whose attention faded without price gains rank on the predictive sign as fading speculation."}
+      ]},
+    {"op": "crossover", "parent": "N144", "second_parent": "N122",
+      "hypothesis": "Price curvature is more informative when combined with cross-sectional attention: acceleration on rising relative volume and the coupling of relative momentum rank with relative volume rank.",
+      "reason": "Acceleration backed by broadening attention is crowded and reverses, while acceleration without attention reflects informed buying.",
+      "factors": [
+        {"name": "ACCEL_X_VOLTREND", "expression": "(rank((log((close / delay(close, 60))) - (log((delay(close, 60) / delay(close, 180))) / 2))) * rank((ts_mean(volume, 20) / (ts_mean(volume, 120) + 1))))", "mechanism": "Long-horizon curvature times volume trend; accelerating names with surging volume are crowded and should underperform, so the predictive sign selects quiet accelerators."},
+        {"name": "RANKMOM_RANKVOL_CORR120", "expression": "ts_corr(rank(log((close / delay(close, 20)))), rank((ts_mean(volume, 20) / (ts_mean(volume, 120) + 1))), 120)", "mechanism": "Whether relative monthly momentum moves together with relative attention; momentum that needs attention is fragile, momentum without it persists."},
+        {"name": "ACCEL_RANK_SLOPE60", "expression": "ts_slope(rank((log((close / delay(close, 20))) - log((delay(close, 20) / delay(close, 60))))), 60)", "mechanism": "Trend in the cross-sectional rank of short curvature; a steadily improving relative acceleration indicates diffusion of good news."}
+      ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N1",
+      "hypothesis": "Idiosyncratic drift in the week after limit events and the share of positive idiosyncratic return earned on limit days show whether limit-driven gains are information or attention.",
+      "reason": "If a stock's outperformance comes mostly from limit-up days, it is attention-driven and reverses; post-event idio drift measures how the market resolves the shock.",
+      "factors": [
+        {"name": "POST_LIMITDOWN_DRIFT5_240", "expression": "ts_mean(where((delay(limit_down, 5) > 0), ts_sum((returns - mkt_ret), 5), 0), 240)", "mechanism": "Average idiosyncratic return in the five days after limit-downs; stocks that historically rebound after crashes have resilient holder bases and should outperform."},
+        {"name": "POST_LIMITUP_DRIFT5_240", "expression": "ts_mean(where((delay(limit_up, 5) > 0), ts_sum((returns - mkt_ret), 5), 0), 240)", "mechanism": "Average idiosyncratic return in the week after limit-ups; names whose boards fade are attention stocks, so low values rank as losers."},
+        {"name": "LIMIT_SHARE_OF_IDIO120", "expression": "(ts_sum(where((limit_up > 0), (returns - mkt_ret), 0), 120) / (ts_sum(where((returns > mkt_ret), (returns - mkt_ret), 0), 120) + 1e-12))", "mechanism": "Fraction of positive idiosyncratic return earned on limit-up days; outperformance built on boards is speculative, so low shares should be winners."}
+      ]}
+  ]
+}
