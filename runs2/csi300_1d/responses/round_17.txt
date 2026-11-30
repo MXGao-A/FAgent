@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "volatility relative to the pool is negative in Y1, Y3, Y4 and across all subsets (-0.026 in Y1, -0.017 in low liquidity, -0.014 in high recent return)",
+      "mechanism": "High idiosyncratic volatility means different things depending on whether it comes with a surge in the stock's own trading activity. Idiosyncratic swings on top of turnover far above the stock's norm are a retail attention episode, and short-sale constraints let the speculative demand overprice the stock until the crowd leaves. The same idiosyncratic volatility on normal turnover is news being priced by existing holders and carries no overpricing.",
+      "direction": "Stocks with low idiosyncratic volatility, and especially high-idio-vol stocks whose turnover is not elevated, do better; high idio vol with a turnover surge does worse.",
+      "factors": [
+        {"name": "IDIOVOL_X_TURNOVER_SURGE", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) * rank((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 120)))))", "how": "Penalizes stocks that are high on both market-relative volatility and short-over-long traded value, so idio vol only counts when attention has surged."},
+        {"name": "LOWIDIO_X_TURNOVER_TREND", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250))))", "how": "The low-idio-vol premium is scaled by how far the stock's traded value has risen above its annual norm, where the speculative overpricing should be largest."},
+        {"name": "ABSIDIO_X_VOLUME_Z", "expression": "-((rank(ts_mean(abs((returns - mkt_ret)), 10)) * rank(ts_zscore(ts_mean(log(dollar_volume), 5), 120))))", "how": "Uses the mean absolute market-relative move over 10 days and the z-score of recent log traded value against its own 120-day history as the attention measure."}
+      ]},
+    {"id": "H2", "addresses": "1-day and 5-day returns are negative on the unexplained return in high-liquidity stocks (-0.013, -0.013) but positive in low-liquidity stocks (+0.010, +0.008)",
+      "mechanism": "In stocks where a unit of trading moves the price a lot, few liquidity providers are active and informed orders are worked slowly, so short-term relative moves are only part of the adjustment and continue. In deep, cheap-to-trade stocks, short moves come from retail order imbalances that liquidity providers fade quickly, so they reverse. The model fits one average short-term reversal and misses the sign switch by price impact.",
+      "direction": "Recent relative winners among high-price-impact stocks and recent relative losers among low-price-impact stocks do better.",
+      "factors": [
+        {"name": "REV1_X_IMPACT", "expression": "((rank((returns - mkt_ret)) - 0.5) * (rank(ts_mean((abs(returns) / dollar_volume), 20)) - 0.5))", "how": "The 1-day market-relative return is rewarded as continuation in high-Amihud stocks and as reversal in low-Amihud stocks."},
+        {"name": "REV3_X_IMPACT60", "expression": "((rank(ts_sum((returns - mkt_ret), 3)) - 0.5) * (rank(ts_mean((abs(returns) / dollar_volume), 60)) - 0.5))", "how": "Same sign switch over a 3-day horizon with a slower price-impact measure."},
+        {"name": "REV1_X_ILLIQ_SIZE", "expression": "((rank((returns - mkt_ret)) - 0.5) * (0.5 - rank(ts_mean(dollar_volume, 60))))", "how": "Uses the traded-value level as the liquidity measure on the 1-day horizon where the diagnostic split is strongest."}
+      ]},
+    {"id": "H3", "addresses": "the 20-day mean overnight gap is positive in low-volatility stocks (+0.013) while the intraday return is negative in falling markets and high recent return",
+      "mechanism": "In calm stocks the overnight gap and opening auction carry orders from institutions reacting to news, and those orders are split over days, so overnight strength continues. In volatile stocks the opening auction is dominated by retail chasing and the gap carries no information. Intraday drift in calm stocks reflects session noise from retail flow that reverses. S2_15_37 conditions the split on the market state, not on the stock's own volatility.",
+      "direction": "Low-volatility stocks with positive overnight returns and weak intraday returns do better.",
+      "factors": [
+        {"name": "ON_MINUS_ID_X_CALM", "expression": "((rank(ts_mean(log((open / delay(close, 1))), 20)) - rank(ts_mean(log((close / open)), 20))) * (0.5 - rank(ts_std(returns, 60))))", "how": "The overnight-minus-intraday rank spread is rewarded in calm stocks and penalized in volatile ones."},
+        {"name": "ON_X_LOW_IDIO", "expression": "(rank(ts_mean(log((open / delay(close, 1))), 20)) * (1 - rank(ts_std((returns - mkt_ret), 60))))", "how": "Overnight strength counts only in stocks with low idiosyncratic volatility."},
+        {"name": "ID_X_NARROW_RANGE", "expression": "-((rank(ts_mean(log((close / open)), 20)) * (1 - rank(ts_mean(log((high / low)), 60)))))", "how": "Penalizes persistent intraday strength in narrow-range stocks, where it should be retail session noise that reverts."}
+      ]},
+    {"id": "H4", "addresses": "new (correlation with the pool is positive on the unexplained return; this separates comovement with the number of rising stocks from comovement with the average return)",
+      "mechanism": "Market breadth tracks broad retail sentiment: on days when most stocks rise, retail money lifts its favourite names more than the average. A stock whose relative return rises with breadth is a retail-sentiment vehicle and is overpriced after good breadth, while a stock that outperforms when breadth is weak is held by institutions that buy in bad tape. Accepted factors use correlation with mkt_ret or index_ret, not relative return against breadth.",
+      "direction": "Stocks whose market-relative return is negatively related to market breadth do better.",
+      "factors": [
+        {"name": "BREADTH_BETA_120", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 120))", "how": "Correlation of the stock's relative return with daily breadth over half a year, negated."},
+        {"name": "BREADTH_SURPRISE_BETA", "expression": "-(ts_corr((returns - mkt_ret), (mkt_breadth - ema(mkt_breadth, 20)), 120))", "how": "Uses breadth relative to its recent norm, so the loading measures response to breadth shocks rather than to the breadth level."},
+        {"name": "BREADTH_BETA_X_SENTIMENT", "expression": "-((ts_corr((returns - mkt_ret), mkt_breadth, 60) * (ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250))))", "how": "Breadth-sensitive stocks are penalized most when breadth sentiment has just improved, when retail overpricing should be largest."}
+      ]},
+    {"id": "H5", "addresses": "volatility relative to the pool and the daily range are negative; tests persistence of idiosyncratic volatility rather than its level",
+      "mechanism": "Stories that keep retail attention produce clusters of large idiosyncratic moves day after day, as hot-list exposure and social media keep the stock in play, and speculative demand overprices it. Stocks whose large moves are isolated news events and do not cluster are priced by informed traders. The model sees volatility levels, not whether large moves follow large moves.",
+      "direction": "Stocks whose idiosyncratic move sizes are not autocorrelated do better; stocks with persistent volatility clusters do worse.",
+      "factors": [
+        {"name": "IDIO_ABS_AUTOCORR", "expression": "-(ts_corr(abs((returns - mkt_ret)), delay(abs((returns - mkt_ret)), 1), 60))", "how": "Lag-1 autocorrelation of absolute market-relative returns over 60 days, negated."},
+        {"name": "RANGE_AUTOCORR", "expression": "-(ts_corr(log((high / low)), delay(log((high / low)), 1), 60))", "how": "Persistence of the intraday range, which captures sessions of churning that carry over from day to day."},
+        {"name": "IDIO_CLUSTER_WEEK", "expression": "-(ts_corr(abs((returns - mkt_ret)), ts_mean(delay(abs((returns - mkt_ret)), 1), 5), 120))", "how": "Correlation of today's absolute relative move with the past week's average, a slower measure of volatility clustering."}
+      ]},
+    {"id": "H6", "addresses": "new (20-day return and 5-day return negative in Y1; separates how relative gains were earned)",
+      "mechanism": "Relative gains concentrated in a few extreme days draw retail attention through movers lists, and lottery-seeking buyers overpay, so these gains reverse. Gains spread over many ordinary days come from steady informed accumulation that the market underreacts to. The gap between the median and the mean daily relative return measures this concentration, which momentum and the accepted >5% day counts do not measure directly.",
+      "direction": "Stocks whose typical (median) day is strong relative to their mean, i.e. gains not concentrated in jumps, do better.",
+      "factors": [
+        {"name": "MEDIAN_MINUS_MEAN_REL", "expression": "(ts_median((returns - mkt_ret), 40) - ts_mean((returns - mkt_ret), 40))", "how": "A negative value means the mean relative return is pulled up by a few large days; such stocks should lag."},
+        {"name": "JUMP_SHARE_OF_MOVE", "expression": "-((ts_max((returns - mkt_ret), 60) / ts_sum(abs((returns - mkt_ret)), 60)))", "how": "Share of total absolute relative movement made on the single best day of the quarter."},
+        {"name": "MEDIAN_VS_MAX_RANK", "expression": "(rank(ts_median((returns - mkt_ret), 20)) - rank(ts_max((returns - mkt_ret), 20)))", "how": "Rewards a strong typical day and penalizes a single extreme up day over the past month."}
+      ]},
+    {"id": "H7", "addresses": "new (lagged reaction to market and style moves)",
+      "mechanism": "Some CSI 300 members are followed by fewer institutions and react to market-wide and style news a day late, because their marginal traders rebalance with a delay. Stocks whose relative return loads on yesterday's style or market move will catch up to recent moves that they have not yet priced. Contemporaneous correlations in the accepted factors cannot see this lead-lag.",
+      "direction": "Stocks with a positive lagged loading do better after the market or the large-cap style has just risen, and worse after it has just fallen.",
+      "factors": [
+        {"name": "LAGGED_STYLE_CATCHUP", "expression": "((rank(ts_corr((returns - mkt_ret), delay((index_ret - mkt_ret), 1), 120)) - 0.5) * ts_sum((index_ret - mkt_ret), 3))", "how": "The lagged loading on the cap-weighted-minus-equal-weighted return, times the style return of the last 3 days."},
+        {"name": "LAGGED_MKT_CATCHUP", "expression": "((rank(ts_corr(returns, delay(mkt_ret, 1), 120)) - 0.5) * ts_sum(mkt_ret, 3))", "how": "The lagged market loading times the recent pool return, which predicts a catch-up move."},
+        {"name": "LAGGED_INDEX_CATCHUP", "expression": "((rank(ts_corr((returns - mkt_ret), delay(index_ret, 1), 120)) - 0.5) * ts_sum(index_ret, 2))", "how": "The lagged response of the relative return to the benchmark, times the benchmark move of the last 2 days."}
+      ]},
+    {"id": "H8", "addresses": "correlation with the pool is positive (+0.022 in Y1, +0.018 in Y4); tests stability rather than level of comovement",
+      "mechanism": "Institutionally held stocks have a stable relation to the market because their holders and risk exposures change slowly. A stock whose market correlation swings between high and low over successive months switches clientele, as retail themes move in and out, and each speculative phase leaves it overpriced. The model and accepted factors see the level and the short-minus-long change of correlation, not its volatility.",
+      "direction": "Stocks with a stable short-window market correlation do better.",
+      "factors": [
+        {"name": "CORR_INSTABILITY_MKT", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 20), 120))", "how": "Standard deviation over 6 months of the rolling 20-day correlation with the pool."},
+        {"name": "CORR_INSTABILITY_INDEX", "expression": "-(ts_std(ts_corr(returns, index_ret, 20), 250))", "how": "Instability of the correlation with the cap-weighted benchmark over a year."},
+        {"name": "CORR_DEVIATION_ABS", "expression": "-(abs((ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 250))))", "how": "Absolute distance of current correlation from its annual level, so both decoupling and sudden coupling are penalized."}
+      ]},
+    {"id": "H9", "addresses": "new (close location and close versus VWAP; tests the noise in the closing price rather than its mean)",
+      "mechanism": "In stocks where the close often deviates sharply from the day's VWAP in either direction, the closing auction is thin and moved by small retail orders or deliberate marking of the close. These stocks are retail trading vehicles whose prices carry more noise and speculative premium. S2_01_04 uses the signed mean of close versus VWAP, not the size of the deviations.",
+      "direction": "Stocks whose closes stay close to VWAP do better.",
+      "factors": [
+        {"name": "CLOSE_VWAP_NOISE", "expression": "-(ts_std(log((close / vwap)), 20))", "how": "Volatility of the close-to-VWAP log gap over a month."},
+        {"name": "CLOSE_VWAP_ABSDEV", "expression": "-(ts_mean(abs(log((close / vwap))), 20))", "how": "Mean absolute close-to-VWAP deviation, robust to sign."},
+        {"name": "CLOSE_NOISE_SHARE", "expression": "-((ts_std(log((close / vwap)), 20) / ts_std(returns, 20)))", "how": "Share of close-to-close volatility that comes from closing-price noise, which separates closing-auction noise from overall volatility."}
+      ]},
+    {"id": "H10", "addresses": "limit-up closes negative in low recent return and rising market, daily range negative in high liquidity; tests lottery demand conditioned on liquidity and sentiment",
+      "mechanism": "Retail lottery demand for stocks with an extreme recent up day concentrates in names liquid enough for large retail flows to enter and exit, and it is strongest when breadth sentiment is improving and new retail money arrives. These stocks are overbid after the spike and drift down as attention fades. Accepted factors count limit-ups or >5% days, but do not condition the single extreme day on liquidity or breadth change.",
+      "direction": "Stocks without an extreme recent relative up day do better, especially among liquid names and after breadth improves.",
+      "factors": [
+        {"name": "MAX_X_LIQUIDITY", "expression": "-((rank(ts_max((returns - mkt_ret), 20)) * rank(ts_mean(dollar_volume, 20))))", "how": "The month's largest relative up day is penalized more in high traded-value stocks."},
+        {"name": "MAX_X_BREADTH_UP", "expression": "-(((rank(ts_max((returns - mkt_ret), 20)) - 0.5) * max((ema(mkt_breadth, 10) - ts_mean(mkt_breadth, 250)), 0)))", "how": "The MAX effect is switched on only when breadth is above its annual norm."},
+        {"name": "EXTREME_SKEW_X_LIQ", "expression": "-((rank((ts_max(returns, 20) + ts_min(returns, 20))) * rank(ts_mean(dollar_volume, 20))))", "how": "Asymmetry of the month's extremes (big up day not matched by a big down day) in liquid names."}
+      ]}
+  ]
+}
