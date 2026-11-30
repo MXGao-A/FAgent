@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N91", "note": "Downside-minus-upside correlation, co-skewness and down-market relative return all have |IC| < 0.006 with sign flips; asymmetric market co-movement carries no usable information."},
+    {"node": "N92", "note": "Correlation with the pool-minus-index size spread is near zero and sign-unstable (best 0.0062); small-cap style exposure does not predict next-day relative returns."},
+    {"node": "N93", "note": "Downside semi-deviation share was a repeat, tail quantile asymmetry is weak (0.0133) and big-move balance has positive raw IC 0.02 but a negative 2020 long side and residual near zero; half-year return asymmetry is spanned."},
+    {"node": "N94", "note": "Volume-leads-volatility is just below threshold (0.0138) and the volume/|return| correlations flip sign; volume-volatility lead-lag is not stable."},
+    {"node": "N95", "note": "Relative performance on panic and euphoria days is weak or sign-unstable (|IC| <= 0.012), probably because such days are too rare in a 250-day window."},
+    {"node": "N96", "note": "Volume HHI, jump share of variance and max-day dollar-volume share have raw IC -0.024 to -0.039 with positive long bp, but residuals are near zero or mixed-signed; concentration of activity is spanned by volatility and volume-ratio features."},
+    {"node": "N97", "note": "Weekday and monthly seasonality of volume, absolute returns and returns are all near zero (<= 0.004); calendar seasonality beyond WEEKLY_SEASON5 is empty."},
+    {"node": "N98", "note": "Intraday-built board share has good raw IC (-0.036) and long bp but residual flips sign in 2020, sealed boards are weak, and gap-up volume jumps are redundant; board type adds nothing beyond LIMITUP_FREQ60."},
+    {"node": "N99", "note": "Limit x beta interactions are weak (0.0068) or structurally identical to LIMITUP_FREQ60, and post-limit index-relative return is weak (0.0101); market synchrony of limits is uninformative."},
+    {"node": "N100", "note": "Intraday beta gap is weak, and the idiosyncratic intraday agreement and intraday idio z-score have strong raw IC (-0.04/-0.05) but zero residual; the session split of idiosyncratic shocks is spanned by ROC0 and IDIO factors."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price impact per unit of traded value (Amihud illiquidity), its recent change and its asymmetry between down and up days measure liquidity risk and one-sided selling pressure, which Alpha158 volume ratios do not represent because they ignore the price response to volume.",
+      "reason": "Illiquid stocks carry a liquidity premium, and a sudden rise in illiquidity or a much larger price impact on down days signals forced or uninformed selling that later reverses, while stable liquid stocks with balanced impact are favoured by the long side.",
+      "factors": [
+        {"name": "AMIHUD60", "expression": "ts_mean((abs(returns) / (dollar_volume + 1)), 60)", "mechanism": "Averages the absolute return per unit of traded value over 60 days; if the illiquidity premium holds, the most illiquid names rank top and earn higher subsequent returns."},
+        {"name": "AMIHUD_SHIFT20_120", "expression": "(ts_mean((abs(returns) / (dollar_volume + 1)), 20) / (ts_mean((abs(returns) / (dollar_volume + 1)), 120) + 1e-12))", "mechanism": "Compares recent to half-year price impact; a liquidity dry-up (high ratio) marks temporary price pressure, so after taking the predictive sign the top names are those whose liquidity is improving or recovering."},
+        {"name": "AMIHUD_DOWN_UP120", "expression": "(ts_sum(where((returns < 0), (abs(returns) / (dollar_volume + 1)), 0), 120) / (ts_sum(where((returns > 0), (returns / (dollar_volume + 1)), 0), 120) + 1e-12))", "mechanism": "Ratio of down-day to up-day price impact; a high ratio means sellers move the price easily (thin bid side) and buyers do not, so flipped to its predictive sign the top names have strong buy-side absorption."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regimes measured across very different time scales (two weeks against a full year) and the instability of volatility itself capture state changes that the 5-60 day Alpha158 volatility levels do not.",
+      "reason": "A stock whose short-term volatility is low relative to its own annual norm is in a compression phase where risk is under-priced and later moves are driven by fundamentals, while erratic volatility-of-volatility marks speculative trading that underperforms.",
+      "factors": [
+        {"name": "VOL_REGIME10_250", "expression": "(ts_std(returns, 10) / (ts_std(returns, 250) + 1e-12))", "mechanism": "Ratio of 10-day to 250-day return volatility normalises volatility by the stock's own annual level; flipped to its predictive sign, top names are in a calm regime relative to their own history and should outperform turbulent ones."},
+        {"name": "VOLOFVOL120", "expression": "(ts_std(ts_std(returns, 5), 120) / (ts_mean(ts_std(returns, 5), 120) + 1e-12))", "mechanism": "Coefficient of variation of weekly volatility over half a year measures how unstable risk is; stocks with stable risk (low value) should rank top after the sign flip because erratic-risk names attract speculative overpricing."},
+        {"name": "RANGE_COMPRESS5_120", "expression": "(ts_mean(log((high / low)), 5) / (ts_mean(log((high / low)), 120) + 1e-12))", "mechanism": "Compares the recent log high-low range to its half-year average; range compression relative to the stock's own norm precedes orderly moves, so the predictive end of the ranking holds compressed, low-noise names."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Slow shifts in trading attention over a full year (traded value now against its annual level, the trend of liquidity and the change in cross-sectional attention share) differ from the 5-60 day volume ratios in Alpha158.",
+      "reason": "Stocks whose traded value has surged far above their annual norm have been bid up by attention-driven buyers and subsequently underperform, while names drifting out of attention are neglected and cheap.",
+      "factors": [
+        {"name": "DV_SHIFT20_250", "expression": "log(((ts_mean(dollar_volume, 20) + 1) / (ts_mean(dollar_volume, 250) + 1)))", "mechanism": "Log ratio of monthly to annual average traded value; flipped to its predictive sign, top-ranked names are those whose attention has cooled relative to the year, avoiding crowded attention spikes."},
+        {"name": "DV_TREND120", "expression": "(ts_slope(log((dollar_volume + 1)), 120) / (ts_std(log((dollar_volume + 1)), 120) + 1e-12))", "mechanism": "Normalised half-year time trend in log traded value captures a steady build-up or fade of attention, a slower scale than daily volume ratios; the predictive end ranks names whose liquidity trend is not over-extended."},
+        {"name": "DV_RANKSHARE_DRIFT20_250", "expression": "(ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 250))", "mechanism": "Change in the stock's cross-sectional traded-value rank from its annual average measures a market-relative attention shift; stocks losing attention share should rank top after the sign flip because they are less crowded."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-window intraday structure, specifically the balance of lower versus upper shadows and how often the stock breaks the previous day's high or low on the close, reveals persistent buy support or supply overhang that single-day candle features miss.",
+      "reason": "Repeated long lower shadows mean dips are bought by patient investors while repeated upper shadows mean supply is distributed into rallies; close-based breakouts versus breakdowns measure who controls the close over months.",
+      "factors": [
+        {"name": "SHADOW_BALANCE60", "expression": "(ts_mean(((min(open, close) - low) / close), 60) - ts_mean(((high - max(open, close)) / close), 60))", "mechanism": "60-day average lower shadow minus upper shadow, both relative to close; high values mean persistent dip-buying support and little selling into strength, so top names should outperform."},
+        {"name": "CLOSE_BREAK_BALANCE60", "expression": "(ts_mean((close > delay(high, 1)), 60) - ts_mean((close < delay(low, 1)), 60))", "mechanism": "Frequency of closes above the prior day's high minus closes below the prior day's low over 60 days, an event-flag measure of control of the close; the predictive sign selects names with orderly, non-exhausted demand."},
+        {"name": "OPEN_AT_EXTREME60", "expression": "(ts_mean((open < (1.002 * low)), 60) - ts_mean((open > (0.998 * high)), 60))", "mechanism": "Frequency of days opening at the low (buyers in control all session) minus days opening at the high (sellers in control all session); top-ranked names show persistent intraday accumulation."}
+      ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the size of idiosyncratic return overshoot, the outcome of tests of the 20-day trading range (intraday breaks above the high or below the low that fail by the close) shows whether supply or demand dominates at key price levels.",
+      "reason": "A failed breakout (high pierces the 20-day high but close falls back) reveals heavy supply at resistance and precedes underperformance, while a failed breakdown (low pierces the 20-day low but the close recovers) reveals support and precedes outperformance; these are price-level events, not return magnitudes.",
+      "factors": [
+        {"name": "FAILED_BREAKOUT60", "expression": "ts_mean(((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(high, 20), 1))), 60)", "mechanism": "Counts days whose high exceeded the previous 20-day high while the close stayed below it; flipped to its predictive sign, top names are those without repeated rejection at resistance."},
+        {"name": "FAILED_BREAKDOWN60", "expression": "ts_mean(((low < delay(ts_min(low, 20), 1)) * (close > delay(ts_min(low, 20), 1))), 60)", "mechanism": "Counts days whose low undercut the previous 20-day low but closed back above it, a sign of buyers defending support; frequent defended lows should rank top and outperform."},
+        {"name": "RANGE_TEST_BALANCE60", "expression": "(ts_mean(((low < delay(ts_min(low, 20), 1)) * (close > delay(ts_min(low, 20), 1))), 60) - ts_mean(((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(high, 20), 1))), 60))", "mechanism": "Net balance of defended lows over rejected highs; a positive balance means demand wins at support and supply does not cap rallies, so top names should beat the market."}
+      ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of price-limit closes, trading suspensions and resumptions are a different constrained-price-discovery event: information builds up during a halt and is priced in over the days after resumption.",
+      "reason": "Suspensions in A-shares often hide restructurings or bad news; stocks with frequent halts carry governance and liquidity risk, and post-resumption drift relative to the market and abnormal resumption volume reveal whether the pent-up information has been fully absorbed.",
+      "factors": [
+        {"name": "SUSP_DAYS250", "expression": "ts_sum(suspended, 250)", "mechanism": "Counts suspended days over a year; flipped to its predictive sign, top names are continuously traded stocks without halt-related governance and liquidity risk."},
+        {"name": "POST_RESUME_REL250", "expression": "ts_mean(where((delay(suspended, 1) > 0), (returns - mkt_ret), 0), 250)", "mechanism": "Average market-relative return on resumption days over a year captures whether halt news was positive and how it is digested; the predictive sign selects names whose resumption reactions point to continued drift."},
+        {"name": "RESUME_VOLJUMP250", "expression": "ts_mean(where((delay(suspended, 1) > 0), (volume / (ts_mean(volume, 60) + 1)), 0), 250)", "mechanism": "Abnormal volume on resumption days measures how violently pent-up orders are cleared; after the sign flip top names are those whose resumption did not trigger panic or speculative trading."}
+      ]},
+    {"op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume around limit days, the persistence of trading volume itself (how strongly today's volume depends on yesterday's or last week's) separates sticky investor interest from one-off bursts of attention.",
+      "reason": "High volume autocorrelation means a stable investor base and gradual information diffusion, while low autocorrelation means sporadic, event-driven retail bursts that are associated with overpricing and subsequent underperformance.",
+      "factors": [
+        {"name": "VOL_AUTOCORR60", "expression": "ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 60)", "mechanism": "Lag-1 autocorrelation of log volume over 60 days; stocks with persistent, predictable trading should rank top after taking the predictive sign because their volume is not driven by attention bursts."},
+        {"name": "VOL_AUTOCORR_CHG20_120", "expression": "(ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 20) - ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 120))", "mechanism": "Change in volume persistence from the half-year to the last month detects a switch from steady to bursty trading, a regime shift that volume-level ratios do not show."},
+        {"name": "DV_AUTOCORR5_120", "expression": "ts_corr(log((dollar_volume + 1)), delay(log((dollar_volume + 1)), 5), 120)", "mechanism": "Weekly-lag autocorrelation of traded value over half a year measures slow persistence of interest; the predictive end holds names with durable, non-transient investor attention."}
+      ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N70",
+      "hypothesis": "Idiosyncratic overshoot scaled by idiosyncratic risk is most informative on days with abnormal volume or right after limit-up boards, when retail attention drives the move.",
+      "reason": "Volume-weighted or event-conditioned idiosyncratic moves isolate the part of the overshoot pushed by attention-driven traders, which reverts more strongly than quiet idiosyncratic drift.",
+      "factors": [
+        {"name": "POSTLIMIT_IDIO_Z120", "expression": "(ts_sum(where((delay(limit_up, 1) > 0), (returns - mkt_ret), 0), 120) / (ts_std((returns - mkt_ret), 120) + 1e-12))", "mechanism": "Sums market-relative returns on the day after each limit-up, scaled by idiosyncratic risk; flipped to its predictive sign, top names are those whose post-board follow-through was not an overshoot."},
+        {"name": "VOLW_IDIO_Z20", "expression": "(ts_sum(((returns - mkt_ret) * volume), 20) / ((ts_sum(volume, 20) * ts_std((returns - mkt_ret), 120)) + 1e-12))", "mechanism": "Volume-weighted 20-day idiosyncratic return in units of idiosyncratic risk emphasises the heavy-volume part of the overshoot; the predictive end selects names whose loud-day moves are not stretched."},
+        {"name": "SPIKEDAY_IDIO_Z60", "expression": "(ts_mean(where((volume > (2 * ts_mean(volume, 20))), (returns - mkt_ret), 0), 60) / (ts_std((returns - mkt_ret), 60) + 1e-12))", "mechanism": "Average idiosyncratic return on volume-spike days (more than twice the 20-day average) scaled by idiosyncratic risk; reverting attention shocks make the predictive end the names without stretched spike-day gains."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N4",
+      "hypothesis": "Extreme moves and limit events carry different information depending on whether they go with or against the market: strong idiosyncratic up-days on weak-breadth days and limit-downs on rising-market days are stock-specific news, not theme flows.",
+      "reason": "Stock-specific strength against a weak market reflects informed demand that persists, while limit-downs while the market rises flag idiosyncratic bad news that keeps being priced in.",
+      "factors": [
+        {"name": "STRONG_VS_WEAK_BREADTH120", "expression": "ts_mean((((returns - mkt_ret) > 0.07) * (mkt_breadth < 0.4)), 120)", "mechanism": "Frequency of days where the stock beat the pool by more than 7% while fewer than 40% of stocks rose; the predictive sign selects names whose strength is idiosyncratic, not theme-chasing."},
+        {"name": "LIMITDOWN_UPMKT_SHARE120", "expression": "(ts_sum((limit_down * (mkt_ret > 0)), 120) / (ts_sum(limit_down, 120) + 1))", "mechanism": "Share of limit-downs that happened on rising-market days measures idiosyncratic bad news; flipped to its predictive sign, top names lack stock-specific crashes."},
+        {"name": "LIMIT_INDEX_CORR120", "expression": "ts_corr((limit_up - limit_down), index_ret, 120)", "mechanism": "Correlation of the net limit flag with the benchmark return shows whether limit events are market-synchronous or idiosyncratic; the predictive end holds names whose limit events are not driven by index swings."}
+      ]},
+    {"op": "crossover", "parent": "N70", "second_parent": "N4",
+      "hypothesis": "Volume behaviour around limit-up boards combined with market co-movement: boards on heavy volume during weak-breadth days and post-board decoupling from the market separate stock-specific conviction from crowd-driven theme boards.",
+      "reason": "Theme boards built on market-wide euphoria with heavy turnover unwind, while boards that decouple from a weak market reflect real stock-specific demand; the attention share on board days measures crowding.",
+      "factors": [
+        {"name": "LIMITUP_VOL_WEAKBREADTH120", "expression": "ts_mean(where((limit_up > 0), ((volume / (ts_mean(volume, 20) + 1)) * (mkt_breadth < 0.5)), 0), 120)", "mechanism": "Abnormal volume on limit-up days that occur while most stocks fall; the predictive sign separates crowded idiosyncratic boards from genuine conviction."},
+        {"name": "POSTLIMIT_MKTCORR120", "expression": "ts_corr(where((delay(ts_sum(limit_up, 5), 1) > 0), returns, mkt_ret), mkt_ret, 120)", "mechanism": "Replaces returns with the market return outside post-board windows, so the correlation drops only when post-board days decouple from the market; the predictive end holds names whose post-board trading stays market-like rather than speculative."},
+        {"name": "LIMITUP_ATTN_RANK120", "expression": "ts_mean(where((limit_up > 0), rank(dollar_volume), 0), 120)", "mechanism": "Average cross-sectional traded-value rank on limit-up days measures how crowded the boards were relative to the market; flipped to its predictive sign, top names had low-attention or no boards."}
+      ]}
+  ]
+}
