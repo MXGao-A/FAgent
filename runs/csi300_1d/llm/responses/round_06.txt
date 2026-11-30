@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N41", "note": "Listing age is near zero and flips sign (LOG_AGE [0.004, -0.002, 0.006]). Young-stock liquidity growth is same-signed but weak (0.0066). CSI 300 members are mostly seasoned, so prune."},
+    {"node": "N42", "note": "The volume tail ratios are negative in all years (VOL_TAIL_RATIO120 -0.016 mean, long side positive every year), but their residual flips sign. The shape of the volume distribution is already in Alpha158 volume-ratio features. log-volume skew flips."},
+    {"node": "N43", "note": "Volume share on down-market days and on stress days flips sign. Trading against the tape is negative in all years but weak (0.012, 2019-driven). Down-market activity is not a usable mechanism."},
+    {"node": "N44", "note": "Volume-range elasticity correlations flip sign. Range outrunning volume is positive in all years and rising (0.004 to 0.019) but weak at 0.0116. That one is the only ingredient worth keeping."},
+    {"node": "N45", "note": "Volume-peak age is negative and very steady every year (-0.0137 to -0.0163) but just under the bar at 0.0147. The trough-lift is strong but short-only, and peak distance is weak. Peak timing is a good ingredient to combine with price peaks."},
+    {"node": "N46", "note": "All three tail-day behaviours (excess return, rank and panic volume on crash days) flip sign or are weak. Crash days are too few in a 250-day window, so prune."},
+    {"node": "N47", "note": "Quiet-day drift flips sign in 2021. The quiet-minus-loud spread is stable (0.016) but has near-zero residual. This is the volume-shock reversal again, already covered by Alpha158."},
+    {"node": "N48", "note": "Multiplying or subtracting breadth co-movement from XS_RANK_MEAN120 gives structural copies, and weekly rank-breadth correlation flips. Prune additive or multiplicative forms that wrap XS_RANK_MEAN120."},
+    {"node": "N49", "note": "Momentum conditioned on volume autocorrelation is a structural copy of MOM_250_20. Weekly return autocorrelation is same-signed but 2019-only (0.0087). Avoid reusing library subtrees inside new factors."},
+    {"node": "N50", "note": "The rank floor is stable (0.018) but short-only, the rank-peak gap flips, and rank-peak age is weak but steady negative (-0.009). Extremes of the rank path describe losers, not winners."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-limit and near-limit events are a distinct A-share microstructure. Hitting the limit leaves orders unfilled, and the demand or supply behind them spills into later days, so a stock's history of limit and near-limit closes carries information that smooth return features miss.",
+      "reason": "Limit rules cut off price discovery, so unfilled pressure, and the retail attention that comes with limit-ups, is released over the following days. Alpha158 sees only continuous returns and has no flag for these events.",
+      "factors": [
+        {"name": "LIMIT_NET250", "expression": "ts_sum(limit_up, 250) - ts_sum(limit_down, 250)", "mechanism": "Counts net limit-up minus limit-down closes over a year. Top-ranked stocks have repeatedly attracted demand that the price cap blocked, which signals persistent excess interest."},
+        {"name": "POST_LIMITUP_EXCESS250", "expression": "ts_sum((delay(limit_up, 1) * (returns - mkt_ret)), 250) / (ts_sum(delay(limit_up, 1), 250) + 1)", "mechanism": "Averages the stock's excess return on the day after each limit-up close. Stocks whose limit-ups were followed by continuation have real unfilled demand and should keep outperforming."},
+        {"name": "NEAR_LIMIT_NET60", "expression": "ts_mean((returns > 0.07), 60) - ts_mean((returns < -0.07), 60)", "mechanism": "Frequency of near-limit up days minus near-limit down days over three months, a denser version of the limit flag for large caps. It ranks stocks by how often they had extreme demand events rather than extreme supply events."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Lottery demand: retail investors overpay for stocks that recently produced extreme single-day excess gains, so stocks with small maximum excess returns and no positive tail outperform.",
+      "reason": "The MAX effect is strong in retail-heavy markets such as China's. Alpha158 measures volatility and price extremes but not the largest market-relative daily return, or its size relative to volatility.",
+      "factors": [
+        {"name": "MAX_EXCESS20", "expression": "-(ts_max((returns - mkt_ret), 20))", "mechanism": "The negative of the largest one-day excess return in the last month. Top-ranked stocks have no recent lottery-like spike, so they are not overpriced by speculative demand."},
+        {"name": "MAX_TAIL_TO_VOL60", "expression": "-((ts_quantile((returns - mkt_ret), 60, 0.95) / (ts_std((returns - mkt_ret), 60) + 1e-06)))", "mechanism": "Scales the upper tail of excess returns by their volatility, which separates lottery-like payoffs from plain volatility. Top-ranked stocks have thin upside tails and avoid the lottery premium."},
+        {"name": "MAX_MIN_ASYM60", "expression": "-((ts_max((returns - mkt_ret), 60) + ts_min((returns - mkt_ret), 60)))", "mechanism": "Measures whether the largest excess gain exceeds the largest excess loss over three months. Top-ranked stocks have bigger drops than spikes, so they carry no lottery premium and are more likely oversold."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Betting against beta: leverage-constrained and retail investors push up high-beta stocks, so a stock's systematic exposure to the benchmark index over a year, and how that exposure shifts, predicts future relative returns.",
+      "reason": "Beta is a regression slope on the index over 60-250 days. No Alpha158 feature or library factor estimates it: BREADTH_CORR60 is a correlation with breadth, not a slope on the index.",
+      "factors": [
+        {"name": "INDEX_BETA250", "expression": "-((ts_cov(returns, index_ret, 250) / ((ts_std(index_ret, 250) * ts_std(index_ret, 250)) + 1e-08)))", "mechanism": "The negative of the one-year beta to the benchmark. Top-ranked low-beta stocks are under-demanded by investors who chase leverage, so they earn higher risk-adjusted returns."},
+        {"name": "BETA_SHIFT60_250", "expression": "(ts_cov(returns, index_ret, 250) / ((ts_std(index_ret, 250) * ts_std(index_ret, 250)) + 1e-08)) - (ts_cov(returns, index_ret, 60) / ((ts_std(index_ret, 60) * ts_std(index_ret, 60)) + 1e-08))", "mechanism": "Long-term beta minus recent beta. Top-ranked stocks have recently decoupled from the index, which suggests that firm-specific information is starting to dominate their price."},
+        {"name": "INDEX_SYNC250", "expression": "-((ts_corr(returns, index_ret, 250) * ts_corr(returns, index_ret, 250)))", "mechanism": "The negative of the R-squared of the stock against the index over a year (price synchronicity). Top-ranked stocks are priced more on firm-specific information, which is incorporated slowly and earns a premium."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing pressure: the close relative to the day's VWAP shows whether late-session (often institutional) demand pushed the price above where most volume traded. Doing this persistently over weeks reveals accumulation.",
+      "reason": "Alpha158 uses VWAP only as a single-day ratio. A multi-week average, or the share of days with a close above VWAP, captures sustained end-of-day order imbalance at a time scale Alpha158 does not cover.",
+      "factors": [
+        {"name": "CLOSE_VWAP_MEAN20", "expression": "ts_mean(((close / vwap) - 1), 20)", "mechanism": "Average premium of the close over VWAP across a month. Top-ranked stocks are steadily bid into the close, which signals ongoing informed accumulation."},
+        {"name": "CLOSE_ABOVE_VWAP_FRAC60", "expression": "ts_mean((close > vwap), 60)", "mechanism": "Share of days in the last quarter that closed above VWAP, which is robust to outliers. A high share means persistent buying pressure late in the day."},
+        {"name": "CLOSE_VWAP_XS_RANK60", "expression": "ts_mean(rank((close / vwap)), 60)", "mechanism": "Ranks the close-over-VWAP premium across stocks each day and averages it over three months, which removes market-wide closing effects. Top-ranked stocks show relative accumulation versus peers."}
+      ]},
+    {"op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of how persistent volume is, price stickiness (how often a stock's price barely moves, in absolute or market-relative terms, or ends a session where it opened) measures how slowly information is impounded. Sticky stocks under-react and earn an illiquidity premium.",
+      "reason": "Zero-return frequency (the Lesmond measure) and indecision days come from return and candle fields, not from volume. They capture trading frictions and information arrival that are distinct from volume persistence.",
+      "factors": [
+        {"name": "ZERO_RET_FRAC120", "expression": "ts_mean((abs(returns) < 0.003), 120)", "mechanism": "Share of near-zero-return days over half a year. Top-ranked sticky stocks carry an information-delay or illiquidity premium."},
+        {"name": "IDIO_QUIET_FRAC120", "expression": "ts_mean((abs((returns - mkt_ret)) < 0.005), 120)", "mechanism": "Share of days on which the stock simply tracked the market. Top-ranked stocks have little firm-specific noise, so news is not yet priced and they tend to drift up when it arrives."},
+        {"name": "DOJI_FRAC60", "expression": "ts_mean(((abs((close - open)) / ((high - low) + (close * 0.0001))) < 0.15), 60)", "mechanism": "Frequency of indecision candles, where the body is tiny relative to the range, over three months. These are balanced battles between buyers and sellers; top-ranked stocks are being absorbed by patient buyers rather than trending down."}
+      ]},
+    {"op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Instead of the level or regime of volatility, the asymmetry of a stock's idiosyncratic return distribution (excess-return skewness and quantile tail balance) predicts returns: positively skewed stocks are overpriced by preference for skewness.",
+      "reason": "Skewness is a third moment that no Alpha158 feature computes. Measuring it on excess returns over 120 days removes the market regime that made coskewness (N31) unstable.",
+      "factors": [
+        {"name": "IDIO_SKEW120", "expression": "-(ts_skew((returns - mkt_ret), 120))", "mechanism": "The negative of the skewness of market-relative daily returns over half a year. Top-ranked stocks have negative idiosyncratic skew, which preference for skewness leaves underpriced."},
+        {"name": "TAIL_BALANCE120", "expression": "-(((ts_quantile((returns - mkt_ret), 120, 0.9) + ts_quantile((returns - mkt_ret), 120, 0.1)) / ((ts_quantile((returns - mkt_ret), 120, 0.9) - ts_quantile((returns - mkt_ret), 120, 0.1)) + 1e-06)))", "mechanism": "A robust quantile skewness of excess returns. Top-ranked stocks have heavier lower tails than upper tails, so they carry no lottery premium and offer mean-reversion upside."},
+        {"name": "INTRADAY_SKEW120", "expression": "-(ts_skew(((close / open) - 1), 120))", "mechanism": "The negative of the skewness of intraday open-to-close returns. Top-ranked stocks lack occasional speculative intraday spikes, which retail traders chase and overprice."}
+      ]},
+    {"op": "mutate", "parent": "N5", "second_parent": "",
+      "hypothesis": "Instead of the size or smoothness of a single long trend, the term structure of relative strength (whether excess returns agree across 1-week to 6-month horizons, and whether recent strength is accelerating against older strength) shows how firmly information is being priced.",
+      "reason": "Agreement of signs across horizons is a discrete construct that no single momentum feature reproduces. Acceleration contrasts adjacent non-overlapping windows rather than measuring one look-back.",
+      "factors": [
+        {"name": "HORIZON_AGREE", "expression": "sign(ts_sum((returns - mkt_ret), 5)) + sign(ts_sum((returns - mkt_ret), 20)) + sign(ts_sum((returns - mkt_ret), 60)) + sign(ts_sum((returns - mkt_ret), 120))", "mechanism": "Counts how many of four horizons show positive excess return. Top-ranked stocks outperform at every scale, which signals broad, persistent repricing rather than a one-off move."},
+        {"name": "MOM_ACCEL60_120", "expression": "rank(ts_sum((returns - mkt_ret), 60)) - rank(delay(ts_sum((returns - mkt_ret), 120), 60))", "mechanism": "The recent quarter's relative strength against the half-year before it. Top-ranked stocks have newly improving fundamentals that are not yet fully priced."},
+        {"name": "WEEKLY_HIT_RATE240", "expression": "ts_mean((ts_sum((returns - mkt_ret), 5) > 0), 240)", "mechanism": "Share of rolling weeks over a year in which the stock beat the market. Top-ranked stocks win consistently at the weekly scale, which reflects steady demand rather than isolated jumps."}
+      ]},
+    {"op": "crossover", "parent": "N9", "second_parent": "N10",
+      "hypothesis": "Cross-sectional outperformance is more meaningful when it is measured per unit of risk and when it happens on relatively calm days. A relative volatility regime measured in cross-sectional rank space separates compressing stocks from expanding ones.",
+      "reason": "Scaling returns by volatility before ranking, or conditioning ranks on relative calm, creates interactions of N9 and N10 that neither the raw rank mean nor the volatility levels contain.",
+      "factors": [
+        {"name": "VOLSCALED_RANK60", "expression": "ts_mean(rank((returns / (ts_std(returns, 20) + 1e-06))), 60)", "mechanism": "Averages the daily cross-sectional rank of volatility-scaled returns over three months. Top-ranked stocks win consistently on a risk-adjusted basis rather than through a few volatile days."},
+        {"name": "RANK_RANGE_REGIME", "expression": "-((ts_mean(rank(log((high / low))), 20) - ts_mean(rank(log((high / low))), 120)))", "mechanism": "Change in the stock's relative range rank, last month versus the last half-year. Top-ranked stocks are compressing relative to peers, so their uncertainty is resolving."},
+        {"name": "CALM_DAY_RANK60", "expression": "ts_mean((rank(returns) * (rank(log((high / low))) < 0.5)), 60)", "mechanism": "Accumulates relative return only on days when the stock's range was below the median. Top-ranked stocks gain quietly, without volatility, which points to steady informed buying."}
+      ]},
+    {"op": "crossover", "parent": "N33", "second_parent": "N10",
+      "hypothesis": "Persistence and stability of trading activity combined with cross-sectional rank: whether a stock's relative abnormal volume leads its relative return, and whether its relative strength comes with a stable liquidity rank, shows informed and durable outperformance.",
+      "reason": "Rank-space price-volume relations over 120 days, lagged by one day, are outside Alpha158, whose correlations use raw close and volume over at most 60 days. Liquidity-rank stability adds a dimension that the plain rank mean lacks.",
+      "factors": [
+        {"name": "ABVOL_LEADS_RANK120", "expression": "ts_corr(rank(returns), delay(rank((volume / ts_mean(volume, 20))), 1), 120)", "mechanism": "Correlation of today's return rank with yesterday's abnormal-volume rank. For top-ranked stocks, relative volume surges precede relative gains, a sign of informed flow."},
+        {"name": "STABLE_LIQ_RANK_STRENGTH", "expression": "ts_mean(rank(returns), 60) / (ts_std(rank(dollar_volume), 60) + 0.05)", "mechanism": "Three-month relative strength divided by the instability of the liquidity rank. Top-ranked stocks outperform without liquidity churn, so the gains reflect durable demand."},
+        {"name": "LIQ_RET_RANK_CORR120", "expression": "ts_corr(rank(dollar_volume), rank(returns), 120)", "mechanism": "Same-day correlation of a stock's traded-value rank with its return rank over half a year. In top-ranked stocks, participation rises on up days, which shows buying-driven attention."}
+      ]},
+    {"op": "crossover", "parent": "N5", "second_parent": "N45",
+      "hypothesis": "Long-horizon price strength is healthier when the volume peak came before the price peak and when current activity sits far below its half-year peak. Price highs reached on fading volume reflect absorbed supply rather than speculative climax.",
+      "reason": "Volume-peak age was steady but weak (N45) and the 52-week high is a trend ingredient (N5). The relative timing of the price peak and the volume peak, and price proximity to highs against volume proximity to peaks, are interactions neither parent captures.",
+      "factors": [
+        {"name": "PV_PEAK_LAG120", "expression": "ts_argmax(volume, 120) - ts_argmax(close, 120)", "mechanism": "Difference in timing between the half-year volume peak and the price peak. Top-ranked stocks set their price high after the volume climax, a sign of steady accumulation rather than a blow-off."},
+        {"name": "HIGH52_QUIET_VOLUME", "expression": "rank((close / ts_max(high, 252))) - rank((ts_mean(volume, 20) / ts_max(ts_mean(volume, 20), 120)))", "mechanism": "Proximity to the 52-week high minus proximity of recent volume to its half-year peak. Top-ranked stocks are near price highs on subdued volume, so there is no crowded climax and anchoring still delays repricing."},
+        {"name": "HIGH52_X_VOLPEAK_AGE", "expression": "rank((close / ts_max(close, 250))) * rank(-(ts_argmax(volume, 120)))", "mechanism": "Interacts closeness to the one-year closing high with volume-peak timing. Top-ranked stocks are near their highs and their volume peak sits on the favourable side of the window (the sign N45 found predictive)."}
+      ]}
+  ]
+}
