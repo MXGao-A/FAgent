@@ -1,0 +1,107 @@
+{
+  "notes": [
+    {"node": "R", "note": "Round 0 only seeded 20 short-horizon (1-20 day) Alpha158 price/volume features; no expansions were tested yet, so there is no evidence beyond the fact that short momentum, reversal, volatility and volume-ratio themes are already covered and will be absorbed by the residual regression."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Overnight (close-to-open) and intraday (open-to-close) returns carry different investor clienteles in A-shares; persistent overnight strength relative to intraday weakness marks stocks with informed or institutional demand.",
+      "reason": "Overnight/intraday decomposition is a documented anomaly in China and Alpha158 only uses close-based and same-day open-close returns, not accumulated gap components.",
+      "factors": [
+        {"name": "OVN_MOM20", "expression": "ts_sum(log(open / delay(close, 1)), 20)", "mechanism": "Sums 20 days of overnight gaps; stocks with persistently positive overnight returns reflect accumulating demand that tends to continue."},
+        {"name": "INTRA_MINUS_OVN20", "expression": "ts_sum(log(close / open), 20) - ts_sum(log(open / delay(close, 1)), 20)", "mechanism": "Measures the tug-of-war between intraday and overnight traders; the sign is learned, and the extreme group identifies stocks where one clientele is systematically mispricing."},
+        {"name": "GAP_INTRA_CORR40", "expression": "ts_corr(open / delay(close, 1) - 1, close / open - 1, 40)", "mechanism": "Correlation of gap and subsequent intraday move over 40 days; low correlation (gaps get faded) versus high (gaps get extended) separates retail overreaction from informed follow-through."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price impact per unit of traded value (Amihud illiquidity) and long-horizon changes in trading value capture a liquidity premium and attention shifts not represented by short volume ratios.",
+      "reason": "Alpha158 volume features are 5-60 day ratios of share volume; dollar-value-based illiquidity and 120-day attention trends are a different signal.",
+      "factors": [
+        {"name": "AMIHUD60", "expression": "log(ts_mean(abs(returns) / (dollar_volume + 1), 60) + 1e-12)", "mechanism": "Average price impact per yuan traded over 60 days; less liquid members earn an illiquidity premium, so the predictive-sign top quintile should outperform."},
+        {"name": "DV_TREND20_120", "expression": "log(ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 120))", "mechanism": "Recent versus half-year trading value; a sharp rise in attention tends to precede retail-driven overpricing, so the low-attention-shift side should win."},
+        {"name": "AMIHUD_CHANGE", "expression": "log((ts_mean(abs(returns) / (dollar_volume + 1), 20) + 1e-12) / (ts_mean(abs(returns) / (dollar_volume + 1), 120) + 1e-12))", "mechanism": "Change in illiquidity from the half-year to the recent month; liquidity drying up versus improving predicts price pressure in opposite directions."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock co-moves with the market (beta, down-market capture, breadth sensitivity) determines its risk premium and defensive quality, which pure own-price features do not represent.",
+      "reason": "Low-beta and downside-resilience anomalies are strong in A-shares and require market fields that Alpha158 does not use.",
+      "factors": [
+        {"name": "MKT_CORR120", "expression": "ts_corr(returns, mkt_ret, 120)", "mechanism": "Half-year correlation with the equal-weighted market; low-correlation (idiosyncratic) names benefit from the betting-against-beta effect while the sign is fitted from data."},
+        {"name": "DOWN_CAPTURE60", "expression": "ts_sum(where(mkt_ret < 0, returns - mkt_ret, 0), 60) / (ts_sum(mkt_ret < 0, 60) + 1)", "mechanism": "Average excess return on down-market days; stocks that hold up when the market falls reveal strong holders and tend to keep outperforming."},
+        {"name": "BREADTH_CORR60", "expression": "ts_corr(returns, mkt_breadth, 60)", "mechanism": "Sensitivity to market-wide participation rather than index level; stocks driven by broad retail waves versus stock-specific news should have different forward returns."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price-limit hits are discrete attention and constraint events in A-shares; their frequency and recency predict continuation or exhaustion.",
+      "reason": "Limit events are binary flags absent from Alpha158's continuous features and carry the China-specific magnet and lottery effects.",
+      "factors": [
+        {"name": "LIMITUP_COUNT60", "expression": "ts_sum(limit_up, 60)", "mechanism": "Counts limit-up closes over 60 days; frequently capped stocks attract speculative demand whose later reversal or continuation is learned from the sign."},
+        {"name": "LIMIT_NET120", "expression": "ts_sum(limit_up - limit_down, 120)", "mechanism": "Net limit events over half a year; persistent limit-up versus limit-down balance indicates sustained one-sided order flow that the constraints delayed."},
+        {"name": "DAYS_SINCE_LIMITUP", "expression": "where(ts_sum(limit_up, 60) > 0, ts_argmax(limit_up, 60), 60)", "mechanism": "Recency of the latest limit-up within 60 days; post-event drift versus decay depends on time elapsed, so the ranking orders stocks by stage of the event cycle."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon trend strength and smoothness (12-1 momentum, trend R-squared, 52-week high proximity) contain information beyond the 5-60 day horizons in the standard features.",
+      "reason": "Alpha158 stops at 60 days; anchoring to the 52-week high and trend quality are distinct behavioural mechanisms.",
+      "factors": [
+        {"name": "MOM_250_20", "expression": "delay(close, 20) / delay(close, 250) - 1", "mechanism": "Classic 12-minus-1 month momentum skipping the reversal month; past annual winners keep winning when the signal is in its predictive sign."},
+        {"name": "TREND_QUALITY120", "expression": "ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120))", "mechanism": "Signed fit of a straight log-price trend over 120 days; smooth trends reflect gradual information diffusion and continue more reliably than jumpy ones."},
+        {"name": "HIGH252_PROX", "expression": "close / ts_max(high, 252) - 1", "mechanism": "Distance to the 52-week high; investors anchor on the high and under-react near it, so stocks close to their high subsequently outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of the return distribution (skewness, extreme daily gains, tail asymmetry) captures lottery preference, which leads to overpricing of positively skewed stocks.",
+      "reason": "Lottery/MAX effects are strong in retail-dominated A-shares and higher moments are not in Alpha158.",
+      "factors": [
+        {"name": "RET_SKEW60", "expression": "ts_skew(returns, 60)", "mechanism": "60-day return skewness; lottery-like positively skewed stocks are overbought, so the low-skew side should be the winners after sign flip."},
+        {"name": "MAX_RET20", "expression": "ts_max(returns, 20) / (ts_std(returns, 60) + 1e-6)", "mechanism": "Largest daily gain in a month scaled by normal volatility; an outsized jump signals speculative attention that later mean-reverts."},
+        {"name": "TAIL_ASYM120", "expression": "ts_quantile(returns, 120, 0.9) + ts_quantile(returns, 120, 0.1)", "mechanism": "Asymmetry between upper and lower return tails over half a year; stocks with fatter downside than upside tails carry a crash premium."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where volume concentrates (up versus down days, high versus low price) reveals the direction of informed accumulation or distribution.",
+      "reason": "Volume-weighted return and up-volume share over longer windows are interactions of price and volume not equal to the correlations in Alpha158.",
+      "factors": [
+        {"name": "VW_RET_GAP20", "expression": "ts_sum(returns * dollar_volume, 20) / (ts_sum(dollar_volume, 20) + 1) - ts_mean(returns, 20)", "mechanism": "Difference between value-weighted and plain average return; if heavy-volume days are the up days, buyers are informed and prices continue upward."},
+        {"name": "UPVOL_SHARE120", "expression": "ts_sum(where(returns > 0, dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1)", "mechanism": "Share of half-year traded value on up days; sustained accumulation pressure predicts the long side's outperformance."},
+        {"name": "VOL_ABSRET_CORR60", "expression": "ts_corr(abs(returns), log(dollar_volume + 1), 60)", "mechanism": "Whether large moves come with heavy trading; moves on low volume are noise that reverses, those on high volume are information, so the ranking separates the two."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Persistent intraday positioning of the close relative to VWAP and to the day's range reflects end-of-day institutional buying pressure.",
+      "reason": "Single-day candle shapes are in the library, but multi-day averages of close-vs-VWAP and shadows measure persistent order imbalance, a different time scale.",
+      "factors": [
+        {"name": "CLOSE_VWAP10", "expression": "ts_mean(close / vwap - 1, 10)", "mechanism": "Average close premium over VWAP across 10 days; repeated late-day buying above average traded price signals informed demand that continues."},
+        {"name": "UPPER_SHADOW20", "expression": "ts_mean((high - max(open, close)) / close, 20)", "mechanism": "Average upper shadow over a month; repeated rejection at intraday highs indicates selling supply, so low-shadow stocks should outperform."},
+        {"name": "CLV_MEAN20", "expression": "ts_mean((2 * close - high - low) / (high - low + 1e-12), 20)", "mechanism": "Average close location within the daily range over 20 days; persistent closes near the high reflect accumulation and predict gains in the fitted sign."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volatility regimes (short-versus-long vol, range expansion, vol-of-vol) indicate uncertainty shocks and compression breakouts that predict forward returns.",
+      "reason": "Library volatility is level-only over 5-10 days; ratios against a 120-day baseline and second moments of range are distinct regime signals.",
+      "factors": [
+        {"name": "VOL_RATIO10_120", "expression": "ts_std(returns, 10) / (ts_std(returns, 120) + 1e-6)", "mechanism": "Recent volatility relative to its half-year norm; a volatility spike reflects uncertainty that is penalised, so calm-regime stocks should outperform after sign flip."},
+        {"name": "RANGE_EXPAND5_60", "expression": "ts_mean(high / low - 1, 5) / (ts_mean(high / low - 1, 60) + 1e-6)", "mechanism": "Range expansion versus quarterly baseline; compression precedes breakouts while expansion marks exhaustion, and the ranking captures where each stock is."},
+        {"name": "RANGE_VOV60", "expression": "ts_std(high / low - 1, 60) / (ts_mean(high / low - 1, 60) + 1e-6)", "mechanism": "Volatility of daily range over 60 days; unstable risk profiles are disliked and command a premium or discount learned from the sign."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Consistency of cross-sectional outperformance (how often and how stably a stock ranks high) distinguishes durable relative strength from one-off jumps.",
+      "reason": "Frequency and stability of daily cross-sectional ranks are not functions of cumulative return, so they are not spanned by Alpha158 momentum.",
+      "factors": [
+        {"name": "BEAT_IDX_FREQ60", "expression": "ts_mean(returns > index_ret, 60)", "mechanism": "Fraction of the last 60 days the stock beat the benchmark; frequent small wins signal steady demand that persists, unlike lottery-like single jumps."},
+        {"name": "XS_RANK_MEAN120", "expression": "ts_mean(rank(returns), 120)", "mechanism": "Average daily cross-sectional return rank over half a year; consistently high-ranked stocks have persistent relative strength that continues."},
+        {"name": "XS_RANK_STD60", "expression": "ts_std(rank(returns), 60)", "mechanism": "Instability of daily relative rank; stocks that swing between top and bottom are speculative, so stable-rank names should be the winners after sign flip."}
+      ]
+    }
+  ]
+}
