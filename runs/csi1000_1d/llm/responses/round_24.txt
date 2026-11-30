@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N221", "note": "Idio skew is weak (0.007), tail asymmetry was a repeat with negative 2020 long bp and max-to-250d-vol share is redundant (residual ~0); idio tail shape is spanned by volatility features."},
+    {"node": "N222", "note": "Volume-shock news-day idio sums and shock frequency have raw IC ~-0.02 and positive long bp but residuals ~0; the 240-day sign balance broke the look-back limit. Volume-shock days are spanned."},
+    {"node": "N223", "note": "Gap-down fill, gap-up fade and their net are all weak (0.009-0.014) with a consistent negative sign; intraday gap resolution is below threshold."},
+    {"node": "N224", "note": "Idio autocorrelation was a repeat, the variance ratio and weekly autocorrelation are weak (<= 0.010); price efficiency at daily-weekly scale adds nothing."},
+    {"node": "N225", "note": "Idio vol term structure and 250-day idio vol level have strong raw IC (~-0.03 to -0.04) but residuals ~0 and the rank version broke the look-back limit; idio risk term structure is spanned."},
+    {"node": "N226", "note": "Clipped and median long-horizon idio momentum keep the positive sign (0.011-0.021) but are weak or redundant against NONLIMIT_MOM240; the clean-trend direction is now saturated in sum/clip/median forms."},
+    {"node": "N227", "note": "Log-volume autocorrelation is weak (0.013), its skew flips sign and weekly autocorrelation is ~0; volume persistence shape has no signal."},
+    {"node": "N228", "note": "Any rank of volume/ts_mean(volume,10) makes the factor a structural copy of VRATIO10; idio-dollar-volume-rank correlation is weak (0.010). Avoid volume ratios inside formulas."},
+    {"node": "N229", "note": "Rank coupling with volume ratios is unoriginal again; the dollar-volume-rank version is weak (0.011). Use dollar_volume ranks or changes, not volume ratios."},
+    {"node": "N230", "note": "Pre-limit-up volume and quiet-base limit-ups have good raw IC and long bp but residuals ~0, limit-down volume share flips sign; volume around limit events is spanned by LIMITUP_FREQ60 and POST_LIMITUP_VOLJUMP120."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The level and long-horizon trend of traded value (a liquidity/size proxy) are priced: stocks whose traded value has dried up relative to the past year are neglected and earn an illiquidity premium, while crowded high-turnover names underperform.",
+      "reason": "Alpha158 uses only volume ratios up to 60 days, never the traded-value level or year-scale liquidity trends, so these are outside the standard feature span.",
+      "factors": [
+        {"name": "DV_TREND20_240", "expression": "log(((ts_mean(dollar_volume, 20) + 1) / (ts_mean(dollar_volume, 240) + 1)))", "mechanism": "Compares the last month's traded value with the yearly average; after flipping to the predictive (negative) sign the top names are those whose liquidity has dried up and which should earn the neglect premium."},
+        {"name": "DV_LEVEL120", "expression": "log((ts_mean(dollar_volume, 120) + 1))", "mechanism": "Half-year average traded value is a size-liquidity proxy; within CSI 1000 the least traded names should outperform crowded ones, so the predictive sign is negative."},
+        {"name": "DV_CV240", "expression": "(ts_std(dollar_volume, 240) / (ts_mean(dollar_volume, 240) + 1))", "mechanism": "Year-scale instability of traded value flags stocks with episodic speculative bursts; stable-liquidity names ranked on top after flipping should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "A stock's coupling with market breadth (how many stocks rise) rather than with the average return captures participation in broad retail rallies versus narrow moves; breadth-chasing stocks are overpriced.",
+      "reason": "Breadth is a distinct market-state variable not used in Alpha158, and breadth beta separates crowd-driven from fundamentally driven co-movement.",
+      "factors": [
+        {"name": "BREADTH_CORR120", "expression": "ts_corr(returns, mkt_breadth, 120)", "mechanism": "Measures how strongly the stock moves with the share of rising stocks; low-breadth-coupling stocks (top after flipping) are less exposed to retail herding and should outperform."},
+        {"name": "BREADTH_MINUS_RET_CORR120", "expression": "(ts_corr(returns, mkt_breadth, 120) - ts_corr(returns, mkt_ret, 120))", "mechanism": "Isolates coupling with participation beyond coupling with the average return; stocks that follow breadth more than returns are crowd-driven and should lag."},
+        {"name": "STRESS_IDIO_COUPLING120", "expression": "ts_corr(abs((returns - mkt_ret)), abs(mkt_ret), 120)", "mechanism": "Tests whether idiosyncratic moves widen on big market days; stocks whose idio noise is independent of market stress rank on top after flipping and should be more stable winners."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The quality of a long-horizon trend (how linear the year-scale log-price path is) predicts continuation: smooth trends reflect gradual information diffusion while jagged trends reflect speculation.",
+      "reason": "Alpha158 rsquare and slope features stop at 60 days; the 120-240 day trend quality is a different time scale and fits the positive long-horizon direction that already worked.",
+      "factors": [
+        {"name": "TREND_R2_SIGNED240", "expression": "(ts_rsquare(log(close), 240) * sign(ts_slope(log(close), 240)))", "mechanism": "Signed R-squared of a yearly log-price line; top-ranked stocks have smooth uptrends that should continue."},
+        {"name": "TREND_TSTAT240", "expression": "(ts_slope(log(close), 240) / (ts_std(returns, 240) + 1e-06))", "mechanism": "Yearly slope scaled by daily volatility is a risk-adjusted trend strength; high values mark efficient uptrends likely to persist."},
+        {"name": "TREND_R2_SIGNED120", "expression": "(ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120)))", "mechanism": "Half-year signed trend linearity; smooth half-year uptrends ranked on top should keep outperforming."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How often a stock opens at its daily high (sellers from the open) or at its daily low (buyers from the open) reveals persistent one-sided intraday order flow that prices only slowly absorb.",
+      "reason": "Open-at-extreme frequencies are event flags about intraday structure counted over months, not captured by single-day K-bar ratios.",
+      "factors": [
+        {"name": "OPEN_AT_HIGH_FREQ120", "expression": "ts_mean((high <= (open * 1.002)), 120)", "mechanism": "Counts days where the open was the high (selling all session); after flipping to the predictive sign, stocks rarely sold from the open should rank on top and outperform."},
+        {"name": "OPEN_AT_LOW_FREQ120", "expression": "ts_mean((low >= (open * 0.998)), 120)", "mechanism": "Counts days where the open was the low (buying all session); persistent intraday demand should lead to continued outperformance if the sign is positive, or mark exhausted chasing if negative."},
+        {"name": "OPEN_EXTREME_NET120", "expression": "(ts_mean((low >= (open * 0.998)), 120) - ts_mean((high <= (open * 1.002)), 120))", "mechanism": "Net balance of buy-from-open versus sell-from-open days; top names after sign flip carry the favourable persistent order-flow imbalance."}
+      ]},
+    {"op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of idio overshoot, the nominal price level: low-priced stocks attract lottery-seeking retail investors and are overpriced, a tick-size and price-level effect independent of returns.",
+      "reason": "Alpha158 normalises every price by close, so the price level itself is absent from the standard features.",
+      "factors": [
+        {"name": "LOG_PRICE_LEVEL", "expression": "log(close)", "mechanism": "Ranks stocks by price level; if cheap stocks are lottery-like and overpriced, high-priced stocks rank on top and outperform."},
+        {"name": "LOG_VWAP_PRICE60", "expression": "log(ts_mean(vwap, 60))", "mechanism": "A smoothed quarterly price level less sensitive to recent moves; high-priced names should outperform cheap lottery names."},
+        {"name": "LOWPRICE_LONGVOL_INTERACT", "expression": "(rank((0 - log(close))) * rank(ts_std(returns, 240)))", "mechanism": "Cheap and highly volatile over a year is the strongest lottery profile; after flipping to the negative sign the top names are the non-lottery stocks."}
+      ]},
+    {"op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of limit closes, the frequency of large overnight gaps: repeated gap-ups reflect overnight retail attention that is overpriced, while the net gap balance measures persistent overnight sentiment.",
+      "reason": "Gap-down frequency joined the library; gap-up frequency and the net gap balance on a longer scale are different event flags.",
+      "factors": [
+        {"name": "GAPUP_FREQ120", "expression": "ts_mean((open > (1.03 * delay(close, 1))), 120)", "mechanism": "Counts large gap-ups; after flipping the negative sign, stocks without repeated attention gaps rank on top and should outperform."},
+        {"name": "GAP_NET_FREQ240", "expression": "(ts_mean((open > (1.02 * delay(close, 1))), 240) - ts_mean((open < (0.98 * delay(close, 1))), 240))", "mechanism": "Yearly balance of gap-ups over gap-downs measures overnight sentiment; the predictive sign identifies whether overnight optimism reverses, putting the right names on top."},
+        {"name": "BIG_GAP_FREQ240", "expression": "ts_mean(((open > (1.03 * delay(close, 1))) + (open < (0.97 * delay(close, 1)))), 240)", "mechanism": "Frequency of large gaps in either direction measures overnight information/attention shocks; calm-overnight stocks ranked on top after flipping should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, how concentrated traded value is in a few days: liquidity concentrated in bursts signals speculative episodes that later reverse, while evenly spread trading reflects steady institutional demand.",
+      "reason": "Concentration statistics of dollar volume (max share, upper-quantile to median) are not ratios to a moving average and so are not Alpha158 volume features.",
+      "factors": [
+        {"name": "DV_MAX_SHARE60", "expression": "(ts_max(dollar_volume, 60) / (ts_sum(dollar_volume, 60) + 1))", "mechanism": "Share of the quarter's traded value done on its single busiest day; low concentration names ranked on top after flipping should outperform."},
+        {"name": "DV_TAIL_RATIO120", "expression": "(ts_quantile(dollar_volume, 120, 0.9) / (ts_median(dollar_volume, 120) + 1))", "mechanism": "Upper-decile to median traded value measures burstiness of trading; evenly traded stocks rank on top after flipping."},
+        {"name": "DV_DRYUP20_240", "expression": "(ts_min(dollar_volume, 20) / (ts_mean(dollar_volume, 240) + 1))", "mechanism": "The month's quietest day relative to the yearly average flags liquidity floors; the predictive sign separates neglected names from steadily traded ones."}
+      ]},
+    {"op": "crossover", "parent": "N44", "second_parent": "N122",
+      "hypothesis": "Idiosyncratic moves made on days when the stock's cross-sectional traded-value rank jumps are attention-driven overshoots that revert, scaled by the stock's own yearly idio risk.",
+      "reason": "Changes in dollar-volume rank avoid the volume-ratio structure that made earlier versions copies of VRATIO10, while keeping the attention-overshoot mechanism.",
+      "factors": [
+        {"name": "DVRANK_JUMP_IDIO120", "expression": "(ts_sum(where(((rank(dollar_volume) - delay(rank(dollar_volume), 1)) > 0.2), (returns - mkt_ret), 0), 120) / (ts_std((returns - mkt_ret), 240) + 1e-06))", "mechanism": "Sums risk-scaled idio returns on attention-jump days; stocks whose gains were not attention-driven (low values) rank on top after flipping and should outperform."},
+        {"name": "IDIO_DVRANK_CHANGE_CORR120", "expression": "ts_corr((returns - mkt_ret), delta(rank(dollar_volume), 1), 120)", "mechanism": "Correlates idio returns with changes in traded-value rank; stocks whose up moves do not need rising attention are better winners."},
+        {"name": "DVRANK_WEIGHTED_IDIO20", "expression": "(ts_sum(((returns - mkt_ret) * rank(dollar_volume)), 20) / (ts_std((returns - mkt_ret), 240) + 1e-06))", "mechanism": "Monthly idio return weighted by attention rank, scaled by yearly idio risk; heavily traded overshoots revert, so low values rank on top after flipping."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N144",
+      "hypothesis": "Acceleration and skip-month structure of clean (non-limit) idiosyncratic momentum: a long trend built on ordinary days that is still accelerating keeps paying, while the last month is noise.",
+      "reason": "NONLIMIT_MOM240 was accepted with a positive sign; acceleration and the sign-count form test different aspects of that clean trend.",
+      "factors": [
+        {"name": "NONLIMIT_ACCEL60_240", "expression": "(ts_sum(where(((limit_up + limit_down) > 0), 0, (returns - mkt_ret)), 60) - (ts_sum(where(((limit_up + limit_down) > 0), 0, (returns - mkt_ret)), 240) / 4))", "mechanism": "Recent quarter of clean idio momentum against its yearly pace; the predictive sign identifies whether accelerating clean trends continue, ranking those names on top."},
+        {"name": "NONLIMIT_MOM_SKIP20", "expression": "delay(ts_sum(where(((limit_up + limit_down) > 0), 0, (returns - mkt_ret)), 220), 20)", "mechanism": "Clean idio momentum excluding the last month removes short-term reversal; stocks with strong clean trends rank on top and should outperform."},
+        {"name": "NONLIMIT_SIGN_MOM240", "expression": "ts_mean(where(((limit_up + limit_down) > 0), 0, sign((returns - mkt_ret))), 240)", "mechanism": "Win-rate form of clean momentum counts beating-market non-limit days; consistent quiet winners rank on top and should continue."}
+      ]},
+    {"op": "crossover", "parent": "N1", "second_parent": "N70",
+      "hypothesis": "Trading-value behaviour around limit events over a full year: heavy traded value on limit-up days and volume explosions after limit-downs show speculative churning whose aftermath is predictable.",
+      "reason": "Uses dollar_volume and limit-down aftermath at a 240-day scale, which the 60-120 day library limit factors do not cover.",
+      "factors": [
+        {"name": "LIMITUP_DV_SHARE240", "expression": "(ts_sum(where((limit_up > 0), dollar_volume, 0), 240) / (ts_sum(dollar_volume, 240) + 1))", "mechanism": "Share of yearly traded value done on limit-up days; low-speculation names ranked on top after flipping should outperform."},
+        {"name": "POST_LIMITDOWN_VOLJUMP240", "expression": "ts_mean(where((delay(limit_down, 1) > 0), (volume / (delay(volume, 1) + 1)), 0), 240)", "mechanism": "Volume explosion the day after a limit-down shows capitulation versus held-back selling; the predictive sign ranks stocks with resolved selling pressure on top."},
+        {"name": "NONLIMIT_HIGHDV_IDIO240", "expression": "ts_sum(where(((limit_up + limit_down) > 0), 0, ((returns - mkt_ret) * (rank(dollar_volume) > 0.7))), 240)", "mechanism": "Clean idio returns earned only on high-attention non-limit days; tests whether attention-backed clean trends continue, ranking the strongest on top."}
+      ]}
+  ]
+}
