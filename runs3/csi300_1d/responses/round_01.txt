@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago positive in Y2,Y3,Y5 and in all subgroups, strongest after falling markets and in low-volatility stocks",
+      "mechanism": "Institutional investors in large A-shares build positions slowly over months as fundamental news diffuses, so intermediate-horizon trends persist while Alpha158 short windows mostly capture short-term reversal. A trend made of steady, low-noise gains signals gradual information flow rather than a speculative spike, and keeps drifting.",
+      "direction": "Stocks with a smooth, high risk-adjusted rise between 120 and 20 days ago",
+      "factors": [
+        {"name": "IMOM_SHARPE", "expression": "ts_mean(delay(returns, 20), 100) / ts_std(delay(returns, 20), 100)", "how": "Risk-adjusted intermediate momentum, skipping the last month, separates steady trends from volatile ones."},
+        {"name": "IMOM_RESID_MKT", "expression": "ts_sum(delay(returns - mkt_ret, 20), 100) / ts_std(delay(returns - mkt_ret, 20), 100)", "how": "Market-relative intermediate momentum scaled by its own noise isolates stock-specific slow drift."},
+        {"name": "IMOM_SLOPE_FIT", "expression": "ts_slope(log(delay(close, 20)), 100) * ts_rsquare(log(delay(close, 20)), 100)", "how": "Trend slope weighted by its linear fit quality rewards orderly, persistent price paths."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago positive; 20-day and intraday returns negative (frog in the pan)",
+      "mechanism": "Investors under-react to information that arrives in many small pieces (continuous information) and over-react to a few large jumps. Momentum built from many small same-sign days continues, momentum built from few jumps reverses.",
+      "direction": "Stocks whose past trend consists of many small moves in the trend direction",
+      "factors": [
+        {"name": "FIP_CONTINUITY", "expression": "sign(delay(close, 20) / delay(close, 120) - 1) * (ts_mean(delay(returns > 0, 20), 100) - ts_mean(delay(returns < 0, 20), 100))", "how": "Classic frog-in-the-pan: share of up minus down days, signed by the trend."},
+        {"name": "FIP_JUMP_SHARE", "expression": "-ts_max(abs(delay(returns, 20)), 100) / ts_sum(abs(delay(returns, 20)), 100) * sign(delay(close, 20) / delay(close, 120) - 1)", "how": "Low concentration of absolute moves in the single biggest day marks diffuse, under-reacted information."},
+        {"name": "FIP_TREND_CONSIST", "expression": "ts_mean(sign(delay(returns, 20) - delay(mkt_ret, 20)), 100)", "how": "Fraction of days beating the market over the intermediate window measures continuous relative strength."}
+      ]},
+    {"id": "H3", "addresses": "distance to the 250-day high positive in all years except Y1 and in every subgroup",
+      "mechanism": "Traders anchor on the 52-week high and are reluctant to bid prices through it, so stocks near the high under-react to good news and then drift up once the anchor breaks. The effect should be stronger when the approach to the high was gradual and in less attention-grabbing stocks.",
+      "direction": "Stocks close to their 52-week high, especially those that got there quietly",
+      "factors": [
+        {"name": "HIGH52_QUIET", "expression": "rank(close / ts_max(high, 252)) - rank(ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 252))", "how": "Proximity to the 52-week high combined with low recent attention tests anchoring without hype."},
+        {"name": "HIGH52_DAYS_SINCE", "expression": "-ts_argmax(high, 252) * (close / ts_max(high, 252))", "how": "Recency of the 52-week high times proximity: freshly set highs near current price signal an anchor about to break."},
+        {"name": "HIGH52_VS_LOW", "expression": "log(close / ts_min(low, 252)) - log(ts_max(high, 252) / close)", "how": "Position in the 52-week range measured as distance from the low minus distance to the high."}
+      ]},
+    {"id": "H4", "addresses": "volatility relative to the pool negative (Y1, low liquidity) and correlation with the pool positive",
+      "mechanism": "Retail-dominated A-share trading overprices stocks with high idiosyncratic risk and lottery-like payoffs; the overpricing is corrected as the attention fades. Total volatility is in Alpha158, but the idiosyncratic share and the skew of idiosyncratic returns are not.",
+      "direction": "Stocks with low idiosyncratic volatility share and low idiosyncratic skew/max",
+      "factors": [
+        {"name": "IDIO_VOL_SHARE", "expression": "-ts_std(returns - mkt_ret, 20) / ts_std(returns, 20)", "how": "Share of a stock's volatility not explained by the market, lower is better."},
+        {"name": "IDIO_MAX_REL", "expression": "-ts_mean(ts_max(returns - mkt_ret, 20), 5)", "how": "Lottery demand: the largest market-relative daily gain of the last month, smoothed."},
+        {"name": "IDIO_SKEW_60", "expression": "-ts_skew(returns - mkt_ret, 60)", "how": "Positive idiosyncratic skewness attracts lottery buyers and predicts underperformance."}
+      ]},
+    {"id": "H5", "addresses": "daily range and volatility negative after rising markets but positive after falling markets",
+      "mechanism": "After market rallies, speculative high-volatility stocks have already absorbed retail inflows and mean-revert, while after selloffs they were forced-sold (margin calls, redemptions) and rebound hardest. The model uses volatility with a fixed sign, so a state-conditional volatility signal is missing.",
+      "direction": "High-range stocks after a falling market, low-range stocks after a rising market",
+      "factors": [
+        {"name": "RANGE_X_MKTSTATE", "expression": "where(ts_sum(mkt_ret, 5) > 0, -rank(ts_mean(high / low, 20)), rank(ts_mean(high / low, 20)))", "how": "Flips the range signal according to the sign of the last-week market return."},
+        {"name": "VOL_X_BREADTH", "expression": "(0.5 - ts_mean(mkt_breadth, 5)) * zscore(ts_std(returns, 20))", "how": "Volatility exposure scaled by how weak market breadth has been, positive when the market fell broadly."},
+        {"name": "BETA_X_MKTSTATE", "expression": "-ts_sum(mkt_ret, 10) * zscore(ts_cov(returns, mkt_ret, 60) / ts_std(mkt_ret, 60))", "how": "High-beta stocks favoured after market declines and penalised after rallies (beta rebound)."}
+      ]},
+    {"id": "H6", "addresses": "correlation with the pool positive (Y1, Y4, Y6, low liquidity)",
+      "mechanism": "Stocks that fall harder than the market on down days carry crash risk that investors demand compensation for, while stocks that hold up on down days are institutional 'safe' holdings supported by funds and the national team. Asymmetry between downside and upside co-movement is not in Alpha158.",
+      "direction": "Stocks with low downside beta relative to upside beta (defensive asymmetry)",
+      "factors": [
+        {"name": "DOWNSIDE_REL", "expression": "ts_sum((returns - mkt_ret) * (mkt_ret < 0), 60) / ts_sum(mkt_ret < 0, 60)", "how": "Average excess return on market-down days: resilient stocks score high."},
+        {"name": "BETA_ASYM", "expression": "ts_corr(returns, max(mkt_ret, 0), 60) - ts_corr(returns, min(mkt_ret, 0), 60)", "how": "Upside minus downside co-movement, testing asymmetric exposure."},
+        {"name": "INDEX_TILT_CORR", "expression": "ts_corr(returns - mkt_ret, index_ret - mkt_ret, 60)", "how": "Exposure to the large-cap index versus the equal-weighted pool captures institutional style flows."}
+      ]},
+    {"id": "H7", "addresses": "overnight gap mean positive and intraday return mean negative (Y2,Y3 vs Y1,Y4)",
+      "mechanism": "Under T+1, retail investors buy intraday and institutions trade at the open; persistent overnight gains reflect informed demand while intraday gains reflect retail chasing that reverses. The tug-of-war between the two components carries information beyond either mean.",
+      "direction": "Stocks with strong overnight returns but weak intraday returns",
+      "factors": [
+        {"name": "TUG_OF_WAR", "expression": "rank(ts_mean(open / delay(close, 1) - 1, 20)) - rank(ts_mean(close / open - 1, 20))", "how": "Overnight minus intraday rank captures the clientele split."},
+        {"name": "ON_INTRA_CORR", "expression": "-ts_corr(open / delay(close, 1) - 1, close / open - 1, 40)", "how": "Negative correlation means intraday trading routinely undoes overnight moves (overreaction at the open being corrected or vice versa)."},
+        {"name": "ON_REL_CONSIST", "expression": "ts_mean(sign(open / delay(close, 1) - 1 - (mkt_ret - mkt_ret)), 40) * ts_mean(abs(open / delay(close, 1) - 1), 40) / ts_mean(abs(close / open - 1), 40)", "how": "Consistency and relative importance of overnight moves versus intraday moves."}
+      ]},
+    {"id": "H8", "addresses": "limit-up closes negative after rising markets; 5-day return negative in falling markets",
+      "mechanism": "Retail attention clusters on limit-up stocks and price-limit magnet effects make buyers queue, overshooting fair value; the overshoot is larger when volume surges at the same time and corrects within days.",
+      "direction": "Stocks without recent limit-up events and attention surges",
+      "factors": [
+        {"name": "LIMITUP_X_VOLSURGE", "expression": "-ts_sum(limit_up, 20) * rank(ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))", "how": "Limit-up count interacted with a turnover surge isolates attention-driven overshoot."},
+        {"name": "NEAR_LIMIT_FREQ", "expression": "-ts_mean(returns > 0.07, 20) * ts_mean(mkt_breadth, 5)", "how": "Frequency of near-limit gains, stronger penalty after broad rallies when speculation peaks."},
+        {"name": "LIMIT_OPENFAIL", "expression": "-ts_sum((high / delay(close, 1) > 1.09) * (close < high * 0.97), 20)", "how": "Days that touched the limit but failed to hold mark exhausted retail demand and distribution by insiders."}
+      ]},
+    {"id": "H9", "addresses": "new",
+      "mechanism": "Abnormal trading volume that is not accompanied by a price move signals disagreement or informed accumulation (high-volume return premium), while volume concentrated on down days relative to the market marks institutional selling that continues. Volume asymmetry by market-relative return direction is not in Alpha158.",
+      "direction": "Stocks whose volume is concentrated on days they beat the market",
+      "factors": [
+        {"name": "VOL_UPDOWN_ASYM", "expression": "ts_sum(dollar_volume * (returns > mkt_ret), 20) / ts_sum(dollar_volume, 20)", "how": "Share of traded value on days the stock outperformed the market."},
+        {"name": "VOL_SHOCK_FLAT", "expression": "rank(ts_mean(volume, 5) / ts_mean(volume, 120)) * (1 - rank(abs(ts_sum(returns - mkt_ret, 5))))", "how": "Volume shock without a price move captures the high-volume return premium."},
+        {"name": "AMIHUD_CHANGE", "expression": "-log(ts_mean(abs(returns) / dollar_volume, 20) / ts_mean(abs(returns) / dollar_volume, 120))", "how": "Improving liquidity (falling price impact) relative to its own history attracts flows."}
+      ]},
+    {"id": "H10", "addresses": "traded value (size) positive except Y1 and Y6; low liquidity group sees larger errors",
+      "mechanism": "CSI 300 members whose weight in the benchmark is growing receive passive and benchmark-tracking inflows, while stocks losing liquidity rank inside the index drift toward exclusion and are sold by index funds ahead of rebalances. Changes in relative size within the index, rather than size level, drive the flows.",
+      "direction": "Stocks whose traded value rank in the pool is rising",
+      "factors": [
+        {"name": "SIZE_RANK_TREND", "expression": "ts_slope(rank(ts_mean(dollar_volume, 20)), 120)", "how": "Trend in the stock's cross-sectional liquidity rank within the index."},
+        {"name": "SIZE_RANK_CHANGE", "expression": "rank(ts_mean(dollar_volume, 20)) - delay(rank(ts_mean(dollar_volume, 20)), 60)", "how": "Change in liquidity rank over a quarter, matching the semiannual index review cycle."},
+        {"name": "EXCLUSION_RISK", "expression": "-(rank(ts_mean(dollar_volume, 60)) < 0.15) * (age < 500)", "how": "Flags younger, low-liquidity members most at risk of deletion selling."}
+      ]}
+  ]
+}
