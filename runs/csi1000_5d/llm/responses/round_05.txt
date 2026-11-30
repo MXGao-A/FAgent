@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N31", "note": "Cost-basis gaps (CGO120, cost-basis shift and dispersion) are either sign-unstable or redundant (residual IC near zero in at least one year, long side fails in 2020); disposition measured from VWAP cost basis mostly re-expresses price position and momentum."},
+    {"node": "N32", "note": "Productive once: RANGE_VOLVOL60 joined with a strong long side (15-31 bp) and sign-stable residual IC; return-based vol-of-vol and volatility clustering are redundant, so the high-low range is the working ingredient for second-moment uncertainty."},
+    {"node": "N33", "note": "Flat-day shares have sign-stable positive IC but are short-only in every variant (top quintile underperforms); neglect is real but sits on the short side and should only be used conditioned on something else."},
+    {"node": "N34", "note": "DRAWDOWN_DEPTH120 joined but its 2021 IC is near zero and its long side flips; new-high frequency flips sign and ULCER60 was empty. Drawdown path carries some information but weakly."},
+    {"node": "N35", "note": "CORR_DECOUPLE20_120 joined (residual IC positive all years); excess-return information ratio flips in 2020 and beta instability is redundant. The change in correlation structure, not drift quality, is what works."},
+    {"node": "N36", "note": "Market-shock-day excess returns are sign-unstable and the cross-sectional range-event formula was empty (rank threshold too sparse); conditioning on market shocks does not give a stable signal."},
+    {"node": "N37", "note": "Intraday autocorrelation, t-stat and skew are unstable or redundant; persistence of the intraday leg adds nothing beyond ROC0 and HIGHDV_INTRA20, and the close/open sub-formula is now banned."},
+    {"node": "N38", "note": "Heavy-trading intraday losses are short-only, heavy-day close location and heavy-light spreads are redundant with HIGHDV_INTRA20; the long side is not in heavy-day losses."},
+    {"node": "N39", "note": "Dollar-volume-weighted intraday measures are redundant or weak (|IC| < 0.015); weighting the intraday leg by traded value repeats HIGHDV_INTRA20."},
+    {"node": "N40", "note": "LOTTERY_X_ATTENTION20 joined (rank interaction of max return and attention surge) but its residual fades in 2021; risk-scaled max excess return is redundant and tail asymmetry is short-only. Interactions via rank products are the working form."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The joint behaviour of trading activity and price range reveals quiet accumulation: rising traded value with compressing range means large orders are absorbed without moving price, while range expanding faster than volume signals fragile, noisy trading.",
+      "reason": "Alpha158 has volume ratios and volatility separately but not the volume-range interaction; absorbed demand without price impact tends to be followed by gains, while high impact per unit of activity is speculative and reverses.",
+      "factors": [
+        {"name": "VOL_UP_RANGE_DOWN20_120", "expression": "(rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1))) - rank((ts_mean(log((high / low)), 20) / (ts_mean(log((high / low)), 120) + 1e-12))))", "mechanism": "Ranks the rise in traded value minus the rise in daily range over 20 vs 120 days, so top stocks are those absorbing more trading with tighter ranges (quiet accumulation) and should outperform."},
+        {"name": "RANGE_DV_CORR60", "expression": "ts_corr(log((high / low)), log((dollar_volume + 1)), 60)", "mechanism": "Measures how tightly daily range follows traded value; a low (flipped-to-top) correlation means volume arrives without moving price, indicating liquidity-providing, informed accumulation that earns a premium."},
+        {"name": "RANGE_PER_DV_SHIFT20_120", "expression": "((ts_mean((log((high / low)) / log((dollar_volume + 1))), 20) / (ts_mean((log((high / low)) / log((dollar_volume + 1))), 120) + 1e-12)) - 1)", "mechanism": "Change in range per unit of log traded value; stocks whose price impact per trade has fallen (negative values, top after flipping) are becoming easier to absorb, typical of steady buyers, and should outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Systematic skewness (coskewness) is priced: stocks that gain when the market makes large moves in either direction are lottery-like hedges that are overpriced, while stocks with negative coskewness earn a premium.",
+      "reason": "Coskewness is a third-moment co-movement measure absent from Alpha158 (which only has own-volatility and price-volume correlations) and distinct from the library's beta and correlation factors.",
+      "factors": [
+        {"name": "COSKEW120", "expression": "(ts_mean(((returns - ts_mean(returns, 120)) * signed_power((mkt_ret - ts_mean(mkt_ret, 120)), 2)), 120) / ((ts_std(returns, 120) * signed_power(ts_std(mkt_ret, 120), 2)) + 1e-12))", "mechanism": "Standardised covariance of the stock's return with squared market deviations; low coskewness stocks (top after flipping negative) carry unrewarded crash-hedge demand absent and earn the skewness premium."},
+        {"name": "CORR_ABSMKT120", "expression": "ts_corr(returns, abs(mkt_ret), 120)", "mechanism": "Correlation of the stock's return with the size of market moves; stocks that do not rally on big market days lack lottery appeal and are expected to outperform once flipped."},
+        {"name": "EXRET_ABSMKT_CORR60", "expression": "ts_corr((returns - mkt_ret), abs(mkt_ret), 60)", "mechanism": "Whether the stock outperforms the pool specifically on high-volatility market days; stocks whose excess return does not depend on turbulence are less speculative and should form a better long side."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Intraday support on market down days reveals latent demand: stocks that close near their high or recover far off their low when the pool falls have buyers stepping in, which predicts subsequent gains.",
+      "reason": "This conditions intraday bar structure on market state rather than averaging it unconditionally (N8 failed) or using conditional returns (N9 failed); dip-buying on down-market days is a direct read of demand that price-volume features do not isolate.",
+      "factors": [
+        {"name": "DOWNMKT_CLOSELOC60", "expression": "ts_mean(where((mkt_ret < 0), ((close - low) / ((high - low) + 1e-12)), 0.5), 60)", "mechanism": "Average close location within the day's range on market down days; high values mean buyers absorb selling pressure when the market falls, so top stocks should outperform."},
+        {"name": "DOWNMKT_RECOVERY120", "expression": "ts_mean(where((mkt_ret < (-0.01)), log((close / low)), 0), 120) / (ts_mean(log((high / low)), 120) + 1e-12)", "mechanism": "Recovery from the intraday low on clearly negative market days, scaled by normal range; stocks bouncing hardest during selloffs have strong demand that persists into the holding period."},
+        {"name": "UP_DOWN_CLOSELOC_SPREAD60", "expression": "(ts_mean(where((mkt_ret < 0), ((close - low) / ((high - low) + 1e-12)), 0.5), 60) - ts_mean(where((mkt_ret > 0), ((close - low) / ((high - low) + 1e-12)), 0.5), 60))", "mechanism": "Close location on down-market days minus on up-market days; stocks that hold up in selloffs without chasing rallies have defensive, informed demand and should lead."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing age is a slow information-uncertainty variable: seasoned stocks are better understood and less speculative, and the age premium is strongest when combined with low risk and low attention surges.",
+      "reason": "Age alone was just below the IC threshold with rising strength (N10) and is unrelated to price-volume features; interacting it with risk and attention should sharpen the long side.",
+      "factors": [
+        {"name": "AGE_LOG", "expression": "log((age + 1))", "mechanism": "Log trading days since listing; older stocks have resolved IPO overpricing and speculative demand, so the most seasoned stocks should outperform."},
+        {"name": "AGE_X_LOWVOL120", "expression": "(rank(age) * rank((-ts_std(returns, 120))))", "mechanism": "Rank product of seasoning and low 120-day volatility; top stocks are old and calm, combining two low-uncertainty traits that are underpriced by lottery-seeking retail traders."},
+        {"name": "AGE_MINUS_ATTN250", "expression": "(rank(age) - rank((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 250) + 1))))", "mechanism": "Seasoning minus the recent attention surge versus a yearly baseline; old stocks not currently in a trading frenzy avoid attention-driven overpricing and should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of return co-movement with the market, the way a stock's next-day excess return responds to yesterday's volume-signed flow (Llorente / Pastor-Stambaugh) separates liquidity-driven trading, which reverses, from informed trading, which continues.",
+      "reason": "This uses traded value and a one-day lag structure over 120 days rather than contemporaneous market loadings, so it should be orthogonal to beta, idiosyncratic volatility and index correlation.",
+      "factors": [
+        {"name": "FLOW_REVERSAL_GAMMA120", "expression": "ts_corr((returns - mkt_ret), delay((sign((returns - mkt_ret)) * log((dollar_volume + 1))), 1), 120)", "mechanism": "Correlation of today's excess return with yesterday's volume-signed excess move; strongly negative values mean flow-driven price pressure that reverses (illiquid), so after flipping, top stocks are those with continuation from informed flow."},
+        {"name": "VR_WEIGHTED_AUTOCORR120", "expression": "ts_corr((returns - mkt_ret), delay(((returns - mkt_ret) * (dollar_volume / (ts_mean(dollar_volume, 20) + 1))), 1), 120)", "mechanism": "Excess-return autocorrelation weighted by abnormal traded value; continuation after high-volume days marks informed trading whose information is still being incorporated, so top stocks should outperform."},
+        {"name": "LAGDV_IDIOMOVE_CORR120", "expression": "ts_corr(abs((returns - mkt_ret)), delay((dollar_volume / (ts_mean(dollar_volume, 60) + 1)), 1), 120)", "mechanism": "Whether abnormal trading yesterday precedes large idiosyncratic moves today; stocks where volume leads moves carry private-information trading, and the flipped top side picks stocks with less adverse selection."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume spikes, range-compression events (days whose high-low range is the narrowest of recent weeks) mark volatility squeezes whose resolution direction and frequency predict returns.",
+      "reason": "Narrow-range events are price-range events, not volume events, and are measured at 20-60 days; compressed stocks that then break out on the upside show demand released after consolidation.",
+      "factors": [
+        {"name": "NARROW_RANGE_DAYS60", "expression": "ts_sum((log((high / low)) <= ts_min(log((high / low)), 20)), 60)", "mechanism": "Counts days whose range is the 20-day minimum within the last 60 days; frequent compression marks orderly consolidation without speculative churn, so these stocks should outperform."},
+        {"name": "NARROW_RANGE_AGE60", "expression": "ts_argmin(log((high / low)), 60)", "mechanism": "Days since the narrowest range of the quarter; a recent squeeze precedes a volatility expansion and the sign of IC tells whether recently consolidated stocks lead."},
+        {"name": "POST_SQUEEZE_EXRET60", "expression": "ts_sum(where((delay(log((high / low)), 1) <= delay(ts_min(log((high / low)), 20), 1)), (returns - mkt_ret), 0), 60)", "mechanism": "Sum of excess returns on days right after a squeeze; positive breakouts from consolidation reflect released latent demand that continues, so top stocks should outperform."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N35", "second_parent": "",
+      "hypothesis": "Instead of the stability of market exposure, the persistence of trading activity matters: smooth, autocorrelated traded value reflects institutions splitting orders over many days, while erratic activity reflects retail bursts.",
+      "reason": "This uses dollar volume dynamics (autocorrelation and trend fit) rather than returns, and persistent order flow from slow investors predicts continued price pressure in their direction.",
+      "factors": [
+        {"name": "DV_AUTOCORR60", "expression": "ts_corr(dollar_volume, delay(dollar_volume, 1), 60)", "mechanism": "Day-to-day autocorrelation of traded value; high persistence means sustained institutional order splitting rather than one-off retail bursts, so these stocks should outperform."},
+        {"name": "DV_TREND_R2_120", "expression": "ts_rsquare(log((dollar_volume + 1)), 120)", "mechanism": "How well a time trend explains log traded value over 120 days; steady (trending) activity reflects persistent participation, and the flipped top side picks stocks with orderly flow."},
+        {"name": "DV_RANK_PERSIST120", "expression": "ts_corr(rank(dollar_volume), delay(rank(dollar_volume), 5), 120)", "mechanism": "Persistence of the stock's cross-sectional attention rank across weeks; stable attention means steady ownership rather than episodic hype, which should give a better long side."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N19", "second_parent": "N40",
+      "hypothesis": "Heavy-trading intraday moves are informative (N19) and lottery gains matter when scaled by normal risk (N40): the largest intraday run-ups and give-backs on heavy-volume days, relative to the stock's volatility, mark speculative chasing that reverses.",
+      "reason": "Combines the liquidity-conditioned intraday leg with risk scaling of extremes, using log(close/open) and log(high/close) instead of the banned close/open sub-formula; failed heavy-day spikes identify the short side, freeing the calm stocks for the long side.",
+      "factors": [
+        {"name": "HIGHDV_MAXINTRA_TO_VOL20", "expression": "(ts_max(where((dollar_volume > ts_mean(dollar_volume, 20)), log((close / open)), 0), 20) / (ts_std(returns, 120) + 1e-12))", "mechanism": "Largest heavy-volume intraday gain in a month scaled by normal volatility; after flipping, top stocks have no abnormal lottery-like intraday spikes and avoid the subsequent reversal."},
+        {"name": "HIGHDV_GIVEBACK_TO_VOL20", "expression": "(ts_sum(where((dollar_volume > ts_mean(dollar_volume, 20)), log((high / close)), 0), 20) / (ts_std(returns, 60) + 1e-12))", "mechanism": "Risk-scaled intraday give-back from the high on heavy days; large values mean speculative surges that were sold into, and the sign tells whether distribution or absorbed selling predicts returns."},
+        {"name": "JUMPDAY_INTRA_SHARE60", "expression": "ts_mean(where(((returns - mkt_ret) > (2 * ts_std(returns, 60))), log((close / open)), 0), 60)", "mechanism": "Intraday contribution on extreme excess-gain days; jumps made during trading hours are retail chasing that reverses, so stocks with little intraday jumping form the long side."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N35",
+      "hypothesis": "Idiosyncratic risk is priced (N4) and the structure of market exposure matters (N35): what matters is how co-movement and idiosyncratic risk split between up and down markets, since downside co-movement and downside idiosyncratic risk are what investors fear.",
+      "reason": "Asymmetric (downside versus upside) correlation and the downside share of idiosyncratic risk are not captured by symmetric beta, idiosyncratic volatility or correlation features in the library or Alpha158.",
+      "factors": [
+        {"name": "DOWN_UP_CORR_ASYM120", "expression": "(ts_corr(where((mkt_ret < 0), returns, 0), where((mkt_ret < 0), mkt_ret, 0), 120) - ts_corr(where((mkt_ret > 0), returns, 0), where((mkt_ret > 0), mkt_ret, 0), 120))", "mechanism": "Downside minus upside correlation with the pool; stocks that crash with the market but do not join rallies carry downside risk, and the sign tells whether that risk is rewarded or punished in the long side."},
+        {"name": "IDIO_SHARE60", "expression": "(ts_std((returns - mkt_ret), 60) / (ts_std(returns, 60) + 1e-12))", "mechanism": "Share of total risk that is idiosyncratic (one minus R-squared proxy); low idiosyncratic share stocks are priced by systematic factors and less mispriced by speculative flow, so the flipped top side should outperform."},
+        {"name": "DOWNSIDE_IDIO_SHARE60", "expression": "(ts_std(min((returns - mkt_ret), 0), 60) / (ts_std((returns - mkt_ret), 60) + 1e-12))", "mechanism": "Fraction of idiosyncratic risk coming from underperformance days; stocks whose idiosyncratic risk is mostly upside are lottery-like, while those with balanced or downside risk earn the risk premium."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N35", "second_parent": "N40",
+      "hypothesis": "Excess-return drift quality (N35) and lottery jumps (N40) interact: drift that comes from many steady days continues, while drift concentrated in one or two jump days is lottery demand that reverses.",
+      "reason": "Separating the jump component from the steady component of excess returns isolates the long side (steady outperformers) that plain momentum and max-return features mix together.",
+      "factors": [
+        {"name": "EXRET_EXMAX_DRIFT60", "expression": "((ts_sum((returns - mkt_ret), 60) - ts_max((returns - mkt_ret), 60)) / (ts_std((returns - mkt_ret), 60) + 1e-12))", "mechanism": "Risk-scaled 60-day excess return after removing the single best day; top stocks outperform steadily rather than via one lottery jump, a drift that should persist."},
+        {"name": "EXRET_MEDIAN_MINUS_MEAN60", "expression": "(ts_median((returns - mkt_ret), 60) - ts_mean((returns - mkt_ret), 60))", "mechanism": "Typical-day minus average excess return; a mean pulled up by jumps gives a negative value (lottery), while a positive value marks a steady drift of small gains that should continue."},
+        {"name": "EXRET_MAX_CONCENTRATION60", "expression": "(ts_max((returns - mkt_ret), 60) / (ts_sum(abs((returns - mkt_ret)), 60) + 1e-12))", "mechanism": "Share of total absolute excess movement taken by the single best day; low concentration (top after flipping) means returns are not lottery-driven, so these stocks avoid the jump reversal."}
+      ]
+    }
+  ]
+}
