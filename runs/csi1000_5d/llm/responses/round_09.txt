@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N71", "note": "Failed limit-up counts and give-back have stable positive IC (0.033-0.050) but residual IC is ~0 and the long side fails in 2021; they are absorbed by LIMITUP_COUNT250_NEG plus Alpha158 volatility. Limit-rescue counts are sparse (nan long side)."},
+    {"node": "N72", "note": "CLOSE_VWAP_GAP60_NEG joined (long side 19-24 bp in 2019/2021, weak 2020); dollar-volume share below VWAP flips sign and the short-vs-long VWAP shock is redundant. The level of close versus VWAP works, its changes do not."},
+    {"node": "N73", "note": "RANK_RET_STD60_NEG joined with stable IC (0.041-0.054) and rising residual; rank tail asymmetry and rank return-volume correlation flip sign. Dispersion of cross-sectional rank is the working ingredient."},
+    {"node": "N74", "note": "Trading-value concentration (peak share, skew, tail spread) is strong in 2019-2020 but fades or flips in 2021; the tail spread is redundant. Episodic trading is not stable after 2020."},
+    {"node": "N75", "note": "Style-spread beta, breadth correlation and bear-regime excess returns all flip sign; exposure to style or regime is not a stable signal in CSI 1000."},
+    {"node": "N76", "note": "Quiet-day excess return and abs-move/volume correlation flip; quiet-day range share has IC but its residual flips in 2020. Quiet-day information is only useful when delayed and long-horizon (see N80)."},
+    {"node": "N77", "note": "Liquidity-rank slope and rank volatility have positive IC but residual flips sign; range-minus-liquidity rank flips. Liquidity rank migration is already in DV_LEVEL_NEG60 and Alpha158 volume ratios."},
+    {"node": "N78", "note": "Idiosyncratic capitulation counts are redundant, the variance-share version is weak (|IC| 0.013) and the up-market spike-loss formula was too deep. Making capitulation idiosyncratic adds nothing over SPIKE_CAPITULATION60."},
+    {"node": "N79", "note": "Spike-day share of idiosyncratic movement has stable IC (-0.035 to -0.042) and long side every year but residual ~0; decoupling interactions flip or are redundant. Absorbed by SPIKE_DAY_RET60 and IDIO_VOL60."},
+    {"node": "N80", "note": "Productive: LONG_QUIET_DRIFT_NEG and LOSER_VOLUME_REVIVAL joined (residual sign-stable but small; revival long side huge in 2020); climax-before-low timing flips. Long-horizon drift and loser liquidity revival work, event timing does not."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Capital gains overhang: investors anchor to their volume-weighted purchase price, and the disposition effect makes stocks trading far above holders' cost basis face selling pressure while stocks below it see sellers withhold supply.",
+      "reason": "A turnover-weighted reference price (VWAP weighted by volume over months) is a cost-basis proxy that simple moving averages and Alpha158 price ratios do not compute, so the gap to it carries disposition-driven mispricing.",
+      "factors": [
+        {"name": "CGO120", "expression": "((close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1))) - 1)", "mechanism": "Measures the unrealised gain of the average holder over 120 days; low-overhang (loss-holding) stocks have suppressed supply and should outperform once the sign is flipped."},
+        {"name": "CGO250", "expression": "((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Annual cost-basis overhang captures slower disposition pressure beyond Alpha158's 60-day window; stocks whose holders sit at deep losses are under-supplied and rebound."},
+        {"name": "COST_BASIS_SHIFT20_250", "expression": "(((ts_sum((vwap * volume), 20) / (ts_sum(volume, 20) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Compares the recent buyers' cost basis to the annual one; when new money buys far below the old cost basis, the old holders' overhang is a ceiling, and stocks with low ratios after flipping should recover."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where volume trades within the day reveals who is trading: opens far above the day's VWAP reflect retail overnight enthusiasm that fades, and VWAP sitting near the day's low reflects volume concentrated at low prices (accumulation).",
+      "reason": "The library measures close versus VWAP only; open-versus-VWAP and VWAP's position in the range are different intraday locations of the traded volume that Alpha158 (built on OHLC without VWAP) does not represent.",
+      "factors": [
+        {"name": "OPEN_VWAP_GAP60", "expression": "ts_mean(((open - vwap) / vwap), 60)", "mechanism": "Persistent opens above the session's average traded price indicate speculative opening demand that sells off; flipped, stocks whose opens are below VWAP (buyers step in during the day) should win."},
+        {"name": "VWAP_RANGE_POS60", "expression": "ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 60)", "mechanism": "Low values mean most of the day's value traded near the low, a sign of patient accumulation at low prices, so after flipping such stocks should outperform."},
+        {"name": "VWAP_EXCURSION_SKEW60", "expression": "ts_mean((((high + low) - (2 * vwap)) / vwap), 60)", "mechanism": "Positive values mean prices spiked above where volume actually traded (thin upside probes), negative values mean heavy volume at high prices; the sign picks stocks whose volume supports the price."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Liquidity provision on market down days: stocks that keep attracting trading value when the pool falls have committed buyers, while stocks whose volume concentrates on up-market days are momentum-chasing crowds.",
+      "reason": "Conditioning traded value on the market's direction is a market-relative volume-price interaction that neither Alpha158 (own-price only) nor the library's spike/quiet-day factors capture.",
+      "factors": [
+        {"name": "DOWNMKT_DV_SHARE120", "expression": "(ts_sum(where((mkt_ret < 0), dollar_volume, 0), 120) / (ts_sum(dollar_volume, 120) + 1))", "mechanism": "Share of 120-day traded value done on falling-market days; high share means buyers absorb market selling, so these stocks should outperform (or the sign flips if it marks forced selling)."},
+        {"name": "EXCESS_UPDAY_VOL_SHARE60", "expression": "(ts_sum(where((returns > mkt_ret), volume, 0), 60) / (ts_sum(volume, 60) + 1))", "mechanism": "Fraction of volume traded on days the stock beats the pool; it measures market-relative buying pressure, and the predictive sign selects stocks where volume confirms (or fades) relative strength."},
+        {"name": "INDEX_DOWN_RELVOL120", "expression": "ts_mean(where((index_ret < 0), (volume / (ts_mean(volume, 20) + 1)), 1), 120)", "mechanism": "Average abnormal volume on benchmark down days; stocks heavily traded when the index falls are being liquidated or bought on dips, and the sign picks the side that wins."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Bar-to-bar structure (inside days, outside days, higher lows) describes consolidation versus indecision: frequent inside days mark orderly consolidation, frequent outside days mark contested, volatile trading.",
+      "reason": "Alpha158 uses single-bar shape and rolling extremes but not the sequential relation of consecutive highs and lows, which encodes order-flow persistence independent of return magnitude.",
+      "factors": [
+        {"name": "OUTSIDE_DAY_COUNT60", "expression": "ts_sum(((high > delay(high, 1)) * (low < delay(low, 1))), 60)", "mechanism": "Counts days whose range engulfs the prior day, a sign of contested speculative trading; after flipping, stocks with few outside days should outperform."},
+        {"name": "INSIDE_DAY_COUNT60", "expression": "ts_sum(((high < delay(high, 1)) * (low > delay(low, 1))), 60)", "mechanism": "Counts consolidation days contained in the prior range; frequent consolidation indicates balanced supply and demand that precedes orderly gains."},
+        {"name": "HIGHER_LOW_NET60", "expression": "(ts_mean((low > delay(low, 1)), 60) - ts_mean((high < delay(high, 1)), 60))", "mechanism": "Net frequency of rising lows over falling highs measures persistent buyer support irrespective of return size; the sign picks staircase-supported stocks."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Instead of the level of beta or idiosyncratic risk, the time-scale structure of idiosyncratic variance matters: excess returns whose weekly or monthly variance is smaller than daily variance implies (variance ratio < 1) are noise-driven and mean-reverting, while ratios above 1 reveal trending information flow.",
+      "reason": "Variance ratios across horizons capture price-delay and liquidity-noise properties that single-horizon volatility features do not; the information is in the ratio, not in risk itself.",
+      "factors": [
+        {"name": "IDIO_VARRATIO5_120", "expression": "(ts_std(ts_sum((returns - mkt_ret), 5), 120) / ((ts_std((returns - mkt_ret), 120) * 2.236) + 1e-06))", "mechanism": "Weekly-to-daily idiosyncratic volatility ratio; low values mark noise-dominated stocks whose excess moves revert, high values mark trending ones, and the predictive sign selects the winners."},
+        {"name": "IDIO_VARRATIO20_200", "expression": "(ts_std(ts_sum((returns - mkt_ret), 20), 200) / ((ts_std((returns - mkt_ret), 200) * 4.472) + 1e-06))", "mechanism": "Monthly-to-daily variance ratio at a slower scale captures persistent under-reaction (ratio > 1) versus overreaction (ratio < 1) in stock-specific news."},
+        {"name": "WEEKLY_MINUS_DAILY_CORR120", "expression": "(ts_corr(ts_sum(returns, 5), ts_sum(mkt_ret, 5), 120) - ts_corr(returns, mkt_ret, 120))", "mechanism": "A weekly correlation above the daily one indicates delayed incorporation of market news (price delay); delayed stocks carry a premium, so the sign selects them."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N17", "second_parent": "",
+      "hypothesis": "Instead of volume events, price-breakout events (closes at new multi-week highs or lows) mark attention and anchoring shocks; breakouts achieved on falling-market days reveal genuine stock-specific demand.",
+      "reason": "Breakout frequency is an event count in price space that rolling ratios do not compute, and market-relative breakouts isolate idiosyncratic strength.",
+      "factors": [
+        {"name": "NEW_HIGH_COUNT120", "expression": "ts_sum((close >= ts_max(close, 60)), 120)", "mechanism": "Counts days closing at a 60-day high over half a year; frequent breakouts reflect persistent demand overcoming anchoring, and the sign selects the winners."},
+        {"name": "CONTRARIAN_HIGH_COUNT120", "expression": "ts_sum(((close >= ts_max(close, 60)) * (mkt_ret < 0)), 120)", "mechanism": "Breakouts made while the pool falls are stock-specific demand rather than beta, so stocks with many such events should keep outperforming."},
+        {"name": "NEW_LOW_COUNT120_NEG", "expression": "-(ts_sum((close <= ts_min(close, 60)), 120))", "mechanism": "Fewer closes at 60-day lows means less persistent distress selling; flipped to its predictive sign, it identifies stocks free of overhang or capitulating losers."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N80", "second_parent": "",
+      "hypothesis": "Instead of long-run reversal at one year, intermediate-horizon residual momentum (months 2-6 excess return scaled by idiosyncratic risk) captures slow diffusion of firm-specific news without the market and short-term reversal components.",
+      "reason": "Risk-scaled excess-return momentum skipping the last month uses a time scale (20-120 days, lagged) outside Alpha158's windows and is known to be more stable than raw momentum.",
+      "factors": [
+        {"name": "RESID_MOM20_120", "expression": "(delay(ts_sum((returns - mkt_ret), 100), 20) / (ts_std((returns - mkt_ret), 120) + 1e-06))", "mechanism": "Lagged 100-day excess return per unit idiosyncratic volatility; stocks with high-quality idiosyncratic drift should continue, or reverse if the sign is negative."},
+        {"name": "BEAT_MKT_FREQ20_120", "expression": "delay(ts_mean((returns > mkt_ret), 100), 20)", "mechanism": "Fraction of days beating the pool in months 2-6, a magnitude-free measure of persistent relative strength robust to lottery days."},
+        {"name": "EXMAX_DRIFT20_120", "expression": "delay((ts_sum((returns - mkt_ret), 100) - ts_max((returns - mkt_ret), 100)), 20)", "mechanism": "Lagged excess drift with the single best day removed separates steady information flow from one-off jumps, so the top stocks have durable relative strength."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N80", "second_parent": "N70",
+      "hypothesis": "Long-run losers that have gone through a volume-confirmed, risk-scaled capitulation have flushed out weak holders, so their reversal is cleaner; drift accumulated outside spike days is the reversal-prone part.",
+      "reason": "Combines the working ingredients (long-horizon loser status, non-event drift, volume-confirmed downside scaled by risk) in conditional form rather than rank products, which were flagged unoriginal.",
+      "factors": [
+        {"name": "LOSER_CAPITULATION_DEPTH", "expression": "where((delay(close, 20) < delay(close, 250)), (ts_min(where((volume > (2 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120) / (ts_std(returns, 120) + 1e-06)), 0)", "mechanism": "Among annual losers, the depth of the worst risk-scaled spike-day loss in 120 days marks capitulation; flushed losers should rebound once the sign is applied."},
+        {"name": "NONSPIKE_DRIFT_RISK120", "expression": "((ts_sum((returns - mkt_ret), 120) - ts_sum(where((volume > (2 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120)) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Risk-scaled excess drift earned outside attention spikes is the slowly accumulated mispricing that reverses; stocks with the most negative quiet drift should outperform."},
+        {"name": "CAPITULATION_REVIVAL", "expression": "(ts_min(where((volume > (2 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 120) * (ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 120) + 1)))", "mechanism": "A deep spike-day loss followed by revived trading value signals that new buyers are absorbing the flushed supply, which precedes recovery."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N4", "second_parent": "N53",
+      "hypothesis": "Long-run reversal lives in the idiosyncratic component: stocks with large lagged stock-specific losses relative to their idiosyncratic risk, especially when currently quiet, revert most reliably.",
+      "reason": "Market-adjusted and risk-scaled long-run reversal uses the 60-250 lag scale where the library's strongest residual came from, but with a different construction (excess-return sums and cross-sectional ranks) than the price-ratio factor.",
+      "factors": [
+        {"name": "IDIO_LONG_REVERSAL_RISK", "expression": "-((delay(ts_sum((returns - mkt_ret), 190), 60) / (ts_std((returns - mkt_ret), 250) + 1e-06)))", "mechanism": "Lagged 190-day excess return scaled by annual idiosyncratic volatility; risk-adjusted long-run losers should outperform as the overreaction unwinds."},
+        {"name": "LONG_LOSER_QUIET_RANK", "expression": "(rank(-(delay(ts_sum((returns - mkt_ret), 190), 60))) - rank(ts_std((returns - mkt_ret), 60)))", "mechanism": "Prefers long-run idiosyncratic losers whose current idiosyncratic risk is low, combining the reversal premium with the low-idiosyncratic-risk premium in the long side."},
+        {"name": "LONG_RANK_REVERSAL60_250", "expression": "-(delay(ts_mean(rank(returns), 190), 60))", "mechanism": "Average daily cross-sectional rank in the lagged window measures long-run relative performance robust to outliers; persistent long-run laggards should revert upward."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N17", "second_parent": "N70",
+      "hypothesis": "Selling exhaustion: after a volume-confirmed capitulation, a subsequent volume dry-up means sellers are gone, so capitulation followed by quiet trading carries the long side.",
+      "reason": "Combines volume dry-up counts and event timing (N17) with volume-confirmed downside (N70); the sequence capitulation-then-dry-up is an interaction no single library factor represents.",
+      "factors": [
+        {"name": "CAPITULATION_DRYUP", "expression": "(ts_sum((volume < (0.5 * ts_mean(volume, 60))), 20) * ts_min(where((volume > (2 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 60))", "mechanism": "Large when a deep spike-day loss is followed by many dry-up days; exhausted selling should precede rebounds, so the predictive sign picks these stocks."},
+        {"name": "CAPITULATION_AGE60", "expression": "ts_argmin(where((volume > (2 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 60)", "mechanism": "Timing of the worst volume-confirmed loss within the quarter; the after-effect of capitulation depends on how long ago it happened, and the sign selects the rebound phase."},
+        {"name": "VOLUME_EXHAUSTION10_120", "expression": "(ts_mean(volume, 10) / (ts_max(volume, 120) + 1))", "mechanism": "Recent volume relative to the half-year climax measures how far attention has faded since the peak event; exhausted stocks after a climax should outperform."}
+      ]
+    }
+  ]
+}
