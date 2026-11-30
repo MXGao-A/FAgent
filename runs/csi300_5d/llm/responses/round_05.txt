@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N31", "note": "Lagged-market correlation is weakly negative (best |IC| 0.019 in 2019 only, mean 0.008), and the delay-gap and catch-up variants flip. Price delay is not a usable premium among liquid CSI 300 names; close the branch."},
+    {"node": "N32", "note": "High/low ordering and the volatility-scaled rebound are strong in 2020 (0.048-0.052) but reverse in 2021, like other long-horizon price-level ideas. The year-low age flips in 2020. Timing of extremes is another form of momentum with the same 2021 break."},
+    {"node": "N33", "note": "Volume on sell-off days, the sell-off/rally volume ratio and the weak-breadth dollar-volume share all flip, mostly in 2020. Holder conviction measured by stress-day volume has no stable sign."},
+    {"node": "N34", "note": "Monthly and quarterly seasonal relative returns are unstable or weak. The quarterly lag (58 days) is positive in every year but its mean is 0.0148, just under the bar. Only the annual 20-day seasonality is strong enough."},
+    {"node": "N35", "note": "Close location, low recovery and up-frequency on down-market days all flip (positive in 2020, negative in 2021). Intraday resilience on weak days is a 2020 regime effect, not a stable long signal."},
+    {"node": "N36", "note": "VWAP location in the range flips (+0.047 in 2020, negative in 2019 and 2021). The VWAP location-volume correlation is negative in every year but weak (0.013). Where volume trades inside the range is mostly noise."},
+    {"node": "N37", "note": "Cross-sectional rank dispersion, rank skew and top/bottom frequency are large in 2020 (up to 0.058) but flip in 2021 or 2019. Cross-sectional return-rank behaviour repeats the momentum/lottery regime split."},
+    {"node": "N38", "note": "Adding volume-market synchronisation to the 52-week high or to idiosyncratic momentum does not fix the 2021 reversal: all three flip. The sync factor does not condition price strength usefully."},
+    {"node": "N39", "note": "Range-market sync, range-volume correlation and the sync change all flip in 2020. Whether volatility is market-driven or stock-driven carries no stable premium."},
+    {"node": "N40", "note": "All three seasonal combinations were rejected as structural copies (similarity 1.00) of SEASONAL_REL_RET20. Any rank-combination or rescaling built around delay(ts_sum(returns - mkt_ret, 20), 230) counts as the same factor, so seasonal ideas need a different core subtree."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How a stock's overnight gaps resolve during the session (whether gap-ups hold above the prior close and gap-downs get bought back) shows whether informed intraday flow confirms or rejects the opening auction's verdict.",
+      "reason": "Gaps that hold or are filled from below reveal persistent buying demand that the auction underpriced. That demand tends to continue over the next week, and it is an event-conditioned intraday statistic that the Alpha158 averages over all days do not isolate.",
+      "factors": [
+        {"name": "GAP_UP_HOLD120", "expression": "(ts_sum(where((open > (1.01 * delay(close, 1))), (low > delay(close, 1)), 0), 120) / (ts_sum((open > (1.01 * delay(close, 1))), 120) + 1))", "mechanism": "Measures the share of 1%+ gap-ups over 120 days whose intraday low never revisited the prior close. Top-ranked stocks have gap-ups that buyers keep defending, which signals sustained demand that should continue."},
+        {"name": "GAP_DOWN_FILL120", "expression": "(ts_sum(where((open < (0.99 * delay(close, 1))), (high > delay(close, 1)), 0), 120) / (ts_sum((open < (0.99 * delay(close, 1))), 120) + 1))", "mechanism": "Measures the share of 1%+ gap-downs that were fully bought back above the prior close within the day. Top-ranked stocks have dips absorbed by strong hands, so they should outperform."},
+        {"name": "GAP_SESSION_FOLLOW60", "expression": "ts_mean(where((abs(((open / delay(close, 1)) - 1)) > 0.01), (sign((open - delay(close, 1))) * ((close - open) / open)), 0), 60)", "mechanism": "Averages the session return signed by the gap direction on 1%+ gap days. A high value means sessions extend gaps instead of fading them, so the opening information is confirmed by intraday flow and should keep drifting."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing age matters in China A-shares: recently listed index members carry lockup-expiry supply overhangs (1-year and 3-year lockups) and fading IPO attention, while seasoned names do not.",
+      "reason": "Lockup expiries add predictable selling pressure and post-IPO turnover decays, which depresses young stocks' returns. Listing age is a field that no Alpha158 price-volume feature encodes.",
+      "factors": [
+        {"name": "AGE_SEASONING", "expression": "log(min(age, 1250))", "mechanism": "Ranks stocks by listing age capped at about five years. Seasoned names have no lockup overhang and no post-IPO attention unwinding, so they should beat young listings."},
+        {"name": "LOCKUP_WINDOW", "expression": "-(((age > 220) * (age < 260)) + ((age > 700) * (age < 760)))", "mechanism": "Flags stocks near the one-year and three-year lockup expiries with a negative value. Unflagged stocks avoid the insider-selling supply shock, so the long side excludes names under expiry pressure."},
+        {"name": "YOUNG_TURNOVER_DECAY", "expression": "-(((ts_mean(dollar_volume, 20) / (ts_mean(dollar_volume, 250) + 1)) - 1) * (age < 750))", "mechanism": "Applies only to stocks listed less than three years and penalises a rising traded value relative to the past year. That isolates speculative attention on young listings, which tends to reverse, so calm young names and seasoned names rank higher."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price synchronicity (the share of a stock's return variance explained by the market) measures how much firm-specific information is impounded in its price. Recent decoupling from the market signals new stock-specific news that is still being absorbed.",
+      "reason": "Low-synchronicity stocks are priced on fundamentals rather than market flows, and a sudden drop in co-movement marks an information event whose drift has not finished. These are correlation-structure features, not beta or return levels.",
+      "factors": [
+        {"name": "SYNCH_R2_120", "expression": "-signed_power(ts_corr(returns, mkt_ret, 120), 2)", "mechanism": "Takes the negative squared 120-day correlation with the equal-weighted market. Top-ranked stocks have the most firm-specific price formation and the least exposure to noise-trader market flows, so they should earn a premium."},
+        {"name": "DECOUPLE20_120", "expression": "(ts_corr(returns, mkt_ret, 120) - ts_corr(returns, mkt_ret, 20))", "mechanism": "Measures how far the stock's market correlation over the last 20 days has fallen below its 120-day norm. Top-ranked stocks are currently trading on their own news, which is underreacted to and keeps drifting."},
+        {"name": "IDIO_VAR_SHARE120", "expression": "(ts_std((returns - mkt_ret), 120) / (ts_std(returns, 120) + 1e-06))", "mechanism": "Takes the ratio of market-adjusted volatility to total volatility over 120 days, which is a scale-free share of idiosyncratic risk independent of the volatility level. A high share means price is driven by firm information, which is the premium side of the synchronicity effect."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The one-year volume-weighted cost basis of holders (capital-gains overhang) drives disposition-effect selling. Stocks far above their yearly cost basis have holders who keep realising gains, which dampens price, and the migration of the recent cost basis relative to the yearly one shows whether new buyers are paying up.",
+      "reason": "Disposition-driven supply creates predictable under- or over-reaction relative to the holder cost basis at a 250-day scale. Alpha158 only covers price position up to 60 days and has no volume-weighted cost basis.",
+      "factors": [
+        {"name": "CGO250", "expression": "((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Measures the gain of the price over the 250-day volume-weighted average cost. Stocks with large unrealised gains face less overhead supply from losers waiting to break even, so they should drift up as disposition-effect underreaction resolves."},
+        {"name": "COST_MIGRATION60_250", "expression": "(((ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1)", "mechanism": "Compares the 60-day cost basis with the 250-day one. A rising cost basis means recent buyers paid above older holders, which is a sign of accumulation, and those stocks should continue to outperform."},
+        {"name": "CGO250_VOLADJ", "expression": "(((close / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1))) - 1) / (ts_std(returns, 250) + 0.0001))", "mechanism": "Scales the capital-gains overhang by yearly volatility, which gives the distance from the cost basis in risk units. Top-ranked stocks are robustly in the money for holders, with little break-even selling ahead."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N29", "second_parent": "",
+      "hypothesis": "Instead of long-horizon strength, short-horizon liquidity provision: one-week relative moves on below-normal volume are non-informational price pressure that reverses, while moves on heavy volume carry information.",
+      "reason": "Liquidity providers earn the reversal of uninformed moves. Conditioning the 5-day reversal on the volume regime separates noise from news, which is an interaction that linear Alpha158 features (ROC5 and VRATIO used separately) do not span.",
+      "factors": [
+        {"name": "QUIET_REVERSAL5", "expression": "(-ts_sum((returns - mkt_ret), 5) * (ts_mean(volume, 5) < ts_mean(volume, 60)))", "mechanism": "Takes the negative 5-day market-relative return only when weekly volume is below its 60-day norm. The top stocks fell on thin volume, which is pure price pressure, so they should rebound."},
+        {"name": "LOUD_CONTINUATION5", "expression": "(ts_sum((returns - mkt_ret), 5) * (ts_mean(volume, 5) > (1.5 * ts_mean(volume, 60))))", "mechanism": "Keeps the 5-day relative return only when weekly volume is 50% above normal. Rises on heavy volume reflect information arrival that continues, so the top-ranked stocks should keep outperforming."},
+        {"name": "REVERSAL_PER_TURNOVER5", "expression": "(-ts_sum((returns - mkt_ret), 5) / ((ts_mean(dollar_volume, 5) / (ts_mean(dollar_volume, 120) + 1)) + 0.1))", "mechanism": "Divides the weekly reversal signal by relative turnover, so a drop on low turnover scores highest. The cheapest liquidity-driven dislocations should mean-revert most over the next five days."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N30", "second_parent": "",
+      "hypothesis": "Instead of each stock's own volume shocks, market-wide style-divergence days (index return far from the equal-weighted pool return, often caused by large-cap institutional or 'national team' flows) show which stocks institutional money tracks.",
+      "reason": "Stocks that keep outperforming on days when large caps diverge from the pool sit in persistent institutional flow, which continues. These are market-level conditioning events that do not appear in per-stock Alpha158 features.",
+      "factors": [
+        {"name": "STYLE_DIV_TRACK120", "expression": "ts_sum(where((abs((index_ret - mkt_ret)) > 0.01), ((returns - mkt_ret) * sign((index_ret - mkt_ret))), 0), 120)", "mechanism": "Adds up the stock's relative return on divergence days, signed by which side won. Top-ranked stocks consistently move with institutional large-cap flow, and that flow persists."},
+        {"name": "STYLE_DIV_VOLUME60", "expression": "((ts_sum(where((abs((index_ret - mkt_ret)) > 0.01), volume, 0), 60) / (ts_sum((abs((index_ret - mkt_ret)) > 0.01), 60) + 1)) / (ts_mean(volume, 60) + 1))", "mechanism": "Measures the stock's average volume on style-divergence days relative to its normal volume. A high value means the stock is actively traded by the flows behind those days, and that institutional interest should support future returns."},
+        {"name": "INDEX_SPREAD_CORR60", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60)", "mechanism": "Correlates the stock's relative return with the large-cap minus equal-weight spread. Top-ranked stocks are aligned with the institutional style that keeps earning flow."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N16", "second_parent": "",
+      "hypothesis": "Instead of the time-series link between volume and the market, persistent end-of-day pricing pressure (closing above the day's VWAP, ranked against peers over months) shows late-session institutional accumulation.",
+      "reason": "Institutions that execute toward the close leave a persistent close-above-VWAP footprint, and their accumulation precedes gains. Ranking against peers each day and averaging over 120 days removes market-wide effects and reaches beyond the 20-day scale of N8.",
+      "factors": [
+        {"name": "CLOSE_VWAP_RANK120", "expression": "ts_mean(rank(((close - vwap) / vwap)), 120)", "mechanism": "Averages the stock's daily cross-sectional rank of close versus VWAP over 120 days. Top-ranked stocks are steadily bid into the close by institutions, and that accumulation should lift future prices."},
+        {"name": "UPMKT_CLOSE_VWAP120", "expression": "(ts_sum(where((mkt_ret > 0), rank(((close - vwap) / vwap)), 0), 120) / (ts_sum((mkt_ret > 0), 120) + 1))", "mechanism": "Takes the close-versus-VWAP rank only on up-market days, when late buying pressure is least likely to be forced short covering. Top-ranked stocks attract discretionary late demand."},
+        {"name": "CLOSE_VWAP_TREND", "expression": "(ts_mean(rank(((close - vwap) / vwap)), 20) - ts_mean(rank(((close - vwap) / vwap)), 120))", "mechanism": "Measures whether late-session pressure has strengthened in the last month relative to its half-year norm. New accumulation at the close leads to price gains as the buying continues."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N24", "second_parent": "N26",
+      "hypothesis": "Volatility dynamics recur on an annual calendar: last year's same-window range variability marks a recurring event season (earnings or dividends), and stocks entering a historically turbulent window carry event risk that is priced in advance.",
+      "reason": "Combining the working volatility-of-volatility ingredient with the annual-calendar ingredient anticipates event volatility a year ahead. This core avoids the seasonal relative-return subtree that was ruled unoriginal.",
+      "factors": [
+        {"name": "SEASONAL_RANGE_VOLVOL", "expression": "-(delay(ts_std(((high / low) - 1), 20), 230) / (delay(ts_mean(((high / low) - 1), 20), 230) + 1e-06))", "mechanism": "Takes the negative of last year's same-window variability of the daily range. Stocks whose upcoming window was calm a year ago face fewer recurring event shocks, which matches the negative volatility-of-volatility premium."},
+        {"name": "SEASONAL_VOL_RATIO", "expression": "-(delay(ts_std(returns, 20), 230) / (ts_std(returns, 240) + 1e-06))", "mechanism": "Compares last year's volatility in the coming window with yearly volatility. A low ratio means no recurring turbulent season is ahead, so these stocks avoid the event-risk drag and rank on the long side."},
+        {"name": "SEASONAL_RANGE_EXCESS", "expression": "-(delay(ts_mean(((high / low) - 1), 20), 230) - ts_mean(((high / low) - 1), 20))", "mechanism": "Measures last year's coming-window range minus the current range. Stocks whose current range is already above the seasonal norm have priced in the event, while those with high seasonal ranges still ahead are penalised."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N29", "second_parent": "N16",
+      "hypothesis": "Year-scale price rank achieved without lottery spikes persists when the stock's volume responds to market-wide moves rather than to its own idiosyncratic shocks, because that trading pattern marks institutional, non-speculative holding.",
+      "reason": "This combines the accepted yearly-rank-with-lottery-penalty ingredient with market-synchronised activity, using the price rank (not the 52-week-high ratio that failed in N38) and raw volume correlations.",
+      "factors": [
+        {"name": "SYNC_YEAR_RANK", "expression": "(rank(ts_rank(close, 250)) + rank(ts_corr(volume, abs(mkt_ret), 120)))", "mechanism": "Adds the yearly price rank to the 120-day correlation of volume with absolute market moves. Top stocks are near yearly highs while traded like institutional index names, so their strength should persist."},
+        {"name": "CALM_SYNC_STRENGTH", "expression": "((rank(ts_rank(close, 250)) - rank(ts_max((returns - mkt_ret), 60))) + rank(ts_corr(volume, abs(mkt_ret), 60)))", "mechanism": "Combines yearly price rank, a penalty for the largest idiosyncratic daily jump and a reward for market-synchronised volume. Strength with no lottery spike and no idiosyncratic attention is gradual underreaction that continues."},
+        {"name": "IDIO_QUIET_YEAR_RANK", "expression": "(rank(ts_rank(close, 250)) - rank(ts_corr(volume, abs((returns - mkt_ret)), 120)))", "mechanism": "Takes the yearly price rank minus the link between volume and idiosyncratic moves. Stocks whose strength is not driven by stock-specific attention bursts drift on without the reversal that follows hype."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N16", "second_parent": "N26",
+      "hypothesis": "Annual flow calendars repeat through how a stock trades relative to the market: last year's same-window market-synchronised activity and market-state-conditioned relative return forecast recurring institutional flows in the coming window.",
+      "reason": "Index rebalances and fund calendars recur yearly and show up as market-linked trading, so lagging the synchronisation structure by a year captures them. The core uses conditioned or correlation subtrees instead of the plain seasonal return sum.",
+      "factors": [
+        {"name": "SEASONAL_VOL_SYNC", "expression": "delay(ts_corr(volume, abs(mkt_ret), 20), 230)", "mechanism": "Measures last year's coming-window correlation of volume with market moves. Stocks that were traded as institutional market names in this calendar window should see the same supportive flow again."},
+        {"name": "SEASONAL_BIGDAY_REL", "expression": "delay(ts_sum(where((abs(mkt_ret) > 0.01), ((returns - mkt_ret) * sign(mkt_ret)), 0), 20), 230)", "mechanism": "Sums last year's coming-window relative return on large market days, signed by market direction. It captures which stocks recurring calendar flows bought on big moves, and those flows should repeat."},
+        {"name": "SEASONAL_UPBREADTH_REL", "expression": "delay(ts_sum(where((mkt_breadth > 0.6), (returns - mkt_ret), 0), 20), 230)", "mechanism": "Sums last year's same-window relative return on broad-rally days only, which isolates recurring participation in market-wide inflows. Top stocks are the ones seasonal money favours when it arrives."}
+      ]
+    }
+  ]
+}
