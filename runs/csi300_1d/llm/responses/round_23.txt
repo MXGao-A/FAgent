@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N211", "note": "Max daily excess return is negative every year (0.011-0.025) but short-only (long bp negative in 2019-2020), and the tail quantile forms flip. Lottery demand flags losers, not winners, so prune."},
+    {"node": "N212", "note": "Log age and its combinations with risk or standing flip in 2020 and are weak (<0.009). Listing maturity is not a carrier in CSI 300, so prune."},
+    {"node": "N213", "note": "Range-to-close-vol flips; variance ratio and intraday variance share are negative every year but weak (0.006-0.007). Noise ratio is too weak, so prune."},
+    {"node": "N214", "note": "Crash co-exceedance, down-up correlation gap and excess left tail all flip sign across years. Crash sensitivity is not stable, so prune."},
+    {"node": "N215", "note": "Price-delay measures are negative every year (lag correlations 0.009-0.011) and the index delay gap is strong (0.017) but short-only. Delayed response flags losers; only usable inside interactions."},
+    {"node": "N216", "note": "Depth correlations flip; the depth shift is positive every year but weak (0.010). Market depth is not a carrier, so prune."},
+    {"node": "N217", "note": "DV standing slope and acceleration flip or are near zero; the 20-vs-250 standing shift is negative every year but weak (0.012). Attention-standing trajectory is borderline at best."},
+    {"node": "N218", "note": "Two forms were structural copies of ANNUAL_SEASON_RANK; the seasonal excess times trend fit is positive every year but weak (0.013). Seasonal re-weighting does not add enough."},
+    {"node": "N219", "note": "Lagged idiosyncratic attention is negative every year just under the bar (0.0145); the DV persistence gap is strong but its residual flips in 2020. Lingering attention is close but redundant."},
+    {"node": "N220", "note": "Standing autocorrelation flips, the slope times DV-stability form is negative every year but weak (0.013), and the sign-persistence form was empty. Standing persistence does not work, so prune."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Tug of war between overnight and intraday traders: stocks whose overnight moves are repeatedly reversed during the session (or vice versa) reveal a persistent clash between retail overnight flows and institutional daytime flows.",
+      "reason": "Lou-Polk-Skouras show that overnight and intraday return components belong to different clienteles; stocks where daytime (institutional) trading pushes against overnight retail moves are being accumulated by informed traders.",
+      "factors": [
+        {"name": "TUG_CORR120", "expression": "ts_corr(delay(close, 1) / open, close / open, 120)", "mechanism": "Correlates the reverse of the overnight move with the intraday move, so high values mean the session regularly undoes overnight gaps; stocks where daytime traders systematically lean against overnight flows should outperform."},
+        {"name": "TUG_FREQ_GAP120", "expression": "ts_mean((open < delay(close, 1)) * (close > open), 120) - ts_mean((open > delay(close, 1)) * (close < open), 120)", "mechanism": "Counts days where a gap down is bought back during the session minus days where a gap up is sold, so top stocks have daytime buyers absorbing overnight selling and should keep rising."},
+        {"name": "INTRADAY_MINUS_OVERNIGHT_RANK60", "expression": "ts_mean(rank(close / open), 60) - ts_mean(rank(delay(close, 1) / open), 60)", "mechanism": "Measures the cross-sectional standing of intraday returns plus the standing of negative overnight returns over a quarter, picking stocks whose gains come from the session (institutional) rather than from overnight (retail) moves."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Closing pressure: a close persistently above the day's VWAP shows that buyers keep pushing late in the session, which is where institutional orders tend to be executed.",
+      "reason": "Late-day buying by institutions that execute toward the close leaves the close above the average traded price; this order flow is persistent and leads to continued gains, and Alpha158 has no VWAP-based features.",
+      "factors": [
+        {"name": "CLOSE_VWAP_MEAN20", "expression": "ts_mean(close / vwap - 1, 20)", "mechanism": "Averages how far the close sits above the volume-weighted price over a month, so top stocks have consistent late-session buying pressure that should carry into the following days."},
+        {"name": "CLOSE_VWAP_RANK60", "expression": "ts_mean(rank(close / vwap), 60)", "mechanism": "Uses the quarter-long cross-sectional standing of the close relative to VWAP, which removes market-wide closing effects and keeps stocks with persistent relative end-of-day demand."},
+        {"name": "CLOSE_VWAP_HEAVY60", "expression": "ts_sum((close / vwap - 1) * dollar_volume, 60) / (ts_sum(dollar_volume, 60) + 1)", "mechanism": "Weights the close-over-VWAP gap by traded value so that heavy days count most, picking stocks where large-volume sessions end with buyers in control."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Long-horizon liquidity shocks: a stock whose price impact per unit of traded value falls sharply relative to its own year-long norm is gaining investor participation.",
+      "reason": "Improving liquidity lowers the required return gradually but also signals arrival of new investors whose buying persists; the 20-vs-250-day scale is outside the 5-60-day Alpha158 volume ratios.",
+      "factors": [
+        {"name": "ILLIQ_SHOCK20_250", "expression": "log(ts_mean(abs(returns), 20) / (ts_mean(dollar_volume, 20) + 1) + 1e-12) - log(ts_mean(abs(returns), 250) / (ts_mean(dollar_volume, 250) + 1) + 1e-12)", "mechanism": "Compares recent price impact per unit of traded value to its year-long level, so strongly negative values mark stocks whose liquidity is improving as new buyers arrive."},
+        {"name": "DV_ZSCORE250", "expression": "ts_zscore(log(ts_mean(dollar_volume, 5) + 1), 250)", "mechanism": "Measures how unusual this week's traded value is relative to a full year, capturing slow participation shifts that short volume ratios miss."},
+        {"name": "DV_TREND_FIT250", "expression": "ts_slope(log(dollar_volume + 1), 250) * ts_rsquare(log(dollar_volume + 1), 250)", "mechanism": "Rewards a steady year-long rise in traded value (slope times fit quality), picking stocks with a growing, orderly investor base rather than one-off spikes."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Volume-signed order imbalance: the share of traded value done on days the stock beats the market is a proxy for net buying pressure that price changes alone do not show.",
+      "reason": "Alpha158 counts up days and sums positive returns, but not how much volume is transacted on them; accumulation shows up as heavy volume on outperforming days and light volume on underperforming days.",
+      "factors": [
+        {"name": "UPDV_SHARE_EXCESS60", "expression": "ts_sum(dollar_volume * (returns > mkt_ret), 60) / (ts_sum(dollar_volume, 60) + 1)", "mechanism": "Fraction of a quarter's traded value transacted on days the stock beat the equal-weighted market; top stocks have buying concentrated on their strong days."},
+        {"name": "DV_WEIGHTED_EXCESS120", "expression": "ts_sum((returns - mkt_ret) * dollar_volume, 120) / (ts_sum(dollar_volume, 120) + 1) - ts_mean(returns - mkt_ret, 120)", "mechanism": "Difference between the volume-weighted and equal-weighted excess return over half a year, positive when outperformance happens on heavy days, which marks informed accumulation."},
+        {"name": "UPDV_SHARE_INDEX120", "expression": "ts_sum(volume * (returns > index_ret), 120) / (ts_sum(volume, 120) + 1) - ts_mean(returns > index_ret, 120)", "mechanism": "Volume share of index-beating days minus their plain frequency, so it isolates whether volume, not just count, favours outperforming days."}
+      ]},
+    {"op": "mutate", "parent": "N62", "second_parent": "",
+      "hypothesis": "Instead of calendar recurrence, post-event drift: market-relative returns earned on abnormal-volume days (information events) are under-reacted to and keep drifting.",
+      "reason": "Volume spikes mark news days; investors under-react to the news, so the direction of the excess return on those days predicts the following weeks, a conditional event signal not in Alpha158.",
+      "factors": [
+        {"name": "SHOCK_DRIFT60", "expression": "ts_sum((returns - mkt_ret) * (volume > 2 * ts_mean(volume, 60)), 60)", "mechanism": "Sums excess returns only on days when volume was over twice its quarterly mean, so top stocks had positive news events that should continue to drift up."},
+        {"name": "SHOCK_DRIFT_DV120", "expression": "ts_sum((returns - mkt_ret) * (dollar_volume > 2.5 * ts_mean(dollar_volume, 120)), 120) / (ts_sum(dollar_volume > 2.5 * ts_mean(dollar_volume, 120), 120) + 1)", "mechanism": "Average excess return per large traded-value shock over half a year, picking stocks whose information events were consistently good news."},
+        {"name": "SHOCK_GAP_DRIFT60", "expression": "ts_sum((open / delay(vwap, 1) - 1) * (volume > 2 * ts_mean(volume, 60)), 60)", "mechanism": "Sums the opening gap versus the prior day's VWAP on high-volume days, capturing overnight news reactions that investors under-react to."}
+      ]},
+    {"op": "mutate", "parent": "N193", "second_parent": "",
+      "hypothesis": "Instead of what drives volume, the capital-gains overhang (Grinblatt-Han): the gap between price and the volume-weighted cost basis of holders predicts returns through disposition-driven selling pressure.",
+      "reason": "When most holders sit on gains they sell early, depressing price below value; as the overhang resolves the stock drifts up. The volume-weighted cost basis uses VWAP and a 120-250-day scale that Alpha158 does not represent.",
+      "factors": [
+        {"name": "CGO120", "expression": "close / (ts_sum(vwap * volume, 120) / (ts_sum(volume, 120) + 1) + 1e-06) - 1", "mechanism": "Price relative to the half-year volume-weighted average cost, so top stocks have holders with unrealised gains and benefit as disposition selling fades."},
+        {"name": "CGO250", "expression": "close / (ts_sum(vwap * volume, 250) / (ts_sum(volume, 250) + 1) + 1e-06) - 1", "mechanism": "Year-long capital-gains overhang, measuring how far price sits above the average holder's cost basis."},
+        {"name": "CGO_MINUS_MA250", "expression": "rank(close / (ts_sum(vwap * volume, 250) / (ts_sum(volume, 250) + 1) + 1e-06)) - rank(close / ts_mean(close, 250))", "mechanism": "Removes the plain moving-average position from the overhang, so the factor isolates the volume weighting of the cost basis, i.e. where holders actually bought."}
+      ]},
+    {"op": "mutate", "parent": "N145", "second_parent": "",
+      "hypothesis": "Instead of the trajectory of standing, the consistency of beating the benchmark: stocks that beat the cap-weighted index on a high fraction of weeks over a year are steady compounders.",
+      "reason": "Consistent weekly outperformance reflects persistent fundamental demand rather than a few jumps; win rates against the index over a year are a different statistic from mean rank or momentum.",
+      "factors": [
+        {"name": "WEEK_WIN_RATE_IDX250", "expression": "ts_mean(ts_sum(returns, 5) > ts_sum(index_ret, 5), 250)", "mechanism": "Fraction of overlapping weeks in the past year where the stock beat the benchmark, picking steady outperformers."},
+        {"name": "DAY_WIN_RATE_IDX250", "expression": "ts_mean(returns > index_ret, 250) - ts_mean(returns > index_ret, 60)", "mechanism": "Year-long daily win rate against the index minus the recent quarter, picking stocks with a consistent long-run edge that has temporarily paused and should resume."},
+        {"name": "WIN_RATE_STABILITY120", "expression": "ts_mean(ts_sum(returns - index_ret, 10) > 0, 120) / (ts_std(ts_sum(returns - index_ret, 10), 120) + 0.01)", "mechanism": "Divides the biweekly win rate against the index by the volatility of biweekly excess returns, rewarding outperformance that is frequent and smooth."}
+      ]},
+    {"op": "crossover", "parent": "N62", "second_parent": "N9",
+      "hypothesis": "Year-ago seasonal strength is more reliable when it is risk-adjusted by year-ago volatility and the stock is currently in a calm volatility regime.",
+      "reason": "The seasonal IR was positive every year just under the bar; seasonal flows are drowned out in high-vol regimes, so requiring a calm regime should lift the long side.",
+      "factors": [
+        {"name": "SEASON_IR_X_CALM", "expression": "(delay(ts_mean(returns - mkt_ret, 20), 228) / (delay(ts_std(returns, 20), 228) + 0.005)) * (ts_std(returns, 20) < ts_std(returns, 120))", "mechanism": "Year-ago risk-adjusted excess return kept only when current short vol is below long vol, so top stocks have a seasonal tailwind not masked by turbulence."},
+        {"name": "SEASON_EXCESS40_MINUS_VOLREG", "expression": "rank(delay(ts_mean(returns - mkt_ret, 40), 228)) - rank(ts_std(returns, 10) / (ts_std(returns, 120) + 0.001))", "mechanism": "Combines a wider year-ago excess window with a penalty for rising volatility, picking stocks with seasonal strength in a stable regime."},
+        {"name": "SEASON_MEDIAN_IR", "expression": "delay(ts_median(returns - mkt_ret, 20), 228) / (ts_std(returns, 250) + 0.005)", "mechanism": "Uses the robust median excess return of the year-ago window scaled by year-long vol, so seasonal signals are not driven by single jumps."}
+      ]},
+    {"op": "crossover", "parent": "N193", "second_parent": "N9",
+      "hypothesis": "Stocks whose trading activity is driven by market-wide moves rather than their own news, and whose idiosyncratic volatility is not rising, are calm institutional holdings that earn a premium.",
+      "reason": "The attention-source gap works (idiosyncratic attention is bad), and idiosyncratic vol regimes flag losers; combining market-driven attention with a falling idiosyncratic vol regime should isolate the winner side.",
+      "factors": [
+        {"name": "MKT_ATTN_MINUS_IDIOVOLREG", "expression": "rank(ts_corr(log(dollar_volume + 1), abs(index_ret), 120)) - rank(ts_std(returns - mkt_ret, 20) / (ts_std(returns - mkt_ret, 120) + 0.001))", "mechanism": "Rewards traded value that tracks index moves and penalises a recent rise in idiosyncratic volatility, so top stocks are market-driven and calm."},
+        {"name": "MKT_ATTN_X_CALM", "expression": "ts_corr(dollar_volume / ts_mean(dollar_volume, 60), abs(index_ret), 120) * (ts_std(returns, 20) < ts_std(returns, 120))", "mechanism": "Market-driven attention counted only in a falling total-vol regime, picking stocks whose activity is systematic while their own risk is shrinking."},
+        {"name": "ATTN_MINUS_IDIO_SHARE60", "expression": "ts_corr(log(dollar_volume + 1), abs(mkt_ret), 60) - ts_std(returns - mkt_ret, 60) / (ts_std(returns, 60) + 0.001)", "mechanism": "Market-attention correlation minus the idiosyncratic share of volatility, so top stocks move and trade with the market rather than on their own news."}
+      ]},
+    {"op": "crossover", "parent": "N193", "second_parent": "N145",
+      "hypothesis": "An improvement in cross-sectional standing is more durable when it is not accompanied by a rise in attention: quiet relative strength reflects informed buying, loud strength reflects hype.",
+      "reason": "Idiosyncratic attention predicts poor returns while standing shifts carry information; standing gains without abnormal activity standing should be the persistent ones.",
+      "factors": [
+        {"name": "STANDING_SHIFT_X_MKTATTN", "expression": "(ts_mean(rank(returns), 60) - delay(ts_mean(rank(returns), 60), 60)) * rank(ts_corr(dollar_volume / ts_mean(dollar_volume, 60), abs(mkt_ret), 120))", "mechanism": "Quarter-on-quarter standing change weighted by how market-driven the stock's attention is, so standing changes in systematically traded stocks dominate."},
+        {"name": "STANDING_MINUS_ATTN_STANDING60", "expression": "ts_mean(rank(returns), 60) - ts_mean(rank(dollar_volume / ts_mean(dollar_volume, 60)), 60)", "mechanism": "Return standing minus abnormal-activity standing over a quarter, picking stocks that outperform peers without drawing excess attention."},
+        {"name": "RANK_ATTN_CORR120", "expression": "ts_corr(rank(returns), rank(dollar_volume / ts_mean(dollar_volume, 60)), 120)", "mechanism": "Correlation between daily return standing and abnormal-activity standing; low values mean strong days come without attention bursts, which marks quiet informed accumulation."}
+      ]}
+  ]
+}
