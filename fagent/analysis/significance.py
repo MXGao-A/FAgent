@@ -9,7 +9,8 @@ period, each averaged over the 5 LightGBM seeds:
 The mean daily difference is tested with a Newey-West (Bartlett, 10 lags) standard error, because daily returns
 and ICs are autocorrelated. Holm's correction adjusts the p-values for running all the comparisons together.
 
-    python -m fagent significance        ->  results/significance.md
+    python -m fagent significance             ->  results/significance.md
+    python -m fagent significance --marginal  ->  results/significance_marginal.md
 """
 from __future__ import annotations
 
@@ -29,6 +30,13 @@ PAIRS = {   # (library, baseline) per universe
     "csi300": [("Alpha158 + LLM", "Alpha158"), ("Alpha158 + LLM", "Alpha158 + Random"), ("Alpha158 + LLM", "Alpha158 + GP"),
                ("Alpha158 + Random", "Alpha158"), ("Alpha158 + GP", "Alpha158")],
     "csi1000": [("Alpha158 + LLM", "Alpha158"), ("Alpha158 + LLM", "Alpha158 + GP"), ("Alpha158 + GP", "Alpha158")],
+}
+MARGINAL_PAIRS = {   # libraries rebuilt with the marginal-value rule (fagent.marginal)
+    "csi300": [("Alpha158 + LLM (marginal)", "Alpha158"), ("Alpha158 + LLM (marginal)", "Alpha158 + Random (marginal)"),
+               ("Alpha158 + LLM (marginal)", "Alpha158 + GP (marginal)"), ("Alpha158 + LLM (marginal, strict)", "Alpha158")],
+    "csi1000": [("Alpha158 + LLM (marginal)", "Alpha158"), ("Alpha158 + LLM (marginal)", "Alpha158 + GP (marginal)"),
+                ("Alpha158 + LLM (marginal, strict)", "Alpha158"),
+                ("Alpha158 + LLM (marginal, strict)", "Alpha158 + GP (marginal, strict)")],
 }
 
 
@@ -76,9 +84,12 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="python -m fagent significance")
     ap.add_argument("--out", default=str(RESULTS / "significance.md"))
     ap.add_argument("--no-ic", action="store_true", help="skip the Rank IC tests (they load the market data)")
+    ap.add_argument("--marginal", action="store_true", help="test the marginal-value libraries instead")
     args = ap.parse_args(argv)
     rows = []
-    for pool, pairs in PAIRS.items():
+    if args.marginal and args.out == str(RESULTS / "significance.md"):
+        args.out = str(RESULTS / "significance_marginal.md")
+    for pool, pairs in (MARGINAL_PAIRS if args.marginal else PAIRS).items():
         for h, hz in config.HORIZONS.items():
             if not args.no_ic:
                 ws = make_workspace(pool, hz)
