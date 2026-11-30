@@ -1,0 +1,96 @@
+{
+  "notes": [
+    {"node": "N31", "note": "All three coskewness and stress-asymmetry variants are positive or negative in 2019 and reverse in 2020 (e.g. COSKEW120 0.020 / -0.009 / 0.008). Systematic skewness is regime-dependent on CSI 300, so prune this branch."},
+    {"node": "N32", "note": "Long-horizon price-volume level correlation and the feedback-trading correlations are negative in 2019-2020 but turn positive or zero in 2021. Volume reacting to past returns carries no stable signal beyond 60 days, so prune."},
+    {"node": "N33", "note": "Log-volume autocorrelation was accepted: it is negative in every year and its long side is positive every year, though its 2021 residual is near zero. Absolute-return autocorrelation has the same sign but is weak (0.012), and dollar-volume rank persistence flips sign. Persistence of the activity level works; volatility clustering and rank stability do not."},
+    {"node": "N34", "note": "Excess-return, dollar-volume and price path-efficiency ratios all flip sign, with 2020 as the outlier year. Directional efficiency over 120 days is not usable, so prune."},
+    {"node": "N35", "note": "VWAP position in the range and VWAP-open drift flip sign or are weak (best 0.0079). Where volume trades inside the day adds nothing, so prune together with the other intraday-shape nodes."},
+    {"node": "N36", "note": "The excess return summed over volume-spike days is strongly negative in 2019-2020 (-0.023) but zero in 2021. That is reversal rather than drift, and it is unstable; the share of spike days that were down days is weak. Post-event drift does not survive on large caps."},
+    {"node": "N37", "note": "Idiosyncratic jump frequency and net jumps are negative in all three years but weak (0.008-0.009). The max-to-vol ratio flips. Jump frequency is a weak but sign-stable ingredient that needs another dimension."},
+    {"node": "N38", "note": "The correlation of illiquidity with market stress is positive in all three years but weak (0.009). The breadth-based and dollar-volume-change versions flip. Liquidity beta adds little beyond the level of illiquidity."},
+    {"node": "N39", "note": "The contemporaneous rank versus lagged breadth correlation is negative in all three years but driven by 2019 (0.011 mean). Rank autocorrelation is near zero and the lead version flips. Daily-scale rank-breadth lead-lag is too noisy."},
+    {"node": "N40", "note": "Stress-range times liquidity is weak. The additive stress-range minus illiquidity spread is strong raw (0.018) but its residual is absorbed by RANGE/Alpha158. Liquidity conditioning does not add new information to stress-range."}
+  ],
+  "expansions": [
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Listing seasoning matters: recently listed index members still face lock-up expiries, thin analyst coverage and supply overhang, while seasoned stocks with a stable shareholder base behave differently.",
+      "reason": "Age is a slow, non-price characteristic that none of the Alpha158 price-volume features or library factors represent, so any premium tied to it is new information.",
+      "factors": [
+        {"name": "LOG_AGE", "expression": "log((age + 1))", "mechanism": "Ranks stocks by how long they have traded; if seasoned stocks earn a premium once lock-up supply has cleared, the oldest ranked stocks should outperform."},
+        {"name": "YOUNG_LIQ_GROWTH", "expression": "(rank(-(log((age + 1)))) * rank(log(((ts_mean(dollar_volume, 60) + 1) / (ts_mean(dollar_volume, 250) + 1)))))", "mechanism": "Picks young stocks whose traded value is growing against its yearly average, a sign that institutions are building positions after listing that should push prices up."},
+        {"name": "YOUNG_REL_STRENGTH", "expression": "((age < 500) * ts_mean(rank(returns), 60))", "mechanism": "Measures relative strength only for stocks listed less than about two years ago, where price discovery is incomplete, so their persistent relative winners should keep outperforming."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The shape of a stock's volume distribution over half a year (occasional bursts versus steady trading, and how deep its quiet days are) reflects whether it trades through episodic retail attention or through continuous institutional flow.",
+      "reason": "Alpha158 has volume means and standard deviations up to 60 days but no higher moments or quantiles of volume, so burstiness is a separate dimension: episodic attention stocks are overpriced after bursts.",
+      "factors": [
+        {"name": "VOL_SKEW120", "expression": "ts_skew(log((volume + 1)), 120)", "mechanism": "Positive skew of log volume means trading comes in rare attention bursts; low-skew, steadily traded stocks should rank on top and beat the bursty, retail-driven names."},
+        {"name": "VOL_TAIL_RATIO120", "expression": "log(((ts_quantile(volume, 120, 0.9) + 1) / (ts_median(volume, 120) + 1)))", "mechanism": "Compares the 90th-percentile volume day with the median day; a small ratio means continuous institutional participation, so these stocks should outperform once the factor is flipped to its sign."},
+        {"name": "VOL_QUIET_DEPTH120", "expression": "log(((ts_median(volume, 120) + 1) / (ts_quantile(volume, 120, 0.1) + 1)))", "mechanism": "Measures how far activity collapses on the quietest days; stocks whose liquidity never dries up carry less liquidity risk, so the predictive tail picks stocks whose low-volume days stay deep."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How much a stock trades when the market falls, and whether that volume is buying or selling, reveals whether it is used as a funding source (sold in sell-offs) or accumulated against the tape.",
+      "reason": "This is market-relative volume behaviour conditioned on the market's direction, which Alpha158 (stock-only features) and the breadth-correlation factor (returns only) do not capture.",
+      "factors": [
+        {"name": "DOWNMKT_VOL_SHARE120", "expression": "(ts_sum(((index_ret < 0) * volume), 120) / (ts_sum(volume, 120) + 1))", "mechanism": "The share of 120-day volume traded on index down days; stocks dumped in sell-offs suffer forced-selling pressure, so the low-share (or, if the sign says so, high-share) tail should outperform."},
+        {"name": "STRESS_DV_ABNORMAL120", "expression": "((ts_sum(((mkt_breadth < 0.3) * dollar_volume), 120) / (ts_sum((mkt_breadth < 0.3), 120) + 1)) / (ts_mean(dollar_volume, 120) + 1))", "mechanism": "Traded value on days of broad market declines relative to normal traded value; stocks that stay liquid when breadth collapses are where liquidity is provided, and the predictive tail captures that premium."},
+        {"name": "AGAINST_TAPE_VOL120", "expression": "(ts_sum((((returns > 0) * (mkt_ret < 0)) * volume), 120) / (ts_sum(((mkt_ret < 0) * volume), 120) + 1))", "mechanism": "The fraction of down-market volume traded on days the stock itself rose, which signals accumulation against the tape; stocks with buying absorbed this way should outperform."}
+      ]},
+    {"op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How much volatility a stock produces per unit of trading (volume-volatility elasticity) separates informed trading, which moves prices, from liquidity trading, which does not.",
+      "reason": "Alpha158 correlates volume with close and with returns but never with the day's range; how volume and volatility move together, and which grows faster, is a separate information channel.",
+      "factors": [
+        {"name": "VOL_RANGE_CORR120", "expression": "ts_corr(log((volume + 1)), log((high / low)), 120)", "mechanism": "A tight link between volume and range means trading moves the price (an information-driven stock); after flipping to the predictive sign, the top tail picks stocks where volume is absorbed without disorderly moves."},
+        {"name": "VOL_RANGE_CHG_CORR60", "expression": "ts_corr(delta(log((volume + 1)), 1), delta(log((high / low)), 1), 60)", "mechanism": "The correlation of day-to-day changes in volume and range isolates the elasticity at high frequency; stocks whose range jumps on volume shocks are fragile and should underperform."},
+        {"name": "RANGE_OUTRUNS_VOL", "expression": "(log((ts_mean(log((high / low)), 20) / (ts_mean(log((high / low)), 120) + 1e-06))) - log(((ts_mean(volume, 20) + 1) / (ts_mean(volume, 120) + 1))))", "mechanism": "Recent range expanding faster than recent volume means less depth per unit of trading; stocks with deepening liquidity (volume outrunning range) should rank on top and outperform."}
+      ]},
+    {"op": "mutate", "parent": "N33", "second_parent": "",
+      "hypothesis": "Instead of the day-to-day persistence of volume, where current activity sits relative to its own half-year peak and trough (attention exhaustion versus fresh interest) predicts returns.",
+      "reason": "Investors who arrive at an attention peak tend to be the marginal overpaying buyers; as activity fades from the peak, prices drift, while activity rising off a trough signals new demand. This uses extremes, not autocorrelation.",
+      "factors": [
+        {"name": "VOL_PEAK_DIST120", "expression": "log(((ts_mean(volume, 5) + 1) / (ts_max(volume, 120) + 1)))", "mechanism": "Current weekly volume relative to the 120-day peak day; the predictive tail picks stocks whose attention cycle has a favourable phase (far from an exhausted peak, or still near one)."},
+        {"name": "VOL_PEAK_AGE120", "expression": "ts_argmax(volume, 120)", "mechanism": "Where the 120-day volume peak sits in the window dates the last attention event; stocks whose peak lies far in the past have absorbed that event's overpricing, and the predictive tail captures the recovery."},
+        {"name": "DV_TROUGH_LIFT", "expression": "log(((ts_mean(dollar_volume, 20) + 1) / (ts_min(ts_mean(dollar_volume, 20), 120) + 1)))", "mechanism": "How far monthly traded value has risen above its half-year low measures fresh participation; stocks lifting off a liquidity trough draw new buyers and should outperform."}
+      ]},
+    {"op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "Instead of the level or regime of a stock's own volatility, its behaviour in the market's worst days over a year (tail dependence, crash relative performance, panic volume) prices crash risk.",
+      "reason": "Investors pay up for stocks that hold up in crashes and avoid those that collapse with the market. Measured only on extreme market days over 250 days, this is a different time scale and event set from range-based vol regimes.",
+      "factors": [
+        {"name": "CRASH_EXCESS250", "expression": "(ts_sum(((mkt_ret < -0.02) * (returns - mkt_ret)), 250) / (ts_sum((mkt_ret < -0.02), 250) + 1))", "mechanism": "Average excess return on days the market fell more than 2%; the predictive tail separates crash-resilient stocks from crash-prone ones and should earn the corresponding premium."},
+        {"name": "CRASH_RANK250", "expression": "(ts_sum(((mkt_breadth < 0.25) * rank(returns)), 250) / (ts_sum((mkt_breadth < 0.25), 250) + 1))", "mechanism": "Average cross-sectional rank on days when fewer than a quarter of members rose; this is robust to outliers, and stocks consistently ranked high in sell-offs show defensive demand."},
+        {"name": "CRASH_PANIC_VOL250", "expression": "((ts_sum(((mkt_ret < -0.02) * log((volume + 1))), 250) / (ts_sum((mkt_ret < -0.02), 250) + 1)) - ts_mean(log((volume + 1)), 250))", "mechanism": "Abnormal log volume on crash days measures how much a stock is panic-sold; heavily dumped names carry forced-selling discounts, and the predictive tail captures their recovery or continued weakness."}
+      ]},
+    {"op": "mutate", "parent": "N5", "second_parent": "",
+      "hypothesis": "Instead of the size and smoothness of price trends, the excess return accumulated quietly on low-volume days (where no liquidity shock is involved) reflects gradual informed trading and persists, unlike moves on loud days.",
+      "reason": "Moves on high-volume days reverse (N14) because they contain liquidity shocks. Splitting excess returns by volume regime over 60-120 days gives a volume-conditioned drift that plain momentum features cannot represent.",
+      "factors": [
+        {"name": "QUIET_DRIFT60", "expression": "ts_sum(where((volume < ts_median(volume, 60)), (returns - mkt_ret), 0), 60)", "mechanism": "Sums excess returns only on below-median-volume days; stocks rising quietly are being bought patiently by informed holders and should continue to outperform."},
+        {"name": "QUIET_MINUS_LOUD60", "expression": "ts_sum(where((volume < ts_median(volume, 60)), (returns - mkt_ret), -((returns - mkt_ret))), 60)", "mechanism": "Quiet-day excess return minus loud-day excess return; it combines quiet-day continuation with loud-day reversal, so the top stocks rose quietly and fell on noisy flow."},
+        {"name": "QUIET_DRIFT_EFF120", "expression": "(ts_sum(where((volume < ts_median(volume, 60)), (returns - mkt_ret), 0), 120) / (ts_sum(abs((returns - mkt_ret)), 120) + 1e-06))", "mechanism": "Quiet-day excess drift scaled by total excess movement over 120 days; this favours stocks whose relative gains come steadily in calm trading and should persist."}
+      ]},
+    {"op": "crossover", "parent": "N3", "second_parent": "N10",
+      "hypothesis": "Durable relative strength combined with how a stock co-moves with market breadth: persistent relative winners whose leadership is not just a breadth bet, and weekly-scale co-movement of relative strength with breadth.",
+      "reason": "Both parents were accepted with different sign-stable ingredients (breadth correlation, 120-day mean rank). Combining them multiplicatively or at a new weekly time scale avoids additive copies, which N19 showed fail.",
+      "factors": [
+        {"name": "BREADTH_CORR_X_RANKMEAN", "expression": "(rank(ts_corr(returns, mkt_breadth, 60)) * rank(ts_mean(rank(returns), 120)))", "mechanism": "Requires both a high breadth correlation and persistent relative strength; stocks that lead the market and also rise with broad participation are where the two premia overlap."},
+        {"name": "WEEKLY_RANK_BREADTH_CORR120", "expression": "ts_corr(ts_mean(rank(returns), 5), ts_mean(mkt_breadth, 5), 120)", "mechanism": "The correlation of a stock's weekly relative strength with weekly breadth shows whether its leadership depends on broad rallies; the predictive tail picks stocks whose relative standing has the rewarded breadth exposure."},
+        {"name": "RANKMEAN_LOW_BREADTH_BETA", "expression": "(ts_mean(rank(returns), 120) - (ts_cov(rank(returns), mkt_breadth, 120) / (ts_std(mkt_breadth, 120) * ts_std(mkt_breadth, 120) + 1e-06)) * 0.1)", "mechanism": "Mean relative rank net of its breadth beta, which strips the part of persistent strength explained by riding broad rallies; the remaining idiosyncratic leadership should persist."}
+      ]},
+    {"op": "crossover", "parent": "N33", "second_parent": "N5",
+      "hypothesis": "Long-horizon momentum is more reliable when trading activity is not self-reinforcing (low volume autocorrelation, so the trend is not a crowded attention spiral), and trend persistence can itself be measured as the autocorrelation of weekly returns.",
+      "reason": "VOL_AUTOCORR120 (negative sign) and MOM_250_20 (positive) are both accepted. A conditional product targets momentum not driven by herding, and weekly-return autocorrelation over a year turns the persistence idea from volume onto price.",
+      "factors": [
+        {"name": "MOM_X_LOW_VOLPERSIST", "expression": "(rank(((delay(close, 20) / delay(close, 250)) - 1)) * rank(-(ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 120))))", "mechanism": "Selects stocks with strong 12-1 momentum and low volume persistence; their trends come from information rather than herding feedback, so they should keep winning."},
+        {"name": "WEEKLY_RET_AUTOCORR240", "expression": "ts_corr(ts_sum(returns, 5), delay(ts_sum(returns, 5), 5), 240)", "mechanism": "The autocorrelation of non-overlapping weekly returns over a year measures trend persistence; the predictive tail picks stocks whose weekly moves behave in the rewarded way (trending or mean-reverting)."},
+        {"name": "MOM_IF_CALM_VOLUME", "expression": "where((rank(ts_corr(log((volume + 1)), delay(log((volume + 1)), 1), 120)) < 0.5), rank(((delay(close, 20) / delay(close, 250)) - 1)), 0.5)", "mechanism": "Applies 12-1 momentum only to the half of stocks with low volume persistence and is neutral for the rest; it targets momentum where it is least likely to be a crowded attention trade."}
+      ]},
+    {"op": "crossover", "parent": "N5", "second_parent": "N10",
+      "hypothesis": "The 52-week-high idea moved into cross-sectional rank space: where a stock's current monthly relative strength stands against its best and worst months of the past year, and how recently its peak relative strength occurred.",
+      "reason": "Price-based 52-week-high and the mean rank are saturated, but drawdown from the peak relative standing, and the timing of that peak, describe the path of relative strength rather than its level.",
+      "factors": [
+        {"name": "RANK_PEAK_GAP230", "expression": "(ts_mean(rank(returns), 20) - ts_max(ts_mean(rank(returns), 20), 230))", "mechanism": "Current monthly relative strength minus its best month of the year; stocks close to their peak relative standing are still in favour (anchoring underreaction) and should outperform."},
+        {"name": "RANK_PEAK_AGE230", "expression": "ts_argmax(ts_mean(rank(returns), 20), 230)", "mechanism": "Where the strongest monthly relative-strength spell sits in the past year dates the leadership; the predictive tail separates fresh leaders from faded ones."},
+        {"name": "RANK_FLOOR230", "expression": "ts_min(ts_mean(rank(returns), 20), 230)", "mechanism": "The worst monthly relative rank of the year measures downside consistency; stocks that never fell deep into the bottom of the cross-section show durable relative strength and should outperform."}
+      ]}
+  ]
+}
