@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "daily range and relative volatility are negative after rising markets and in high-recent-return stocks, but positive after falling markets",
+      "mechanism": "Retail risk appetite rises after market gains, so retail demand for volatile, wide-range stocks overprices them in up-markets. After market declines, retail investors leave and volatile stocks are sold below value by de-risking investors, so they rebound. The sign of the volatility effect therefore depends on the market state, and an unconditional model averages it away.",
+      "direction": "Low-volatility stocks after rising markets; high-volatility stocks after falling markets",
+      "factors": [
+        {"name": "RANGE_X_MKT_TREND", "expression": "((0.5 - rank(ts_mean(log((high / low)), 20))) * ts_sum(mkt_ret, 20))", "how": "The centred range rank flips sign with the 20-day market return, so wide-range stocks score low after rallies and high after selloffs."},
+        {"name": "IVOL_X_BREADTH", "expression": "((0.5 - rank(ts_std((returns - mkt_ret), 20))) * (ts_mean(mkt_breadth, 10) - 0.5))", "how": "Idiosyncratic volatility is penalised when breadth has been above one half and rewarded when it has been below."},
+        {"name": "VOL_X_MKT_SIGN", "expression": "((0.5 - rank(ts_std(returns, 20))) * sign(ts_sum(mkt_ret, 60)))", "how": "Uses only the direction of the slower market trend, so the effect does not depend on the size of the market move."}
+      ]},
+    {"id": "H2", "addresses": "1-day and 5-day returns and close location are positive in low-liquidity stocks and negative in high-liquidity stocks",
+      "mechanism": "In illiquid stocks information is incorporated slowly, so recent market-relative moves and strong closes continue. In liquid stocks short-term moves are mostly liquidity demand from fast traders, which market makers absorb and which then reverses. The sign of short-term reversal depends on liquidity.",
+      "direction": "Illiquid stocks with recent relative gains and liquid stocks with recent relative losses",
+      "factors": [
+        {"name": "LIQ_COND_REV1", "expression": "((0.5 - rank(ts_mean(dollar_volume, 20))) * (rank((returns - mkt_ret)) - 0.5))", "how": "The 1-day market-relative return counts as continuation in illiquid names and as reversal in liquid names."},
+        {"name": "LIQ_COND_REV5", "expression": "((0.5 - rank(ts_mean(dollar_volume, 60))) * (rank(ts_sum((returns - mkt_ret), 5)) - 0.5))", "how": "The same interaction at a weekly horizon, with a slower liquidity measure."},
+        {"name": "LIQ_COND_CLOSELOC", "expression": "((0.5 - rank(ts_mean(dollar_volume, 20))) * (rank(ts_mean(((close - low) / ((high - low) + 0.0001)), 5)) - 0.5))", "how": "Strong closes within the day's range predict continuation in illiquid stocks and reversal in liquid ones."}
+      ]},
+    {"id": "H3", "addresses": "20-day return, return from 120 to 20 days ago and close location are positive in high-liquidity stocks",
+      "mechanism": "Large, liquid stocks are traded by institutions that build positions over weeks to limit price impact, so their relative trends persist. Illiquid stocks are dominated by retail traders, whose trends overshoot and do not persist. Momentum is a liquid-stock phenomenon in A-shares.",
+      "direction": "Liquid stocks with strong recent market-relative performance",
+      "factors": [
+        {"name": "LIQ_X_MOM20", "expression": "(rank(ts_mean(dollar_volume, 60)) * rank(ts_sum((returns - mkt_ret), 20)))", "how": "Market-relative 20-day momentum counts only to the extent that the stock is liquid."},
+        {"name": "LIQ_X_UPDAYS", "expression": "(rank(ts_mean(dollar_volume, 60)) * rank(ts_mean(sign((returns - mkt_ret)), 20)))", "how": "Uses the frequency of outperforming days, which reflects steady institutional accumulation, in liquid names."},
+        {"name": "LIQ_X_TREND_FIT", "expression": "(rank(ts_mean(dollar_volume, 60)) * rank((ts_slope(log(close), 40) * ts_rsquare(log(close), 40))))", "how": "A smooth, well-fitted price uptrend in liquid stocks marks slow institutional buying."}
+      ]},
+    {"id": "H4", "addresses": "new (correlation with the pool flips sign in Y2; the size proxy is mixed across years)",
+      "mechanism": "The benchmark is cap-weighted while the pool return is equal-weighted, so index_ret minus mkt_ret is a large-cap versus small-cap style return. Institutional flows (northbound money, funds) rotate between styles for weeks, and stocks that load on the winning style keep benefiting from the flows. Alpha158 has no exposure to this style factor.",
+      "direction": "Stocks that load positively on the large-minus-equal-weight return when that style has recently been winning, and vice versa",
+      "factors": [
+        {"name": "STYLE_LOAD_X_TREND", "expression": "(ts_corr(returns, (index_ret - mkt_ret), 60) * ts_sum((index_ret - mkt_ret), 20))", "how": "Interacts each stock's correlation with the style spread with the spread's recent trend."},
+        {"name": "STYLE_LOAD_X_SIGN", "expression": "(rank(ts_corr(returns, (index_ret - mkt_ret), 120)) * sign(ts_sum((index_ret - mkt_ret), 10)))", "how": "A slower loading with only the direction of the short-term style trend."},
+        {"name": "STYLE_BETA", "expression": "(ts_cov(returns, (index_ret - mkt_ret), 60) / ts_std((index_ret - mkt_ret), 60))", "how": "An unconditional loading on large-cap style, which tests whether the persistent large-cap premium of the period goes unpriced."}
+      ]},
+    {"id": "H5", "addresses": "correlation with the pool is positive in Y1, Y4 and falling markets; volatility relative to the pool is negative",
+      "mechanism": "Stocks that hold up on the market's worst days have committed holders, usually institutions with long horizons, who supply liquidity when others sell. That support is a sign of quality and of continuing demand. Retail-held stocks fall hardest in stress and keep lagging.",
+      "direction": "Stocks that outperformed the pool on market down days",
+      "factors": [
+        {"name": "STRESS_REL_RET", "expression": "ts_sum(where((mkt_ret < -0.01), (returns - mkt_ret), 0), 60)", "how": "Sums market-relative returns only on days when the pool fell by more than 1%."},
+        {"name": "LOW_BREADTH_REL_RET", "expression": "ts_mean(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 120)", "how": "Relative performance on days when fewer than 30% of members rose, over a longer window."},
+        {"name": "DOWN_UP_ASYMMETRY", "expression": "(ts_sum(where((mkt_ret < 0), (returns - mkt_ret), 0), 60) - ts_sum(where((mkt_ret > 0), (returns - mkt_ret), 0), 60))", "how": "Downside resilience minus upside chasing, which isolates defensive asymmetry from plain momentum."}
+      ]},
+    {"id": "H6", "addresses": "new (volume ratio has mixed signs: the level of volume is in the model, its instability is not)",
+      "mechanism": "Stocks whose trading activity swings erratically are dominated by episodic retail attention bursts. During the bursts retail traders overprice them, and the uncertain liquidity scares off institutions, so the bursty names underperform. Steady turnover marks institutional ownership.",
+      "direction": "Stocks with stable traded value",
+      "factors": [
+        {"name": "DV_CV_20", "expression": "-(ts_std(dollar_volume, 20) / ts_mean(dollar_volume, 20))", "how": "The coefficient of variation of traded value over a month."},
+        {"name": "LOG_DV_STD_60", "expression": "-(ts_std(log(dollar_volume), 60))", "how": "The volatility of log traded value over a quarter, which is robust to the level."},
+        {"name": "DV_SPIKE", "expression": "-(ts_max(dollar_volume, 20) / ts_median(dollar_volume, 60))", "how": "The size of the largest recent attention burst relative to normal activity."}
+      ]},
+    {"id": "H7", "addresses": "limit-up closes are negative in all years; the downside counterpart, limit-down closes, is not yet used",
+      "mechanism": "Closing at the down limit reflects forced selling (margin calls, fund redemptions, risk-control rules) that the limit spreads over several days. Once the forced sellers are done, the price recovers. Retail traders avoid stocks that recently hit limit-down, which leaves them underpriced.",
+      "direction": "Stocks with recent limit-down closes, especially after the immediate pressure has passed",
+      "factors": [
+        {"name": "LIMIT_DOWN_60", "expression": "delay(ts_sum(limit_down, 60), 3)", "how": "Counts limit-down closes over a quarter, skipping the last days when unfilled sell orders may still push the price down."},
+        {"name": "NET_LIMIT_120", "expression": "(ts_sum(limit_down, 120) - ts_sum(limit_up, 120))", "how": "The net number of limit-down minus limit-up events, which combines forced-selling recovery with limit-chasing reversal."},
+        {"name": "LIMIT_DOWN_X_WEAK_MKT", "expression": "(ts_sum(limit_down, 20) * (0.6 - ts_mean(mkt_breadth, 20)))", "how": "Limit-down events in broad selloffs are more likely forced, not fundamental, so they should recover more."}
+      ]},
+    {"id": "H8", "addresses": "volatility relative to the pool and daily range are negative in Y1, Y3 and Y4 and in high-recent-return stocks",
+      "mechanism": "A sudden rise in a stock's idiosyncratic volatility relative to its own history signals a new story that draws retail attention. Retail buyers, facing short-sale constraints, push the price above value, and it then corrects. The model sees levels of volatility but not their change against the stock's own baseline.",
+      "direction": "Stocks whose recent idiosyncratic volatility is low relative to their own history",
+      "factors": [
+        {"name": "IVOL_SURGE", "expression": "-(ts_std((returns - mkt_ret), 5) / ts_std((returns - mkt_ret), 60))", "how": "Short-term over long-term idiosyncratic volatility."},
+        {"name": "RANGE_SURGE", "expression": "-(ts_mean(log((high / low)), 5) / ts_mean(log((high / low)), 60))", "how": "The same idea using the intraday range, which also captures intraday churning."},
+        {"name": "IVOL_SURGE_X_RUNUP", "expression": "-(rank((ts_std((returns - mkt_ret), 10) / ts_std((returns - mkt_ret), 120))) * rank(ts_sum(returns, 10)))", "how": "A volatility surge together with a run-up is the attention-driven overpricing case."}
+      ]},
+    {"id": "H9", "addresses": "new (lead-lag with the market; correlation with the pool flips sign across years)",
+      "mechanism": "Neglected stocks with little analyst and institutional coverage incorporate market-wide news with a delay of a few days. Their returns then follow the market's recent move. The model does not know each stock's lagged market sensitivity, so it misses this predictable catch-up.",
+      "direction": "Stocks with high lagged market sensitivity after market rises; stocks with low lagged sensitivity after market falls",
+      "factors": [
+        {"name": "LAG2_BETA_X_MKT", "expression": "(ts_corr(returns, delay(mkt_ret, 2), 120) * mkt_ret)", "how": "The stock's response to the market two days earlier, times today's market return, which forecasts the t+2 return."},
+        {"name": "LAG_MINUS_CONTEMP_X_MKT5", "expression": "((ts_corr(returns, delay(mkt_ret, 1), 120) - ts_corr(returns, mkt_ret, 120)) * ts_sum(mkt_ret, 5))", "how": "Slow responders, which load on lagged rather than contemporaneous market moves, should catch up with the market's weekly move."},
+        {"name": "LAG1_RANK_X_MKT3", "expression": "((rank(ts_corr(returns, delay(mkt_ret, 1), 60)) - 0.5) * ts_sum(mkt_ret, 3))", "how": "A rank-centred lag sensitivity applied to the recent 3-day market move."}
+      ]},
+    {"id": "H10", "addresses": "1-day and 5-day returns flip sign by year and market state, consistent with reversal whose strength varies over time",
+      "mechanism": "Short-term reversal is the compensation earned by liquidity providers. When the market is volatile, liquidity providers withdraw and demand a larger premium, so market-relative moves reverse more strongly. In calm markets reversal is weak, and a constant-coefficient model misprices it in both states.",
+      "direction": "Recent relative losers when market volatility is high",
+      "factors": [
+        {"name": "REV5_X_MKTVOL", "expression": "((0.5 - rank(ts_sum((returns - mkt_ret), 5))) * ts_std(mkt_ret, 20))", "how": "Scales weekly market-relative reversal by recent market volatility."},
+        {"name": "REV1_X_MKTABS", "expression": "((0.5 - rank((returns - mkt_ret))) * ts_mean(abs(mkt_ret), 10))", "how": "Daily reversal scaled by the average absolute market move."},
+        {"name": "REV3_X_VOLREGIME", "expression": "((0.5 - rank(ts_sum((returns - mkt_ret), 3))) * (ts_std(mkt_ret, 10) / ts_std(mkt_ret, 120)))", "how": "Reversal scaled by the market's volatility regime relative to its own history rather than by its level."}
+      ]}
+  ]
+}
