@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (order-flow side of attention; complements limit-up and short-horizon reversal errors in liquid names)",
+     "mechanism": "Retail investors buy on up days and chase strength, so a large share of a stock's turnover on up days marks crowded retail buying that pushes the price above value. Heavy trading on down days instead marks institutions absorbing retail selling. The model sees volume levels and price changes separately, not how volume splits between up and down days.",
+     "direction": "Stocks whose traded value is concentrated on down (or below-market) days do better than expected; those with up-day-heavy turnover do worse.",
+     "factors": [
+       {"name": "UPDAY_VALUE_SHARE", "expression": "-(ts_sum(where(returns > 0, dollar_volume, 0), 20) / ts_sum(dollar_volume, 20))", "how": "Share of 20-day traded value that occurred on up days, negated."},
+       {"name": "OUTPERF_VALUE_SHARE", "expression": "-(ts_sum(where(returns > mkt_ret, dollar_volume, 0), 40) / ts_sum(dollar_volume, 40))", "how": "Same split using market-relative up days over 40 days, removing the market-wide component."},
+       {"name": "SIGN_VOLUME_CORR", "expression": "-(ts_corr(sign(returns - mkt_ret), dollar_volume / ts_mean(dollar_volume, 60), 40))", "how": "Correlation between the direction of the excess return and abnormal traded value: positive means buying pressure comes with volume."}
+     ]},
+    {"id": "H2", "addresses": "close location / VWAP patterns in high-liquidity and high-recent-return stocks",
+     "mechanism": "Where in the day's range the volume trades shows who is in control: volume concentrated near the high means buyers paid up chasing the move, typically retail, and that demand is exhausted. Volume concentrated near the low means patient buyers accumulated on dips. This is the location of the volume-weighted price inside the range, not the close versus VWAP.",
+     "direction": "Stocks whose VWAP sits low in the daily range do better than expected; those whose VWAP sits near the high do worse, more so in hot markets.",
+     "factors": [
+       {"name": "VWAP_RANGE_LOC", "expression": "-(ts_mean((vwap - low) / max(high - low, 0.001 * close), 10))", "how": "10-day mean position of VWAP within the daily high-low range, negated."},
+       {"name": "VWAP_GEO_LOC", "expression": "-(ts_mean(log((vwap * vwap) / (high * low)), 20))", "how": "Log distance of VWAP from the geometric midpoint of the range, averaged over 20 days."},
+       {"name": "VWAP_LOC_HOT", "expression": "-((ts_mean(log((vwap * vwap) / (high * low)), 20) * ts_mean(mkt_breadth, 10)))", "how": "Scales the VWAP location by recent breadth, testing that chasing-at-the-high overpricing is larger when retail is active."}
+     ]},
+    {"id": "H3", "addresses": "volatility relative to the pool (negative in Y1, Y3, Y4) and correlation with the pool (positive in Y1, Y3, Y4)",
+     "mechanism": "Stocks that are both highly volatile and weakly tied to the market are stories traded mainly by retail investors with divergent opinions. Under short-sale constraints the optimists set the price, so these names are overpriced. High volatility in market-linked names is just systematic risk and is not mispriced. The two descriptors matter jointly, not separately.",
+     "direction": "Volatile stocks with low market correlation do worse than expected; volatile but market-linked stocks do not.",
+     "factors": [
+       {"name": "IDIOVOL_LOWCORR", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) * (1 - rank(ts_corr(returns, mkt_ret, 60)))))", "how": "Product of idiosyncratic volatility rank and low market-correlation rank."},
+       {"name": "RANGE_LOWCORR", "expression": "-((rank(ts_mean(log((high / low)), 20)) * (1 - rank(ts_corr(returns, mkt_ret, 60)))))", "how": "Uses the daily range as the volatility measure, conditioned on low market correlation."},
+       {"name": "MAXRET_LOWCORR", "expression": "-((rank(ts_max((returns - mkt_ret), 20)) * (1 - rank(ts_corr(returns, mkt_ret, 120)))))", "how": "Uses the largest recent excess return (lottery feature) among stocks with low long-run market correlation."}
+     ]},
+    {"id": "H4", "addresses": "volatility and range descriptors whose sign varies with market state (low recent return, rising market); extends the market-state lottery mechanism to skewness",
+     "mechanism": "Retail investors with prospect-theory preferences pay up for positively skewed, lottery-like payoffs, and this demand rises when recent market gains increase risk appetite. After market declines lottery demand disappears and skewed names are no longer overpriced. Skewness is a different shape statistic from volatility and is not in the price-volume features.",
+     "direction": "Positively skewed stocks do worse than expected after market gains; negatively skewed stocks do better.",
+     "factors": [
+       {"name": "SKEW_X_MKT", "expression": "((0.5 - rank(ts_skew(returns, 60))) * ts_sum(mkt_ret, 20))", "how": "Return skewness rank flipped and multiplied by the 20-day market return."},
+       {"name": "IDIOSKEW_X_BREADTH", "expression": "((0.5 - rank(ts_skew((returns - mkt_ret), 120))) * (ts_mean(mkt_breadth, 20) - 0.5))", "how": "Idiosyncratic skewness over 120 days interacted with recent breadth as the risk-appetite state."},
+       {"name": "IDIOSKEW", "expression": "-(ts_skew((returns - mkt_ret), 120))", "how": "Unconditional idiosyncratic skewness, testing whether the lottery premium exists on its own."}
+     ]},
+    {"id": "H5", "addresses": "correlation with the pool (positive in three of four years) depending on market state",
+     "mechanism": "On herding days, when nearly all stocks move together, retail flows buy or dump stocks indiscriminately. Idiosyncratic retail names are hit hardest, and institutionally priced, market-linked names are pulled away from value less and recover first. As herding fades, the gap closes in favour of market-linked stocks, so the reward to market correlation depends on how one-sided recent breadth has been.",
+     "direction": "Stocks highly correlated with the pool do better than expected after periods of unusually one-sided breadth or high market volatility.",
+     "factors": [
+       {"name": "CORR_X_HERDING", "expression": "((rank(ts_corr(returns, mkt_ret, 60)) - 0.5) * (ts_mean(abs((mkt_breadth - 0.5)), 5) - ts_mean(abs((mkt_breadth - 0.5)), 120)))", "how": "Market-correlation rank times recent breadth one-sidedness relative to its long-run level."},
+       {"name": "CORR_X_MKTVOL", "expression": "((rank(ts_corr(returns, mkt_ret, 60)) - 0.5) * ((ts_mean(abs(mkt_ret), 10) / ts_mean(abs(mkt_ret), 120)) - 1))", "how": "Market-correlation rank times the recent jump in market volatility."},
+       {"name": "IDXCORR_X_HERDING", "expression": "((rank(ts_corr(returns, index_ret, 60)) - 0.5) * (ts_mean(abs((mkt_breadth - 0.5)), 10) - 0.2))", "how": "Uses correlation with the cap-weighted benchmark and a fixed herding threshold."}
+     ]},
+    {"id": "H6", "addresses": "return from 120 to 20 days ago and distance to high (positive Y2-Y4); extends the gradual-information mechanism",
+     "mechanism": "Investors with limited attention underreact to information that arrives as a smooth, steady stream of small relative gains, while trends made of a few jumps are noticed and priced quickly. The smoothness of the market-relative price path, not just its total, therefore predicts continuation. The model sees raw momentum and price R-squared but not the smoothness of the excess-return path.",
+     "direction": "Stocks with smooth, steady market-relative uptrends do better than expected; smooth downtrends do worse.",
+     "factors": [
+       {"name": "EXCESS_PATH_R2", "expression": "(ts_rsquare(ts_sum((returns - mkt_ret), 120), 60) * sign(ts_slope(ts_sum((returns - mkt_ret), 120), 60)))", "how": "Linearity of the rolling cumulative excess return over 60 days, signed by its direction."},
+       {"name": "EXCESS_SIGN_SHARE", "expression": "delay(ts_mean(sign((returns - mkt_ret)), 120), 20)", "how": "Net share of days beating the market over 120 days, skipping the last month, which captures continuity of information."},
+       {"name": "TREND_QUALITY", "expression": "((ts_rsquare(log(close), 120) * ts_slope(log(close), 120)) / ts_std(returns, 120))", "how": "Volatility-scaled trend slope weighted by trend linearity over 120 days."}
+     ]},
+    {"id": "H7", "addresses": "daily range and volatility (negative in most years and in low-recent-return stocks)",
+     "mechanism": "Stocks whose daily range or move size swings between calm and violent days are subject to episodic jump risk and news bursts that draw retail speculation. Retail investors overpay for the jump potential, while institutions avoid the unpredictable risk. The instability of volatility, not its level, is what is overpriced.",
+     "direction": "Stocks with stable daily ranges do better than expected; those with erratic ranges do worse.",
+     "factors": [
+       {"name": "RANGE_CV", "expression": "-((ts_std(log((high / low)), 60) / ts_mean(log((high / low)), 60)))", "how": "Coefficient of variation of the daily range over 60 days."},
+       {"name": "RANGE_SPIKE", "expression": "-((ts_max(log((high / low)), 20) / ts_median(log((high / low)), 120)))", "how": "Largest recent range relative to the stock's typical range."},
+       {"name": "ABSRET_CV", "expression": "-((ts_std(abs((returns - mkt_ret)), 60) / ts_mean(abs((returns - mkt_ret)), 60)))", "how": "Instability of absolute excess-return size, a jump measure free of market moves."}
+     ]},
+    {"id": "H8", "addresses": "limit-up closes over 60 days (negative in all four years, strongest in low-recent-return and rising-market cells)",
+     "mechanism": "Limit-chasing overbidding is concentrated in the weeks right after a limit-up, while retail attention is fresh and turnover is elevated. As the chasing fades the price falls back. A recency-weighted count scaled by the turnover surge isolates this short-lived overpricing, separate from the slow 250-day effect already in the model.",
+     "direction": "Stocks with recent limit-up closes and still-elevated turnover or price run-ups do worse than expected.",
+     "factors": [
+       {"name": "FRESH_LIMIT_TURNOVER", "expression": "-((decay_linear(limit_up, 20) * rank((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)))))", "how": "Recency-weighted limit-up count times the rank of abnormal recent turnover."},
+       {"name": "LIMIT_X_RUNUP", "expression": "-((ts_sum(limit_up, 20) * rank(ts_sum(returns, 5))))", "how": "Recent limit-ups in stocks that are still running up, which are being chased."},
+       {"name": "LIMIT_SMALLNAME", "expression": "-((ts_sum(limit_up, 60) * (1 - rank(ts_mean(dollar_volume, 60)))))", "how": "60-day limit-up count weighted toward smaller, more retail-held names."}
+     ]},
+    {"id": "H9", "addresses": "new (volume-volatility link; relates to the size and volume descriptors that switch sign between years)",
+     "mechanism": "When trading volume rises together with large price moves, the volume carries information and prices adjust efficiently. When turnover is high with no matching price movement, it reflects disagreement and speculative churning among retail traders, which goes with overpricing under short-sale constraints. The model sees volume and volatility levels but not how tightly they are linked.",
+     "direction": "Stocks whose volume tracks the size of their moves do better than expected; those with turnover detached from price movement do worse.",
+     "factors": [
+       {"name": "ABSRET_VOLUME_CORR", "expression": "ts_corr(abs((returns - mkt_ret)), log(dollar_volume), 60)", "how": "60-day correlation between absolute excess return and log traded value."},
+       {"name": "MOVE_PER_TURNOVER", "expression": "(rank(ts_mean(abs((returns - mkt_ret)), 20)) - rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250))))", "how": "Price movement rank minus abnormal turnover rank: turnover without movement scores low."},
+       {"name": "RANGE_VOLUME_CORR", "expression": "ts_corr(log((high / low)), log(dollar_volume), 60)", "how": "Same idea using the daily range as the measure of price movement."}
+     ]},
+    {"id": "H10", "addresses": "new (neglect and staleness; related to the low-liquidity cell where the model's IC is lowest)",
+     "mechanism": "Stocks that often have nearly flat, quiet days are neglected by both retail and institutions. Few investors watch them, so they carry a neglect and illiquidity premium, and they are not bid up by attention-driven flows. Frequent quiet days are a distinct measure of neglect, separate from turnover levels.",
+     "direction": "Stocks with many quiet, near-zero-move days do better than expected.",
+     "factors": [
+       {"name": "QUIET_DAYS", "expression": "ts_sum((abs(returns) < 0.002), 60)", "how": "Number of near-zero-return days in the last 60."},
+       {"name": "NARROW_RANGE_DAYS", "expression": "ts_sum((log((high / low)) < 0.015), 60)", "how": "Number of days with a very narrow intraday range."},
+       {"name": "QUIET_EXCESS_SMALL", "expression": "(ts_mean((abs((returns - mkt_ret)) < 0.003), 120) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Share of days moving with the market, weighted toward smaller names where neglect is stronger."}
+     ]}
+  ]
+}
