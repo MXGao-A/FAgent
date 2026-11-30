@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N181", "note": "Strong-close and weak-close frequencies flip sign across years (2021 positive) and their balance is weak (0.0047); closing location counted over months carries no stable signal."},
+    {"node": "N182", "note": "The traded-value level was a repeat, its 60-day rank minimum is weak (0.0067), and illiquid x low-vol has strong raw IC (0.025-0.033) but a residual with mixed signs; the liquidity level is spanned by the volume and volatility features."},
+    {"node": "N183", "note": "The efficiency ratio and its 20/120 shift are weak (0.010-0.012) and signed R-squared flips sign; trend quality measured by path efficiency adds nothing."},
+    {"node": "N184", "note": "The 120-day capital-gains overhang was a repeat with negative 2020 long bp; the 250-day and shift versions are weak (~0.011) because 2020 IC is ~0; the cost-basis overhang is unstable."},
+    {"node": "N185", "note": "Close-VWAP tilt was a repeat, close-above-VWAP frequency flips sign and the 5/60 tilt shift is weak (0.013); the close-VWAP area is saturated (sub-formula now over-used)."},
+    {"node": "N186", "note": "Open-at-low and open-at-high frequencies are near zero (0.001-0.006) and their balance flips sign; the opening drive has no signal."},
+    {"node": "N187", "note": "Volume floor/peak and low-quantile volume ratios have good raw IC and long bp but residuals of mixed sign (spanned by VSTD/VRATIO), and the recent dry-up is short_only; dry-up depth is spanned."},
+    {"node": "N188", "note": "Market-relative acceleration and the slope of cumulative idio return have raw IC ~0.02-0.03 but residuals <=0.003 (copies of TREND_ACCEL240 and IDIO_CUM_ZSCORE); the z-score version broke the look-back limit."},
+    {"node": "N189", "note": "Limit-up traded-value rank is short_only, limit-down quiet volume is redundant, and the top-5% return volume rank is empty; attention rank on limit days does not add a long side."},
+    {"node": "N190", "note": "Limit-up seal gap and post-limit-down overnight gap have strong raw IC and very large long bp (12-16 bp) in some years but residuals with mixed signs; post-limit-up intraday VWAP flips sign. Limit x session structure is promising on the long side but mostly spanned."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Where the day's volume-weighted price sits inside the high-low range (VWAP near the low means most trading happened at cheap prices) reveals persistent accumulation or distribution across the session, which is not captured by close-based price position.",
+      "reason": "Alpha158 position features use close, not VWAP; a VWAP sitting high in the range means buyers paid up throughout the session (crowded demand that tends to revert), while VWAP near the low suggests patient accumulation.",
+      "factors": [
+        {"name": "VWAP_RANGE_POS60", "expression": "ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 60)", "mechanism": "Averages the location of VWAP inside the daily range over 60 days; stocks whose trading persistently concentrated near the lows (distribution-free accumulation) should rank as winners after sign flipping."},
+        {"name": "VWAP_RANGE_POS_SHIFT10_120", "expression": "(ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 10) - ts_mean(((vwap - low) / ((high - low) + (0.001 * close))), 120))", "mechanism": "Measures a recent change in where volume trades within the range relative to the half-year norm; a recent shift of trading toward the lows marks fresh accumulation that precedes gains."},
+        {"name": "VWAP_RANGE_POS_STD60", "expression": "ts_std(((vwap - low) / ((high - low) + (0.001 * close))), 60)", "mechanism": "The instability of where trading concentrates in the range proxies disagreement among intraday traders; stocks with consistent intraday flow should outperform those with erratic flow."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Returns show monthly seasonality: a stock tends to repeat its relative performance at the same point of the monthly cycle (lags of about 21 trading days), driven by recurring fund flows, salary and reporting cycles.",
+      "reason": "The library has a weekly seasonality factor only; monthly-lag return averages are not in Alpha158 (which uses contiguous windows) and so are likely orthogonal.",
+      "factors": [
+        {"name": "MONTHLY_SEASON5", "expression": "(((((delay(returns, 19) + delay(returns, 40)) + delay(returns, 61)) + delay(returns, 82)) + delay(returns, 103)) / 5)", "mechanism": "Averages returns at the same monthly-cycle position as the target day over the last five months; stocks with historically strong returns at this point of the cycle should repeat (or revert, sign learned)."},
+        {"name": "MONTHLY_SEASON_IDIO5", "expression": "(((((delay((returns - mkt_ret), 19) + delay((returns - mkt_ret), 40)) + delay((returns - mkt_ret), 61)) + delay((returns - mkt_ret), 82)) + delay((returns - mkt_ret), 103)) / 5)", "mechanism": "Same seasonal lags on market-relative returns, removing market-wide month-cycle effects so only stock-specific recurring flows rank winners."},
+        {"name": "WEEKLY_SEASON_INTRADAY5", "expression": "(((((delay(((close - open) / open), 3) + delay(((close - open) / open), 8)) + delay(((close - open) / open), 13)) + delay(((close - open) / open), 18)) + delay(((close - open) / open), 23)) / 5)", "mechanism": "Weekly seasonality measured on the intraday session only, where recurring institutional trading occurs; stocks with a recurring intraday pattern on the target weekday rank accordingly."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Frog-in-the-pan: a price move built from many small same-direction days (continuous information) is underreacted to and continues, while one built from a few large jumps (discrete information) does not.",
+      "reason": "Information discreteness depends on the count of up versus down days relative to the sign of the move, not on its size or path efficiency, so it is not represented by momentum or volatility features.",
+      "factors": [
+        {"name": "INFO_DISCRETENESS120", "expression": "(sign(delta(close, 120)) * (ts_mean((returns < 0), 120) - ts_mean((returns > 0), 120)))", "mechanism": "Negative values mean the move came gradually through many same-sign days; continuous-information stocks should keep drifting, so after sign flipping they rank as winners."},
+        {"name": "IDIO_INFO_DISCRETENESS120", "expression": "(sign(ts_sum((returns - mkt_ret), 120)) * (ts_mean(((returns - mkt_ret) < 0), 120) - ts_mean(((returns - mkt_ret) > 0), 120)))", "mechanism": "The same measure on market-relative returns isolates gradual stock-specific news flow, which investors underreact to more than to market moves."},
+        {"name": "INFO_DISCRETENESS_X_MOM", "expression": "(rank(log((delay(close, 20) / delay(close, 140)))) * (1 - rank((sign(delta(close, 120)) * (ts_mean((returns < 0), 120) - ts_mean((returns > 0), 120))))))", "mechanism": "Medium-term momentum is only kept when it was continuous; the product ranks top the stocks with strong momentum earned gradually, which should continue to outperform."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The asymmetry of intraday excursions away from the open (how far price is pushed up versus down after the open), averaged over months, measures persistent intraday buying or selling pressure independent of where the day closes.",
+      "reason": "Alpha158 shadow features are single-day and close-anchored; a long-window open-anchored excursion balance captures intraday pressure that the close-based features miss.",
+      "factors": [
+        {"name": "OPEN_EXCURSION_BAL60", "expression": "(ts_mean(((high + low) - (2 * open)), 60) / (ts_mean((high - low), 60) + (0.001 * close)))", "mechanism": "Positive values mean prices are pushed further above the open than below it on average; sustained intraday upward pressure without crowding should mark winners (sign learned)."},
+        {"name": "DOWN_EXCURSION_STD60", "expression": "ts_std(((open - low) / open), 60)", "mechanism": "The variability of the intraday drawdown from the open captures unstable selling pressure; stocks with consistently small intraday drawdowns should outperform."},
+        {"name": "OPEN_EXCURSION_SHIFT10_120", "expression": "(ts_mean((((high + low) - (2 * open)) / open), 10) - ts_mean((((high + low) - (2 * open)) / open), 120))", "mechanism": "A recent change in the excursion balance relative to the half-year norm flags a new regime of intraday pressure that should persist into the next days."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N44", "second_parent": "",
+      "hypothesis": "Instead of the size of idiosyncratic returns, the bar-pattern structure of the range: inside days (range contained in the previous day) mark consolidation and compression of information, outside days mark resolution of disagreement; their frequency over months predicts breakouts.",
+      "reason": "Inside/outside-day counts use high and low relative to the previous bar, an event flag that neither volatility levels nor return features represent.",
+      "factors": [
+        {"name": "INSIDE_DAY_FREQ60", "expression": "ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 60)", "mechanism": "Counts consolidation days; stocks that frequently compress inside prior ranges are coiling quietly and should outperform once information resolves (sign learned)."},
+        {"name": "OUTSIDE_DAY_FREQ60", "expression": "ts_mean(((high > delay(high, 1)) * (low < delay(low, 1))), 60)", "mechanism": "Counts engulfing days where both sides were tested; frequent outside days mark contested, noisy stocks that should underperform, so low counts rank as winners."},
+        {"name": "INSIDE_MINUS_OUTSIDE120", "expression": "(ts_mean(((high < delay(high, 1)) * (low > delay(low, 1))), 120) - ts_mean(((high > delay(high, 1)) * (low < delay(low, 1))), 120))", "mechanism": "The half-year balance of compression versus expansion bars ranks orderly, consolidating stocks above erratic ones."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Instead of extreme limit closes, the opposite end of the move distribution: price stickiness (days with almost no price change or a very narrow range) measures neglect and illiquidity that earn a premium or signal pending repricing.",
+      "reason": "The zero-return frequency (Lesmond illiquidity) is an event count that is not a linear function of volatility or volume ratios, so it may carry residual information.",
+      "factors": [
+        {"name": "ZERO_RET_FREQ120", "expression": "ts_mean((abs(returns) < 0.002), 120)", "mechanism": "The share of nearly unchanged days measures neglect; neglected stocks carry an illiquidity premium and should rank as winners."},
+        {"name": "NARROW_RANGE_FREQ60", "expression": "ts_mean((((high - low) / close) < 0.015), 60)", "mechanism": "The share of very narrow-range days captures quiet, low-attention trading; quiet stocks avoid the attention-driven overpricing that hurts lottery-like names."},
+        {"name": "ZERO_RET_SHIFT20_120", "expression": "(ts_mean((abs(returns) < 0.002), 20) - ts_mean((abs(returns) < 0.002), 120))", "mechanism": "A recent rise in sticky days relative to the norm marks fading attention after a hype phase, which should be followed by recovery (sign learned)."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N70", "second_parent": "",
+      "hypothesis": "Instead of volume on limit days, the timing of activity peaks: how long ago the stock's volume peak occurred and whether the volume peak preceded or followed the price peak shows where it is in an attention cycle.",
+      "reason": "Argmax-based timing features measure recency of events rather than levels or ratios and are absent from Alpha158's volume block.",
+      "factors": [
+        {"name": "VOL_PEAK_RECENCY120", "expression": "ts_argmax(volume, 120)", "mechanism": "Locates the half-year volume peak in time; stocks whose attention peak is long past have finished their hype cycle and should outperform those just past a fresh spike (sign learned)."},
+        {"name": "VOL_TROUGH_MINUS_PEAK120", "expression": "(ts_argmin(volume, 120) - ts_argmax(volume, 120))", "mechanism": "Orders the dry-up and the spike in time; a recent dry-up after an old spike marks exhaustion of selling and should rank winners."},
+        {"name": "DV_PEAK_MINUS_PRICE_PEAK60", "expression": "(ts_argmax(dollar_volume, 60) - ts_argmax(close, 60))", "mechanism": "Whether traded value peaked before or after the price high separates distribution tops (volume peak at the price peak) from healthy advances where volume led price."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N2",
+      "hypothesis": "Price-limit events are resolved differently across sessions: the overnight gap after a limit-up, the intraday follow-through after a limit-down, and intraday limit touches that failed to close at the limit reveal whether limit attention is confirmed or rejected.",
+      "reason": "Round 19 showed limit x session measures have very large long bp; using log-overnight and open-to-close returns rather than VWAP gives a different, possibly less spanned, construction.",
+      "factors": [
+        {"name": "POST_LIMITUP_OVERNIGHT_LOG120", "expression": "ts_sum((delay(limit_up, 1) * (log(open) - delay(log(close), 1))), 120)", "mechanism": "Sums the overnight gaps that follow limit-up closes; stocks whose limit-ups are followed by weak opens had attention that is already exhausted, while strong confirmation separates true winners (sign learned)."},
+        {"name": "POST_LIMITDOWN_INTRADAY120", "expression": "ts_sum((delay(limit_down, 1) * ((close - open) / open)), 120)", "mechanism": "Sums the session returns on days after limit-down closes; intraday buying after a crash marks informed support and the stock should rebound."},
+        {"name": "FAILED_LIMIT_TOUCH120", "expression": "ts_sum(((high > (1.095 * delay(close, 1))) * (1 - limit_up)), 120)", "mechanism": "Counts days that reached the 10% limit intraday but could not hold it; repeated failed seals mark supply overhang, so stocks with few failures rank as winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N44", "second_parent": "N2",
+      "hypothesis": "Idiosyncratic overshoot reverts differently by session: the cross-sectionally demeaned overnight return reflects retail-driven gaps that revert, while the demeaned intraday return reflects institutional flow; scaling each by its own risk isolates the overshooting session.",
+      "reason": "Market-relative session returns are not in Alpha158 and differ from the library's raw intraday-minus-overnight factor because they remove the daily cross-sectional mean and use shorter horizons.",
+      "factors": [
+        {"name": "IDIO_OVERNIGHT_Z20", "expression": "(ts_sum(demean((log(open) - delay(log(close), 1))), 20) / (ts_std(demean((log(open) - delay(log(close), 1))), 120) + 1e-12))", "mechanism": "Risk-scaled cumulative market-relative overnight gaps; stocks with unusually negative overnight drift were sold by retail at the open and should revert upward."},
+        {"name": "IDIO_INTRADAY_ZSCORE10_120", "expression": "ts_zscore(ts_sum(demean(((close - open) / open)), 10), 120)", "mechanism": "The standing of the recent market-relative intraday return against its own half-year history; an unusual intraday shortfall is an overshoot that reverts, ranking those stocks as winners."},
+        {"name": "IDIO_OVERNIGHT_SHARE_CORR60", "expression": "ts_corr(demean((log(open) - delay(log(close), 1))), (returns - mkt_ret), 60)", "mechanism": "How much of the stock's idiosyncratic return is made overnight; stocks whose own news is priced in the session rather than in retail-driven gaps should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N144", "second_parent": "N2",
+      "hypothesis": "Trend acceleration differs by session: acceleration built from overnight gaps reflects retail attention and reverses, while acceleration built from intraday trading reflects institutional accumulation and persists.",
+      "reason": "Splitting the curvature of the price path into overnight and intraday components separates two investor clienteles, which the close-based TREND_ACCEL240 and Alpha158 momentum features mix together.",
+      "factors": [
+        {"name": "OVERNIGHT_ACCEL240", "expression": "(ts_sum((log(open) - delay(log(close), 1)), 60) - (ts_sum((log(open) - delay(log(close), 1)), 240) / 4))", "mechanism": "Recent overnight drift against its yearly pace; accelerating overnight gains mean retail crowding that reverses, so decelerating stocks rank as winners."},
+        {"name": "INTRADAY_ACCEL240", "expression": "(ts_sum(((close - open) / open), 60) - (ts_sum(((close - open) / open), 240) / 4))", "mechanism": "Recent intraday drift against its yearly pace; accelerating session gains reflect institutional buying that should persist (sign learned)."},
+        {"name": "SESSION_ACCEL_GAP240", "expression": "((ts_sum(((close - open) / open), 60) - (ts_sum(((close - open) / open), 240) / 4)) - (ts_sum((log(open) - delay(log(close), 1)), 60) - (ts_sum((log(open) - delay(log(close), 1)), 240) / 4)))", "mechanism": "The excess of intraday acceleration over overnight acceleration ranks stocks whose recent speed-up is driven by institutions rather than retail gaps as winners."}
+      ]
+    }
+  ]
+}
