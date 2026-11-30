@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "volatility relative to the pool negative, strongest after a rising market and in high-recent-return stocks",
+      "mechanism": "Retail investors, who dominate A-share turnover, buy lottery-like stocks with large idiosyncratic swings, especially when a rising market raises their risk appetite. These stocks become temporarily overpriced and underperform as the speculative demand fades; the effect depends on the market state, which a static volatility feature cannot capture.",
+      "direction": "stocks with low idiosyncratic volatility and few extreme up days, particularly after the market has risen",
+      "factors": [
+        {"name": "IVOL_RISING_MKT", "expression": "-rank(ts_std(returns - mkt_ret, 20)) * rank(ts_mean(mkt_breadth, 5))", "how": "Penalises idiosyncratic volatility more strongly on days after broad market advances."},
+        {"name": "MAX_RET_STATE", "expression": "-rank(ts_max(returns - mkt_ret, 20)) * rank(ts_sum(mkt_ret, 10))", "how": "Tests the lottery (MAX) effect on market-relative returns, scaled by the recent market run-up."},
+        {"name": "IDIO_SKEW", "expression": "-ts_skew(returns - mkt_ret, 60)", "how": "Positively skewed idiosyncratic returns attract lottery demand and should underperform."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago positive in Y2-Y4 and in most subgroups",
+      "mechanism": "Information that arrives gradually, as many small moves rather than a few jumps, receives limited attention from investors, so prices underreact and drift. The model sees raw momentum but not how continuously it was earned, nor its market-relative part.",
+      "direction": "stocks with intermediate-horizon market-relative gains accumulated through many small, consistent moves",
+      "factors": [
+        {"name": "FROG_IN_PAN", "expression": "sign(delay(delta(log(close), 100), 20)) * delay(ts_mean(sign(returns - mkt_ret), 100), 20)", "how": "Information-discreteness measure: momentum sign multiplied by the share of consistent market-relative up or down days over the 120-to-20-day window."},
+        {"name": "RESID_MOM_SKIP", "expression": "delay(ts_sum(returns - mkt_ret, 100), 20)", "how": "Market-relative intermediate momentum that skips the last month."},
+        {"name": "RESID_MOM_SHARPE", "expression": "delay(ts_sum(returns - mkt_ret, 100), 20) / delay(ts_std(returns - mkt_ret, 100), 20)", "how": "Risk-adjusted residual momentum: a smooth path signals gradual diffusion of information."}
+      ]},
+    {"id": "H3", "addresses": "distance to the 250-day high positive in Y2-Y4 and across subgroups, together with the positive correlation with the pool",
+      "mechanism": "Institutionally held, market-sensitive stocks that sell off with broad deleveraging trade far below their annual high for non-fundamental reasons, and they recover as forced selling ends. Retail anchoring to the high makes the gap persist rather than close quickly.",
+      "direction": "stocks far below their 250-day high that co-move strongly with the market and have low volatility",
+      "factors": [
+        {"name": "DRAWDOWN_X_CORR", "expression": "rank(ts_max(high, 250) / close) * rank(ts_corr(returns, mkt_ret, 60))", "how": "Interaction of the drawdown from the annual high with market co-movement."},
+        {"name": "DRAWDOWN_LOWVOL", "expression": "rank(ts_max(high, 250) / close) * rank(-ts_std(returns, 20))", "how": "Only a drawdown without high current volatility (calm, forced-selling drawdown) should rebound."},
+        {"name": "DAYS_SINCE_HIGH", "expression": "ts_argmax(close, 250) - ts_argmax(close, 60)", "how": "How long ago the annual high was relative to the recent high: a different time scale of the anchor."}
+      ]},
+    {"id": "H4", "addresses": "correlation with the pool positive in Y1 and Y4 and in low-liquidity and low-volatility stocks",
+      "mechanism": "Stocks whose returns are mostly idiosyncratic are driven by retail noise and attention, while stocks that move with the market are priced by institutions. Downside co-movement in particular signals institutional ownership that the price-volume features do not capture.",
+      "direction": "stocks with a high share of systematic movement and strong co-movement on down-market days",
+      "factors": [
+        {"name": "SYSTEMATIC_SHARE", "expression": "-ts_std(returns - mkt_ret, 60) / ts_std(returns, 60)", "how": "Low idiosyncratic share of total variance means more institutional, less noise-driven pricing."},
+        {"name": "DOWNSIDE_CORR", "expression": "ts_corr(where(mkt_ret < 0, returns, 0), where(mkt_ret < 0, mkt_ret, 0), 60)", "how": "Co-movement measured only on falling-market days."},
+        {"name": "CORR_CHANGE", "expression": "ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120)", "how": "A recent fall in market co-movement signals a stock taken over by idiosyncratic speculation."}
+      ]},
+    {"id": "H5", "addresses": "limit-up closes negative, strongest after a rising market and in high-recent-return stocks",
+      "mechanism": "Hitting the price limit attracts retail attention, and limit-chasing traders overbid on the following days, especially in hot markets. Without that crowd the price reverts, and the overshoot grows with abnormal turnover.",
+      "direction": "stocks without recent limit-up events and without abnormal turnover, particularly after market gains",
+      "factors": [
+        {"name": "LIMITUP_HOT_MKT", "expression": "-ts_sum(limit_up, 20) * ts_mean(mkt_breadth, 5)", "how": "Recent limit-up events weighted by recent market breadth."},
+        {"name": "LIMITUP_TURNOVER", "expression": "-rank(ts_sum(limit_up, 60)) * rank(volume / ts_mean(volume, 60))", "how": "Limit-up history combined with current abnormal volume (attention still present)."},
+        {"name": "ATTENTION_SURGE_UPMKT", "expression": "-rank(ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)) * rank(ts_sum(mkt_ret, 5))", "how": "An attention surge in traded value matters most after market gains."}
+      ]},
+    {"id": "H6", "addresses": "daily range negative, strongest in high-recent-return stocks and after a rising market (-0.028)",
+      "mechanism": "A wide intraday range with little net close-to-close progress indicates speculative churning by day-traders. After a run-up such churning signals distribution from informed holders to retail buyers, and the price subsequently weakens.",
+      "direction": "stocks with narrow ranges relative to their close-to-close volatility and small upper shadows, especially winners",
+      "factors": [
+        {"name": "RANGE_X_WINNER", "expression": "-rank(ts_mean((high - low) / close, 20)) * rank(ts_sum(returns, 20))", "how": "Intraday range penalised in proportion to the recent gain."},
+        {"name": "CHURN_RATIO", "expression": "-ts_mean(log(high / low), 20) / ts_std(returns, 20)", "how": "Intraday range relative to close-to-close volatility isolates churning without progress."},
+        {"name": "UPPER_SHADOW_UPMKT", "expression": "-rank(ts_mean((high - max(open, close)) / close, 10)) * rank(ts_mean(mkt_breadth, 10))", "how": "Rejected intraday highs (selling into strength) during broad rallies."}
+      ]},
+    {"id": "H7", "addresses": "overnight gap mean positive and intraday return mean negative (Y1, Y4, low volatility, falling market)",
+      "mechanism": "Institutions trade on news overnight and at the open, while retail trading dominates the session and pushes intraday prices in the direction of the crowd. A stock whose overnight returns are positive and intraday returns negative is being accumulated by informed investors while retail sells.",
+      "direction": "stocks with strong overnight returns relative to their intraday returns",
+      "factors": [
+        {"name": "OVERNIGHT_MINUS_INTRADAY", "expression": "ts_mean(open / delay(close, 1) - 1, 20) - ts_mean(close / open - 1, 20)", "how": "Directly measures the tug of war between overnight and intraday returns."},
+        {"name": "OVN_INTRA_CORR", "expression": "-ts_corr(open / delay(close, 1) - 1, close / open - 1, 40)", "how": "Intraday reversal of the overnight move indicates retail opposing informed trading."},
+        {"name": "INTRADAY_MKT_BETA", "expression": "-ts_corr(close / open - 1, mkt_ret, 20)", "how": "Stocks whose intraday moves follow the market crowd closely are retail-driven."}
+      ]},
+    {"id": "H8", "addresses": "1-day and 5-day return negative in Y1, high liquidity and falling market",
+      "mechanism": "Market-relative price moves on low volume are liquidity shocks that reverse, while moves on high volume carry information and persist. Short-term reversal is therefore conditional on volume, and on being idiosyncratic rather than market-wide.",
+      "direction": "stocks that fell relative to the market on low volume",
+      "factors": [
+        {"name": "LOWVOL_REVERSAL", "expression": "-ts_sum((returns - mkt_ret) * (volume < ts_mean(volume, 20)), 5)", "how": "Reversal of market-relative returns earned only on below-average-volume days."},
+        {"name": "VOL_WEIGHTED_REVERSAL", "expression": "-ts_sum((returns - mkt_ret) / (volume / ts_mean(volume, 60)), 5)", "how": "Market-relative returns down-weighted by relative volume, so low-volume moves dominate."},
+        {"name": "REVERSAL_HIGHLIQ", "expression": "-rank(ts_sum(returns - mkt_ret, 3)) * rank(ts_mean(dollar_volume, 20))", "how": "Short-term idiosyncratic reversal conditional on high liquidity, where the diagnostic is strongest."}
+      ]},
+    {"id": "H9", "addresses": "new; related to close location in the day's range (negative in Y1)",
+      "mechanism": "Closing above the day's VWAP reflects late-session buying by momentum and retail traders, which creates temporary price pressure. Closing below VWAP reflects late selling that reverts once the pressure stops.",
+      "direction": "stocks that persistently close below their VWAP, especially liquid stocks after market gains",
+      "factors": [
+        {"name": "CLOSE_VWAP_GAP", "expression": "-ts_mean(log(close / vwap), 5)", "how": "Average late-session price pressure measured against VWAP."},
+        {"name": "CLOSE_VWAP_UPMKT", "expression": "-rank(ts_mean(log(close / vwap), 10)) * rank(ts_mean(mkt_breadth, 5))", "how": "Late buying pressure matters more after broad rallies."},
+        {"name": "CLOSE_VWAP_TREND", "expression": "-ts_slope(log(close / vwap), 20)", "how": "A trend of increasing late-day buying pressure signals crowding."}
+      ]},
+    {"id": "H10", "addresses": "new",
+      "mechanism": "Recently listed stocks and stocks resuming after long suspensions carry information and valuation uncertainty, which draws speculative retail demand and leaves them overpriced. As the stock matures and uncertainty resolves, prices drift down relative to established names.",
+      "direction": "older stocks without recent suspensions; young or recently suspended high-volatility stocks underperform",
+      "factors": [
+        {"name": "LOG_AGE", "expression": "rank(log(age))", "how": "Stocks with a longer trading history should beat expectations."},
+        {"name": "RECENT_SUSPENSION", "expression": "-ts_sum(suspended, 120)", "how": "Stocks that recently resumed trading after suspensions should underperform."},
+        {"name": "YOUNG_X_VOL", "expression": "-rank(-log(age)) * rank(ts_std(returns, 20))", "how": "Youth matters most when combined with high volatility, the speculative profile."}
+      ]}
+  ]
+}
