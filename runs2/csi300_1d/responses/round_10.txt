@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (event flag; related to the failed-breakout pattern behind the accepted broken-limit factor, but at the stock's own range extremes)",
+      "mechanism": "Technical retail traders buy when a stock trades above its recent high, and large holders who wanted to sell use that liquidity to distribute, so the price closes back below the old high. The breakout buyers are left trapped above the market and sell on every rebound, which weighs on the price for weeks. The mirror case, a break below the recent low that closes back above it, shows that stop-loss selling was absorbed by patient buyers.",
+      "direction": "Stocks with few failed upside breakouts and many failed downside breakdowns (springs) should do better than the model expects.",
+      "factors": [
+        {"name": "FAILED_BREAKOUT_COUNT", "expression": "-(ts_sum(((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(high, 20), 1))), 60))", "how": "Counts days in the last 60 where the high exceeded the prior 20-day high but the close fell back below it, with a negative sign."},
+        {"name": "FAILED_BREAKDOWN_COUNT", "expression": "ts_sum(((low < delay(ts_min(low, 20), 1)) * (close > delay(ts_min(low, 20), 1))), 60)", "how": "Counts days where the low pierced the prior 20-day low but the close recovered above it, so selling was absorbed."},
+        {"name": "HEAVY_FAILED_BREAKOUT", "expression": "-(ts_sum((((high > delay(ts_max(high, 20), 1)) * (close < delay(ts_max(high, 20), 1))) * (dollar_volume > ts_mean(dollar_volume, 20))), 60))", "how": "Counts only failed breakouts on above-average traded value, where distribution into the breakout is largest."}
+      ]},
+    {"id": "H2", "addresses": "high recent return column: overnight gap +0.012, close location +0.013, distance to high +0.018 are positive only among recent winners",
+      "mechanism": "A relative winner whose gains were earned overnight and with strong closes is being bought by institutions that trade on news at the open and in the closing auction, so its trend continues. A winner whose gains came from intraday retail buying fades. The sign of the price-path detail depends on whether the stock is a winner, which an additive model misses.",
+      "direction": "Recent relative winners with high overnight returns or strong closes should do better; winners driven intraday should do worse.",
+      "factors": [
+        {"name": "WINNER_X_OVERNIGHT", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (rank(ts_mean(log((open / delay(close, 1))), 20)) - 0.5))", "how": "Interacts 20-day relative strength with the 20-day mean overnight gap."},
+        {"name": "WINNER_X_CLOSELOC", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (rank(ts_mean(((close - low) / max((high - low), (0.001 * close))), 10)) - 0.5))", "how": "Interacts 20-day relative strength with the 10-day mean close location in the daily range."},
+        {"name": "WINNER_GAIN_SOURCE", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) * (rank(ts_sum(log((open / delay(close, 1))), 20)) - rank(ts_sum(log((close / open)), 20))))", "how": "Weights the overnight-minus-intraday split of the last 20 days by how much of a winner the stock is."}
+      ]},
+    {"id": "H3", "addresses": "low recent return column: daily range -0.017, relative volatility -0.016, limit-up closes -0.012",
+      "mechanism": "After a decline, retail bottom-fishers treat losers that recently showed one extreme up day as lottery tickets and keep a bid under them, while short-sale limits stop arbitrageurs from correcting the overpricing. The extreme up day is the memorable signal that draws them, so losers with lottery-like spikes stay overpriced and lag. This holds whatever the market state, unlike the accepted rising-market version.",
+      "direction": "Losers without lottery-like spikes should do better than the model expects; losers with recent extreme up days or positive skew should do worse.",
+      "factors": [
+        {"name": "LOSER_X_MAXRET", "expression": "-(((1 - rank(ts_sum((returns - mkt_ret), 20))) * rank(ts_max(returns, 20))))", "how": "Penalises stocks that are both 20-day relative losers and have a large maximum daily return."},
+        {"name": "LOSER_X_SKEW", "expression": "-(((1 - rank(ts_sum((returns - mkt_ret), 60))) * rank(ts_skew(returns, 40))))", "how": "Penalises 60-day losers whose recent return distribution is positively skewed."},
+        {"name": "LOSER_X_RANGESPIKE", "expression": "-(((1 - rank(ts_sum((returns - mkt_ret), 20))) * rank((ts_max(log((high / low)), 10) / ts_median(log((high / low)), 60)))))", "how": "Penalises losers that recently had a range spike far above their usual daily range."}
+      ]},
+    {"id": "H4", "addresses": "low volatility column: return from 120 to 20 days ago +0.011, correlation with the pool +0.014",
+      "mechanism": "In calm, institutionally held stocks, intermediate relative trends reflect institutions building or unwinding positions slowly over months to limit price impact, so the trend continues. In volatile stocks the same trend comes from retail flows and reverses, so the unconditional momentum effect is diluted. The model has momentum and volatility but not their product.",
+      "direction": "Calm intermediate-term relative winners should do better and calm losers worse than the model expects.",
+      "factors": [
+        {"name": "CALM_MOMENTUM_IDIO", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (0.5 - rank(ts_std((returns - mkt_ret), 60))))", "how": "Interacts skip-month relative momentum with low idiosyncratic volatility."},
+        {"name": "CALM_MOMENTUM_RANGE", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (0.5 - rank(ts_mean(log((high / low)), 60))))", "how": "Interacts skip-month relative momentum with a narrow 60-day mean daily range."},
+        {"name": "MARKETLINKED_MOMENTUM", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * rank(ts_corr(returns, mkt_ret, 60)))", "how": "Weights skip-month relative momentum by market correlation, which marks institutional pricing."}
+      ]},
+    {"id": "H5", "addresses": "new (time scale: turnover change over a year, beyond the 60-day volume ratios in the features)",
+      "mechanism": "A structural rise in a stock's traded value over the past year means it has entered retail attention through stories, hot sectors or social media, and the new marginal buyers are speculative and overpay. When the rise in turnover was not matched by relative price gains, it is disagreement and churning under short-sale constraints. As attention moves on, these names underperform.",
+      "direction": "Stocks whose turnover has fallen or stayed stable relative to their one-year level should do better than the model expects.",
+      "factors": [
+        {"name": "TURNOVER_YEAR_RISE", "expression": "-(log((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250))))", "how": "Negative log ratio of one-month to one-year average traded value."},
+        {"name": "TURNOVER_RISE_NO_GAIN", "expression": "-((rank(log((ts_mean(dollar_volume, 60) / ts_mean(dollar_volume, 250)))) * (1 - rank(ts_sum((returns - mkt_ret), 60)))))", "how": "Penalises stocks whose quarterly turnover rose relative to the year while their relative return lagged."},
+        {"name": "TURNOVER_TREND_SLOPE", "expression": "-(ts_slope(log(ts_mean(dollar_volume, 20)), 200))", "how": "Negative time trend of smoothed log traded value over about 10 months."}
+      ]},
+    {"id": "H6", "addresses": "extension of accepted S2_09_26 (weekly-lag effect): which part of the day and which activity carries the weekly cycle",
+      "mechanism": "Recurring weekly flows such as retail weekday habits, margin settlement and fund subscription days hit the same stocks at the same lags. If the cycle comes from retail session trading it shows in intraday returns; if it comes from institutional orders it shows in overnight gaps; recurring attention shows in turnover at those lags. Splitting the components can reveal a cleaner signal than the total relative return.",
+      "direction": "Stocks whose intraday or overnight returns or abnormal turnover at weekly lags that line up with the target day point up should do better (sign chosen by the test).",
+      "factors": [
+        {"name": "WEEKLY_LAG_INTRADAY", "expression": "((delay(log((close / open)), 3) + delay(log((close / open)), 8)) + delay(log((close / open)), 13))", "how": "Sums intraday returns at the weekly lags that line up with the target day."},
+        {"name": "WEEKLY_LAG_OVERNIGHT", "expression": "((delay(log((open / delay(close, 1))), 3) + delay(log((open / delay(close, 1))), 8)) + delay(log((open / delay(close, 1))), 13))", "how": "Sums overnight gaps at the same weekly lags."},
+        {"name": "WEEKLY_LAG_TURNOVER", "expression": "((delay(log((dollar_volume / ts_mean(dollar_volume, 20))), 3) + delay(log((dollar_volume / ts_mean(dollar_volume, 20))), 8)) + delay(log((dollar_volume / ts_mean(dollar_volume, 20))), 13))", "how": "Sums abnormal traded value at the same weekly lags, testing for recurring attention."}
+      ]},
+    {"id": "H7", "addresses": "extension of S2_03_12 (its mechanism is about illiquidity relative to the stock's own history, which its formula does not measure); low liquidity column relative volatility -0.011",
+      "mechanism": "When price impact per unit traded jumps above a stock's own norm, liquidity providers have withdrawn and any holder who needs to sell pushes the price below value. The concession is temporary and the price recovers when liquidity returns, especially after the stock has just fallen or when the market is under stress.",
+      "direction": "Stocks whose illiquidity has spiked relative to their own history, especially after a recent decline, should do better than the model expects.",
+      "factors": [
+        {"name": "RANGE_IMPACT_SPIKE", "expression": "log((ts_mean((log((high / low)) / dollar_volume), 10) / ts_mean((log((high / low)) / dollar_volume), 120)))", "how": "Ratio of recent to long-run range per unit traded value, a time-series illiquidity shock."},
+        {"name": "AMIHUD_SPIKE_AFTER_DROP", "expression": "(rank(log((ts_mean((abs(returns) / dollar_volume), 5) / ts_mean((abs(returns) / dollar_volume), 120)))) * (1 - rank(ts_sum((returns - mkt_ret), 10))))", "how": "Interacts a short-term Amihud illiquidity shock with a recent relative decline."},
+        {"name": "AMIHUD_SPIKE_X_STRESS", "expression": "(log((ts_mean((abs(returns) / dollar_volume), 10) / ts_mean((abs(returns) / dollar_volume), 120))) * (0.5 - ts_mean(mkt_breadth, 10)))", "how": "Scales the illiquidity shock by recent weak breadth, when forced selling into thin markets is most likely."}
+      ]},
+    {"id": "H8", "addresses": "new (co-skewness / turbulence sensitivity), related to volatility relative to the pool -0.023 +0.012 -0.017 -0.007",
+      "mechanism": "Retail investors like stocks that jump when the market is turbulent, in either direction, because they offer lottery-like payoffs in exciting markets, and they overpay for that convexity. Stocks whose relative returns or ranges rise with market turbulence are therefore overpriced, while stocks that are calm in turbulent markets are under-owned by retail and earn more. This is positive co-skewness, which linear betas and correlations do not capture.",
+      "direction": "Stocks whose relative return and range do not rise on turbulent market days should do better than the model expects.",
+      "factors": [
+        {"name": "COSKEW_ABS_MKT", "expression": "-(ts_corr((returns - mkt_ret), abs(mkt_ret), 120))", "how": "Negative correlation of relative returns with the absolute market return over 120 days."},
+        {"name": "COSKEW_HERDING", "expression": "-(ts_corr((returns - mkt_ret), abs((mkt_breadth - 0.5)), 60))", "how": "Negative correlation of relative returns with how one-sided market breadth is."},
+        {"name": "RANGE_TURBULENCE_BETA", "expression": "-(ts_corr(log((high / low)), abs(mkt_ret), 60))", "how": "Negative correlation of the stock's daily range with market turbulence."}
+      ]},
+    {"id": "H9", "addresses": "low liquidity column: 1-day return +0.010 and volume ratio -0.009; short-horizon extension of the accepted quiet-day mechanism (S2_07_22)",
+      "mechanism": "Over a few days, relative moves made on below-normal volume come from patient informed traders working orders without drawing attention, and prices keep adjusting. Moves on heavy volume come from retail attention bursts and reverse within days. The accepted factor separates this over 90 days; the short-horizon version captures the fast part that drives next-day returns.",
+      "direction": "Stocks with recent relative gains on quiet days, and losses on heavy-volume days, should do better than the model expects.",
+      "factors": [
+        {"name": "QUIET_REL_RET_5D", "expression": "ts_sum(where((volume < ts_mean(volume, 20)), (returns - mkt_ret), 0), 5)", "how": "Sums 5-day relative returns earned only on below-average-volume days."},
+        {"name": "QUIET_MINUS_LOUD_10D", "expression": "(ts_sum(where((volume < ts_mean(volume, 20)), (returns - mkt_ret), 0), 10) - ts_sum(where((volume > ts_mean(volume, 20)), (returns - mkt_ret), 0), 10))", "how": "Contrasts 10-day relative returns on quiet days with those on heavy days."},
+        {"name": "QUIET_DAY_MOVE", "expression": "((rank((returns - mkt_ret)) - 0.5) * (0.5 - rank((volume / ts_mean(volume, 20)))))", "how": "Interacts today's relative return with low volume relative to the 20-day average."}
+      ]},
+    {"id": "H10", "addresses": "1-day return -0.008 -0.017 in Y1/Y2 and limit-up closes negative; new event flag of near-limit up days",
+      "mechanism": "A big up day that stops just short of the limit puts the stock on retail screens and hot lists, and chasers pile in over the next day expecting a limit hit. Once that buying is used up the price gives back the move by the second day, which is exactly the target window. Unlike sealed limit-ups, these near-limit days are not counted by the accepted limit factors.",
+      "direction": "Stocks without recent near-limit or very large up days, especially ones on heavy volume, should do better than the model expects.",
+      "factors": [
+        {"name": "NEAR_LIMIT_UP_DAYS", "expression": "-(ts_sum(((returns > 0.07) * (1 - limit_up)), 5))", "how": "Counts days in the last week with returns above 7% that did not close at the limit, with a negative sign."},
+        {"name": "BIG_UP_EXCESS_10D", "expression": "-(ts_sum(where((returns > 0.05), (returns - mkt_ret), 0), 10))", "how": "Sums market-relative returns earned only on days above 5% over the last 10 days, with a negative sign."},
+        {"name": "BIG_UP_TODAY_X_VOLUME", "expression": "-(((returns > 0.05) * rank((volume / ts_mean(volume, 20)))))", "how": "Flags a large up day today, weighted by abnormal volume, where retail chasing is strongest."}
+      ]}
+  ]
+}
