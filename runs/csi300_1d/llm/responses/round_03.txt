@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N11", "note": "Lagged-market loading is consistently negative in all three years (price delay 120 reached 0.014, 2019 strongest), but too weak alone; the delay-minus-contemporaneous difference works better than the raw lag correlation."},
+    {"node": "N12", "note": "Annual seasonality is weak (best 0.0088) and the cross-sectional version flips sign; on CSI 300 daily data the one-year calendar echo does not carry enough signal, so prune."},
+    {"node": "N13", "note": "Gap follow-through and gap-fill rates are near zero and flip sign; large gaps are too rare and too noisy on large caps, so prune gap-conditioned intraday returns."},
+    {"node": "N14", "note": "Returns on high-volume days are reliably negative (VSHOCK_RET60 -0.017 mean) but redundant with short reversal and volume ratios; the volume-shock direction is already in Alpha158."},
+    {"node": "N15", "note": "Semivariance share flips sign and idiosyncratic-vol share is weak; dollar-volume log-std is stable (-0.019) but absorbed by Alpha158 volume features, so plain volatility-shape variants add little."},
+    {"node": "N16", "note": "Frog-in-the-pan and drawdown-age measures flip sign; up-day excess frequency is stable (0.019) with positive long bp every year but is fully explained by existing features (residual ~0)."},
+    {"node": "N17", "note": "Style-spread (index minus equal-weight) exposure is strong in 2019-2020 but reverses in 2021, reflecting the 2021 large-to-small style rotation; extreme-breadth-day excess returns are unstable."},
+    {"node": "N18", "note": "Range correlation with absolute market return is the best signal of the round (0.0149, positive all years, 2019 and 2021 strong); its relative vol-of-vol version is short-only, so the positive co-movement of range with market stress is the ingredient to reuse."},
+    {"node": "N19", "note": "Liquidity-conditioned rank persistence is weak; dollar-volume rank drift is sign-stable negative (-0.012) and the illiquidity-adjusted rank mean is a structural copy, so combine via multiplication or conditioning, not additive rank spreads."},
+    {"node": "N20", "note": "Momentum divided by impact or volatility flips sign in 2021 and additive rank combos are structural copies of MOM_250_20; the long-momentum ingredient remains 2020-heavy."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Investors anchor on their purchase price; the gap between the current price and the volume-weighted average cost of the past 6-12 months (capital gains overhang) predicts selling or holding pressure.",
+      "reason": "Disposition-effect investors sell winners early and hold losers, so stocks with large unrealised gains are temporarily underpriced and drift up as overhang is resolved; the volume-weighted reference price is not in Alpha158.",
+      "factors": [
+        {"name": "CGO_VWAP120", "expression": "(close / (ts_sum((vwap * volume), 120) / (ts_sum(volume, 120) + 1)) - 1)", "mechanism": "Close relative to the 120-day volume-weighted cost basis measures average unrealised gain of holders; high-gain stocks face suppressed selling later and should outperform."},
+        {"name": "CGO_VWAP250", "expression": "(close / (ts_sum((vwap * dollar_volume), 250) / (ts_sum(dollar_volume, 250) + 1)) - 1)", "mechanism": "A one-year dollar-volume-weighted reference price captures the cost basis of the broad holder base; stocks trading well above it have disposition-driven underreaction and outperform."},
+        {"name": "CGO_SHIFT", "expression": "((ts_sum((vwap * volume), 60) / (ts_sum(volume, 60) + 1)) / (ts_sum((vwap * volume), 250) / (ts_sum(volume, 250) + 1)) - 1)", "mechanism": "The recent 60-day cost basis versus the one-year cost basis shows whether new buyers paid up relative to old holders; a rising cost basis signals accumulation at higher prices and predicts continuation."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Serial dependence of daily returns (autocorrelation and variance ratio) measures how efficiently a stock absorbs information; stocks whose returns trend at multi-day scale are underreacting.",
+      "reason": "Positive autocorrelation and variance ratios above one indicate slow information diffusion that continues, while negative values indicate liquidity-driven noise; Alpha158 contains levels of returns but not their serial structure.",
+      "factors": [
+        {"name": "AUTOCORR120", "expression": "ts_corr(returns, delay(returns, 1), 120)", "mechanism": "Lag-one autocorrelation over 120 days measures underreaction; high-autocorrelation stocks are still absorbing news and the top rank should continue to outperform."},
+        {"name": "VARIANCE_RATIO120", "expression": "(ts_std(ts_sum(returns, 5), 120) / ((ts_std(returns, 120) * 2.236) + 1e-06))", "mechanism": "The ratio of 5-day to scaled daily volatility exceeds one when returns trend over weeks; such stocks show persistent information flow and should rank as winners."},
+        {"name": "EXCESS_AUTOCORR120", "expression": "ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120)", "mechanism": "Autocorrelation of market-adjusted returns isolates stock-specific underreaction from market momentum, so top-ranked stocks carry idiosyncratic drift."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Price impact (Amihud illiquidity) is only priced when it interacts with uncertainty: illiquid stocks during high-range regimes carry a liquidity-risk premium, while liquidity improvements on calm stocks are noise.",
+      "reason": "N2 showed illiquidity signals are sign-stable but just below threshold; conditioning on volatility state and using relative changes creates an interaction the linear Alpha158 components cannot represent.",
+      "factors": [
+        {"name": "ILLIQ_X_RANGE60", "expression": "(rank(ts_mean((abs(returns) / (dollar_volume + 1)), 60)) * rank(ts_mean(((high / low) - 1), 60)))", "mechanism": "Stocks that are both illiquid and volatile bear the largest liquidity risk; the product isolates them and, with the sign learned from N2, predicts their premium relative to liquid calm names."},
+        {"name": "ILLIQ_SHOCK20_250", "expression": "log(((ts_mean((abs(returns) / (dollar_volume + 1)), 20) + 1e-12) / (ts_mean((abs(returns) / (dollar_volume + 1)), 250) + 1e-12)))", "mechanism": "A jump in short-term price impact relative to the yearly norm marks a temporary liquidity withdrawal that is compensated as liquidity returns, so top-ranked stocks rebound."},
+        {"name": "ILLIQ_DOWN_UP120", "expression": "(ts_sum(where((returns < 0), (abs(returns) / (dollar_volume + 1)), 0), 120) / (ts_sum(where((returns > 0), (abs(returns) / (dollar_volume + 1)), 0), 120) + 1e-12))", "mechanism": "Higher impact on down days than up days means sellers move the price easily while buyers meet depth, a sign of one-sided forced selling that later reverses in favour of top-ranked stocks."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "How the trading day unfolds over months (whether gains come at the open or are built through the session, and whether the close sits high in the range consistently) reveals institutional versus retail flow at a 60-120 day scale.",
+      "reason": "Alpha158 covers single-day candle shape and 5-60 day price position, but not the long-run persistence and stability of intraday location, which reflects slow institutional accumulation.",
+      "factors": [
+        {"name": "CLV_STABILITY120", "expression": "(ts_mean(((close - low) / ((high - low) + 1e-06)), 120) / (ts_std(((close - low) / ((high - low) + 1e-06)), 120) + 0.01))", "mechanism": "A consistently high close location with low dispersion over 120 days indicates steady end-of-day buying by institutions, which predicts continued outperformance."},
+        {"name": "DRAWUP_DRAWDOWN_INTRA120", "expression": "(ts_mean(log((high / open)), 120) - ts_mean(log((open / low)), 120))", "mechanism": "When intraday excursions above the open systematically exceed those below, buyers dominate within the session over months; top-ranked stocks have persistent buying pressure."},
+        {"name": "INTRA_OVN_CORR120", "expression": "ts_corr(((close / open) - 1), ((open / delay(close, 1)) - 1), 120)", "mechanism": "A negative correlation between overnight gaps and the following session means intraday traders fade retail-driven gaps; ranking by this correlation identifies stocks where informed intraday flow sets prices."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N9", "second_parent": "",
+      "hypothesis": "The composition of volatility (overnight jumps versus intraday diffusion, range-based versus close-to-close) rather than its level or regime reveals whether risk comes from discrete news or from continuous trading noise.",
+      "reason": "Jump-dominated stocks carry news risk that is priced differently from diffusion volatility; these ratios use open and high/low structure and are close to orthogonal to total-volatility levels and their changes.",
+      "factors": [
+        {"name": "GAP_VAR_SHARE60", "expression": "(ts_sum(((open / delay(close, 1)) - 1) * ((open / delay(close, 1)) - 1), 60) / (ts_sum((returns * returns), 60) + 1e-08))", "mechanism": "The share of total variance arriving overnight measures news-jump exposure; low-share stocks are priced by continuous trading and, flipped to the predictive sign, the top group outperforms."},
+        {"name": "PARK_CC_RATIO60", "expression": "(ts_mean((log((high / low)) * log((high / low))), 60) / (ts_mean((returns * returns), 60) + 1e-08))", "mechanism": "Parkinson range variance relative to close-to-close variance is high when prices swing intraday but close near where they started (mean-reverting noise); the ratio separates noise-traded from trending stocks."},
+        {"name": "CLV_DISPERSION60", "expression": "ts_std(((close - low) / ((high - low) + 1e-06)), 60)", "mechanism": "Dispersion of the daily close location measures disagreement on where each session settles; erratic closes indicate uninformed flow, and the predictive tail identifies stocks with consistent price discovery."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N5", "second_parent": "",
+      "hypothesis": "Instead of price trends, the long-horizon trend in attention and participation (smooth, steady growth of traded value relative to peers) signals gradual institutional adoption that precedes returns.",
+      "reason": "Price-trend factors are 2020-heavy; trading-value trends use a different field and a 120-250 day scale that Alpha158 volume ratios (5-60 days) do not cover, and N2/N19 showed dollar-volume trends are sign-stable.",
+      "factors": [
+        {"name": "DV_TREND_QUALITY120", "expression": "(ts_rsquare(log((ts_mean(dollar_volume, 20) + 1)), 120) * sign(ts_slope(log((ts_mean(dollar_volume, 20) + 1)), 120)))", "mechanism": "A smooth, signed trend in smoothed traded value distinguishes steady adoption from one-off spikes; the predictive tail captures stocks whose participation trend leads returns."},
+        {"name": "DV_RANK_SLOPE250", "expression": "ts_slope(ts_mean(rank(dollar_volume), 20), 250)", "mechanism": "The yearly slope of a stock's cross-sectional liquidity rank measures whether it is gaining or losing market share of trading; sign-stable negative drift from N19 suggests fading-attention stocks outperform."},
+        {"name": "DV_STABILITY250", "expression": "(ts_mean(log((dollar_volume + 1)), 250) - log((ts_median(dollar_volume, 250) + 1)))", "mechanism": "The gap between mean log traded value and log median measures how skewed participation is toward bursts; stocks with stable participation are held by long-term investors and rank on the predictive side."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N3", "second_parent": "",
+      "hypothesis": "Co-movement of a stock's trading activity (not its returns) with market-wide stress reveals how much it is used as a liquidity or hedging vehicle, which carries a premium independent of return beta.",
+      "reason": "Stocks whose volume spikes on market-stress days are sold for liquidity and become temporarily cheap; this uses volume fields against market fields, which Alpha158 never combines.",
+      "factors": [
+        {"name": "VOL_MKTABS_CORR120", "expression": "ts_corr(log((volume + 1)), abs(mkt_ret), 120)", "mechanism": "High correlation of volume with absolute market moves marks stocks traded as liquidity vehicles during stress; their forced-flow discount should be recovered by the top-ranked side."},
+        {"name": "VRATIO_BREADTH_CORR60", "expression": "ts_corr((volume / (ts_mean(volume, 20) + 1)), mkt_breadth, 60)", "mechanism": "Whether a stock's abnormal volume rises on broad up days or broad down days shows if it is bought in risk-on or sold in risk-off waves; the predictive tail captures stocks with favourable flow asymmetry."},
+        {"name": "DV_LAG_STRESS_CORR60", "expression": "ts_corr(log((dollar_volume + 1)), delay(abs(mkt_ret), 1), 60)", "mechanism": "Volume responding a day after market stress indicates slow, reactive investors; ranking on this delayed attention identifies stocks where price adjustment is also delayed."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N3", "second_parent": "N10",
+      "hypothesis": "Cross-sectional rank persistence is more informative when measured conditional on market breadth: stocks that rank high on broad down days (defensive consistency) versus broad up days have different durable quality.",
+      "reason": "N3 found breadth sensitivity carries information and N10 found slow-moving rank means work; conditioning ranks on breadth regimes is an interaction neither family nor Alpha158 represents.",
+      "factors": [
+        {"name": "LOW_BREADTH_RANK120", "expression": "(ts_sum(where((mkt_breadth < 0.4), rank(returns), 0), 120) / (ts_sum((mkt_breadth < 0.4), 120) + 1))", "mechanism": "The average cross-sectional rank on weak-breadth days measures defensive relative strength; stocks that consistently hold up when most fall are quality names that outperform."},
+        {"name": "BREADTH_RANK_ASYM120", "expression": "((ts_sum(where((mkt_breadth > 0.6), rank(returns), 0), 120) / (ts_sum((mkt_breadth > 0.6), 120) + 1)) - (ts_sum(where((mkt_breadth < 0.4), rank(returns), 0), 120) / (ts_sum((mkt_breadth < 0.4), 120) + 1)))", "mechanism": "The rank gap between broad up and broad down days measures rank-based breadth beta; the predictive tail separates high-beta participation from defensive persistence."},
+        {"name": "RANK_BREADTH_CORR120", "expression": "ts_corr(rank(returns), mkt_breadth, 120)", "mechanism": "Correlating the daily cross-sectional rank (not the raw return) with breadth removes the common market move and measures whether relative strength is regime-dependent; regime-independent winners outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N5", "second_parent": "N18",
+      "hypothesis": "Long-horizon momentum is more reliable for stocks whose volatility moves with market stress (systematic risk) than for stocks with idiosyncratic volatility, because the former's trend reflects priced risk rather than stock-specific noise.",
+      "reason": "N18's range-to-market-stress correlation was positive in all years and N5's momentum was 2020-heavy; interacting them may stabilise momentum across years via a multiplicative term not present in Alpha158.",
+      "factors": [
+        {"name": "MOM_X_STRESS_RANGE", "expression": "(rank(((delay(close, 20) / delay(close, 250)) - 1)) * rank(ts_corr(((high / low) - 1), abs(mkt_ret), 60)))", "mechanism": "Stocks with both strong 12-1 momentum and systematic, stress-linked volatility have trends driven by priced exposures; the product ranks them on top and they should continue to outperform."},
+        {"name": "HIGH52_X_STRESS_RANGE", "expression": "(rank(((close / ts_max(high, 252)) - 1)) * rank(ts_corr(((high / low) - 1), abs(mkt_ret), 120)))", "mechanism": "Proximity to the 52-week high is a slow-updating anchor; combining it with systematic stress-volatility selects stocks near highs for risk reasons, which reprice upward as anchoring fades."},
+        {"name": "STRESS_RANGE_TREND", "expression": "(ts_corr(((high / low) - 1), abs(mkt_ret), 60) * sign(ts_sum((returns - mkt_ret), 120)))", "mechanism": "Signing the stress-range correlation by the stock's half-year excess trend separates systematic-risk stocks in uptrends from those in downtrends, so top-ranked stocks are trending winners with priced volatility."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N5", "second_parent": "N10",
+      "hypothesis": "Long-horizon strength measured through cross-sectional ranks (how consistently a stock's monthly relative performance stays in the top half over a year) is a more robust trend-quality measure than price momentum.",
+      "reason": "Rank-based monthly persistence removes market-wide moves and the influence of a few extreme days that make price momentum 2020-heavy, and it works on a 250-day scale not in Alpha158.",
+      "factors": [
+        {"name": "MONTHLY_RANK_HIT250", "expression": "ts_mean((rank(ts_sum(returns, 20)) > 0.5), 250)", "mechanism": "The fraction of days on which the trailing month ranks in the top half over a year measures persistent relative strength; consistent winners continue to outperform."},
+        {"name": "RANK_TREND_RSQ120", "expression": "(ts_rsquare(ts_sum((rank(returns) - 0.5), 120), 120) * sign(ts_mean((rank(returns) - 0.5), 120)))", "mechanism": "The R-squared of the cumulative demeaned rank path, signed by its drift, rewards smooth relative outperformance over noisy bursts, so top-ranked stocks are steady winners."},
+        {"name": "RANK_MOM_SKIP", "expression": "(delay(ts_mean(rank(returns), 230), 20) / (ts_std(rank(returns), 250) + 0.01))", "mechanism": "The skip-month average rank over the past year scaled by rank volatility is a risk-adjusted rank momentum that avoids short reversal; high-ratio stocks have durable relative strength."}
+      ]
+    }
+  ]
+}
