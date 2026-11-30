@@ -1,0 +1,116 @@
+{
+  "notes": [
+    {"node": "N1", "note": "Limit-up frequency over 60d is a stable negative predictor (|IC| 0.024-0.041) and survived the residual test, but long side is undefined in 2 of 3 years because most stocks have zero count; net limit balance is short-only, so limit events mainly identify losers to avoid."},
+    {"node": "N2", "note": "Raw overnight momentum is weak, but the 60d intraday-minus-overnight spread is a steady negative signal with positive long bp and residual IC in all years; gap-fail frequency is close to threshold but fades in 2021."},
+    {"node": "N3", "note": "Amihud level is unstable; its 20/120 trend has decent raw IC but mixed-sign residual and flat long side, so illiquidity changes are mostly spanned by Alpha158 volume features."},
+    {"node": "N4", "note": "Beta is unstable, while idiosyncratic share of risk is a robust negative factor with strong long bp and residual IC; index-relative medium-term strength is too weak, suggesting risk-composition rather than relative return carries information."},
+    {"node": "N5", "note": "All long-horizon trend proxies (12-1 momentum, 52-week high, trend R2) are weak or sign-unstable in CSI 1000 over 2019-2021; drop long-horizon price momentum as a direction."},
+    {"node": "N6", "note": "Lottery features have the largest raw IC (MAX_RET20 -0.04) but are short-only or fully explained by Alpha158 volatility/skew; they need conditioning on another dimension (volume, overnight) to add information."},
+    {"node": "N7", "note": "Up-volume share over 40d passed with small but consistent residual IC; return-volume correlations are unstable or weak, so asymmetric volume splits work better than correlations."},
+    {"node": "N8", "note": "Close-vs-VWAP and closing location are spanned by Alpha158 candle features; upper shadows carry nothing; intraday structure needs a different construction (path asymmetry, VWAP position) to be useful."},
+    {"node": "N9", "note": "Volatility term-structure factors have solid negative IC but no long side (top quintile flat or negative); they are short-side signals and not useful for a long-only top-50 portfolio."},
+    {"node": "N10", "note": "Breadth correlation has strong raw IC and long bp but is redundant with Alpha158 + IDIO_SHARE60; down-market excess return and asymmetric correlation are weak or unstable."}
+  ],
+  "expansions": [
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Small caps incorporate market-wide information with a lag; stocks whose returns follow yesterday's market move (slow diffusion) differ in expected return from those that price news promptly.",
+      "reason": "Lead-lag response to the market is a known slow-information-diffusion effect that contemporaneous beta and Alpha158 own-price features do not capture.",
+      "factors": [
+        {"name": "LAG_MKT_CORR60", "expression": "ts_corr(returns, delay(mkt_ret, 1), 60)", "mechanism": "Measures how much a stock's return follows the previous day's pool return; low-lag (efficiently priced, institutionally followed) stocks should rank as winners once the sign is set."},
+        {"name": "LAG_MINUS_SYNC_CORR120", "expression": "(ts_corr(returns, delay(mkt_ret, 1), 120) - ts_corr(returns, mkt_ret, 120))", "mechanism": "The excess of lagged over synchronous co-movement isolates price delay independent of beta level, ranking stocks by how stale their prices are."},
+        {"name": "LAG_INDEX_BETA60", "expression": "(ts_cov(returns, delay(index_ret, 1), 60) / ((ts_std(index_ret, 60) * ts_std(index_ret, 60)) + 1e-12))", "mechanism": "Lagged beta to the benchmark measures the size of delayed response; stocks with small delayed beta are better priced and avoid neglect discounts."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Trading interruptions and listing age mark information and supply events: recently resumed stocks and young listings carry overhang and attention effects that are not visible in price-volume ratios.",
+      "reason": "Suspension and age fields are event/state information entirely absent from Alpha158 features.",
+      "factors": [
+        {"name": "SUSP_FREQ120", "expression": "ts_sum(suspended, 120)", "mechanism": "Counts suspended days in the last half year; stocks with recent suspensions face post-resumption repricing and selling pressure, so non-suspended names should be the winners after flipping the sign."},
+        {"name": "LOG_AGE", "expression": "log((age + 1))", "mechanism": "Listing age proxies IPO-overhang (lock-up expiries, speculative premium decay) in young stocks, so the sign identifies the age group that outperforms."},
+        {"name": "YOUNG_VOL_INTERACT", "expression": "(rank(ts_std(returns, 20)) * (1 - rank(log((age + 1)))))", "mechanism": "Interaction flags young and volatile stocks where IPO speculation unwinds hardest; ranking low on this picks seasoned, calm stocks as winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "Whether volume chases past returns (attention-driven trading) or leads returns (informed trading) reveals the clientele of a stock; lead-lag volume-return relations carry information that contemporaneous correlations do not.",
+      "reason": "Alpha158 only contains same-day price-volume correlations; lagged cross-correlations measure feedback trading versus information flow.",
+      "factors": [
+        {"name": "VOL_CHASE_CORR60", "expression": "ts_corr(delay(returns, 1), log(((volume + 1) / (delay(volume, 1) + 1))), 60)", "mechanism": "High values mean volume rises after up days (retail feedback trading), which predicts overpricing; low-chase stocks should be winners."},
+        {"name": "VOL_LEAD_CORR60", "expression": "ts_corr(delay(log(((volume + 1) / (delay(volume, 1) + 1))), 1), returns, 60)", "mechanism": "Positive correlation between yesterday's volume change and today's return indicates informed volume preceding price moves, so such stocks should rank higher."},
+        {"name": "ABSRET_ATTENTION_CORR60", "expression": "ts_corr(delay(abs(returns), 1), (volume / (ts_mean(volume, 20) + 1e-12)), 60)", "mechanism": "Measures how strongly trading activity reacts to the prior day's large moves; attention-sensitive stocks get overbought, so low values pick winners."}
+      ]
+    },
+    {
+      "op": "explore", "parent": "R", "second_parent": "",
+      "hypothesis": "The intraday path shape (upside excursion from the open versus downside probing, and where volume-weighted trading sits within the range) persistently differs between accumulation and distribution regimes over months.",
+      "reason": "Alpha158 has only single-day candle ratios; multi-month averages of excursion asymmetry and VWAP position are different time scales and constructions.",
+      "factors": [
+        {"name": "EXCURSION_ASYM40", "expression": "ts_mean((log((high / open)) - log((open / low))), 40)", "mechanism": "Average upside minus downside excursion from the open captures intraday buying pressure versus selling; the predictive sign identifies stocks with sustainable support."},
+        {"name": "VWAP_RANGE_POS60", "expression": "ts_mean(((vwap - low) / ((high - low) + 1e-12)), 60)", "mechanism": "Where the bulk of value trades within the day's range over three months shows whether volume is bought near lows (accumulation) or highs (chasing), ranking accumulators as winners."},
+        {"name": "VWAP_POS_SHIFT_10_120", "expression": "(ts_mean(((vwap - low) / ((high - low) + 1e-12)), 10) - ts_mean(((vwap - low) / ((high - low) + 1e-12)), 120))", "mechanism": "Recent change in VWAP location relative to its long-run norm detects a shift in who is trading, flagging stocks moving into accumulation."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N1", "second_parent": "",
+      "hypothesis": "Near-limit intraday extremes that fail to hold (broken limit-ups, deep intraday panics that recover) reveal supply/demand at extreme prices, an aftermath distinct from closing at the limit.",
+      "reason": "Uses high/low relative to the prior close rather than the limit-close flags, capturing failed attention shocks and absorbed panics.",
+      "factors": [
+        {"name": "BROKEN_LIMIT40", "expression": "ts_sum((((high / delay(close, 1)) > 1.095) * (1 - limit_up)), 40)", "mechanism": "Counts days a stock touched near its upper limit but failed to close there, signalling distribution into retail demand; low counts rank as winners."},
+        {"name": "SPIKE_REJECT60", "expression": "ts_mean(where(((high / delay(close, 1)) > 1.06), ((high - close) / ((high - low) + 1e-12)), 0), 60)", "mechanism": "Average give-back from large intraday spikes measures how strongly sellers meet upside surges; stocks without rejection should outperform."},
+        {"name": "PANIC_ABSORB60", "expression": "ts_sum((((low / delay(close, 1)) < 0.94) * (close > open)), 60)", "mechanism": "Counts deep intraday drops that were bought back to close above the open, indicating strong-hand demand at panic prices, so high counts should be winners."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N2", "second_parent": "",
+      "hypothesis": "The risk structure of overnight versus intraday returns (how much variance arrives overnight, how often large gaps occur, and whether gaps are reversed intraday) reflects information arrival and overreaction rather than return levels.",
+      "reason": "Second-moment and correlation properties of the overnight/intraday split are a different dimension from the mean-return spread already in the library.",
+      "factors": [
+        {"name": "OVN_VAR_SHARE60", "expression": "(ts_std(log((open / delay(close, 1))), 60) / (ts_std(returns, 60) + 1e-12))", "mechanism": "Share of total volatility arriving overnight measures exposure to news jumps versus trading noise; the predictive sign picks stocks with cleaner information flow."},
+        {"name": "BIG_GAP_FREQ60", "expression": "ts_mean((abs(log((open / delay(close, 1)))) > 0.03), 60)", "mechanism": "Frequency of large opening gaps flags stocks driven by discrete overnight events and speculative openings; low-frequency stocks should be winners."},
+        {"name": "GAP_REVERSAL_CORR60", "expression": "ts_corr(log((open / delay(close, 1))), log((close / open)), 60)", "mechanism": "Negative correlation means opening gaps are reversed during the day (overnight overreaction); the sign separates stocks whose openings are informative from noisy ones."}
+      ]
+    },
+    {
+      "op": "mutate", "parent": "N4", "second_parent": "",
+      "hypothesis": "Co-movement of trading activity (not returns) with market-wide flows, and the consistency of benchmark-relative performance, distinguish market-driven from stock-specific demand.",
+      "reason": "Uses volume and market breadth/absolute market moves instead of return betas, and a risk-adjusted relative strength at a 120d horizon.",
+      "factors": [
+        {"name": "VOL_BREADTH_CORR60", "expression": "ts_corr(log((volume + 1)), mkt_breadth, 60)", "mechanism": "Measures whether a stock's volume swells on broad up-market days (passive flow following) versus idiosyncratically; the sign identifies the clientele that outperforms."},
+        {"name": "VOL_MKTMOVE_CORR60", "expression": "ts_corr((volume / (ts_mean(volume, 20) + 1e-12)), abs(mkt_ret), 60)", "mechanism": "High values mean trading surges with market turbulence (hot-money rotation); stocks with stock-specific volume should be winners."},
+        {"name": "REL_IR120", "expression": "(ts_mean((returns - index_ret), 120) / (ts_std((returns - index_ret), 120) + 1e-12))", "mechanism": "Information ratio of excess return over the benchmark rewards consistent outperformance rather than a few spikes, so top-ranked stocks have persistent relative strength."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N1", "second_parent": "N4",
+      "hypothesis": "Limit events are informative differently depending on market state: limit-ups on weak-breadth days reflect idiosyncratic demand, while limit-ups in broad rallies are herding.",
+      "reason": "Combines the working limit-flag ingredient with market-relative conditioning, splitting limit events into idiosyncratic and systematic parts.",
+      "factors": [
+        {"name": "LIMITUP_WEAKMKT60", "expression": "ts_sum((limit_up * (mkt_breadth < 0.5)), 60)", "mechanism": "Counts limit-ups achieved against a falling market, which reflects stock-specific news rather than herding; the sign tells whether this strength persists."},
+        {"name": "LIMITUP_IDIO_SHARE60", "expression": "(ts_sum((limit_up * (1 - mkt_breadth)), 60) / (ts_sum(limit_up, 60) + 1))", "mechanism": "Breadth-weighted share of limit-ups occurring on poor market days separates idiosyncratic from herding limit-ups, independent of the raw limit count."},
+        {"name": "LIMITDOWN_STRONGMKT60", "expression": "ts_sum((limit_down * (mkt_breadth > 0.5)), 60)", "mechanism": "Limit-down closes while the market rises indicate firm-specific bad news with likely drift; stocks with none rank as winners."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N7", "second_parent": "N6",
+      "hypothesis": "Lottery-like extreme up days are overpriced mainly when accompanied by abnormal volume (retail frenzy); volume concentration on extreme-return days identifies speculative demand.",
+      "reason": "Conditions the strong lottery signal on volume distribution, which Alpha158 volatility and skew features do not combine.",
+      "factors": [
+        {"name": "MAXRET_VOLSHOCK20", "expression": "ts_max((returns * (volume / (ts_mean(volume, 60) + 1e-12))), 20)", "mechanism": "Largest volume-amplified daily return marks frenzied lottery days; low values pick stocks without speculative overpricing."},
+        {"name": "EXTREME_DAY_VOL_SHARE60", "expression": "(ts_sum(where((returns > ts_quantile(returns, 60, 0.9)), volume, 0), 60) / (ts_sum(volume, 60) + 1e-12))", "mechanism": "Share of three-month volume traded on the top-decile return days measures how much trading is lottery-chasing; low shares should be winners."},
+        {"name": "SIGNED_VOL_SKEW60", "expression": "ts_skew((sign(returns) * (volume / (ts_mean(volume, 20) + 1e-12))), 60)", "mechanism": "Skew of signed relative volume captures rare explosive buying bursts versus steady flow; stocks without positive bursts should outperform."}
+      ]
+    },
+    {
+      "op": "crossover", "parent": "N2", "second_parent": "N6",
+      "hypothesis": "Lottery demand in A-shares expresses itself in speculative opening gaps; extreme and skewed overnight returns are overpriced differently from extreme intraday moves.",
+      "reason": "Applies tail/skew statistics to the overnight versus intraday components, which Alpha158's close-based skew and max features mix together.",
+      "factors": [
+        {"name": "MAX_OVN20", "expression": "ts_max(log((open / delay(close, 1))), 20)", "mechanism": "Largest recent opening gap measures speculative overnight demand; stocks without lottery gaps should be the winners."},
+        {"name": "OVN_SKEW60", "expression": "ts_skew(log((open / delay(close, 1))), 60)", "mechanism": "Positive skew of overnight returns marks lottery-like opening jumps favoured by retail, so low-skew stocks should outperform."},
+        {"name": "INTRA_MINUS_OVN_MAX20", "expression": "(ts_max(log((close / open)), 20) - ts_max(log((open / delay(close, 1))), 20))", "mechanism": "Compares the largest intraday run with the largest overnight gap, separating trading-session conviction from opening speculation to rank genuine buying pressure."}
+      ]
+    }
+  ]
+}
