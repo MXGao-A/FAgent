@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago is positive in the unexplained return for high-liquidity stocks (+0.018) and after falling markets (+0.018)",
+     "mechanism": "Institutions trade liquid CSI 1000 names slowly on fundamental information, so the market-relative part of medium-term returns keeps drifting in those names. In illiquid, retail-dominated names the same past return is mostly noise that reverses. In falling markets retail flow dries up, so institutional drift dominates. The model sees raw momentum but not how it depends on liquidity and market state.",
+     "direction": "liquid stocks, and stocks after falling markets, that outperformed the pool between 120 and 20 days ago",
+     "factors": [
+       {"name": "LIQ_IDIO_MOM", "expression": "(rank(log(ts_mean(dollar_volume, 60))) * rank(delay(ts_sum((returns - mkt_ret), 100), 20)))", "how": "Medium-term market-relative momentum counts only to the extent that the stock is liquid."},
+       {"name": "FALLMKT_IDIO_MOM", "expression": "where((ts_sum(mkt_ret, 20) < 0), (delay(ts_sum((returns - mkt_ret), 100), 20) / ts_std(returns, 120)), 0)", "how": "Volatility-scaled market-relative momentum, switched on only after the market has fallen."},
+       {"name": "MOM_CONSIST_LIQ", "expression": "(delay(ts_mean((returns > mkt_ret), 100), 20) * rank(log(ts_mean(dollar_volume, 60))))", "how": "The share of days the stock beat the pool (a steady relative winner) is weighted by liquidity."}
+     ]},
+    {"id": "H2", "addresses": "correlation with the pool is positive in the unexplained return for low-volatility stocks (+0.015) and in rising markets (+0.012); new: the benchmark index return is not used anywhere yet",
+     "mechanism": "CSI 1000 ETFs, index-enhanced funds and futures hedgers trade the cap-weighted benchmark, not the equal-weighted pool. Stocks that track the benchmark more closely than the pool get steady passive demand and quick arbitrage back to the index. Stocks that move only with the broad small-cap pool are driven by retail rotation.",
+     "direction": "stocks whose co-movement with the benchmark index is high relative to their co-movement with the equal-weighted pool, and index-linked stocks that recently lagged the index",
+     "factors": [
+       {"name": "IDX_VS_POOL_CORR", "expression": "(ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60))", "how": "Correlation with the benchmark minus correlation with the pool isolates exposure to index-fund flow."},
+       {"name": "IDX_BETA_GAP", "expression": "((ts_cov(returns, index_ret, 60) / (ts_std(index_ret, 60) * ts_std(index_ret, 60))) - (ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60))))", "how": "The same idea measured as beta to the benchmark minus beta to the pool."},
+       {"name": "IDX_RESID_REV", "expression": "(-(ts_sum((returns - index_ret), 5)) * rank(ts_corr(returns, index_ret, 60)))", "how": "A short-term deviation from the index should reverse more strongly when the stock is tightly linked to the index and so is arbitraged by basket trades."}
+     ]},
+    {"id": "H3", "addresses": "traded value is negative in the unexplained return in rising markets (-0.014) and for high-liquidity stocks (-0.012); volume / 60-day volume is negative in Y4",
+     "mechanism": "Turnover that rises over months marks a stock that retail attention has discovered. The crowding pushes the price above value, and the price corrects when attention moves on, mostly after rallies. Erratic turnover marks the same speculative churning. Alpha158 sees volume only relative to windows of at most 60 days, so it misses this slow build-up of attention.",
+     "direction": "stocks whose turnover is stable and has not grown relative to its one-year level",
+     "factors": [
+       {"name": "TURNOVER_GROWTH_LONG", "expression": "-(log((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250))))", "how": "Recent traded value relative to its one-year average measures slow attention build-up."},
+       {"name": "TURNOVER_VOL", "expression": "-((ts_std(dollar_volume, 20) / ts_mean(dollar_volume, 20)))", "how": "The coefficient of variation of traded value measures speculative churning."},
+       {"name": "TURNOVER_GROWTH_STATE", "expression": "(-(rank((ts_mean(dollar_volume, 60) / ts_mean(dollar_volume, 250)))) * sign(ts_sum(mkt_ret, 15)))", "how": "Crowded names should lag after rallies and rebound after selloffs, so the sign follows the market state."}
+     ]},
+    {"id": "H4", "addresses": "volatility relative to the pool is negative in the unexplained return for low-volatility stocks (-0.019), high recent return (-0.014) and rising markets (-0.012)",
+     "mechanism": "A sudden rise in a stock's volatility relative to its own history is a fresh attention shock that draws lottery-seeking retail buyers, especially when the stock used to be calm. The resulting overpricing reverses over the following week. The level of volatility is in the model, but the change of regime is not.",
+     "direction": "stocks whose volatility has not risen relative to their own long-run level, especially after rallies",
+     "factors": [
+       {"name": "VOL_EXPANSION", "expression": "-((ts_std(returns, 10) / ts_std(returns, 120)))", "how": "Short-term volatility over long-term volatility flags a new volatility regime."},
+       {"name": "VOL_EXP_RISING", "expression": "where((ts_sum(mkt_ret, 15) > 0), -(rank((ts_std(returns, 20) / ts_std(returns, 250)))), 0)", "how": "Applies the volatility expansion signal only after rallies, when speculative money chases."},
+       {"name": "VOL_OF_VOL", "expression": "-((ts_std(ts_std(returns, 5), 60) / ts_mean(ts_std(returns, 5), 60)))", "how": "Unstable volatility (vol of vol) marks repeated attention bursts."}
+     ]},
+    {"id": "H5", "addresses": "daily range flips sign: negative in rising markets (-0.012), positive in falling markets (+0.013)",
+     "mechanism": "Under T+1 settlement, intraday churning by day traders (holding stock already) produces wide ranges without net moves. That reflects disagreement and retail speculation, which leads to overpricing after rallies. A day whose candle body fills most of its range shows one-sided, informed order flow. In selloffs, wide ranges instead reflect forced selling that is later reversed.",
+     "direction": "stocks with efficient, directional candles and calm ranges relative to close-to-close moves; wide-range stocks after selloffs",
+     "factors": [
+       {"name": "RANGE_TO_VOL", "expression": "-((ts_mean(((high - low) / close), 20) / ts_std(returns, 20)))", "how": "Intraday range relative to close-to-close volatility measures churning that leaves no net move."},
+       {"name": "RANGE_SHOCK_STATE", "expression": "(-((ts_mean(((high - low) / close), 5) / ts_mean(((high - low) / close), 60))) * sign(ts_sum(mkt_ret, 10)))", "how": "A widening of the range is bad after rallies and good after selloffs."},
+       {"name": "BODY_EFFICIENCY", "expression": "ts_mean((abs((close - open)) / ((high - low) + (0.001 * close))), 20)", "how": "The share of the range covered by the candle body measures one-sided order flow."}
+     ]},
+    {"id": "H6", "addresses": "5-day return is negative in the unexplained return in Y1 (-0.037) and Y4 (-0.015); falling-market behaviour differs from rising",
+     "mechanism": "Margin calls, stop-losses and fund redemptions force heavy selling on down days whatever the news. Liquidity providers demand a discount to absorb it, and the price recovers once the forced flow ends. Heavy-volume closes near the day's low after market declines are the footprint of such selling.",
+     "direction": "stocks that fell on heavy volume and closed near their lows, especially during market declines",
+     "factors": [
+       {"name": "DOWN_VOL_CAPIT", "expression": "ts_sum(where((returns < 0), (dollar_volume / ts_median(dollar_volume, 60)), 0), 3)", "how": "Abnormal traded value on recent down days measures forced selling."},
+       {"name": "FALL_CAPIT", "expression": "where((ts_sum(mkt_ret, 5) < 0), (ts_sum(where((returns < 0), (dollar_volume / ts_median(dollar_volume, 60)), 0), 5) * rank(-(pct_change(close, 5)))), 0)", "how": "Heavy down-day volume combined with a large weekly loss, active only after market declines."},
+       {"name": "LOW_CLOSE_HIGHVOL", "expression": "ts_mean((((high - close) / ((high - low) + (0.001 * close))) * (volume / ts_mean(volume, 20))), 5)", "how": "Closes near the low weighted by relative volume mark selling pressure that should be reversed."}
+     ]},
+    {"id": "H7", "addresses": "low-liquidity segment: the model's IC is no better there despite larger mispricing; new: price impact is not in the model",
+     "mechanism": "Price impact per unit traded measures how thin the order book is, which size alone does not capture. A sudden rise in impact means liquidity providers withdrew, and prices then carry a temporary discount that market makers earn back. Asymmetric impact (selling moves the price more than buying) marks one-sided supply that keeps pressing.",
+     "direction": "stocks whose order book has just thinned (they earn a liquidity premium), and stocks where buying moves the price more than selling does",
+     "factors": [
+       {"name": "AMIHUD_SHOCK", "expression": "log((ts_mean((abs(returns) / dollar_volume), 5) / ts_mean((abs(returns) / dollar_volume), 120)))", "how": "Recent Amihud illiquidity over its long-run level measures sudden thinning of the book."},
+       {"name": "AMIHUD_VS_SIZE", "expression": "(rank(log(ts_mean((abs(returns) / dollar_volume), 60))) - rank(-(log(ts_mean(dollar_volume, 60)))))", "how": "Price impact beyond what size implies isolates thin books."},
+       {"name": "AMIHUD_ASYM", "expression": "log(((ts_mean(where((returns < 0), (abs(returns) / dollar_volume), 0), 60) + 1e-12) / (ts_mean(where((returns > 0), (returns / dollar_volume), 0), 60) + 1e-12)))", "how": "Downside price impact relative to upside impact measures one-sided supply pressure."}
+     ]},
+    {"id": "H8", "addresses": "distance to the 250-day high is positive in the unexplained return for high recent return stocks (+0.019); limit-up closes are negative there (-0.015)",
+     "mechanism": "Winners split into two kinds. Those that reach new highs through steady, orderly gains are bought by institutions on information and keep drifting, because anchoring slows the reaction. Those that got there through limit-up spikes are retail attention episodes that reverse. The model sees both inputs but not the interaction that separates the two.",
+     "direction": "recent winners near their 52-week high that got there smoothly, without limit-ups or extreme days",
+     "factors": [
+       {"name": "ORDERLY_HIGH", "expression": "((rank((vwap / ts_max(high, 250))) * rank(pct_change(close, 20))) * (ts_sum(limit_up, 60) < 1))", "how": "Strong recent winners near the high, kept only when they had no limit-up close."},
+       {"name": "HIGH_MINUS_SPIKE", "expression": "(rank((close / ts_max(high, 250))) - rank((ts_sum(limit_up, 60) + (10 * ts_max(returns, 20)))))", "how": "Closeness to the high minus the spikiness of the route there."},
+       {"name": "SMOOTH_BREAKOUT", "expression": "(rank((close / ts_max(high, 250))) * ts_rsquare(log(close), 20))", "how": "Closeness to the high weighted by how linear (smooth) the recent price path is."}
+     ]},
+    {"id": "H9", "addresses": "new: timing of the 52-week high and low, beyond the distance to the high in the diagnostics",
+     "mechanism": "Anchoring on a 52-week high fades as the high recedes in memory. A high set recently is a strong reference point where trapped buyers sell and news is absorbed slowly. A high set long ago no longer binds. A fresh 52-week low similarly marks capitulation by holders who anchor on their purchase price. Alpha158 records argmax and argmin only up to 60 days.",
+     "direction": "stocks whose one-year high is recent relative to their one-year low (an established uptrend)",
+     "factors": [
+       {"name": "HIGH_RECENCY", "expression": "ts_argmax(high, 250)", "how": "Position of the one-year high in the window measures how fresh the anchor is."},
+       {"name": "HIGH_LOW_ORDER", "expression": "(ts_argmax(high, 250) - ts_argmin(low, 250))", "how": "Whether the one-year high came after the one-year low separates long uptrends from downtrends."},
+       {"name": "DIST_X_RECENCY", "expression": "(rank((close / ts_max(high, 250))) * rank(ts_argmax(high, 250)))", "how": "Closeness to a high counts more when that high is fresh."}
+     ]},
+    {"id": "H10", "addresses": "the model is weaker after falling markets (IC +0.100 vs +0.125); unexplained-return patterns in falling markets differ from those in rising markets",
+     "mechanism": "On market stress days, stocks held by long-horizon institutions or supported by insiders and buybacks fall less, while retail-held stocks are dumped. Resilience on the worst days shows ownership quality and hidden support that persists, and it is invisible in ordinary beta or volatility. Participating fully in rallies while not falling in crashes is the reverse of the lottery profile.",
+     "direction": "stocks that beat the pool on days when the market or breadth collapsed",
+     "factors": [
+       {"name": "STRESS_RESIL", "expression": "ts_mean(where((mkt_ret < -0.015), (returns - mkt_ret), 0), 120)", "how": "Average excess return on days the pool fell more than 1.5%."},
+       {"name": "BREADTH_STRESS_RESIL", "expression": "ts_sum(where((mkt_breadth < 0.25), (returns - mkt_ret), 0), 120)", "how": "Cumulative excess return on days when fewer than a quarter of stocks rose."},
+       {"name": "DOWN_MINUS_UP_EXCESS", "expression": "(ts_sum(where((mkt_ret < 0), (returns - mkt_ret), 0), 60) - ts_sum(where((mkt_ret > 0), (returns - mkt_ret), 0), 60))", "how": "Excess return on down-market days minus excess return on up-market days measures defensive asymmetry."}
+     ]}
+  ]
+}
