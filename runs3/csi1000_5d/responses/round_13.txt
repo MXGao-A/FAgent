@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day and 5-day return negative in high volatility, low recent return and rising-market cells (Y1, Y4)",
+      "mechanism": "After the market rises, T+1 day traders and retail momentum buyers chase the last day or two's movers among volatile names, where liquidity providers are scarce. The resulting short-lived order imbalance pushes prices away from value and is given back over the following week, while in calm names or after falling markets the same move is mostly information.",
+      "direction": "Volatile stocks that fell relative to the pool over the last 1-2 days after a rising market do better; volatile recent outperformers do worse.",
+      "factors": [
+        {"name": "UPMKT_VOL_REVERSAL_2D", "expression": "where((ts_sum(mkt_ret, 5) > 0), -((rank(ts_sum((returns - mkt_ret), 2)) * rank(ts_std(returns, 20)))), 0)", "how": "Two-day market-relative reversal scaled by volatility, switched on only after a rising week."},
+        {"name": "UPMKT_IDIO_REVERSAL_1D", "expression": "(-(((rank((returns - mkt_ret)) - 0.5) * rank(ts_std((returns - mkt_ret), 20)))) * (ts_sum(mkt_ret, 5) > 0))", "how": "One-day relative reversal weighted by idiosyncratic volatility, active only after market gains."},
+        {"name": "BROAD_RALLY_RANGE_REVERSAL", "expression": "where((ema(mkt_breadth, 5) > 0.5), -((rank(ts_sum(returns, 5)) * rank(ts_mean(((high - low) / vwap), 20)))), 0)", "how": "Weekly reversal concentrated in wide-range names, conditioned on broad up-breadth rather than average return."}
+      ]},
+    {"id": "H2", "addresses": "new (5-day return error concentrated in years with large market swings, Y1 and Y4)",
+      "mechanism": "When the market makes a large weekly move, correlated retail and margin flows push each stock beyond what its beta implies, and liquidity providers absorb the excess at a discount. The beta-adjusted residual of the move, not the raw or simple market-relative return, reverses as the forced flow ends.",
+      "direction": "Stocks that moved less than their beta implies during a large market move do better; stocks that overshot their beta do worse.",
+      "factors": [
+        {"name": "BETA_RESID_REVERSAL_BIGMOVE", "expression": "where((abs(ts_sum(mkt_ret, 5)) > 0.03), rank((((ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60))) * ts_sum(mkt_ret, 5)) - ts_sum(returns, 5))), 0)", "how": "Ranks the shortfall of the 5-day return against its beta-implied return, only after a market move above 3 percent."},
+        {"name": "BETA_RESID_REVERSAL_HIVOL", "expression": "(rank((((ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60))) * ts_sum(mkt_ret, 3)) - ts_sum(returns, 3))) * (ts_std(mkt_ret, 10) > ts_std(mkt_ret, 60)))", "how": "Three-day beta-adjusted residual reversal, active when market volatility is above its norm."},
+        {"name": "CORRBETA_RESID_REVERSAL", "expression": "where((abs(ts_sum(mkt_ret, 5)) > 0.03), rank((((ts_corr(returns, mkt_ret, 60) * (ts_std(returns, 60) / ts_std(mkt_ret, 60))) * ts_sum(mkt_ret, 5)) - ts_sum(returns, 5))), 0)", "how": "Same test with beta built from correlation times relative volatility, to check robustness of the beta estimate."}
+      ]},
+    {"id": "H3", "addresses": "limit-up closes negative in rising-market and high-recent-return cells",
+      "mechanism": "Hot-money traders push stocks toward the limit to attract followers; when the surge fails to lock the board, the would-be limit buyers were met by holders distributing, and the attention spike has no queued excess demand behind it. These unlocked surges are an attention top that limit-up counts miss, and they reverse as followers give up.",
+      "direction": "Stocks with many large up days that did not close at the limit do worse, especially after market rallies and on heavy turnover.",
+      "factors": [
+        {"name": "UNLOCKED_SURGE_COUNT_UPMKT", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(ts_sum(((returns > 0.06) * (limit_up < 0.5)), 20)), 0)", "how": "Counts surges above 6 percent that did not close at the limit, only after a rising market."},
+        {"name": "UNLOCKED_SURGE_TURNOVER", "expression": "-(ts_sum(where(((returns > 0.06) * (limit_up < 0.5)), (dollar_volume / ts_mean(dollar_volume, 20)), 0), 20))", "how": "Weights each unlocked surge by its abnormal traded value to capture distribution into the spike."},
+        {"name": "UNLOCKED_SURGE_SHARE", "expression": "-((ts_sum(((returns > 0.06) * (limit_up < 0.5)), 60) / (ts_sum((returns > 0.06), 60) + 1)))", "how": "Share of large up days that failed to lock, separating distribution-type surges from locked boards."}
+      ]},
+    {"id": "H4", "addresses": "volume / 60-day average negative in Y4 and in low-liquidity and high-recent-return cells",
+      "mechanism": "Retail screens and hot lists rank stocks by turnover against their peers, so a stock climbing the cross-sectional turnover ranking draws attention-driven buyers whatever the market-wide volume level. Time-series volume ratios confound this with market-wide volume swings; the rise in peer-relative turnover rank marks crowding that pushes the price above value and corrects as attention moves on.",
+      "direction": "Stocks whose turnover rank among peers has fallen do better; stocks moving up the turnover league table do worse.",
+      "factors": [
+        {"name": "TURNOVER_RANK_CHANGE", "expression": "-((rank(ts_mean(dollar_volume, 20)) - delay(rank(ts_mean(dollar_volume, 60)), 20)))", "how": "Change in cross-sectional rank of traded value from the earlier quarter to the last month."},
+        {"name": "TURNOVER_RANK_VS_HISTORY", "expression": "-((rank(ts_mean(dollar_volume, 5)) - ts_mean(rank(dollar_volume), 120)))", "how": "Last week's peer turnover rank against the stock's own average daily rank over six months."},
+        {"name": "TURNOVER_RANK_TSRANK_UPMKT", "expression": "where((ts_sum(mkt_ret, 20) > 0), -(ts_rank(rank(ts_mean(dollar_volume, 20)), 120)), 0)", "how": "How high the current peer turnover rank sits in its own history, after rising markets."}
+      ]},
+    {"id": "H5", "addresses": "volatility relative to the pool negative in most years and in high-volatility and high-recent-return cells",
+      "mechanism": "When small names inside the pool have been beating the cap-weighted benchmark, retail and quant money is in risk-on mode and crowds into volatile lottery-like stocks, which become overpriced. When the benchmark leads, money hides in large names and the volatile tail is already cheap. The style spread is a better gauge of speculative appetite than the pool's own return.",
+      "direction": "Low-volatility stocks do better after the pool has beaten the benchmark; volatile stocks with recent extreme up days do worse.",
+      "factors": [
+        {"name": "STYLE_SPREAD_VOL", "expression": "-((zscore(ts_std(returns, 60)) * sign(ts_sum((mkt_ret - index_ret), 20))))", "how": "Volatility penalty whose sign follows the 20-day equal-weighted minus benchmark spread."},
+        {"name": "STYLE_SPREAD_MAXRET", "expression": "where((ts_sum((mkt_ret - index_ret), 10) > 0), -(rank(ts_max((returns - mkt_ret), 20))), 0)", "how": "Penalises recent extreme idiosyncratic up days only when small names have led the benchmark."},
+        {"name": "STYLE_SPREAD_IDIOVOL_SCALED", "expression": "-(((rank(ts_std((returns - mkt_ret), 20)) - 0.5) * ts_sum((mkt_ret - index_ret), 20)))", "how": "Idiosyncratic volatility exposure scaled continuously by the size of the style spread."}
+      ]},
+    {"id": "H6", "addresses": "close location in the range and intraday return positive in low-volatility cells (Y2, Y5)",
+      "mechanism": "In calm stocks institutions work orders through the session over weeks, so a persistently strong close over a month marks accumulation that keeps going. A strong close only in the last few days is more often temporary demand that fades. The model blends both horizons, so the month-versus-days contrast in calm names is missed.",
+      "direction": "Calm stocks with a persistently strong close over a month but no recent short-term strength do better.",
+      "factors": [
+        {"name": "CALM_ACCUM_VS_RECENT", "expression": "where((rank(ts_std(returns, 60)) < 0.4), (rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 20)) - rank(ema(((close / vwap) - 1), 3))), 0)", "how": "Monthly close location minus recent close-to-VWAP strength, only in the calmest 40 percent."},
+        {"name": "CALM_INTRADAY_VS_RELRET", "expression": "where((rank(ts_std(returns, 60)) < 0.4), (rank(ts_mean(((close / open) - 1), 20)) - rank(ts_sum((returns - mkt_ret), 3))), 0)", "how": "Persistent intraday gains minus the last three days' relative return in calm names."},
+        {"name": "CALMWEIGHT_CLOSELOC_TERM", "expression": "((1 - rank(ts_std(returns, 60))) * (rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 20)) - rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 3))))", "how": "Term structure of close location weighted continuously by calmness."}
+      ]},
+    {"id": "H7", "addresses": "distance to the 250-day high and return from 120 to 20 days ago positive in high-liquidity, high-recent-return and falling-market cells (Y5)",
+      "mechanism": "In falling markets retail money leaves and liquid names are priced by institutions, which keep holding names that stay near their yearly highs on information while anchored traders sell into them. The good news behind such resilience is absorbed slowly, so the price keeps drifting once the selloff ends.",
+      "direction": "Liquid stocks that stay near their 250-day high or the top of their yearly range during market declines do better.",
+      "factors": [
+        {"name": "DOWNMKT_HIGH_LIQUID", "expression": "where((ts_sum(mkt_ret, 20) < 0), (rank((vwap / ts_max(high, 250))) * rank(ts_mean(dollar_volume, 60))), 0)", "how": "Nearness to the yearly high interacted with liquidity, only after a falling month."},
+        {"name": "DOWNMKT_YEAR_RANGE_LOC", "expression": "where((ts_sum(mkt_ret, 10) < 0), (rank(((close - ts_min(low, 250)) / ((ts_max(high, 250) - ts_min(low, 250)) + (0.001 * close)))) - rank(ts_std(returns, 20))), 0)", "how": "Location within the 250-day range net of volatility, after falling markets."},
+        {"name": "INDEXDOWN_HIGH_EX_MOM", "expression": "where((ts_sum(index_ret, 20) < 0), (rank((vwap / ts_max(high, 250))) - rank(pct_change(close, 20))), 0)", "how": "Nearness to the high net of recent momentum, conditioned on a falling cap-weighted benchmark."}
+      ]},
+    {"id": "H8", "addresses": "rising-market cell: correlation with the pool positive, daily range, relative volatility and limit-ups negative",
+      "mechanism": "Benchmark rallies bring index products, enhanced funds and quant baskets that buy names moving with the market, while speculative money concentrates in idiosyncratic, wide-range names. The basket demand persists over the following week and lifts market-tracking names, while the idiosyncratic hot names lose their bid.",
+      "direction": "After the cap-weighted benchmark rises, stocks that move with the pool and have narrow ranges and low idiosyncratic share do better.",
+      "factors": [
+        {"name": "INDEXUP_CORR_MINUS_RANGE", "expression": "where((ts_sum(index_ret, 10) > 0), (rank(ts_corr(returns, mkt_ret, 60)) - rank(ts_mean(((high - low) / vwap), 20))), 0)", "how": "Market co-movement minus intraday range, active after a rising benchmark."},
+        {"name": "INDEXUP_IDIO_SHARE", "expression": "where((ts_sum(index_ret, 5) > 0), -(rank((ts_std((returns - mkt_ret), 20) / (ts_std(returns, 20) + 0.001)))), 0)", "how": "Penalises the idiosyncratic share of volatility after the benchmark rose."},
+        {"name": "BREADTHUP_CORR_SMALL", "expression": "where((ts_mean(mkt_breadth, 10) > 0.5), (rank(ts_corr(returns, mkt_ret, 60)) * (1 - rank(ts_mean(dollar_volume, 20)))), 0)", "how": "Co-movement among smaller names during sustained broad participation."}
+      ]},
+    {"id": "H9", "addresses": "new",
+      "mechanism": "A gap that is never filled during the session (low above the prior high, or high below the prior low) means one side had no counterparty all day: under T+1, trapped holders after an unfilled gap down keep selling, while an unfilled gap up in a calm name reflects institutional demand. In volatile names unfilled gaps up are exhaustion moves by hot money that reverse.",
+      "direction": "Calm stocks with unfilled up gaps do better; stocks with unfilled down gaps and volatile stocks with unfilled up gaps do worse.",
+      "factors": [
+        {"name": "UNFILLED_GAPUP_CALM", "expression": "(ts_sum((low > delay(high, 1)), 20) * -(sign(zscore(ts_std(returns, 20)))))", "how": "Count of unfilled gap ups, positive in calm and negative in volatile names."},
+        {"name": "UNFILLED_GAP_NET_RELRET", "expression": "(ts_sum(where((low > delay(high, 1)), (returns - mkt_ret), 0), 40) + ts_sum(where((high < delay(low, 1)), (returns - mkt_ret), 0), 40))", "how": "Market-relative returns earned on unfilled gap days in either direction, testing continuation."},
+        {"name": "UNFILLED_GAPDOWN_COUNT", "expression": "-(ts_sum((high < delay(low, 1)), 20))", "how": "Count of unfilled gap downs, testing continued selling by trapped holders."}
+      ]},
+    {"id": "H10", "addresses": "return from 120 to 20 days ago positive in high-liquidity and falling-market cells",
+      "mechanism": "Investors notice large daily moves but not a stock that quietly ranks above its peers day after day; a cross-sectionally consistent winner carries information that arrives as a trickle and is absorbed slowly. Cumulative returns mix this with a few big jumps, which attract attention and reverse.",
+      "direction": "Stocks that ranked high among peers on many days, beyond what their cumulative return shows, do better.",
+      "factors": [
+        {"name": "DAILY_RANK_CONSISTENCY", "expression": "(rank(ts_mean(rank(returns), 60)) - rank(pct_change(close, 60)))", "how": "Average daily cross-sectional return rank net of the cumulative 60-day return."},
+        {"name": "DAILY_RANK_CONSISTENCY_LAGGED", "expression": "(rank(delay(ts_mean(rank(returns), 100), 20)) - rank(delay(ts_sum(where((abs(returns) > 0.05), returns, 0), 100), 20)))", "how": "Medium-term rank consistency skipping the last month, net of returns made on large-move days."},
+        {"name": "RANK_CONSISTENCY_LIQUID", "expression": "((rank(ts_mean(rank(returns), 120)) - rank(pct_change(vwap, 120))) * rank(ts_mean(dollar_volume, 60)))", "how": "Rank consistency over six months, emphasised in liquid names where institutions set prices."}
+      ]}
+  ]
+}
