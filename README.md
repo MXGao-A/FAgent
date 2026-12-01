@@ -34,6 +34,34 @@ over Alpha158 in all four settings (significant in three after correction), whil
 | Models | LightGBM (5 seeds), Ridge and Lasso (penalty chosen on 2021) on the same features |
 | Audit trail | Every prompt and model reply in `runs/`; every number in `results/metrics.json` |
 
+## Study 3: six mining years, cluster-level redundancy, model-based stop (CSI 300, 1-day)
+
+Studies 1 and 2 showed (on the test period, so this design is not an out-of-sample test of itself) that loose
+acceptance gives LightGBM more to work with than strict gates, and that acceptance counts do not tell when the model
+stops improving. Study 3 ([`fagent/study3`](fagent/study3)), thresholds fixed before round 1:
+
+- **Mining 2016–2021** on data that end on 2021-12-31; no separate validation period; test 2022–2025 once.
+- **Accept**: single-factor Rank IC with one sign in each of the six years and mean |IC| ≥ 0.015; |corr| < 0.7 with the
+  first principal component of every cluster of Alpha158 + accepted factors (average-linkage clustering on
+  1 − |corr|, cut at 0.5), which catches a factor that copies a *group* of features; at most 4 per family.
+  Passing candidates join in order of residual IC against cross-fitted LightGBM; accepted factors are tuned towards
+  higher residual IC under the same gates.
+- **Stop**: the mean cross-fitted (by year) LightGBM Rank IC over the six years has not set a new best for 5 rounds;
+  the final library is the best round's.
+- **Final model**: rounds from early stopping on 2021 (trained on 2016–2020), then trained on 2016–2021; the same for
+  Alpha158 alone; 5 seeds.
+
+17 rounds, 510 candidates; stopped at round 17 and kept the 51 factors of round 12 (mining model IC 0.047 → 0.061).
+
+| Test 2022–2025, 5 seeds | Factors | Rank IC | IC (ranked label) | Excess / yr | IR | Max drawdown |
+|---|---:|---:|---:|---:|---:|---:|
+| Alpha158 | 158 | 0.0344 | 0.0366 | 3.9% ± 0.9% | 0.61 | −11.8% |
+| **Alpha158 + study 3** | 209 | **0.0450** | **0.0471** | **6.3% ± 0.9%** | **0.84** | −16.9% |
+
+Paired Newey–West tests on the daily series: Rank IC +0.0106 (t 2.86, p 0.004), excess +2.4 points a year (t 0.91,
+p 0.37). The Rank IC gain is significant; the return gain points the same way in every seed (lowest 4.7% against the
+baseline's highest 5.0%) but is not significant over four years. The drawdown is larger.
+
 ## Study 2: a search guided by where the model is wrong (CSI 300, 1-day)
 
 Study 1 measured a candidate's increment with a linear model, while the predictions come from LightGBM; the two
