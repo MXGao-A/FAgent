@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "low-volatility stocks: 20-day return +0.016, overnight gap mean +0.010, distance to 250-day high +0.011 (model under-rates continuation in calm names)",
+      "mechanism": "In calm, institution-held members news arrives mostly overnight (announcements, research notes) and is absorbed in the opening auction by informed holders; few retail traders follow these names, so the adjustment is spread over many sessions. A persistent run of positive overnight gaps in a low-volatility stock therefore marks slowly diffusing good news that keeps drifting, whereas in volatile names gaps are retail noise.",
+      "direction": "Low-volatility stocks with persistently positive overnight gaps do better; low-volatility stocks with persistently negative gaps do worse.",
+      "factors": [
+        {"name": "GAP_MOM_CALM", "expression": "((rank(ts_sum(log((open / delay(close, 1))), 20)) - 0.5) * (0.5 - rank(ts_std(returns, 60))))", "how": "Cumulative 20-day overnight return, signed toward continuation only in low total-volatility members."},
+        {"name": "GAP_MOM_CALM_RANGE", "expression": "((rank(ts_sum(log((open / delay(close, 1))), 60)) - 0.5) * (0.5 - rank(ts_mean(log((high / low)), 60))))", "how": "Same idea on a 60-day horizon with calmness measured by the average intraday range."},
+        {"name": "GAP_SNR_CALM", "expression": "((ts_mean(log((open / delay(close, 1))), 40) / (ts_std(log((open / delay(close, 1))), 40) + 0.001)) * (0.5 - rank(ts_std((returns - mkt_ret), 60))))", "how": "Signal-to-noise of overnight gaps (consistency of the news flow) weighted toward low idiosyncratic-volatility stocks."}
+      ]},
+    {"id": "H2", "addresses": "rising market: daily range -0.014, relative volatility -0.012, limit-up closes -0.010 (model over-rates speculative names after rallies)",
+      "mechanism": "Retail apps rank stocks every day by their gain against the rest of the market (top-gainer lists), and attention, chat-room discussion and next-day buying concentrate on names that appear on those lists. In hot markets, stocks that keep showing up among the day's top cross-sectional movers are bid above fair value by this attention flow, regardless of the absolute size of the move, and fade once the attention moves on. Stocks that often sit at the bottom of the list are neglected and slightly underpriced.",
+      "direction": "Stocks that frequently ranked among the pool's top daily gainers, especially in broad rallies, do worse; frequent bottom-list names do better.",
+      "factors": [
+        {"name": "TOPLIST_FREQ_HOT", "expression": "(-(ts_mean((rank(returns) > 0.95), 60)) * ts_mean(mkt_breadth, 10))", "how": "Frequency of being in the pool's top 5% of daily returns over 60 days, penalised more when breadth is high."},
+        {"name": "TOPLIST_NET_FREQ", "expression": "-((ts_mean((rank(returns) > 0.95), 40) - ts_mean((rank(returns) < 0.05), 40)))", "how": "Net frequency of top-list minus bottom-list appearances, a rank-based attention measure independent of return magnitudes."},
+        {"name": "TOPLIST_RECENT_VS_OLD", "expression": "(-((ts_mean((rank(returns) > 0.9), 20) - ts_mean((rank(returns) > 0.9), 120))) * (ts_sum(mkt_ret, 10) > 0))", "how": "A recent rise in top-decile appearances relative to the stock's own norm, active only after a rising market."}
+      ]},
+    {"id": "H3", "addresses": "correlation with the pool +0.030 in Y1 (2016, post-crash), +0.013 in low-volatility, +0.010 in low-liquidity stocks",
+      "mechanism": "After turbulent or falling periods, hedgers short index futures and redeem ETFs and funds sell baskets, which pushes down the stocks that move with the market regardless of their own fundamentals. Once the hedges are lifted and basket selling stops, these market-driven names recover, while idiosyncratic names were never hit. The effect is strongest where the stock is too thin to absorb the basket selling.",
+      "direction": "Stocks with high recent comovement with the pool do better after turbulent or falling markets, especially less traded ones.",
+      "factors": [
+        {"name": "CORR_AFTER_TURB", "expression": "where((ts_std(mkt_ret, 20) > ts_std(mkt_ret, 250)), rank(ts_corr(returns, mkt_ret, 60)), 0.5)", "how": "Rewards high 60-day pool correlation only when market volatility is above its yearly norm."},
+        {"name": "CORR_WEAK_BREADTH", "expression": "((0.5 - ts_mean(mkt_breadth, 20)) * rank(ts_corr(returns, mkt_ret, 120)))", "how": "Comovement scaled continuously by how weak market breadth has been over the last month."},
+        {"name": "CORR_DOWNMKT_LOWLIQ", "expression": "where((ts_sum(mkt_ret, 20) < 0), (rank(ts_corr(returns, mkt_ret, 60)) * (1 - rank(ts_mean(dollar_volume, 60)))), 0.5)", "how": "Comovement in less traded members after a falling month, where basket selling has the largest price impact."}
+      ]},
+    {"id": "H4", "addresses": "high liquidity: 1-day return -0.012, 5-day return -0.011 (model under-rates short reversal in heavily traded members)",
+      "mechanism": "In heavily traded members, a relative move made on below-normal volume is an order-flow imbalance absorbed by quant market makers and HFT inventory, not news; they unwind the inventory over the next sessions and the price reverts. A relative move made on heavy volume is more likely to carry information. Conditioning the reversal on quiet volume separates inventory pressure from news.",
+      "direction": "Liquid stocks that fell relative to the pool on quiet volume do better; liquid stocks that rose on quiet volume do worse.",
+      "factors": [
+        {"name": "LIQ_QUIET_REV3", "expression": "(((0.5 - rank(ts_sum((returns - mkt_ret), 3))) * rank(ts_mean(dollar_volume, 60))) * (ts_mean(volume, 3) < ts_mean(volume, 60)))", "how": "3-day relative reversal weighted by liquidity, active only when recent volume is below its 60-day norm."},
+        {"name": "LIQ_REV_VOLRATIO", "expression": "(((0.5 - rank(ts_sum((returns - mkt_ret), 5))) * rank(ts_mean(dollar_volume, 60))) * (1 - rank((ts_mean(volume, 5) / ts_mean(volume, 60)))))", "how": "5-day relative reversal, stronger in liquid names and the lower the relative volume."},
+        {"name": "LIQ_INTRADAY_QUIET_REV", "expression": "(((0.5 - rank(log((close / open)))) * rank(ts_mean(dollar_volume, 20))) * (volume < ts_mean(volume, 20)))", "how": "Reversal of today's intraday move in liquid stocks on low-volume days."}
+      ]},
+    {"id": "H5", "addresses": "5-day return -0.023 and 20-day return -0.021 in Y1, high-liquidity 5-day -0.011; extends the lagged-reversal pattern of S3_10_42",
+      "mechanism": "Margin-funded traders and short-horizon quant funds that chase a move hold for about one to three weeks and then exit, so the selling (or covering) pressure arrives with a delay, not the next day. Relative moves made two to twenty days ago therefore reverse at that lag, separately from the next-day reversal Alpha158 captures with raw ROC windows that include the latest days.",
+      "direction": "Stocks that underperformed the pool between about 2 and 20 days ago do better; earlier outperformers do worse.",
+      "factors": [
+        {"name": "SKIP2_REV", "expression": "-(ts_sum(delay((returns - mkt_ret), 2), 8))", "how": "Relative return from 2 to 9 days ago, skipping the two most recent days, reversed."},
+        {"name": "SKIP5_REV_HOT", "expression": "(-(ts_sum(delay((returns - mkt_ret), 5), 15)) * ts_mean(mkt_breadth, 5))", "how": "Relative return 5 to 19 days ago reversed, scaled by breadth since leveraged chasers are most active in hot markets."},
+        {"name": "SKIP3_REV_LIQ", "expression": "(-(rank(ts_sum(delay((returns - mkt_ret), 3), 12))) * rank(ts_mean(dollar_volume, 60)))", "how": "Lagged relative return reversed in the most traded members, where margin and quant flows dominate."}
+      ]},
+    {"id": "H6", "addresses": "new (post-announcement drift through the largest overnight gap; related to low-volatility gap pattern)",
+      "mechanism": "Earnings releases, guidance and major announcements in A-shares come out after the close and show up as the largest overnight gaps of the quarter. Investors under-react to these discrete news events, and price limits and T+1 slow the adjustment, so the direction of the dominant gap over the last quarter predicts drift. The drift is clearest when the stock is otherwise calm and the gap is not lost in noise.",
+      "direction": "Stocks whose largest recent up-gap dominates their largest down-gap do better; the reverse do worse.",
+      "factors": [
+        {"name": "EXTREME_GAP_NET", "expression": "(ts_max(log((open / delay(close, 1))), 60) + ts_min(log((open / delay(close, 1))), 60))", "how": "Net of the biggest up-gap and the biggest down-gap in the last 60 days."},
+        {"name": "EXTREME_GAP_CALM", "expression": "((ts_max(log((open / delay(close, 1))), 60) + ts_min(log((open / delay(close, 1))), 60)) * (0.5 - rank(ts_std(returns, 60))))", "how": "Net extreme gap weighted toward low-volatility members, where a gap is more clearly news."},
+        {"name": "EXTREME_GAP_SCALED", "expression": "((ts_max(log((open / delay(close, 1))), 120) + ts_min(log((open / delay(close, 1))), 120)) / (ts_std(log((open / delay(close, 1))), 120) + 0.001))", "how": "Net extreme gap over half a year scaled by the stock's normal gap size."}
+      ]},
+    {"id": "H7", "addresses": "rising market: model IC lower after rising markets (0.056 vs 0.065), range -0.014 and limit-up -0.010 after rallies; mirror of S3_13_55 for up markets",
+      "mechanism": "In rallies retail traders chase strength late in the session, and because T+1 locks them in until the next day, closes pinned at the day's high reflect crowded late buying rather than information. That end-of-day demand is not repeated once the rally pauses, so stocks that keep closing at their highs in up markets give back part of the move over the next days.",
+      "direction": "Stocks that repeatedly close near their daily high during rising markets do worse.",
+      "factors": [
+        {"name": "UPMKT_CLOSE_HIGH", "expression": "where((ts_sum(mkt_ret, 5) > 0), -(rank(decay_linear(((close - low) / ((high - low) + 0.0001)), 10))), 0.5)", "how": "Recent close location in the range, penalised only after a rising week."},
+        {"name": "BROAD_UP_CLOSE_HIGH", "expression": "-(ts_mean((((close - low) / ((high - low) + 0.0001)) * (mkt_breadth > 0.6)), 20))", "how": "Average close location counted only on broad rally days."},
+        {"name": "HOT_CLOSE_AT_HIGH", "expression": "(-(ts_sum(((close >= (high * 0.995)) * (returns > (mkt_ret + 0.02))), 20)) * ts_mean(mkt_breadth, 5))", "how": "Count of outperforming days that closed at the high, scaled by recent breadth."}
+      ]},
+    {"id": "H8", "addresses": "Y1 relative volatility -0.033 and size -0.023, low-liquidity relative volatility -0.012; extends the disagreement mechanism of S3_05_22",
+      "mechanism": "Trading activity beyond what the stock's volatility justifies signals disagreement among investors: optimists and pessimists trade heavily against each other without moving the price much. Because short selling is restricted and expensive, the price reflects the optimists, so excess turnover marks overpricing that corrects as disagreement resolves, most in thinly traded members.",
+      "direction": "Stocks whose turnover has risen more than their volatility relative to their own history do worse; stocks with turnover falling relative to volatility do better.",
+      "factors": [
+        {"name": "TURN_EXCESS_VOL", "expression": "-((rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250))) - rank((ts_std(returns, 20) / ts_std(returns, 250)))))", "how": "Abnormal traded value minus abnormal volatility, both relative to the stock's yearly norm."},
+        {"name": "TURN_EXCESS_RANGE_LOWLIQ", "expression": "(-((rank((ts_mean(volume, 20) / ts_mean(volume, 250))) - rank((ts_mean(log((high / low)), 20) / ts_mean(log((high / low)), 250))))) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Abnormal volume beyond abnormal range, weighted toward less traded members."},
+        {"name": "TURN_EXCESS_UPMKT", "expression": "(-((rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250))) - rank((ts_std(returns, 20) / ts_std(returns, 250))))) * (ts_sum(mkt_ret, 20) > 0))", "how": "The excess-turnover signal active only in rising months, when optimists dominate."}
+      ]},
+    {"id": "H9", "addresses": "limit-up closes -0.014 in Y1 and -0.010 after rising markets; extends the against-the-tide pattern of S3_11_48 (negative IC) to price limits",
+      "mechanism": "A limit-up close on a day when most members fall rarely reflects broad sentiment; in large caps it is often a theme pump or concentrated holder support that pulls in retail queue buyers. Unlike locked limit-ups in strong markets, these against-the-tide boards lack follow-through buying, so the overpricing unwinds over the following weeks.",
+      "direction": "Stocks with recent strong or limit-up days on weak-breadth days do worse.",
+      "factors": [
+        {"name": "LIMITUP_WEAK_MKT", "expression": "-(ts_sum((limit_up * (mkt_breadth < 0.4)), 120))", "how": "Count of limit-up closes on days when fewer than 40% of members rose."},
+        {"name": "LIMITUP_WEAK_VS_STRONG", "expression": "-((ts_sum((limit_up * (mkt_ret < 0)), 120) - ts_sum((limit_up * (mkt_breadth > 0.6)), 120)))", "how": "Against-the-tide limit-ups minus limit-ups in broad rallies."},
+        {"name": "STRONG_CLOSE_WEAK_MKT", "expression": "-(ts_sum(((((returns - mkt_ret) > 0.05) * (mkt_breadth < 0.4)) * (close > (high * 0.98))), 120))", "how": "Strong relative jumps held to the close on weak-breadth days, including near-limit ones."}
+      ]},
+    {"id": "H10", "addresses": "range and volatility flip with market state: daily range rising -0.014 / falling +0.009, volatility rising -0.010 / falling +0.011; extends S3_01_01 and S3_01_04 to longer states and own-history scaling",
+      "mechanism": "Leveraged retail buyers lift volatile names during sustained rallies and margin calls dump them during sustained declines; both pressures build over weeks, not days, and both reverse. The relevant volatility is the stock's own surge relative to its yearly norm and its idiosyncratic part, which the current 5-day state factors on raw range do not separate.",
+      "direction": "After weak breadth over a month, stocks whose volatility surged above their own norm do better; after strong breadth, they do worse.",
+      "factors": [
+        {"name": "RANGE_SURGE_BREADTH20", "expression": "((0.5 - ts_mean(mkt_breadth, 20)) * zscore((ts_mean(log((high / low)), 20) / ts_mean(log((high / low)), 250))))", "how": "Range surge versus own yearly norm, signed by monthly breadth."},
+        {"name": "RANGE_STATE60", "expression": "where((ts_sum(mkt_ret, 60) > 0), -(rank(ts_mean(log((high / low)), 60))), rank(ts_mean(log((high / low)), 60)))", "how": "Quarter-long market state flips the sign of the 60-day average range."},
+        {"name": "IDIO_VOL_BREADTH20", "expression": "((0.5 - ts_median(mkt_breadth, 20)) * zscore(ts_std((returns - mkt_ret), 60)))", "how": "Idiosyncratic volatility signed by median breadth over a month."}
+      ]}
+  ]
+}
