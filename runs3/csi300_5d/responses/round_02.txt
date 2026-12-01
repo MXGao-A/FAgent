@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago and distance to the 250-day high are positive in the unexplained return, most strongly among low-volatility stocks (+0.035 / +0.034)",
+      "mechanism": "Slow-moving information such as earnings revisions and industry trends reaches calm, low-idiosyncratic-risk stocks gradually. Few traders look at them, so underreaction lasts there. In volatile stocks, retail churning hides or reverses the same trend, so plain momentum is unstable while momentum in calm stocks keeps going.",
+      "direction": "Medium-term winners and stocks near their yearly high that also have low idiosyncratic volatility",
+      "factors": [
+        {"name": "CALM_MOMENTUM", "expression": "(rank(((delay(close, 20) / delay(close, 120)) - 1)) * rank(-(ts_std((returns - mkt_ret), 60))))", "how": "Interaction: momentum counts only where idiosyncratic volatility is low."},
+        {"name": "TREND_SMOOTHNESS", "expression": "(ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120)))", "how": "Rewards steady, low-noise trends (high R-squared of log price on time) over noisy moves of the same direction."},
+        {"name": "CALM_NEAR_HIGH_MOM", "expression": "((rank((delay(close, 20) / delay(close, 120))) + rank((close / ts_max(high, 252)))) * rank(-(ts_std(returns, 60))))", "how": "A combined momentum and 52-week-high score, kept only in low-volatility stocks."}
+      ]},
+    {"id": "H2", "addresses": "positive 120-to-20-day return together with a negative 5-day return in the unexplained return",
+      "mechanism": "Short-term liquidity sellers, such as retail profit-taking and margin calls, push medium-term winners down for a few days. Informed medium-term holders treat the dip as a chance to buy, so the dip reverses while the trend goes on. The model sees momentum and reversal as separate inputs, not as an interaction.",
+      "direction": "Medium-term winners that fell relative to the market over the last week",
+      "factors": [
+        {"name": "WINNER_PULLBACK_DIFF", "expression": "(rank((delay(close, 20) / delay(close, 120))) - rank(ts_sum((returns - mkt_ret), 5)))", "how": "High medium-term rank plus low recent relative return."},
+        {"name": "WINNER_PULLBACK_PROD", "expression": "(rank((delay(close, 20) / delay(close, 120))) * rank(-(ts_sum((returns - mkt_ret), 5))))", "how": "Multiplicative version: the reversal signal matters only for winners."},
+        {"name": "HIGH_BUT_OFF_PEAK", "expression": "((close / ts_max(close, 252)) - (close / ts_max(close, 10)))", "how": "Close to the yearly high but below the 10-day peak: a short pullback inside a long uptrend."}
+      ]},
+    {"id": "H3", "addresses": "5-day return is negative in the unexplained return, most of all in high-liquidity stocks (-0.018) and after falling markets (-0.017)",
+      "mechanism": "In liquid large caps, short-term price pressure comes from flows such as fund redemptions, ETF and margin deleveraging and program selling, not from information. Liquidity providers absorb it and are paid when prices revert. Because liquid stocks are where this pressure is cleanly non-informational, reversal there is stronger than the model's pooled reversal feature assumes.",
+      "direction": "Liquid stocks that underperformed the market over the last week, especially on down-market days",
+      "factors": [
+        {"name": "LIQUID_REVERSAL", "expression": "(-(rank(ts_sum((returns - mkt_ret), 5))) * rank(ts_mean(dollar_volume, 20)))", "how": "Short-term relative reversal weighted by traded value."},
+        {"name": "DOWNDAY_OVERSELL", "expression": "-(ts_sum(where((mkt_ret < 0), (returns - mkt_ret), 0), 5))", "how": "Reverses only the underperformance made on down-market days, when forced selling is likeliest."},
+        {"name": "LIQUID_VOLADJ_REVERSAL", "expression": "(-(rank((ts_sum((returns - mkt_ret), 5) / ts_std(returns, 60)))) * rank(ts_mean(dollar_volume, 60)))", "how": "Volatility-scaled relative reversal, concentrated in liquid names."}
+      ]},
+    {"id": "H4", "addresses": "5-day return negative and volume ratio slightly negative in the unexplained return",
+      "mechanism": "Price moves on low volume carry no news. They come from small liquidity demands in thin order books and revert. Moves on heavy volume more often carry information and persist. The model sees return and volume separately but not the return scaled by its volume confirmation.",
+      "direction": "Stocks that fell on light volume, and against stocks that rose on light volume",
+      "factors": [
+        {"name": "QUIET_REVERSAL", "expression": "(-(rank(ts_sum((returns - mkt_ret), 5))) * rank((ts_mean(volume, 60) / ts_mean(volume, 5))))", "how": "Reversal is strongest when recent volume is below its normal level."},
+        {"name": "QUIET_REVERSAL_FLIP", "expression": "(-(ts_sum((returns - mkt_ret), 5)) * where((ts_mean(volume, 5) < ts_mean(volume, 60)), 1, -0.5))", "how": "Reverses low-volume moves and partly follows high-volume moves."},
+        {"name": "VOLUME_DEFLATED_REVERSAL", "expression": "-(ts_sum(((returns - mkt_ret) * clip((ts_mean(volume, 60) / volume), 0, 5)), 10))", "how": "Each daily relative return is weighted by how light that day's volume was, then reversed."}
+      ]},
+    {"id": "H5", "addresses": "new (related to distance to the 250-day high being higher after falling markets, and to correlation with the pool)",
+      "mechanism": "Stocks that hold up on market down days have strong holders, such as institutions and insiders with good private information, who refuse to sell into panics. Investors notice this resilience slowly, so the stock keeps outperforming. The model sees beta and volatility, but not the asymmetry of behaviour on down days versus up days.",
+      "direction": "Stocks with positive relative returns on down-market and broad-selloff days",
+      "factors": [
+        {"name": "DOWNDAY_RESILIENCE", "expression": "ts_mean(where((mkt_ret < 0), (returns - mkt_ret), 0), 60)", "how": "Average outperformance on down-market days."},
+        {"name": "DOWN_MINUS_UP_CAPTURE", "expression": "(ts_sum(where((mkt_ret < 0), (returns - mkt_ret), 0), 60) - ts_sum(where((mkt_ret > 0), (returns - mkt_ret), 0), 60))", "how": "Outperformance on down days minus outperformance on up days (asymmetric capture)."},
+        {"name": "SELLOFF_RESILIENCE", "expression": "ts_mean(where((mkt_breadth < 0.3), (returns - mkt_ret), 0), 120)", "how": "Relative return on days when more than 70% of the pool fell."}
+      ]},
+    {"id": "H6", "addresses": "limit-up closes negative in rising markets (-0.020) and among high recent return stocks (-0.021); extends the market-state sign flip that worked for the accepted factors",
+      "mechanism": "Attention-grabbing stocks, those with extreme up days or volume spikes, are bought by retail in hot markets and become overpriced. In falling markets the same stocks are sold hardest by deleveraging retail and rebound. The sign of the attention effect therefore depends on the market state, which the model cannot learn from static features.",
+      "direction": "Low-attention stocks in rising markets; high-attention stocks in falling markets",
+      "factors": [
+        {"name": "MAXRET_STATE", "expression": "(-(rank(ts_max(returns, 20))) * where((ts_mean(mkt_ret, 20) > 0), 1, -1))", "how": "Lottery-like maximum return, signed by the market state."},
+        {"name": "VOLSPIKE_STATE", "expression": "(-(rank((ts_mean(volume, 5) / ts_mean(volume, 120)))) * where((ts_mean(mkt_ret, 20) > 0), 1, -1))", "how": "Abnormal volume (attention), signed by the market state."},
+        {"name": "BIGUPDAYS_STATE", "expression": "(-(rank(ts_sum((returns > 0.05), 60))) * where((ts_mean(mkt_ret, 20) > 0), 1, -1))", "how": "Count of large up days, signed by the market state."}
+      ]},
+    {"id": "H7", "addresses": "volatility relative to the pool is negative, much more among high recent return stocks (-0.024) than low (-0.008)",
+      "mechanism": "High idiosyncratic volatility after a run-up attracts retail speculators, and short-sale limits let them overprice it. High idiosyncratic volatility after a fall reflects forced selling and uncertainty that is overpriced as risk. The pricing of idiosyncratic risk therefore depends on the stock's own recent direction.",
+      "direction": "Low idiosyncratic volatility winners and high idiosyncratic volatility losers",
+      "factors": [
+        {"name": "IVOL_OWN_SIGN", "expression": "(-(rank(ts_std((returns - mkt_ret), 20))) * sign(ts_sum((returns - mkt_ret), 20)))", "how": "Idiosyncratic volatility penalised for recent winners and rewarded for recent losers."},
+        {"name": "IVOL_X_RUNUP", "expression": "(-(rank(ts_std((returns - mkt_ret), 60))) * rank(ts_sum((returns - mkt_ret), 20)))", "how": "Interaction: the volatility penalty grows with the size of the recent run-up."},
+        {"name": "IDIO_SHARE_OWN_SIGN", "expression": "(-((1 - (ts_corr(returns, mkt_ret, 60) * ts_corr(returns, mkt_ret, 60)))) * sign(ts_sum((returns - mkt_ret), 20)))", "how": "The idiosyncratic share of variance (1 - R-squared), signed by the stock's own recent relative return."}
+      ]},
+    {"id": "H8", "addresses": "new (capital gains overhang; related to the positive 120-20 return and distance-to-high diagnostics)",
+      "mechanism": "Disposition-prone A-share retail investors sell stocks trading above their purchase price and hold losers. This selling holds prices below fundamental value for stocks with large unrealized gains, which then drift up as the selling is used up. The reference price is the volume-weighted cost basis, not a past price level, so it differs from return momentum.",
+      "direction": "Stocks trading well above their recent volume-weighted cost basis",
+      "factors": [
+        {"name": "CGO_120", "expression": "((close / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120))) - 1)", "how": "Capital gains overhang against the 120-day volume-weighted average cost."},
+        {"name": "CGO_CALM", "expression": "(rank(((close / (ts_sum((vwap * volume), 250) / ts_sum(volume, 250))) - 1)) * rank(-(ts_std(returns, 60))))", "how": "Overhang against the yearly cost basis in calm stocks, where disposition selling is the main price pressure."},
+        {"name": "CGO_NET_OF_RETURN", "expression": "(rank((close / (ts_sum((vwap * volume), 250) / ts_sum(volume, 250)))) - rank((close / delay(close, 60))))", "how": "Separates the cost-basis gap from plain 60-day momentum."}
+      ]},
+    {"id": "H9", "addresses": "new (close location in the day's range is mixed across years; tests where in the day support and supply sit)",
+      "mechanism": "Long lower shadows show that buyers absorbed intraday selling, often institutions defending a price. Long upper shadows show trapped holders and sellers supplying stock into rallies. This order-book information about latent demand and supply builds up slowly, and the price follows over the next days.",
+      "direction": "Stocks with persistent lower shadows (support), especially on heavy volume or on market down days",
+      "factors": [
+        {"name": "SHADOW_BALANCE", "expression": "ts_mean((((min(open, close) - low) - (high - max(open, close))) / vwap), 20)", "how": "Average lower shadow minus upper shadow, scaled by price."},
+        {"name": "SHADOW_BALANCE_VOLW", "expression": "ts_mean(((((min(open, close) - low) - (high - max(open, close))) / vwap) * (volume / ts_mean(volume, 20))), 20)", "how": "Same, but heavy-volume days count more, where absorption is more meaningful."},
+        {"name": "CLOSE_STRENGTH_DOWNDAYS", "expression": "(ts_sum((((close - low) / ((high - low) + (0.001 * close))) * (mkt_ret < 0)), 20) / (ts_sum((mkt_ret < 0), 20) + 1))", "how": "Average close location in the day's range on market down days only."}
+      ]},
+    {"id": "H10", "addresses": "traded value (size) is positive in the unexplained return after falling markets (+0.012) and in Y2/Y4/Y5",
+      "mechanism": "When the market falls or volatility jumps, mutual-fund redemptions and margin calls force selling of small, illiquid names, while capital moves to liquid heavyweights (flight to liquidity). These flows last for weeks. In calm rising markets, risk appetite turns the other way, toward smaller stocks.",
+      "direction": "Large liquid stocks after market declines or volatility spikes; smaller stocks in calm rising markets",
+      "factors": [
+        {"name": "SIZE_DOWNMKT", "expression": "(rank(ts_mean(dollar_volume, 60)) * where((ts_sum(mkt_ret, 20) < 0), 1, -1))", "how": "Size signed by the 20-day market direction."},
+        {"name": "SIZE_BREADTH", "expression": "(rank(log(ts_mean(dollar_volume, 60))) * where((ts_mean(mkt_breadth, 10) < 0.5), 1, -1))", "how": "Size signed by recent market breadth."},
+        {"name": "SIZE_VOLREGIME", "expression": "(rank(ts_mean(dollar_volume, 60)) * where((ts_std(mkt_ret, 20) > ts_std(mkt_ret, 120)), 1, -1))", "how": "Size signed by whether market volatility is above its longer-run level."}
+      ]}
+  ]
+}
