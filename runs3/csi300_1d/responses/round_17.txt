@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "correlation with the pool, 60 days is positive (Y1 +0.031, high liquidity +0.007, low volatility +0.014) and 1-day return is negative in high-liquidity stocks (-0.012)",
+      "mechanism": "Stocks that normally move tightly with the pool are held through ETFs, index baskets and program portfolios, so a day or a few days on which they deviate from the pool is mostly a temporary flow imbalance absorbed by market makers, not news. The model treats a relative move the same in synchronous and idiosyncratic stocks, so it under-applies reversal in synchronous names and over-applies it in idiosyncratic ones, where deviations carry firm news.",
+      "direction": "High-correlation stocks that recently lagged the pool, and low-correlation stocks that recently beat it",
+      "factors": [
+        {"name": "SYNC_REV_1D", "expression": "-((rank((returns - mkt_ret)) - 0.5) * (rank(ts_corr(returns, mkt_ret, 60)) - 0.5))", "how": "Centered interaction: one-day relative move reverses in pool-synchronous stocks and continues in idiosyncratic ones."},
+        {"name": "SYNC_REV_5D", "expression": "-((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank(ts_corr(returns, mkt_ret, 120)) - 0.5))", "how": "Same test on a weekly relative move with a longer, more stable synchronicity estimate."},
+        {"name": "IDXSYNC_REV_3D", "expression": "-((rank(ts_sum((returns - mkt_ret), 3)) - 0.5) * (rank(ts_corr(returns, index_ret, 60)) - 0.5))", "how": "Uses co-movement with the cap-weighted benchmark (ETF and futures-arbitrage baskets) as the flow-driven marker."}
+      ]},
+    {"id": "H2", "addresses": "after a rising vs falling market split of the unexplained return; extends the price-volume correlation features of Alpha158 with a market-state condition",
+      "mechanism": "In rallies, a stock whose volume rises with its price is being chased by leveraged retail buyers who overshoot, so positive price-volume correlation predicts reversal. In selloffs, the same correlation means volume comes in on rebound days, i.e. buyers absorb supply while sellers are thin, which predicts continuation. Alpha158 uses price-volume correlation unconditionally and averages the two opposite effects away.",
+      "direction": "Stocks with negative price-volume correlation after rallies and positive price-volume correlation after selloffs",
+      "factors": [
+        {"name": "PV_CORR_BREADTH", "expression": "((0.5 - ts_mean(mkt_breadth, 10)) * zscore(ts_corr(returns, log(volume), 20)))", "how": "Flips the sign of the stock's return-volume correlation with the share of rising members over two weeks."},
+        {"name": "PV_CORR_REGIME", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(rank(ts_corr(close, volume, 20))), rank(ts_corr(close, volume, 20)))", "how": "Hard regime switch on the ten-day market return applied to the price-level / volume correlation."},
+        {"name": "PV_DCORR_MKT20", "expression": "-((ts_sum(mkt_ret, 20) * zscore(ts_corr(returns, delta(log(volume), 1), 30))))", "how": "Uses the correlation of returns with volume changes, scaled by the month's market return."}
+      ]},
+    {"id": "H3", "addresses": "overnight gap, 20-day mean is positive in every subgroup (+0.005 low and high liquidity, +0.011 low volatility) and in four of six years",
+      "mechanism": "Announcements, research notes and policy news arrive outside trading hours and are traded first in the opening auction by informed investors, while intraday trading is dominated by retail and program flow. A stock that repeatedly gaps up relative to other members is receiving a steady stream of positive information that is only partly priced, especially in calm institutional names. Raw gap averages are dominated by a few large gaps and market-wide gaps; a daily cross-sectional rank of the gap isolates the persistent stream.",
+      "direction": "Stocks whose overnight gaps rank consistently high across members, especially low-volatility ones",
+      "factors": [
+        {"name": "GAP_RANK_MEAN40", "expression": "ts_mean(rank(log((open / delay(close, 1)))), 40)", "how": "Average daily cross-sectional rank of the overnight gap, robust to market-wide gaps and single jumps."},
+        {"name": "GAP_RANK_LOWVOL", "expression": "(rank(ts_mean(rank(log((open / delay(close, 1)))), 20)) * (1 - rank(ts_std(returns, 120))))", "how": "Restricts the persistent-gap signal to calm members where gaps carry information rather than speculation."},
+        {"name": "GAP_MINUS_INTRA_RANK", "expression": "ts_mean((rank(log((open / delay(close, 1)))) - rank(log((close / open)))), 30)", "how": "Average daily rank gap between overnight and intraday moves: informed overnight demand faded by intraday retail flow."}
+      ]},
+    {"id": "H4", "addresses": "new (falling-market split shows the model does best after falls but still misses whose holders are under water)",
+      "mechanism": "A-share traders track the average cost of recent buyers (the volume-weighted chip distribution). In weak markets, a stock trading below its recent buyers' average cost meets break-even selling on every rebound, while a stock above it has no overhead supply and its holders, sitting on gains, are not forced or tempted to sell. In strong markets the overhang matters little because new buyers absorb the supply.",
+      "direction": "In weak markets, stocks trading above the volume-weighted cost of the last one to six months",
+      "factors": [
+        {"name": "COSTBASIS_WEAK60", "expression": "((ts_mean(mkt_breadth, 10) < 0.5) * rank((close / (ts_sum((vwap * volume), 60) / ts_sum(volume, 60)))))", "how": "Price relative to the 60-day volume-weighted cost, active only when fewer than half the members rose on average over ten days."},
+        {"name": "COSTBASIS_IDXDOWN", "expression": "where((ts_sum(index_ret, 5) < 0), rank(log((close / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120))))), 0.5)", "how": "Same overhang test on a six-month cost basis, conditioned on a falling benchmark week."},
+        {"name": "COSTBASIS_BREADTH_Z", "expression": "((0.5 - ts_mean(mkt_breadth, 10)) * zscore(log((close / (ts_sum((vwap * volume), 40) / ts_sum(volume, 40))))))", "how": "Continuous version whose weight grows with market weakness and flips sign in strong markets."}
+      ]},
+    {"id": "H5", "addresses": "volume / 60-day average and traded value descriptors leave residual structure; extends S3_07_31 (erratic own volume) with a cross-sectional view",
+      "mechanism": "Retail attention follows turnover leaderboards, which rank stocks against each other. A stock that jumps up and down the cross-sectional turnover ranking is repeatedly entering and leaving trending lists, the signature of a retail attention name that is overpriced on average, while stocks that hold a stable turnover rank are traded by steady institutional flow. Market-wide volume swings, which dominate a stock's own volume history, cancel out in the rank.",
+      "direction": "Stocks with a stable cross-sectional turnover rank",
+      "factors": [
+        {"name": "DV_RANK_STD60", "expression": "-(ts_std(rank(dollar_volume), 60))", "how": "Day-to-day dispersion of the stock's turnover rank among members."},
+        {"name": "DV_RANK_SPIKE", "expression": "-((ts_max(rank(dollar_volume), 20) - ts_median(rank(dollar_volume), 120)))", "how": "How far the stock's best turnover rank of the month exceeded its usual rank."},
+        {"name": "DV_RANK_STD_HOT", "expression": "(-(ts_std(rank(dollar_volume), 20)) * ts_mean(mkt_breadth, 5))", "how": "Erratic turnover rank weighted by market heat, when retail attention flows are largest."}
+      ]},
+    {"id": "H6", "addresses": "20-day and 5-day return have mixed signs across years (Y1 -0.021, later years mostly positive), suggesting the model mixes continuing and reversing momentum",
+      "mechanism": "A month of outperformance built from many days of moderate relative gains reflects continuous, slowly diffusing information that investors under-react to, while the same total return made in one or two jumps reflects attention-driven overreaction that reverses. Comparing the average daily cross-sectional rank with the cumulative return separates the two at short horizons, which S3_01_02 (lagged sign counts over 100 days) does not cover.",
+      "direction": "Stocks whose daily ranks are consistently high relative to what their cumulative return implies",
+      "factors": [
+        {"name": "RANKMOM_MINUS_RET20", "expression": "(rank(ts_mean(rank(returns), 20)) - rank(ts_sum(returns, 20)))", "how": "Average daily rank minus cumulative return rank over a month: steady winners vs jump-driven winners."},
+        {"name": "RANKMOM_MINUS_RET60", "expression": "(rank(ts_mean(rank(returns), 60)) - rank(ts_sum(returns, 60)))", "how": "Same comparison over a quarter."},
+        {"name": "REL_MEDIAN_MINUS_MEAN", "expression": "(ts_median((returns - mkt_ret), 20) - ts_mean((returns - mkt_ret), 20))", "how": "Median minus mean relative return: negative when the month's move came from a few large outlier days."}
+      ]},
+    {"id": "H7", "addresses": "correlation with the pool is positive in the unexplained return (low volatility +0.014, high liquidity +0.007)",
+      "mechanism": "Stocks whose trading volume rises on days of large market moves are traded mainly by macro, ETF and basket flows, i.e. by institutions; stocks whose volume rises with their own idiosyncratic moves are traded by retail attention. Retail attention names are overpriced and drift down, institutional basket names are not, and this holder-type information is not in volume levels or volatility.",
+      "direction": "Stocks whose volume responds to market-wide moves rather than to their own moves",
+      "factors": [
+        {"name": "VOL_MKT_SENS", "expression": "ts_corr(log(volume), abs(mkt_ret), 60)", "how": "Correlation of the stock's log volume with the size of the market's daily move."},
+        {"name": "VOL_MKT_MINUS_IDIO", "expression": "(ts_corr(log(dollar_volume), abs(mkt_ret), 120) - ts_corr(log(dollar_volume), abs((returns - mkt_ret)), 120))", "how": "Market-driven minus idiosyncratic-driven volume response."},
+        {"name": "DVOL_MKT_SENS", "expression": "ts_corr(delta(log(volume), 1), abs(mkt_ret), 60)", "how": "Uses daily volume changes to remove slow volume trends."}
+      ]},
+    {"id": "H8", "addresses": "new (extends the age interactions S3_14_58 / S3_14_59 to short-term reversal)",
+      "mechanism": "Recently listed members have a thin free float and a retail-heavy holder base, so short-term relative moves there are mostly order-flow overshoots that reverse, while in long-listed members with broad institutional ownership a relative move more often reflects news and continues. The model's reversal features do not know the stock's listing age.",
+      "direction": "Young members that recently lagged and old members that recently led",
+      "factors": [
+        {"name": "AGE_REV_5D", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank(age) - 0.5))", "how": "Centered interaction: weekly relative move continues in old members and reverses in young ones."},
+        {"name": "AGE_REV_10D", "expression": "((rank(ts_sum((returns - mkt_ret), 10)) - 0.5) * (rank(age) - 0.5))", "how": "Same test over two weeks."},
+        {"name": "AGE_REV_INTRADAY", "expression": "((rank(ts_sum(log((close / open)), 5)) - 0.5) * (rank(log(age)) - 0.5))", "how": "Uses the intraday component of the move, where retail overshoot is concentrated."}
+      ]},
+    {"id": "H9", "addresses": "among high recent return stocks, daily range is negative (-0.012) and distance to the 250-day high is positive (+0.011); daily range also negative in low volatility (-0.015)",
+      "mechanism": "A recent run made with narrow daily ranges reflects orderly institutional accumulation that keeps going, while a run made with wide intraday swings reflects speculative churn by short-horizon retail traders that gives back its gains. The model sees the run and the range separately and does not condition the meaning of the run on how it was made.",
+      "direction": "Recent winners with narrow daily ranges, especially those near their yearly high",
+      "factors": [
+        {"name": "RUN_NARROW_RANGE", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (0.5 - rank(ts_mean(log((high / low)), 20))))", "how": "Centered interaction of the monthly relative run with the inverse of its average range."},
+        {"name": "WINNER_RANGE_PENALTY", "expression": "where((rank(ts_sum((returns - mkt_ret), 20)) > 0.7), -(rank(ts_mean(log((high / low)), 10))), 0.5)", "how": "Among the top 30% recent winners only, ranks narrow-range runs above wide-range runs."},
+        {"name": "WINNER_HIGH_MINUS_RANGE", "expression": "((ts_sum((returns - mkt_ret), 20) > 0) * (rank((close / ts_max(high, 250))) - rank(ts_mean(log((high / low)), 20))))", "how": "For recent outperformers, nearness to the yearly high minus range level."}
+      ]},
+    {"id": "H10", "addresses": "falling-market split and size / correlation descriptors (traded value Y1 -0.022, correlation with the pool Y1 +0.031)",
+      "mechanism": "When the benchmark has fallen substantially over weeks, state-backed funds and insurers step in to support the index by buying its heavyweight, benchmark-tracking constituents, while retail and leveraged holders are still being forced out of volatile names. Stocks that track the cap-weighted index with low idiosyncratic risk then outperform for weeks, a state that short reversal and momentum features do not capture.",
+      "direction": "After benchmark drawdowns, large, index-tracking, low-idiosyncratic-risk members",
+      "factors": [
+        {"name": "IDXDROP_LARGE", "expression": "where((ts_sum(index_ret, 60) < -0.05), rank(ts_mean(dollar_volume, 120)), 0.5)", "how": "Size proxy active only after a benchmark decline of more than 5% over three months."},
+        {"name": "IDXDROP_TRACKER", "expression": "where((ts_sum(index_ret, 20) < -0.03), (rank(ts_corr(returns, index_ret, 120)) - rank(ts_std((returns - mkt_ret), 60))), 0.5)", "how": "After a monthly benchmark drop, favors stocks that track the index and have low idiosyncratic volatility."},
+        {"name": "IDXDROP_CONT", "expression": "(-(min(ts_sum(index_ret, 40), 0)) * zscore((ts_corr(returns, index_ret, 120) - ts_corr(returns, mkt_ret, 120))))", "how": "Continuous weight on the depth of the benchmark decline applied to index-versus-pool co-movement."}
+      ]}
+  ]
+}
