@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "distance to the 250-day high (+0.078 in Y2, positive in 5 of 6 years, strongest in low volatility and high recent return stocks)",
+      "mechanism": "Investors anchor on the 52-week high and are reluctant to bid a stock through it, so good news for stocks near their high is absorbed slowly and the price drifts up later. The effect is cleanest in calm stocks where the anchor is not swamped by noise; Alpha158 only sees price position up to 60 days.",
+      "direction": "Stocks close to their 252-day high, especially low-volatility ones",
+      "factors": [
+        {"name": "HIGH252_LOWVOL", "expression": "rank(close / ts_max(high, 252)) - rank(ts_std(returns, 60))", "how": "Combines nearness to the yearly high with low volatility, the segment where the anchoring drift should be strongest."},
+        {"name": "NEAR_HIGH_FLAG_CALM", "expression": "where(close / ts_max(high, 252) > 0.9, 1, 0) * rank(-ts_std(returns, 20))", "how": "Event-style flag for being within 10% of the yearly high, scaled by calmness, tests a threshold anchoring effect."},
+        {"name": "TSRANK_CLOSE_252", "expression": "ts_rank(close, 252)", "how": "Percentile of today's price in its one-year range, a long-horizon price position the 60-day features cannot see."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago (+0.058 Y2, +0.063 Y5, stronger after falling markets +0.041 and in low volatility)",
+      "mechanism": "Medium-term information (earnings revisions, industry trends) diffuses slowly because investors underreact to gradual news; the last month is dominated by short-term reversal and hides it. Momentum built from many small moves (frog-in-the-pan) is underreacted to most.",
+      "direction": "Stocks with strong, smooth intermediate-horizon gains skipping the last month",
+      "factors": [
+        {"name": "MOM_120_20", "expression": "delay(close, 20) / delay(close, 120) - 1", "how": "Classic skip-month intermediate momentum outside the Alpha158 horizon."},
+        {"name": "RESMOM_SHARPE", "expression": "ts_sum(delay(returns - mkt_ret, 20), 100) / ts_std(delay(returns - mkt_ret, 20), 100)", "how": "Market-relative momentum scaled by its own volatility, isolating persistent stock-specific drift."},
+        {"name": "FIP_MOM", "expression": "ts_mean(sign(delay(returns, 20)), 100) * sign(delay(close, 20) / delay(close, 120) - 1)", "how": "Consistency of the sign of daily returns in the direction of momentum, testing the gradual-information channel."}
+      ]},
+    {"id": "H3", "addresses": "limit-up closes, 60 days (negative all years, -0.033 after rising markets) and high-recent-return weakness of the model",
+      "mechanism": "Retail investors in A-shares prefer lottery-like stocks with extreme up days and positive skew; their demand overprices these stocks, especially in hot markets, and the overpricing unwinds over the following week.",
+      "direction": "Stocks without recent extreme up moves or positive skew",
+      "factors": [
+        {"name": "NEG_MAXRET20", "expression": "-ts_max(returns, 20)", "how": "MAX effect: the largest daily return in the last month as a lottery proxy."},
+        {"name": "NEG_SKEW60", "expression": "-ts_skew(returns, 60)", "how": "Return skewness over three months, a lottery preference measure not in Alpha158."},
+        {"name": "NEG_LIMITUP_ATTN", "expression": "-ts_sum(limit_up, 60) * rank(ts_mean(volume, 5) / ts_mean(volume, 60))", "how": "Limit-up events combined with a current attention surge, where retail chasing should be most overpriced."}
+      ]},
+    {"id": "H4", "addresses": "volatility relative to the pool (-0.068 Y1) and the sign flip of volatility/range between rising (-0.031/-0.038) and falling (+0.023/+0.021) markets",
+      "mechanism": "In rising markets retail leverage and benchmark-hugging institutions bid up high-beta, high-volatility stocks beyond fair value; in falling markets these stocks are dumped too far by deleveraging. The model treats volatility with a fixed sign and misses this state dependence.",
+      "direction": "Low idiosyncratic-volatility / low-beta stocks after rising markets, high-volatility stocks after falling markets",
+      "factors": [
+        {"name": "IVOL_MKTSTATE", "expression": "-rank(ts_std(returns - mkt_ret, 20)) * ts_mean(mkt_ret, 20) / ts_std(mkt_ret, 60)", "how": "Market-relative volatility whose sign is set by the standardized recent market trend."},
+        {"name": "BETA_MKTSTATE", "expression": "-(ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60))) * sign(ts_sum(mkt_ret, 20))", "how": "Beta flipped by market direction tests whether high-beta overshoots are state dependent."},
+        {"name": "NEG_IVOL60", "expression": "-rank(ts_std(returns - ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) * mkt_ret, 60))", "how": "Unconditional idiosyncratic volatility after removing beta exposure, the pure low-IVOL anomaly."}
+      ]},
+    {"id": "H5", "addresses": "correlation with the pool (+0.036 Y1, +0.028 Y6, positive in low volatility)",
+      "mechanism": "Market-wide news reaches less-followed stocks with a delay because attention and arbitrage capital are limited; stocks that respond to the market with a lag catch up over the next days. Stocks that underreacted to a recent market move relative to their beta drift toward it.",
+      "direction": "Stocks that lag the market after market moves, and those behind their beta-implied return",
+      "factors": [
+        {"name": "LAGCORR_CATCHUP", "expression": "ts_corr(returns, delay(mkt_ret, 1), 60) * ts_sum(mkt_ret, 5)", "how": "Lagged sensitivity to the market times the recent market move predicts the pending catch-up."},
+        {"name": "BETA_GAP5", "expression": "ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) * ts_sum(mkt_ret, 5) - ts_sum(returns, 5)", "how": "Beta-implied 5-day return minus the realized one measures the unfinished response."},
+        {"name": "INDEX_CORR60", "expression": "ts_corr(returns, index_ret, 60)", "how": "Co-movement with the benchmark proxies institutional ownership and lower noise-trader mispricing."}
+      ]},
+    {"id": "H6", "addresses": "overnight gap mean and intraday return mean (both negative in Y1/Y6, opposite pattern in Y2)",
+      "mechanism": "Retail orders concentrate at the open and push overnight prices, while institutions trade during the day and lean against them (tug of war). Stocks whose gains come overnight are overpriced by retail sentiment; stocks whose gains come intraday reflect informed buying.",
+      "direction": "Stocks with intraday strength and weak or negative overnight returns",
+      "factors": [
+        {"name": "TUG_OF_WAR", "expression": "rank(ts_mean(close / open - 1, 20)) - rank(ts_mean(open / delay(close, 1) - 1, 20))", "how": "Difference between intraday and overnight return ranks isolates institutional versus retail pressure."},
+        {"name": "NEG_OVN_SHARE60", "expression": "-ts_sum(open / delay(close, 1) - 1, 60) / ts_sum(abs(returns), 60)", "how": "Share of price movement coming overnight over three months, a sentiment-driven overpricing measure."},
+        {"name": "GAP_REVERSAL_CORR", "expression": "-ts_corr(open / delay(close, 1) - 1, close / open - 1, 20)", "how": "Strongly negative gap-intraday correlation means institutions fade retail gaps; tests whether such fading continues."}
+      ]},
+    {"id": "H7", "addresses": "traded value / size proxy alternating sign and low-liquidity under-performance of the model (IC 0.051 vs 0.063)",
+      "mechanism": "When a stock's liquidity deteriorates, holders demand a higher return and the price falls on the shock, then earns a premium afterward; unstable liquidity is priced as risk. Alpha158 sees volume levels but not price impact per unit traded value.",
+      "direction": "Stocks whose price impact recently rose and with stable trading activity",
+      "factors": [
+        {"name": "ILLIQ_SHOCK", "expression": "ts_mean(abs(returns) / dollar_volume, 20) / ts_mean(abs(returns) / dollar_volume, 120)", "how": "Recent Amihud illiquidity relative to its longer average detects liquidity shocks."},
+        {"name": "ILLIQ_LEVEL60", "expression": "rank(ts_mean(abs(returns) / dollar_volume, 60))", "how": "Level of price impact as an illiquidity premium within the large-cap pool."},
+        {"name": "NEG_DV_CV20", "expression": "-ts_std(dollar_volume, 20) / ts_mean(dollar_volume, 20)", "how": "Variability of traded value; volatile liquidity attracts speculative trading and lower returns."}
+      ]},
+    {"id": "H8", "addresses": "close location in the day's range (alternating) and high-recent-return weakness; new angle via vwap",
+      "mechanism": "Late-session buying by retail and window dressing pushes the close above the day's average traded price; this temporary pressure reverses over the following days. When it happens in down markets it is more likely informed and persists.",
+      "direction": "Stocks closing below their vwap repeatedly, particularly in up markets",
+      "factors": [
+        {"name": "NEG_CLOSE_VWAP10", "expression": "-ts_mean(close / vwap - 1, 10)", "how": "Average close-over-vwap premium over two weeks measures accumulated end-of-day pressure."},
+        {"name": "NEG_CV_UPMKT", "expression": "-ts_mean((close / vwap - 1) * (mkt_ret > 0), 20)", "how": "Close-over-vwap premium only on up-market days, where it is most likely noise-driven."},
+        {"name": "NEG_CV_VOL_CORR", "expression": "-ts_corr(close / vwap, volume, 20)", "how": "Close premium coinciding with heavy volume indicates crowded late buying that should reverse."}
+      ]},
+    {"id": "H9", "addresses": "daily range, 20-day mean (negative in rising markets -0.038, positive in falling +0.021)",
+      "mechanism": "Wide intraday ranges signal disagreement; with short-sale constraints the optimists set the price, so dispersed-opinion stocks are overpriced, most in rising markets when optimists have capital. Rising disagreement is the leading edge.",
+      "direction": "Stocks with low or falling intraday range, especially after rising markets",
+      "factors": [
+        {"name": "NEG_RANGE_REL", "expression": "-ts_mean((high - low) / close, 20) / ts_std(returns, 20)", "how": "Intraday range relative to close-to-close volatility isolates disagreement beyond net moves."},
+        {"name": "RANGE_MKTSTATE", "expression": "-rank(ts_mean((high - low) / close, 20)) * where(ts_mean(mkt_ret, 20) > 0, 1, -1)", "how": "Range penalized after rising markets and rewarded after falling ones, matching the diagnostic sign flip."},
+        {"name": "NEG_RANGE_TREND", "expression": "-ts_slope((high - low) / close, 20) / ts_mean((high - low) / close, 60)", "how": "Trend in intraday range detects growing disagreement before it is in the level."}
+      ]},
+    {"id": "H10", "addresses": "new (size proxy and pool correlation flip between years, rising vs falling market differences)",
+      "mechanism": "Style rotation between large index heavyweights and the equal-weighted pool is driven by slow institutional flows (fund inflows, northbound money) and persists over weeks. Stocks exposed to the currently winning style keep outperforming.",
+      "direction": "Stocks loading on the style (cap-weighted vs equal-weighted) that has recently been winning",
+      "factors": [
+        {"name": "ROTATION_LOAD", "expression": "ts_corr(returns - mkt_ret, index_ret - mkt_ret, 60) * ts_sum(index_ret - mkt_ret, 20)", "how": "Exposure to the index-minus-pool spread times the spread's recent trend tests style persistence."},
+        {"name": "SIZE_ROTATION", "expression": "rank(ts_mean(dollar_volume, 20)) * ts_sum(index_ret - mkt_ret, 20)", "how": "Size proxy whose sign follows the recent large-versus-equal-weight performance."},
+        {"name": "BREADTH_LOAD", "expression": "ts_corr(returns, mkt_breadth, 60) * (ts_mean(mkt_breadth, 10) - 0.5)", "how": "Sensitivity to market breadth times current breadth tests whether broad-participation regimes persist."}
+      ]}
+  ]
+}
