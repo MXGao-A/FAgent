@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "size proxy (traded value) negatively related to the unexplained return in Y1 and after rising markets; the model only knows absolute size, not which style is currently in favour",
+      "mechanism": "The CSI 1000 benchmark is cap-weighted while the pool is equal-weighted. Index funds, enhanced-index products and futures-basis arbitrage move money between the larger and the smaller members of the pool, and these style flows last for weeks. Stocks whose returns load on the recently winning style (index-like or small-cap-like) keep benefiting from the flow until it reverses.",
+      "direction": "stocks that co-move with the cap-weighted index when it has been beating the equal-weighted pool, and stocks that co-move with the pool when the pool has been winning",
+      "factors": [
+        {"name": "STYLE_LOADING_X_STYLE_MOM", "expression": "((ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60)) * sign(ts_sum((index_ret - mkt_ret), 20)))", "how": "Relative co-movement with the cap-weighted index versus the pool, signed by which side has won over the last month."},
+        {"name": "STYLE_BETA_X_STYLE_TREND", "expression": "((ts_cov(returns, (index_ret - mkt_ret), 60) / (ts_std((index_ret - mkt_ret), 60) * ts_std((index_ret - mkt_ret), 60))) * sign(ts_sum((index_ret - mkt_ret), 10)))", "how": "Regression beta on the large-minus-equal-weight spread, signed by the spread's two-week trend."},
+        {"name": "STYLE_CORR_X_STYLE_MEAN", "expression": "(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120) * ts_mean((index_ret - mkt_ret), 20))", "how": "Continuous version: the market-relative return's long-run link to the style spread, weighted by the spread's recent average."}
+      ]},
+    {"id": "H2", "addresses": "new (volatility relative to the pool is negative in most years, but the level of volatility is already in the model)",
+      "mechanism": "Lottery-seeking retail traders are drawn not only to high volatility but to stocks whose risk changes unpredictably, because unstable risk looks like a chance of sudden large gains. Institutions avoid stocks whose risk they cannot forecast, so these names stay overpriced and lag, while stocks with stable risk carry a premium (the volatility-of-volatility effect).",
+      "direction": "stocks whose volatility, range and idiosyncratic moves are stable over time",
+      "factors": [
+        {"name": "NEG_VOL_OF_VOL", "expression": "-((ts_std(ts_std(returns, 5), 60) / ts_mean(ts_std(returns, 5), 60)))", "how": "Coefficient of variation of the weekly realized volatility over three months."},
+        {"name": "NEG_RANGE_INSTABILITY", "expression": "-((ts_std(((high - low) / close), 40) / ts_mean(((high - low) / close), 40)))", "how": "Instability of the daily range, a volatility measure that uses the intraday path."},
+        {"name": "NEG_IDIO_MOVE_INSTABILITY", "expression": "-((ts_std(abs((returns - mkt_ret)), 60) / (ts_mean(abs((returns - mkt_ret)), 60) + 0.001)))", "how": "How bursty the absolute market-relative moves are; a few huge idiosyncratic days give a high value."}
+      ]},
+    {"id": "H3", "addresses": "return from 120 to 20 days ago and distance to the 250-day high are positive in high-liquidity stocks and after falling markets (+0.015 to +0.018)",
+      "mechanism": "In falling markets retail money leaves, and prices are set by institutions that hold their information-driven winners and sell their losers. Medium-term market-relative winners then keep drifting because the information is absorbed slowly. In rallies this drift is swamped by indiscriminate retail buying of laggards and junk, so the signal only works in down or turbulent markets.",
+      "direction": "medium-term market-relative winners, especially liquid ones, after the market has fallen or turned volatile",
+      "factors": [
+        {"name": "RESID_MOM_FALLING_MKT", "expression": "where((ts_sum(mkt_ret, 20) < 0), rank(delay(ts_sum((returns - mkt_ret), 100), 20)), 0)", "how": "Market-relative momentum skipping the last month, switched on only after the market fell over the last 20 days."},
+        {"name": "LIQUID_MOM_FALLING_MKT", "expression": "where((ts_sum(mkt_ret, 20) < 0), (rank(delay(pct_change(vwap, 100), 20)) * rank(ts_mean(dollar_volume, 60))), 0)", "how": "Same drift restricted to liquid names, where institutions set the price."},
+        {"name": "RESID_MOM_TURBULENT_MKT", "expression": "(rank(delay(ts_sum((returns - mkt_ret), 100), 20)) * (ts_std(mkt_ret, 20) > ts_std(mkt_ret, 120)))", "how": "Uses market turbulence instead of market direction as the state that lets the drift through."}
+      ]},
+    {"id": "H4", "addresses": "short-term reversal is under-used in Y1 and Y4 (5-day return -0.037, -0.016) while plain reversal is already in the model",
+      "mechanism": "How strongly a stock's short-term moves reverse depends on who trades it. In names dominated by liquidity providers and noise traders, prices bounce around a stable value and past moves reverse; in names where information arrives in steps, moves continue. A stock's own history of return autocorrelation reveals which type it is, so reversal should be applied only where it has worked for that stock.",
+      "direction": "recent market-relative losers among stocks whose returns historically mean-revert",
+      "factors": [
+        {"name": "REVERSAL_X_NEG_AUTOCORR", "expression": "-((rank(ts_sum((returns - mkt_ret), 5)) * rank(-(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120)))))", "how": "Weekly market-relative return, weighted by how negatively the stock's daily returns are autocorrelated."},
+        {"name": "REVERSAL_IF_MEANREVERTING", "expression": "-((ts_sum((returns - mkt_ret), 5) * (ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120) < 0)))", "how": "Applies reversal only to stocks with negative daily autocorrelation over six months."},
+        {"name": "WEEKLY_RET_X_WEEKLY_AUTOCORR", "expression": "(ts_sum((returns - mkt_ret), 5) * ts_corr(ts_sum(returns, 5), delay(ts_sum(returns, 5), 5), 120))", "how": "The last week's return times the stock's own week-to-week autocorrelation: continuation where it has persisted, reversal where it has reverted."}
+      ]},
+    {"id": "H5", "addresses": "falling market: the model is worse there (+0.100 vs +0.126); new, the downside counterpart of the accepted max-return factor",
+      "mechanism": "After market selloffs, margin calls and stop-loss orders hit the stocks that already fell most, and selling continues until the levered holders are flushed out. The crash overshoots and the price recovers as liquidity providers are paid. After rallies, a large idiosyncratic loss is more likely firm-specific bad news that keeps being absorbed.",
+      "direction": "stocks with recent extreme market-relative losses after a falling market",
+      "factors": [
+        {"name": "CRASH_REBOUND_FALLING_MKT", "expression": "where((ts_sum(mkt_ret, 15) < 0), -(ts_min((returns - mkt_ret), 20)), 0)", "how": "The worst market-relative day of the last month, switched on only after the market fell."},
+        {"name": "LIMITDOWN_REBOUND_FALLING_MKT", "expression": "where((ts_sum(mkt_ret, 10) < 0), (ts_sum(limit_down, 10) * rank(-(pct_change(close, 10)))), 0)", "how": "Limit-down closes plus a large ten-day drop in a falling market mark forced liquidation that should recover."},
+        {"name": "CRASH_SIGNED_BY_MKT", "expression": "(rank(-(ts_min((returns - mkt_ret), 10))) * sign(-(ts_sum(mkt_ret, 15))))", "how": "Extreme recent losers are rewarded after selloffs and penalised after rallies."}
+      ]},
+    {"id": "H6", "addresses": "new; volume / 60-day volume is negative in Y4, but volume levels are in the model, and how volume relates to news is not",
+      "mechanism": "When trading volume rises on days with large price moves, trading is driven by information and the price adjusts efficiently. When heavy volume comes without price moves, it is speculative churning by T+1-constrained day traders and disagreement, which goes with overpricing because pessimists cannot short. So the link between volume and absolute returns separates information trading from speculation.",
+      "direction": "stocks whose volume moves with the size of their market-relative moves (informational trading)",
+      "factors": [
+        {"name": "VOLUME_NEWS_COUPLING", "expression": "ts_corr(abs((returns - mkt_ret)), (dollar_volume / ts_mean(dollar_volume, 60)), 40)", "how": "Correlation of abnormal traded value with absolute market-relative returns over two months."},
+        {"name": "CHURN_WITHOUT_MOVES", "expression": "-(log((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 120)) / (ts_mean(abs((returns - mkt_ret)), 20) / ts_mean(abs((returns - mkt_ret)), 120))))", "how": "Rise in turnover relative to the rise in idiosyncratic movement: volume growing faster than price action is churning."},
+        {"name": "VOLUME_NEWS_COUPLING_CALM", "expression": "(rank(ts_corr(abs(returns), volume, 60)) - rank(ts_std(returns, 60)))", "how": "Information-trading score over a longer window, net of the volatility level it partly proxies."}
+      ]},
+    {"id": "H7", "addresses": "new; the model is weaker after falling markets and in the market-relative behaviour of laggards",
+      "mechanism": "On broad rally days (very high breadth) index-product creations, sector rotation and retail chasing lift almost everything, and the few stocks that do not take part are being sold by informed holders. On broad selloff days, stocks that hold up have buyers who know something. A stock's market-relative behaviour on days of one-sided breadth therefore shows informed demand and keeps predicting.",
+      "direction": "stocks that kept up on broad rally days and stocks that held up on broad down days",
+      "factors": [
+        {"name": "RELATIVE_ON_BROAD_RALLIES", "expression": "ts_sum(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 60)", "how": "Sum of market-relative returns on days when more than 70% of the pool rose."},
+        {"name": "RELATIVE_ON_ONESIDED_DAYS", "expression": "ts_mean(where((abs((mkt_breadth - 0.5)) > 0.25), (returns - mkt_ret), 0), 40)", "how": "Average market-relative return on all days with one-sided breadth, either direction."},
+        {"name": "RALLY_MINUS_QUIET_RELATIVE", "expression": "(ts_sum(where((mkt_breadth > 0.7), (returns - mkt_ret), 0), 60) - ts_sum(where((abs((mkt_breadth - 0.5)) < 0.1), (returns - mkt_ret), 0), 60))", "how": "Contrasts market-relative performance on broad rally days with that on directionless days, where moves are mostly noise."}
+      ]},
+    {"id": "H8", "addresses": "among low-volatility stocks: volatility relative to the pool -0.020 and correlation with the pool +0.016; the model gets calm stocks wrong",
+      "mechanism": "Calm stocks are mostly held by institutions and priced as quality or defensive assets. A calm stock that starts moving on its own, or stops moving with the market, is attracting early speculative or event-driven flows that break its usual investor base, and it underperforms. Among already volatile stocks the same signal is noise because idiosyncratic moves are their normal state.",
+      "direction": "low-volatility stocks that keep moving with the market and have not recently become more volatile",
+      "factors": [
+        {"name": "CALM_MKT_CORR", "expression": "where((rank(ts_std(returns, 60)) < 0.4), ts_corr(returns, mkt_ret, 40), 0)", "how": "Correlation with the pool, used only in the calmest 40% of stocks."},
+        {"name": "CALM_X_COMOVEMENT", "expression": "((1 - rank(ts_std(returns, 120))) * (rank(ts_corr(returns, mkt_ret, 20)) - rank(ts_std((returns - mkt_ret), 10))))", "how": "Continuous interaction: co-movement minus recent idiosyncratic volatility, weighted by how calm the stock is over six months."},
+        {"name": "CALM_VOL_BREAKOUT", "expression": "where((rank(ts_std(returns, 120)) < 0.4), -(rank((ts_std((returns - mkt_ret), 10) / ts_std((returns - mkt_ret), 120)))), 0)", "how": "A recent jump in idiosyncratic volatility relative to its own history, penalised only in calm stocks."}
+      ]},
+    {"id": "H9", "addresses": "distance to the 250-day high is positive in high-liquidity and high-recent-return stocks; the low end (nearness to the 250-day low) is not in Alpha158",
+      "mechanism": "Funds dump stocks that reach new 52-week lows (stop-loss rules, window dressing, risk-control lists) and retail holders capitulate there. This selling is unrelated to value, so stocks pressed against their annual low overshoot, more so when the fall was fast and on high volume. Once the forced selling is over they recover relative to what their momentum suggests.",
+      "direction": "stocks close to their 250-day low after heavy forced selling, ahead of the recovery",
+      "factors": [
+        {"name": "NEAR_ANNUAL_LOW_HEAVY_SELL", "expression": "(rank(-((close / ts_min(low, 250)))) * rank((ts_mean(dollar_volume, 5) / ts_median(dollar_volume, 60))))", "how": "Nearness to the 250-day low times abnormal recent traded value, a proxy for capitulation."},
+        {"name": "NEW_LOW_EVENTS_REBOUND", "expression": "ts_sum((low <= ts_min(low, 250)), 10)", "how": "Counts new 250-day lows in the last two weeks."},
+        {"name": "ANNUAL_LOW_FAST_FALL", "expression": "where(((close / ts_min(low, 250)) < 1.05), -(pct_change(close, 20)), 0)", "how": "Among stocks within 5% of their annual low, the faster the last month's fall, the larger the expected rebound."}
+      ]},
+    {"id": "H10", "addresses": "limit-up closes and 5-day return are negative in high-recent-return stocks and after rising markets; new in how volume is spread over time",
+      "mechanism": "Volume concentrated on one or two days marks a single attention or news event that draws retail buyers at once. The price impact of such bursts reverses when attention fades. Volume that builds steadily over many days marks institutions working orders, and its price effect lasts. The same 20-day return therefore means different things depending on how its volume was distributed.",
+      "direction": "stocks whose recent gains came with evenly spread volume, and recent losers whose losses came in a single volume burst",
+      "factors": [
+        {"name": "VOLUME_CONCENTRATION_X_RET", "expression": "-(((ts_max(dollar_volume, 20) / ts_sum(dollar_volume, 20)) * sign(ts_sum((returns - mkt_ret), 20))))", "how": "Share of the month's traded value done on its busiest day, signed by the month's market-relative return."},
+        {"name": "BURST_VS_STEADY_RET", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) * rank(-((ts_max(volume, 20) / ts_median(volume, 20)))))", "how": "Market-relative winners rewarded only when no single day's volume dominated."},
+        {"name": "BURSTY_UPMOVE_REVERSAL", "expression": "-((ts_argmax(dollar_volume, 20) > 14) * rank(ts_sum((returns - mkt_ret), 5)) * (ts_max(dollar_volume, 20) / ts_mean(dollar_volume, 20)))", "how": "A recent peak-volume day within the last week together with a strong week flags a fresh attention burst likely to reverse."}
+      ]}
+  ]
+}
