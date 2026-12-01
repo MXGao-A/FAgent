@@ -12,6 +12,10 @@ equal-weighted top 50, every name held exactly the label's horizon). For a multi
 result; this was fixed before the test evaluation of CSI 300 5-day. A concentrated variant, the same overlapping
 portfolios with only the top 5 ("overlap_top5"), is reported as a secondary result; it was added before the test
 evaluation of either 5-day setting, and no other portfolio size is evaluated.
+
+Models: "static" (one model trained on 2016-2021, as for CSI 300 1-day) and "rolling" (retrained every test year on
+all data up to the year before, the factor library unchanged). For the 5-day settings "rolling" + "overlap" is the
+primary result; both were fixed before their test evaluation.
 """
 from __future__ import annotations
 
@@ -54,44 +58,66 @@ def main(argv=None) -> None:
     train = embargoed(ws, seg["train"], gap)
     ws.unlock("test")
     libs = {"Alpha158": alpha158_full(), "Alpha158 + study 3": alpha158_full() | st["final_library"]}
+    dates = ws.dates[ws.day]
+    test_years = sorted(set(dates[seg["test"]].year))
+
+    def block(first: str, last_year: int) -> np.ndarray:
+        return embargoed(ws, (dates >= pd.Timestamp(first)) & (dates <= pd.Timestamp(f"{last_year}-12-31")), gap)
+
+    def rolling(lib: dict, seed: int) -> np.ndarray:
+        """Walk-forward: for each test year Y, rounds from early stopping on Y-1 (trained 2016..Y-2), then trained on
+        2016..Y-1 and predicting Y. The factor library stays the one mined on 2016-2021."""
+        pred = np.full(len(ws.day), np.nan)
+        for y in test_years:
+            _, it = lgb_fit_predict(ws, lib, block("2016-01-01", y - 2), embargoed(ws, np.asarray(dates.year == y - 1), gap),
+                                    [], params=dict(seed=seed))
+            hold = seg["test"] & np.asarray(dates.year == y)
+            p, _ = lgb_fit_predict(ws, lib, block("2016-01-01", y - 1), None, [hold],
+                                   params=dict(seed=seed, num_boost_round=max(it, 10)))
+            pred[hold] = p[hold]
+        return pred
+
+    def portfolios(pred: np.ndarray) -> tuple[dict, pd.DataFrame]:
+        out = {"topk_dropout": evaluate_prediction(ws, pred, "test", "open", every=hz.every, n_drop=hz.n_drop)}
+        dd = daily(ws, pred, "test", hz)
+        if hz.days > 1:
+            frame = ws.to_frame(pred, "test")
+            for k, tag in ((50, "overlap"), (5, "overlap_top5")):
+                rep = overlapping_topk(frame, ws.panel, topk=k, hold=hz.days, deal="open")
+                out[tag] = summarize(rep) | {"turnover": float(rep["turnover"].mean())}
+                dd[f"excess_{tag}"] = rep["return"] - rep["bench"] - rep["cost"]
+        return out, dd
+
     res, series = {}, {}
     for name, lib in libs.items():
         for seed in SEEDS:
             _, it = lgb_fit_predict(ws, lib, early_train, early_valid, [], params=dict(seed=seed))
-            pred, _ = lgb_fit_predict(ws, lib, train, None, [seg["test"]],
-                                      params=dict(seed=seed, num_boost_round=max(it, 10)))
-            m = evaluate_prediction(ws, pred, "test", "open", every=hz.every, n_drop=hz.n_drop)
-            res[f"{name}|seed{seed}"] = {"n_factors": len(lib), "rounds": it, "test": m}
-            dd = daily(ws, pred, "test", hz)
-            if hz.days > 1:
-                frame = ws.to_frame(pred, "test")
-                for k, tag in ((50, "overlap"), (5, "overlap_top5")):
-                    rep = overlapping_topk(frame, ws.panel, topk=k, hold=hz.days, deal="open")
-                    res[f"{name}|seed{seed}"][f"test_{tag}"] = summarize(rep) | {"turnover": float(rep["turnover"].mean())}
-                    dd[f"excess_{tag}"] = rep["return"] - rep["bench"] - rep["cost"]
-                    print(f"{'':20s}         {tag}: excess {summarize(rep)['ARR']:.2%}  IR {summarize(rep)['IR']:.2f}  "
-                          f"MDD {summarize(rep)['MDD']:.2%}")
-            series.setdefault(name, []).append(dd)
-            print(f"{name:20s} seed {seed}: rounds {it}, test Rank IC {m['RankIC']:.4f}  excess {m['ARR']:.2%}  "
-                  f"IR {m['IR']:.2f}", flush=True)
-    summary = {}
-    for name in libs:
-        v = [res[f"{name}|seed{s}"]["test"] for s in SEEDS]
-        summary[name] = {k: round(float(np.mean([x[k] for x in v])), 4) for k in ("RankIC", "IC_ranklabel", "ARR", "IR", "MDD")} | \
-                        {"ARR_std": round(float(np.std([x["ARR"] for x in v])), 4)}
-        if hz.days > 1:
-            for tag in ("overlap", "overlap_top5"):
-                o = [res[f"{name}|seed{s}"][f"test_{tag}"] for s in SEEDS]
-                summary[name][tag] = {k: round(float(np.mean([x[k] for x in o])), 4) for k in ("ARR", "IR", "MDD", "turnover")} | \
-                                     {"ARR_std": round(float(np.std([x["ARR"] for x in o])), 4)}
-    a = {k: pd.concat(v).groupby(level=0).mean() for k, v in series.items()}
-    d = a["Alpha158 + study 3"] - a["Alpha158"]
-    tests = {}
-    for col, scale in (("rank_ic", 1.0), ("excess", 238.0)) + ((("excess_overlap", 238.0), ("excess_overlap_top5", 238.0)) if hz.days > 1 else ()):
-        mu, t, n = newey_west(d[col])
-        tests[col] = {"difference": round(mu * scale, 5), "t": round(t, 2), "p": round(p_value(t), 4), "days": n}
+            static, _ = lgb_fit_predict(ws, lib, train, None, [seg["test"]], params=dict(seed=seed, num_boost_round=max(it, 10)))
+            r = {"n_factors": len(lib), "rounds": it}
+            for mode, pred in (("static", static), ("rolling", rolling(lib, seed))):
+                r[mode], dd = portfolios(pred)
+                series.setdefault((mode, name), []).append(dd)
+                line = "  ".join(f"{t} {v['ARR']:.2%}/IR {v['IR']:.2f}" for t, v in r[mode].items())
+                print(f"{name:20s} seed {seed} {mode:7s}: Rank IC {r[mode]['topk_dropout']['RankIC']:.4f}  {line}", flush=True)
+            res[f"{name}|seed{seed}"] = r
+    summary, tests = {}, {}
+    for mode in ("static", "rolling"):
+        for name in libs:
+            runs = [res[f"{name}|seed{s}"][mode] for s in SEEDS]
+            d = {"RankIC": round(float(np.mean([x["topk_dropout"]["RankIC"] for x in runs])), 4),
+                 "IC_ranklabel": round(float(np.mean([x["topk_dropout"]["IC_ranklabel"] for x in runs])), 4)}
+            for tag in runs[0]:
+                d[tag] = {k: round(float(np.mean([x[tag][k] for x in runs])), 4) for k in ("ARR", "IR", "MDD")} | \
+                         {"ARR_std": round(float(np.std([x[tag]["ARR"] for x in runs])), 4)}
+            summary[f"{mode}|{name}"] = d
+        a = {k[1]: pd.concat(v).groupby(level=0).mean() for k, v in series.items() if k[0] == mode}
+        diff = a["Alpha158 + study 3"] - a["Alpha158"]
+        for col in diff.columns:
+            mu, t, n = newey_west(diff[col])
+            tests[f"{mode}|{col}"] = {"difference": round(mu * (1.0 if col == "rank_ic" else 238.0), 5), "t": round(t, 2),
+                                      "p": round(p_value(t), 4), "days": n}
+        pd.concat(a, axis=1).to_csv(run / f"test_daily_{mode}.csv")
     out_path.write_text(json.dumps({"test": {"summary": summary, "paired_tests": tests, "runs": res}}, indent=1, default=float))
-    pd.concat(a, axis=1).to_csv(run / "test_daily.csv")
     print(json.dumps({"summary": summary, "paired_tests": tests}, indent=1))
 
 
