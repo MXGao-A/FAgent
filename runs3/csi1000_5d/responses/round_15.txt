@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago is positive on the unexplained return in high-liquidity stocks (+0.018) and after falling markets (+0.018)",
+     "mechanism": "When the market falls, retail money leaves and the prices of the most liquid CSI 1000 names are set by institutions that keep building their information-driven positions over weeks. Benchmark-relative medium-term winners among liquid names therefore keep drifting in down markets, whereas the same past return in illiquid names is retail noise. The model sees momentum mixed across all stocks and states, so it underweights this conditional drift.",
+     "direction": "Liquid stocks with strong market-relative returns from 120 to 20 days ago, especially after the market has fallen",
+     "factors": [
+       {"name": "LIQ_MOM_DOWNMKT", "expression": "where((ts_sum(index_ret, 20) < 0), (rank(delay(ts_sum((returns - mkt_ret), 100), 20)) * rank(ts_mean(dollar_volume, 60))), 0)", "how": "Only after a falling benchmark, ranks names on the product of skip-month market-relative momentum and liquidity."},
+       {"name": "LIQ_ONLY_CALM_MOM", "expression": "where((rank(ts_mean(dollar_volume, 60)) > 0.6), (rank(delay(pct_change(vwap, 100), 20)) - rank(ts_std((returns - mkt_ret), 60))), 0)", "how": "Within the most liquid 40% only, rewards skip-month momentum earned with low idiosyncratic volatility."},
+       {"name": "LIQ_MOM_STATE_WEIGHT", "expression": "(((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (rank(ts_mean(dollar_volume, 60)) - 0.5)) * where((ts_sum(mkt_ret, 30) < 0), 1, 0.3))", "how": "Momentum-by-liquidity interaction that gets full weight after falling pool returns and a reduced weight otherwise."}
+     ]},
+    {"id": "H2", "addresses": "distance to the 250-day high is positive on the unexplained return in high-recent-return (+0.019), high-liquidity (+0.014) and falling-market (+0.015) stocks",
+     "mechanism": "A liquid winner that pushes up to its yearly high is a breakout bought by institutions on information, while anchored holders sell into the old high and slow the adjustment. The model sees recent return and the high separately, so it misses that nearness to the high matters most among liquid winners, where the buyers are informed rather than retail chasers.",
+     "direction": "Liquid recent winners trading close to their 250-day high",
+     "factors": [
+       {"name": "WINNER_NEAR_HIGH_LIQ", "expression": "where((rank(pct_change(close, 20)) > 0.6), (rank((close / ts_max(high, 250))) * rank(ts_mean(dollar_volume, 20))), 0)", "how": "Among the top 40% of 20-day winners, ranks names on nearness to the yearly high times liquidity."},
+       {"name": "HIGH_X_LIQ", "expression": "((rank((close / ts_max(high, 250))) - 0.5) * (rank(ts_mean(dollar_volume, 60)) - 0.5))", "how": "Centered interaction of nearness to the 250-day high and liquidity: near-high liquid and far-from-high illiquid names score high."},
+       {"name": "BREAKOUT_QUALITY", "expression": "where((close > (0.95 * ts_max(high, 250))), (rank(ts_mean(dollar_volume, 60)) - rank(ts_std((returns - mkt_ret), 20))), 0)", "how": "For stocks within 5% of the yearly high, prefers liquid, low idiosyncratic-volatility breakouts over noisy ones."}
+     ]},
+    {"id": "H3", "addresses": "volatility relative to the pool is negative on the unexplained return in high-recent-return (-0.017), low-volatility (-0.011) and high-volatility (-0.019) stocks",
+     "mechanism": "A recent winner whose idiosyncratic volatility has jumped relative to its own history has become an attention name: lottery-seeking retail buyers pile in and push it above value, and the overpricing unwinds over the next week. The same rise in volatility in a loser is mostly forced selling that has a different outcome, so the signal sits in the interaction with past return.",
+     "direction": "Recent winners whose idiosyncratic volatility has stayed low or normal for them; avoid winners with a fresh volatility surge",
+     "factors": [
+       {"name": "WINNER_IVOL_SURGE", "expression": "where((rank(pct_change(close, 20)) > 0.6), -(rank((ts_std((returns - mkt_ret), 10) / ts_std((returns - mkt_ret), 120)))), 0)", "how": "Among 20-day winners, penalises names whose 10-day idiosyncratic volatility is high relative to their 120-day level."},
+       {"name": "MOM_X_IVOL", "expression": "-((rank(pct_change(vwap, 20)) * rank(ts_std((returns - mkt_ret), 20))))", "how": "Penalises the joint occurrence of a strong monthly gain and high idiosyncratic volatility."},
+       {"name": "CALM_WINNER_IVOL_SHIFT", "expression": "where((rank(ts_std(returns, 250)) < 0.4), -((rank((ts_std((returns - mkt_ret), 20) / ts_std((returns - mkt_ret), 250))) * rank(pct_change(close, 20)))), 0)", "how": "In historically calm stocks, penalises winners whose idiosyncratic volatility has risen above its yearly norm."}
+     ]},
+    {"id": "H4", "addresses": "volume relative to its 60-day average is negative on the unexplained return in high-recent-return (-0.010) and high-volatility (-0.008) stocks, and limit-up counts are negative after rising markets (-0.015)",
+     "mechanism": "After the market has risen, retail momentum buyers chase the names that just went up and their turnover surges; this is the late, crowded stage of the move and the price is pushed above value. Gains in rising markets made on normal volume come from steadier buyers and do not reverse.",
+     "direction": "Recent winners without a turnover surge; avoid winners with exploding volume after market rallies",
+     "factors": [
+       {"name": "UPMKT_WINNER_VOLSURGE", "expression": "where((ts_sum(mkt_ret, 10) > 0), -((rank(pct_change(close, 10)) * rank((volume / ts_mean(volume, 60))))), 0)", "how": "After a rising pool, penalises stocks that combine a strong 10-day gain with a high volume ratio."},
+       {"name": "BROAD_RALLY_CROWDING", "expression": "-(((rank(pct_change(close, 20)) * rank((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)))) * (ema(mkt_breadth, 10) > 0.5)))", "how": "When breadth has been above half, penalises monthly winners whose traded value has just jumped."},
+       {"name": "WINNER_VOL_CHASE", "expression": "where((rank(pct_change(close, 20)) > 0.7), -(rank(ts_corr(returns, log(volume), 20))), 0)", "how": "Among the strongest winners, penalises names whose volume rises on up days, the signature of chasing flow."}
+     ]},
+    {"id": "H5", "addresses": "close location in the day's range is positive on the unexplained return in low-volatility (+0.016) and falling-market (+0.010) stocks, negative in high-volatility stocks (-0.010)",
+     "mechanism": "In falling markets retail sellers dominate the session, and a calm stock that still closes near the top of its range is being supported by patient institutional buyers who absorb the selling late in the day. That support signals information and the price drifts up; in volatile names the same strong close is speculative and fades.",
+     "direction": "Calm stocks with persistently strong closes, especially after market declines",
+     "factors": [
+       {"name": "DOWNMKT_STRONG_CLOSE_CALM", "expression": "where((ts_sum(mkt_ret, 10) < 0), (rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 10)) - rank(ts_std(returns, 20))), 0)", "how": "After a falling pool, rewards strong 10-day close location and penalises volatility."},
+       {"name": "CALM_CLOSE_LOCATION", "expression": "where((rank(ts_std(returns, 60)) < 0.4), rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 10)), 0)", "how": "Within the calmest 40% of stocks, ranks names on their 10-day average close location."},
+       {"name": "LOW_BREADTH_CLOSE_PRESSURE", "expression": "where((ema(mkt_breadth, 5) < 0.45), ts_mean((((close - low) - (high - close)) / ((high - low) + (0.001 * close))), 10), 0)", "how": "When most stocks have been falling, measures the net buying pressure shown by closes near the high versus near the low."}
+     ]},
+    {"id": "H6", "addresses": "daily range 20-day mean is negative on the unexplained return in high-recent-return (-0.011) and rising-market (-0.011) stocks",
+     "mechanism": "Under T+1, day traders who already hold a stock churn the recent winners after market rallies, so their intraday ranges widen far beyond their own norm. Wide ranges in a winner signal speculative disagreement and retail inflow that leave the price above value, and the excess unwinds once the churners move on.",
+     "direction": "Recent winners whose intraday range has not expanded; avoid winners with exploding ranges after rallies",
+     "factors": [
+       {"name": "UPMKT_WINNER_RANGE_EXP", "expression": "where((ts_sum(mkt_ret, 10) > 0), -((rank((ts_mean(((high - low) / vwap), 10) / ts_mean(((high - low) / vwap), 120))) * rank(pct_change(close, 20)))), 0)", "how": "After a rising pool, penalises monthly winners whose 10-day range is wide relative to their 120-day range."},
+       {"name": "WINNER_RANGE_TO_MOVE", "expression": "where((rank(pct_change(close, 20)) > 0.6), -(rank((ts_mean(((high - low) / close), 10) / (abs(pct_change(close, 10)) + 0.02)))), 0)", "how": "Among winners, penalises names whose intraday swings are large relative to their net 10-day move, i.e. churn rather than trend."},
+       {"name": "RANGE_SHOCK_X_GAIN", "expression": "-((rank((ts_max(((high - low) / vwap), 5) / ts_median(((high - low) / vwap), 60))) * rank(ts_sum((returns - mkt_ret), 10))))", "how": "Penalises the joint occurrence of a recent range spike and strong market-relative gains."}
+     ]},
+    {"id": "H7", "addresses": "traded value (size proxy) is negative on the unexplained return in Y1 (-0.033) and after rising markets (-0.017)",
+     "mechanism": "Small, calm CSI 1000 names receive little attention and trade at a neglect discount. When retail money flows into the market after rallies, it spreads down the list and reaches these quiet small names late, so they keep catching up; small volatile names are already crowded and do not. The size effect therefore sits in the small and calm corner, which existing size factors mix with small lottery names.",
+     "direction": "Small, low-volatility, quiet stocks, especially after market rallies",
+     "factors": [
+       {"name": "SMALL_CALM", "expression": "(-(rank(log(ts_mean(dollar_volume, 20)))) * (1 - rank(ts_std(returns, 60))))", "how": "Product of smallness and calmness: highest for small stocks with low volatility."},
+       {"name": "UPMKT_SMALL_QUIET", "expression": "where((ts_sum(mkt_ret, 20) > 0), -((rank(ts_mean(dollar_volume, 20)) + rank(ts_std((returns - mkt_ret), 20)))), 0)", "how": "After pool rallies, prefers stocks that are both small and idiosyncratically quiet."},
+       {"name": "SMALL_NEGLECTED", "expression": "((1 - rank(ts_mean(dollar_volume, 60))) * ts_mean((abs((returns - mkt_ret)) < 0.01), 60))", "how": "Smallness times the share of days the stock barely moved relative to the pool, a neglect measure."}
+     ]},
+    {"id": "H8", "addresses": "new",
+     "mechanism": "Lottery-seeking retail traders look at daily gainers and losers lists, so what attracts them is a stock that jumps between the top and the bottom of the cross-section, not raw volatility (which also reflects market beta). Names whose daily cross-sectional rank swings widely are retail playthings that stay overpriced, while names with a stable rank are priced by steadier holders.",
+     "direction": "Stocks whose daily cross-sectional return rank is stable",
+     "factors": [
+       {"name": "RANK_INSTABILITY", "expression": "-(ts_std(rank(returns), 60))", "how": "Penalises stocks whose daily return rank in the pool varies widely over 60 days."},
+       {"name": "RANK_INSTABILITY_SHIFT", "expression": "-((ts_std(rank(returns), 20) - ts_std(rank(returns), 120)))", "how": "Penalises a recent rise in rank instability relative to the stock's half-year norm."},
+       {"name": "RANK_FLIP", "expression": "-(ts_mean(abs((rank(returns) - delay(rank(returns), 1))), 40))", "how": "Penalises stocks whose rank flips from one end of the pool to the other from day to day."}
+     ]},
+    {"id": "H9", "addresses": "new",
+     "mechanism": "Margin-financed stocks fall hardest on days when many stocks in the pool close limit-down, because margin calls and forced liquidations hit them at once. Holding such crash-prone names requires a premium, and the model, which sees only each stock's own price and the average market return, does not see this exposure to pool-wide panic.",
+     "direction": "Stocks that lag the pool on days when many stocks close limit-down (crash-sensitive names) earn a premium",
+     "factors": [
+       {"name": "LIMITDOWN_SENS", "expression": "-(ts_corr((returns - mkt_ret), (limit_down - demean(limit_down)), 120))", "how": "Correlation of market-relative returns with the pool's limit-down share; negative correlation (crash sensitivity) scores high."},
+       {"name": "LIMITDOWN_SENS_LONG", "expression": "-(ts_corr(returns, (limit_down - demean(limit_down)), 250))", "how": "Same crash exposure over a year using raw returns, capturing total sensitivity to panic days."},
+       {"name": "PANIC_DAY_LOSS", "expression": "-(ts_sum(where(((limit_down - demean(limit_down)) > 0.02), (returns - mkt_ret), 0), 250))", "how": "Sums market-relative returns on days when over 2% of the pool closed limit-down; names that lost most on those days score high."}
+     ]},
+    {"id": "H10", "addresses": "return from 120 to 20 days ago is positive after falling markets (+0.018) and in high-liquidity stocks; volume ratio positive after falling markets (+0.005)",
+     "mechanism": "During market selloffs, short-term holders dump everything, but medium-term winners held by committed institutions see their turnover dry up because those holders refuse to sell. A winner whose trading thins out in a down market is in strong hands and resumes its drift, while a winner with heavy selloff turnover is being distributed.",
+     "direction": "Medium-term winners whose turnover has dried up during a market decline",
+     "factors": [
+       {"name": "DOWNMKT_WINNER_DRYUP", "expression": "where((ts_sum(mkt_ret, 10) < 0), (rank(delay(pct_change(close, 60), 10)) * rank((ts_mean(dollar_volume, 60) / ts_mean(dollar_volume, 5)))), 0)", "how": "After a falling pool, ranks names on skip-period momentum times the drop in recent traded value."},
+       {"name": "DOWNMKT_WINNER_LOWSELLVOL", "expression": "where((ts_sum(mkt_ret, 10) < 0), (rank(delay(ts_sum((returns - mkt_ret), 60), 10)) - rank(ts_sum(where((returns < 0), (dollar_volume / ts_mean(dollar_volume, 60)), 0), 10))), 0)", "how": "After a falling pool, rewards market-relative winners with little abnormal turnover on their recent down days."},
+       {"name": "WINNER_DRYUP_LIQ", "expression": "(((rank(delay(pct_change(vwap, 100), 20)) - 0.5) * rank((ts_median(dollar_volume, 120) / ts_mean(dollar_volume, 5)))) * (ts_sum(index_ret, 20) < 0))", "how": "When the benchmark has fallen, interacts skip-month momentum with how far turnover sits below its half-year median."}
+     ]}
+  ]
+}
