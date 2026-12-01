@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "volatility relative to the pool is negative in every year, strongest in high-volatility stocks and after rising markets",
+      "mechanism": "On days when almost the whole pool moves the same way, market-wide flows set prices and a stock's deviation from the pool is either hot-money action or a liquidity accident. Stocks that keep moving on their own exactly when everything else moves together are the vehicles of speculative retail capital and are pushed above value; the overpricing unwinds over the following week. Plain idiosyncratic volatility mixes this with deviations on normal days, which are often news-driven.",
+      "direction": "stocks whose idiosyncratic moves are small on coherent (very high or very low breadth) days, relative to their usual idiosyncratic moves",
+      "factors": [
+        {"name": "COHERENT_DAY_IDIO_SHARE", "expression": "-(ts_mean(where((mkt_breadth > 0.7), abs((returns - mkt_ret)), 0), 120)) / ts_mean(abs((returns - mkt_ret)), 120)", "how": "Share of the stock's idiosyncratic movement that happens on broad rally days, negated."},
+        {"name": "COHERENT_IDIO_RANK_GAP", "expression": "-((rank(ts_mean(where((mkt_breadth < 0.3), abs((returns - mkt_ret)), 0), 120)) - rank(ts_mean(abs((returns - mkt_ret)), 120))))", "how": "Ranks idiosyncratic movement on broad selloff days against the stock's overall idiosyncratic movement, so plain idiosyncratic volatility drops out."},
+        {"name": "IDIO_COHERENCE_CORR", "expression": "-(ts_corr(abs((returns - mkt_ret)), abs((mkt_breadth - 0.5)), 60))", "how": "Negative correlation between the size of the stock's deviation from the pool and how one-sided market breadth is."}
+      ]},
+    {"id": "H2", "addresses": "new",
+      "mechanism": "A sharp drop against a rising market cannot be blamed on the market, so it is firm-specific bad news. Investors underreact to it: retail holders show the disposition effect and hold losers, short selling is barely possible in the CSI 1000, and analysts update slowly. So the bad news is priced in over weeks, which the model treats as ordinary short-term reversal.",
+      "direction": "stocks with no idiosyncratic drops on market-up days do better; stocks that fell against a rising market keep lagging",
+      "factors": [
+        {"name": "UPDAY_IDIO_WORST", "expression": "delay(ts_min(where((mkt_ret > 0.005), (returns - mkt_ret), 0), 40), 5)", "how": "Worst market-relative return on market-up days over the past two months, skipping the last week to avoid the reversal window."},
+        {"name": "UPDAY_DOWNMOVE_SUM", "expression": "ts_sum(where(((mkt_ret > 0) * (returns < 0)), (returns - mkt_ret), 0), 40)", "how": "Sum of market-relative returns on days when the stock fell while the market rose."},
+        {"name": "BROAD_RALLY_IDIO_DROPS", "expression": "-(ts_mean(where((mkt_breadth > 0.6), ((returns - mkt_ret) < -0.03), 0), 60))", "how": "Negated frequency of underperforming the pool by more than 3% on broad rally days."}
+      ]},
+    {"id": "H3", "addresses": "new (counterpart of the broken-board idea on the downside; plunge-and-recover factors carry a negative sign)",
+      "mechanism": "A heavy-volume plunge that does not close at the lower limit means buyers were found, but they were mostly bargain hunters and T+1 day traders, while margin accounts and trapped holders are only starting to liquidate. Under T+1 and with no shorting, the selling is spread over the following days, so these stocks keep falling. The model sees only the return and the volume ratio, not the event of a large unlocked drop on heavy turnover.",
+      "direction": "stocks without recent heavy-volume, non-locked plunges do better than the model expects",
+      "factors": [
+        {"name": "UNLOCKED_PLUNGE_VOLUME", "expression": "-(ts_sum(where(((returns < -0.06) * (limit_down < 0.5)), (dollar_volume / ts_mean(dollar_volume, 20)), 0), 20))", "how": "Turnover-weighted count of drops below -6% that did not close limit-down, negated."},
+        {"name": "IDIO_PLUNGE_TURNOVER", "expression": "-(ts_sum(where(((returns - mkt_ret) < -0.05), (dollar_volume / ema(dollar_volume, 60)), 0), 30))", "how": "Turnover-weighted market-relative plunges over 30 days, negated."},
+        {"name": "HEAVY_UNLOCKED_PLUNGE_COUNT", "expression": "-(ts_sum((((returns < -0.06) * (limit_down < 0.5)) * (dollar_volume > (1.5 * ts_median(dollar_volume, 60)))), 20))", "how": "Negated count of unlocked plunges made on turnover at least 1.5 times normal."}
+      ]},
+    {"id": "H4", "addresses": "correlation with the pool positive in low-volatility stocks and rising markets; vol relative to pool negative after rallies",
+      "mechanism": "Leverage-constrained retail investors chase market exposure after rallies by rotating into names whose recent sensitivity to the market has jumped. A newly high beta is visible on charts and hot lists, while long-run beta is what institutions price. The temporary demand pushes names with rising beta above value, and the excess fades as beta reverts toward its long-run level.",
+      "direction": "after rising markets, stocks whose short-term beta fell below their long-term beta do better; stocks whose beta just rose do worse",
+      "factors": [
+        {"name": "BETA_DRIFT_RALLY", "expression": "where((ts_sum(mkt_ret, 20) > 0), (rank((ts_cov(returns, mkt_ret, 250) / ts_cov(mkt_ret, mkt_ret, 250))) - rank((ts_cov(returns, mkt_ret, 20) / ts_cov(mkt_ret, mkt_ret, 20)))), 0)", "how": "After 20-day market gains, long-run beta rank minus short-run beta rank."},
+        {"name": "BETA_CHANGE_SIGNED", "expression": "(-(rank(((ts_cov(returns, mkt_ret, 30) / ts_cov(mkt_ret, mkt_ret, 30)) - (ts_cov(returns, mkt_ret, 120) / ts_cov(mkt_ret, mkt_ret, 120))))) * sign(ts_sum(mkt_ret, 15)))", "how": "Rank of the beta change, with its sign set by the recent market direction."},
+        {"name": "SCALED_BETA_CHANGE_BROAD", "expression": "where((ema(mkt_breadth, 10) > 0.5), -(rank(((ts_corr(returns, mkt_ret, 20) * ts_std(returns, 20)) - (ts_corr(returns, mkt_ret, 120) * ts_std(returns, 120))))), 0)", "how": "When breadth has been positive, negated rise in co-movement scaled by volatility (beta times market volatility), short against long window."}
+      ]},
+    {"id": "H5", "addresses": "vol relative to pool negative in all years; hot-money sentiment names",
+      "mechanism": "Hot-money and retail sentiment show up in market-wide states: high cross-sectional dispersion, broad breadth and surges in pool-wide traded value. Stocks whose returns relative to the pool rise systematically in these states are sentiment vehicles that carry a speculative premium, and their prices give it back as sentiment normalises. This is exposure to sentiment shocks, not to the market return, so beta and correlation features miss it.",
+      "direction": "stocks whose relative returns do not load on speculative market states do better",
+      "factors": [
+        {"name": "DISPERSION_BETA", "expression": "-(ts_corr((returns - mkt_ret), (abs((returns - mkt_ret)) - demean(abs((returns - mkt_ret)))), 120))", "how": "Negated correlation of the stock's return relative to the pool with the pool's daily cross-sectional dispersion."},
+        {"name": "BREADTH_BETA", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 120))", "how": "Negated correlation of the stock's return relative to the pool with market breadth."},
+        {"name": "POOL_VOLUME_BETA", "expression": "-(ts_corr((returns - mkt_ret), log((dollar_volume - demean(dollar_volume))), 120))", "how": "Negated correlation of the stock's return relative to the pool with the log of pool-average traded value."}
+      ]},
+    {"id": "H6", "addresses": "distance to the 250-day high positive in Y2/Y5, in high-liquidity stocks, after falling markets and among recent winners",
+      "mechanism": "A stock that sets new yearly highs repeatedly over weeks is being bought steadily by informed institutions, while anchored holders keep selling into each new high, so the price adjusts in steps and drifts on. Momentum and distance-to-high features measure level, not how often the high is renewed. Repeated renewal without limit-up spikes marks orderly information-driven demand, and it matters most when the benchmark falls and retail money has left.",
+      "direction": "stocks that renew their yearly or half-year high often, especially in falling markets and without limit-up events",
+      "factors": [
+        {"name": "NEW_HIGH_FREQUENCY", "expression": "ts_mean((high > (0.999 * ts_max(high, 250))), 60)", "how": "Fraction of the last 60 days on which the stock touched its 250-day high."},
+        {"name": "NEW_HIGH_FREQ_INDEX_DOWN", "expression": "where((ts_sum(index_ret, 20) < 0), ts_mean((close > (0.98 * ts_max(close, 250))), 40), 0)", "how": "When the benchmark has fallen, fraction of recent days closing within 2% of the yearly high."},
+        {"name": "ORDERLY_NEW_HIGHS", "expression": "(ts_mean((close > (0.98 * ts_max(close, 120))), 60) * (ts_sum(limit_up, 60) < 1))", "how": "Frequency of closes near the 120-day high, kept only for stocks with no limit-up close in that period."}
+      ]},
+    {"id": "H7", "addresses": "close location positive in low-volatility stocks and falling markets; daily range negative after rising markets",
+      "mechanism": "On broad rally days everyone's price is lifted by retail and basket flows, and the intraday shape shows who is on the other side. A stock that gives back its intraday gains on such days (long upper shadow, weak close) has holders distributing into the tide: trapped holders and insiders use the liquidity to exit, and the price falls back when the tide recedes. Shadows on ordinary days are mostly noise.",
+      "direction": "stocks that close strong, without upper shadows, on broad rally days do better; those that fade on rally days do worse",
+      "factors": [
+        {"name": "RALLY_DAY_UPPER_SHADOW", "expression": "-(ts_mean(where((mkt_breadth > 0.6), ((high - max(open, close)) / vwap), 0), 40))", "how": "Negated average upper shadow on broad rally days."},
+        {"name": "RALLY_DAY_FADE", "expression": "-(ts_sum(where((mkt_ret > 0.01), ((high - close) / ((high - low) + (0.001 * close))), 0), 20))", "how": "Negated sum of how far the stock closes below its high on strong market-up days."},
+        {"name": "RALLY_CLOSE_LOCATION_EXCESS", "expression": "(rank(ts_mean(where((mkt_breadth > 0.6), ((close - low) / ((high - low) + (0.001 * close))), 0), 40)) - rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 40)))", "how": "Close location on broad rally days ranked against the stock's overall close location."}
+      ]},
+    {"id": "H8", "addresses": "vol relative to pool negative, strongest in high-volatility stocks; limit-up closes negative after rallies",
+      "mechanism": "Lottery-seeking retail traders are drawn to jump potential: the chance of a single huge day compared with how the stock normally moves, not volatility itself. A stock with fat-tailed idiosyncratic returns looks like a ticket to another jump, and its tails are bid above value, while symmetric volatility measures and raw maximum returns mix this with plain risk. The overpricing decays as the jump recedes.",
+      "direction": "stocks whose idiosyncratic returns are thin-tailed relative to their own volatility do better",
+      "factors": [
+        {"name": "IDIO_MAX_OVER_VOL", "expression": "-((ts_max((returns - mkt_ret), 60) / (ts_std((returns - mkt_ret), 60) + 0.001)))", "how": "Largest idiosyncratic up day in 60 days in units of the stock's idiosyncratic volatility, negated."},
+        {"name": "IDIO_TAIL_RATIO", "expression": "-((ts_max(abs((returns - mkt_ret)), 120) / (ts_std((returns - mkt_ret), 120) + 0.001)))", "how": "Largest absolute idiosyncratic day relative to idiosyncratic volatility over 120 days, negated."},
+        {"name": "THREE_SIGMA_FREQUENCY", "expression": "-(ts_mean((abs((returns - mkt_ret)) > (3 * ts_std((returns - mkt_ret), 120))), 120))", "how": "Negated frequency of idiosyncratic moves larger than three idiosyncratic standard deviations."}
+      ]},
+    {"id": "H9", "addresses": "1-day and 5-day return negative (Y1); short-term reversal depends on the market's activity state",
+      "mechanism": "When pool-wide trading is thin, few retail and noise traders are active, so a stock's move against the pool is more likely informed trading that is absorbed slowly and continues. When pool-wide turnover is high, retail flows dominate and moves against the pool are order-flow noise that liquidity providers absorb and that reverses. The model's reversal features do not know on which kind of day the move was made.",
+      "direction": "stocks that outperformed the pool on quiet market days do better; stocks that outperformed on loud, heavy-turnover days do worse",
+      "factors": [
+        {"name": "QUIET_DAY_IDIO_RETURN", "expression": "ts_sum(where(((dollar_volume - demean(dollar_volume)) < ts_mean((dollar_volume - demean(dollar_volume)), 60)), (returns - mkt_ret), 0), 20)", "how": "Sum of market-relative returns on days when pool-average traded value was below its 60-day mean (expected positive)."},
+        {"name": "LOUD_DAY_IDIO_RETURN", "expression": "ts_sum(where(((dollar_volume - demean(dollar_volume)) > (1.3 * ts_mean((dollar_volume - demean(dollar_volume)), 60))), (returns - mkt_ret), 0), 10)", "how": "Sum of market-relative returns on days when pool traded value surged above 1.3 times normal (expected negative)."},
+        {"name": "NEUTRAL_BREADTH_IDIO_RETURN", "expression": "ts_sum(where(((mkt_breadth > 0.4) * (mkt_breadth < 0.6)), (returns - mkt_ret), 0), 20)", "how": "Sum of market-relative returns on days with balanced breadth, when market-wide flows are weakest (expected positive)."}
+      ]},
+    {"id": "H10", "addresses": "model weaker after falling markets (0.104 vs 0.123); vol relative to pool and 5-day return patterns",
+      "mechanism": "During a selloff, risk managers cut exposure and margin accounts are liquidated, so high-volatility, high-beta and recently crushed names are sold below value. The discount is recovered only once market volatility subsides or breadth turns, when risk budgets reopen and liquidity providers return. A plain market-direction condition fires too early, while forced selling is still going on.",
+      "direction": "after a market decline whose volatility has started to subside, volatile and recently beaten-down stocks do better",
+      "factors": [
+        {"name": "CALM_AFTER_STORM_VOL", "expression": "where(((ts_sum(mkt_ret, 20) < 0) * (ts_std(mkt_ret, 5) < ts_std(mkt_ret, 20))), rank(ts_std(returns, 60)), 0)", "how": "After a 20-day market decline with short-term market volatility below its 20-day level, rank of stock volatility."},
+        {"name": "CALM_AFTER_STORM_LOSERS", "expression": "where(((ts_sum(mkt_ret, 20) < 0) * (ts_std(mkt_ret, 5) < ts_std(mkt_ret, 20))), -(rank(pct_change(close, 20))), 0)", "how": "In the same state, reversal of 20-day returns."},
+        {"name": "BREADTH_TURN_CRASHED", "expression": "where(((ts_sum(mkt_ret, 20) < 0) * (ema(mkt_breadth, 3) > 0.5)), rank(-(ts_min((returns - mkt_ret), 20))), 0)", "how": "After a market decline, once short-term breadth turns positive, rank of the stock's worst idiosyncratic day."}
+      ]}
+  ]
+}
