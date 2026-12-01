@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago is positive in the unexplained return (Y2, Y5, high liquidity, falling market)",
+      "mechanism": "Investors underreact to information that arrives in many small pieces (frog-in-the-pan) because a steady trickle draws less attention than a few large jumps. Momentum made of continuous small moves therefore keeps drifting, while momentum made of a few jumps is already priced in and partly reversed by the 5-60 day reversal features. The model sees raw returns but not how smooth the path was.",
+      "direction": "Past winners whose gain came from many small, steady up days (and losers with steady declines doing worse)",
+      "factors": [
+        {"name": "SMOOTH_MOMENTUM", "expression": "(delay(pct_change(close, 100), 20) * ts_rsquare(log(close), 120))", "how": "Weights intermediate momentum by how well a straight trend explains the log-price path, so only smooth trends count."},
+        {"name": "MOM_EX_JUMPS", "expression": "(delay(pct_change(close, 100), 20) - delay(ts_sum(where((abs(returns) > 0.05), returns, 0), 100), 20))", "how": "Removes the contribution of large jump days from intermediate momentum and keeps the continuous part."},
+        {"name": "INFO_DISCRETENESS", "expression": "(sign(delay(pct_change(close, 100), 20)) * (ts_mean((returns > 0), 120) - ts_mean((returns < 0), 120)))", "how": "Uses the Da-Gurun-Warachka information-discreteness measure: positive when the share of up (down) days agrees with the sign of past return."}
+      ]},
+    {"id": "H2", "addresses": "distance to the 250-day high is positive (Y2 +0.039, Y5 +0.056, falling market +0.027, high liquidity +0.024)",
+      "mechanism": "Investors anchor on the 52-week high and sell into it, so good news for stocks near the high is absorbed slowly. In falling markets, names that stay near their high are those that institutions hold through the selloff, and the anchoring drift shows up most among liquid names that institutions can trade. The unconditional signal was unstable, so the effect should be tested where it is concentrated.",
+      "direction": "Liquid stocks close to their 250-day high, especially after a falling market",
+      "factors": [
+        {"name": "HIGH52_FALLING_MKT", "expression": "where((ts_sum(mkt_ret, 20) < 0), rank((close / ts_max(high, 250))), 0.5)", "how": "Measures nearness to the 52-week high only on days after a falling market."},
+        {"name": "HIGH52_X_LIQ", "expression": "(rank((close / ts_max(high, 250))) * rank(log(ts_mean(dollar_volume, 60))))", "how": "Interacts nearness to the high with liquidity, so the signal is strongest in liquid names."},
+        {"name": "HIGH52_LOWVOL", "expression": "(rank((close / ts_max(high, 250))) - rank(ts_std(returns, 60)))", "how": "Separates calm stocks near their high (institutional anchoring) from volatile stocks near their high (retail spikes)."}
+      ]},
+    {"id": "H3", "addresses": "new",
+      "mechanism": "A-share returns repeat at annual frequency because of recurring calendar events: annual and interim report deadlines, dividend seasons, ST/delisting reviews and yearly fund rebalancing hit the same stocks at the same time each year. Investors who trade these flows push prices in the same direction again a year later. Alpha158 looks back at most 60 days, so it cannot see the same-season return of last year.",
+      "direction": "Stocks that did well in the same calendar weeks one year ago",
+      "factors": [
+        {"name": "ANNUAL_SEASONAL_21", "expression": "delay(pct_change(close, 21), 231)", "how": "Return over the month that started about one year ago, i.e. the same season last year."},
+        {"name": "ANNUAL_SEASONAL_5", "expression": "delay(pct_change(close, 5), 247)", "how": "Return over the 5-day window exactly one year before the coming holding period."},
+        {"name": "ANNUAL_SEASONAL_REL", "expression": "delay(ts_mean((returns - mkt_ret), 21), 231)", "how": "Market-relative return in the same month last year, removing market-wide calendar effects."}
+      ]},
+    {"id": "H4", "addresses": "volume / 60-day average volume is negative, most in high volatility (-0.013), rising markets (-0.011) and Y4 (-0.040)",
+      "mechanism": "Volume spikes in already volatile names come from attention-driven retail buying that temporarily pushes prices above value; the spike on an up day marks the peak of retail demand and is followed by giveback. The model sees volume ratios and volatility separately but not their joint occurrence with the direction of the move.",
+      "direction": "Volatile stocks without recent buying-volume spikes (spiking ones do worse)",
+      "factors": [
+        {"name": "VOLSPIKE_X_VOLATILITY", "expression": "-((rank((volume / ts_mean(volume, 60))) * rank(ts_std(returns, 20))))", "how": "Penalises a volume spike only to the extent the stock is also volatile."},
+        {"name": "UPDAY_VOLUME_SHOCK", "expression": "-(ts_sum(where((returns > 0), (volume / ts_mean(volume, 60)), 0), 5))", "how": "Sums abnormal volume on up days over the past week, the footprint of retail buying pressure."},
+        {"name": "SIGNED_VALUE_SHOCK", "expression": "-(((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60)) * sign(ts_sum(returns, 5))))", "how": "Abnormal traded value signed by the week's price move: heavy buying predicts reversal, heavy selling predicts rebound."}
+      ]},
+    {"id": "H5", "addresses": "new (rising vs falling market differences)",
+      "mechanism": "Small, neglected CSI 1000 stocks react to market-wide news with a delay because few analysts and institutions follow them and their order books are thin. After a market move, stocks with a strong lagged response to the market have not yet caught up and move in the market's direction over the next days.",
+      "direction": "Stocks with high lagged market sensitivity after market rises; low lagged sensitivity after market falls",
+      "factors": [
+        {"name": "LAGGED_BETA_X_MKT", "expression": "(ts_corr(returns, delay(mkt_ret, 1), 60) * sign(ts_sum(mkt_ret, 3)))", "how": "Correlation with yesterday's market return, signed by the direction of the most recent market move."},
+        {"name": "LAGGED_COV_X_MKT", "expression": "((ts_cov(returns, delay(mkt_ret, 1), 120) / ts_std(mkt_ret, 120)) * sign(ts_sum(mkt_ret, 2)))", "how": "Uses the lagged covariance scaled by market volatility over a longer window, signed by the last two days."},
+        {"name": "MKT_CATCHUP", "expression": "((ts_sum(mkt_ret, 5) - ts_sum(returns, 5)) * rank(ts_corr(returns, mkt_ret, 60)))", "how": "Shortfall versus the market over the week, weighted by how strongly the stock normally co-moves, i.e. the expected catch-up."}
+      ]},
+    {"id": "H6", "addresses": "close location in the day's range is positive (Y2 +0.019, Y5 +0.024, low volatility +0.016) but negative in high volatility (-0.011)",
+      "mechanism": "Institutions work orders through the session and finish late, so calm stocks that repeatedly close above the day's VWAP show persistent informed accumulation. In volatile names a strong close instead reflects retail chasing and end-of-day marking that reverses. The sign of the signal depends on who is trading, which the model's unconditional KSFT/KLOW features cannot separate.",
+      "direction": "Low-volatility stocks that close high relative to VWAP and range; high-volatility stocks with weak closes",
+      "factors": [
+        {"name": "VWAP_CLOSE_X_LOWVOL", "expression": "(ts_mean(((close - vwap) / ((high - low) + (0.001 * close))), 10) * -(sign(zscore(ts_std(returns, 20)))))", "how": "Close relative to VWAP, scaled by the range, with its sign flipped for above-average-volatility stocks."},
+        {"name": "CLOSE_LOC_MINUS_VOL", "expression": "(rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 10)) - rank(ts_std(returns, 20)))", "how": "Combines a strong close location with low volatility, the joint state of institutional accumulation."},
+        {"name": "VWAP_PRESSURE_VOLUME", "expression": "(ts_corr((close / vwap), (volume / ts_mean(volume, 20)), 20) * -(sign(zscore(ts_std(returns, 20)))))", "how": "Whether strong closes coincide with heavy volume, signed by volatility regime: informed in calm names, chasing in volatile ones."}
+      ]},
+    {"id": "H7", "addresses": "new (5-day return negative overall, strongest in Y1; reversal strength varies by market state)",
+      "mechanism": "Short-term reversal is the compensation for liquidity providers absorbing order-flow imbalances. When the whole market moves sharply (extreme breadth or big weekly moves), forced and correlated flows overwhelm liquidity supply, so stock-specific overshoots are larger and reverse more strongly; on calm days reversal is weak. The model's ROC features treat all days alike.",
+      "direction": "Recent relative losers after market-wide stress days",
+      "factors": [
+        {"name": "REVERSAL_EXTREME_BREADTH", "expression": "where((ts_max(abs((mkt_breadth - 0.5)), 5) > 0.3), -(pct_change(close, 5)), 0)", "how": "5-day reversal active only when one of the last five days had extreme breadth."},
+        {"name": "REL_REVERSAL_BIG_MKT", "expression": "where((abs(ts_sum(mkt_ret, 5)) > 0.03), -((pct_change(close, 5) - ts_sum(mkt_ret, 5))), 0)", "how": "Market-relative 5-day reversal only after weeks with a large market move."},
+        {"name": "REVERSAL_STATE_SIGN", "expression": "(-(rank(pct_change(close, 5))) * sign((ts_mean(abs((mkt_breadth - 0.5)), 5) - 0.15)))", "how": "Reversal in stressed weeks and continuation in calm weeks, flipping sign with average breadth extremeness."}
+      ]},
+    {"id": "H8", "addresses": "new",
+      "mechanism": "Retail investors prefer low-priced shares because they feel cheaper and give more upside per lot (lottery preference, 100-share minimum lots), so low-price stocks are overpriced and underperform, more so after rallies when speculative demand is high. Alpha158 is scale-free and contains no price level.",
+      "direction": "Higher-priced stocks",
+      "factors": [
+        {"name": "PRICE_LEVEL", "expression": "log(vwap)", "how": "Log price level, high values meaning expensive shares that retail avoids."},
+        {"name": "PRICE_LEVEL_X_MKT", "expression": "(rank(log(close)) * sign(ts_sum(mkt_ret, 15)))", "how": "Price level signed by the recent market trend, as the low-price premium should flip after rallies vs selloffs."},
+        {"name": "LOWPRICE_X_VOL", "expression": "-((rank(-(log(close))) * rank(ts_std(returns, 20))))", "how": "Penalises stocks that are both cheap and volatile, the strongest lottery profile."}
+      ]},
+    {"id": "H9", "addresses": "limit-up closes negative in rising market (-0.015) and high recent return (-0.018)",
+      "mechanism": "When a stock touches the limit but fails to close there (a broken board), the limit-chasing retail queue is filled by insiders and speculators unloading, which marks the top of the attention episode. Failed limit-ups and limit-ups after strong runs in rising markets are followed by distribution and reversal that the model, seeing only closes, misses.",
+      "direction": "Stocks without recent failed limit-ups or late-run limit-ups (those do worse)",
+      "factors": [
+        {"name": "FAILED_LIMIT_UP", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.095) * ((close / high) < 0.98)), 20))", "how": "Counts days in the past month when the stock reached the 10% limit intraday but closed clearly below it."},
+        {"name": "LIMITUP_AFTER_RUN", "expression": "where((ts_sum(mkt_ret, 15) > 0), -((ts_sum(limit_up, 20) * rank(pct_change(close, 20)))), 0)", "how": "Limit-up counts weighted by the 20-day run-up, active only after rising markets."},
+        {"name": "UPPER_SHADOW_SPIKE", "expression": "-(ts_max(((high - max(open, close)) / delay(close, 1)), 10))", "how": "Largest upper shadow over two weeks, a continuous version of a failed breakout."}
+      ]},
+    {"id": "H10", "addresses": "return from 120 to 20 days ago positive in high liquidity (+0.030) and falling markets (+0.035); volatility negative in Y6 and rising markets",
+      "mechanism": "Momentum in A-shares is masked by crashes of volatile, retail-favoured winners; once market and volatility exposure are removed, the firm-specific part of medium-term returns reflects slowly absorbed institutional information and keeps drifting. Residual momentum scaled by risk is far less crash-prone than raw momentum, which is why raw momentum was unstable.",
+      "direction": "Stocks with high market-adjusted medium-term returns relative to their risk, particularly liquid ones",
+      "factors": [
+        {"name": "RESID_MOM_RISKADJ", "expression": "(delay(ts_sum((returns - ((ts_cov(returns, mkt_ret, 120) / (ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120))) * mkt_ret)), 100), 20) / ts_std(returns, 120))", "how": "Beta-adjusted return from 120 to 20 days ago divided by volatility, the Blitz-Huij residual momentum."},
+        {"name": "MOM_MINUS_VOL", "expression": "(rank(delay(pct_change(close, 100), 20)) - rank(ts_std(returns, 60)))", "how": "Ranks winners that are also low-volatility above volatile winners."},
+        {"name": "MOM_LIQUID_ONLY", "expression": "where((rank(log(ts_mean(dollar_volume, 60))) > 0.5), rank(delay(pct_change(close, 100), 20)), 0.5)", "how": "Intermediate momentum only among the more liquid half of the pool, neutral elsewhere."}
+      ]}
+  ]
+}
