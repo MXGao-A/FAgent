@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-, 5- and 20-day returns correlate negatively with the unexplained return in high-volatility stocks (-0.010/-0.011/-0.011) and after rising markets (-0.010/-0.011)",
+      "mechanism": "After market rallies, retail momentum traders chase the recent short-term winners among volatile names, where arbitrage is costly and T+1 stops intraday correction. The extra buying pushes these names above value, and the overshoot reverses within days as attention rotates. In calm or low-volatility names the same short-term move reflects information more often and reverses less.",
+      "direction": "volatile stocks that fell recently do better after rallies than the model expects; volatile recent winners do worse",
+      "factors": [
+        {"name": "RALLY_VOL_REVERSAL_5D", "expression": "where((ts_sum(mkt_ret, 10) > 0), -((rank(ts_sum((returns - mkt_ret), 5)) * rank(ts_std(returns, 20)))), 0)", "how": "Short-term market-relative reversal, weighted by volatility, switched on only after a rising market."},
+        {"name": "RALLY_VOL_REVERSAL_20D", "expression": "where((ts_sum(mkt_ret, 10) > 0), -((rank(pct_change(close, 20)) * rank(ts_std(returns, 60)))), 0)", "how": "Tests the same mechanism on a monthly horizon with longer-run volatility."},
+        {"name": "RALLY_RANGE_REVERSAL", "expression": "-(((rank(ts_sum((returns - mkt_ret), 5)) * rank(ts_mean(((high - low) / close), 10))) * (ts_sum(mkt_ret, 20) > 0)))", "how": "Uses the intraday range instead of close-to-close volatility to pick out speculative names whose recent moves reverse after rallies."}
+      ]},
+    {"id": "H2", "addresses": "new",
+      "mechanism": "Fund subscriptions and redemptions, month-end and quarter-end window dressing, and liquidity squeezes around report deadlines repeat on a monthly and quarterly calendar. The same stocks are bought or sold by the same holders at the same point of each cycle, so a stock's market-relative return over the matching 5-day window in earlier cycles predicts its return over the coming window.",
+      "direction": "stocks that outperformed in the same phase of earlier months or quarters",
+      "factors": [
+        {"name": "MONTHLY_SEASONALITY", "expression": "(((delay(ts_sum((returns - mkt_ret), 5), 16) + delay(ts_sum((returns - mkt_ret), 5), 37)) + delay(ts_sum((returns - mkt_ret), 5), 58)) + delay(ts_sum((returns - mkt_ret), 5), 79))", "how": "Averages market-relative returns over the 5-day windows 21, 42, 63 and 84 trading days before the coming holding window."},
+        {"name": "QUARTERLY_SEASONALITY", "expression": "(((delay(ts_sum((returns - mkt_ret), 5), 58) + delay(ts_sum((returns - mkt_ret), 5), 121)) + delay(ts_sum((returns - mkt_ret), 5), 184)) + delay(ts_sum((returns - mkt_ret), 5), 247))", "how": "Uses the same windows one, two, three and four quarters back to capture the reporting and dividend cycle."},
+        {"name": "MONTHLY_SEASON_MINUS_RECENT", "expression": "(rank((delay(ts_sum((returns - mkt_ret), 5), 16) + delay(ts_sum((returns - mkt_ret), 5), 37))) - rank(delay(ts_sum((returns - mkt_ret), 5), 6)))", "how": "Compares seasonal returns with returns from a non-matching window, to separate the calendar effect from plain momentum or reversal."}
+      ]},
+    {"id": "H3", "addresses": "new (extends the age effect of S3_01_08)",
+      "mechanism": "IPO lock-ups for pre-IPO investors expire about one year after listing, and those for controlling shareholders about three years after listing. The expected supply overhang makes holders and arbitrageurs sell ahead of and around the unlock date. The pressure is largest where insiders sit on big gains, and the price recovers once the supply is absorbed.",
+      "direction": "stocks far from an unlock date do better; stocks approaching the 1-year or 3-year unlock, especially after large gains, do worse",
+      "factors": [
+        {"name": "LOCKUP_WINDOW_FLAG", "expression": "-((((age > 230) * (age < 270)) + ((age > 700) * (age < 745))))", "how": "Event flag that is negative in the trading-day windows around the 1-year and 3-year lock-up expiries."},
+        {"name": "LOCKUP_GAIN_PRESSURE", "expression": "-((((age > 690) * (age < 745)) * rank(pct_change(vwap, 250))))", "how": "Scales the 3-year unlock flag by the past year's gain, since insiders with large gains are the most likely sellers."},
+        {"name": "LOCKUP_LIQUIDITY_PRESSURE", "expression": "-(((((age > 230) * (age < 270)) + ((age > 700) * (age < 745))) * rank((ts_mean(dollar_volume, 250) / ts_mean(dollar_volume, 20)))))", "how": "The supply shock bites hardest where recent trading is thin compared with the usual level, so the unlocked shares weigh more."}
+      ]},
+    {"id": "H4", "addresses": "after rising markets, daily range (-0.013), limit-up closes (-0.013) and size (-0.017) correlate negatively with the unexplained return",
+      "mechanism": "Some rallies are narrow: the equal-weighted market rises while fewer than half the stocks do, because speculative money piles into a few hot names. The names that lead such narrow rallies carry the most crowded retail positions, and they give back their gains when the hot money moves on. The model sees market direction (through the accepted factors) but not how concentrated the rally is.",
+      "direction": "stocks that lagged on narrow up-days, and calm stocks after narrow rallies, do better; narrow-rally leaders do worse",
+      "factors": [
+        {"name": "NARROW_RALLY_LEADERS", "expression": "-(ts_sum(where(((mkt_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 20))", "how": "Adds up a stock's outperformance on days when the market rose but most stocks fell, and predicts that these leaders reverse."},
+        {"name": "NARROW_RALLY_VOL", "expression": "where(((ts_sum(mkt_ret, 10) > 0) * (ts_mean(mkt_breadth, 10) < 0.5)), -(rank(ts_std(returns, 10))), 0)", "how": "Shorts volatile names only when the recent rally was narrow, the state in which speculative concentration peaks."},
+        {"name": "NARROW_RALLY_MAX", "expression": "-(ts_max(where(((mkt_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 20))", "how": "Uses the single largest outperformance on a narrow up-day, which marks the stock as a hot-money target."}
+      ]},
+    {"id": "H5", "addresses": "new (price-impact asymmetry is not in the model; S3_03_32 measures only symmetric impact changes)",
+      "mechanism": "When selling is absorbed with little price impact while buying moves the price easily, deep bids show that patient institutions or insiders are accumulating against the supply. When selling knocks the price down easily while up moves need heavy volume, buyers are scarce and retail holders are distributing. Order-book asymmetry builds up slowly and shows in later returns.",
+      "direction": "stocks whose down days have a deep book (much volume for a small loss) compared with their up days",
+      "factors": [
+        {"name": "IMPACT_ASYMMETRY", "expression": "(log((ts_sum(where((returns > 0), returns, 0), 40) / ts_sum(where((returns > 0), dollar_volume, 0), 40))) - log((ts_sum(where((returns < 0), -(returns), 0), 40) / ts_sum(where((returns < 0), dollar_volume, 0), 40))))", "how": "Log ratio of the Amihud impact on up days to the impact on down days; high values mean selling is absorbed cheaply."},
+        {"name": "DOWN_DEPTH_MINUS_UP_DEPTH", "expression": "(rank((ts_sum(where((returns < 0), dollar_volume, 0), 20) / (ts_sum(where((returns < 0), -(returns), 0), 20) + 0.001))) - rank((ts_sum(where((returns > 0), dollar_volume, 0), 20) / (ts_sum(where((returns > 0), returns, 0), 20) + 0.001))))", "how": "Cross-sectional rank of traded value per unit of loss on down days minus the same on up days, over a shorter window."},
+        {"name": "DOWN_DAY_SUPPORT", "expression": "ts_mean(where((returns < 0), ((close - low) / ((high - low) + (0.001 * close))), 0), 20)", "how": "Measures how far down-day closes recover from the intraday low, an intraday sign that bids absorb the selling."}
+      ]},
+    {"id": "H6", "addresses": "5-day return is strongly negative in Y1 (-0.036), the most turbulent year, and the model does worse after falling or volatile markets",
+      "mechanism": "When market volatility rises, liquidity providers and arbitrageurs cut risk while forced and correlated flows grow, so order-flow imbalances push prices further from value. The premium for supplying liquidity rises, and short-term reversal is much stronger than in calm periods. Alpha158 holds reversal features but nothing about the market's volatility regime, so the model averages the two states.",
+      "direction": "recent losers, especially illiquid ones, do better when market volatility is elevated",
+      "factors": [
+        {"name": "TURBULENT_REVERSAL", "expression": "where((ts_std(mkt_ret, 10) > ts_std(mkt_ret, 60)), -(rank(ts_sum((returns - mkt_ret), 5))), 0)", "how": "Market-relative 5-day reversal, active only when short-term market volatility is above its 3-month level."},
+        {"name": "TURBULENT_REVERSAL_ABS", "expression": "(-(rank(ts_sum((returns - mkt_ret), 3))) * (ts_mean(abs(mkt_ret), 5) > ts_mean(abs(mkt_ret), 120)))", "how": "Same idea with a 3-day horizon and the mean absolute market move as the turbulence measure."},
+        {"name": "TURBULENT_ILLIQ_REVERSAL", "expression": "where((ts_std(mkt_ret, 20) > ts_std(mkt_ret, 120)), -((rank(ts_sum((returns - mkt_ret), 10)) * rank(ts_mean((abs(returns) / dollar_volume), 20)))), 0)", "how": "In turbulent regimes, reversal is concentrated in high-impact names, where withdrawn liquidity widens the discount most."}
+      ]},
+    {"id": "H7", "addresses": "volatility relative to the pool is negative in high-recent-return (-0.016) and high-volatility (-0.018) stocks",
+      "mechanism": "Winners split by how they won. Gains made with low idiosyncratic noise come from information that institutions trade slowly, so they continue. Gains made with high idiosyncratic volatility or a single jump come from lottery-seeking retail buying that overprices the stock, so they reverse. The model sees momentum and volatility separately but cannot reliably tell the two kinds of winner apart.",
+      "direction": "quiet winners and noisy losers do better; noisy, jump-driven winners do worse",
+      "factors": [
+        {"name": "MOM_X_QUIETNESS", "expression": "(rank(ts_sum((returns - mkt_ret), 60)) * (0.5 - rank(ts_std((returns - mkt_ret), 20))))", "how": "Market-relative 3-month momentum, with its sign set by whether idiosyncratic volatility is below or above the median."},
+        {"name": "JUMP_WINNERS", "expression": "-((rank(pct_change(close, 20)) * rank(ts_max((returns - mkt_ret), 20))))", "how": "Targets monthly winners whose gain came from one extreme market-relative day."},
+        {"name": "QUIET_MINUS_NOISY_MOM", "expression": "((rank(ts_sum((returns - mkt_ret), 60)) * (rank(ts_std((returns - mkt_ret), 20)) < 0.3)) - (rank(ts_sum((returns - mkt_ret), 60)) * (rank(ts_std((returns - mkt_ret), 20)) > 0.7)))", "how": "Long momentum among the quietest 30 percent, short momentum among the noisiest 30 percent."}
+      ]},
+    {"id": "H8", "addresses": "new",
+      "mechanism": "A-share suspensions can last weeks while the market moves. On resumption, price limits and thin trading stop the stock from repricing at once, so it catches up to the missed market move over several days. Resumptions after long suspensions (restructurings) also draw retail speculation, which overshoots and reverses.",
+      "direction": "recently resumed stocks that missed a market rally, and resumed stocks that have not yet overshot, do better; resumed stocks that already jumped do worse",
+      "factors": [
+        {"name": "MISSED_MARKET_MOVE", "expression": "ts_sum((suspended * mkt_ret), 40)", "how": "Market return accumulated over the days the stock was suspended, which is the catch-up still due."},
+        {"name": "RESUMPTION_CATCHUP_GAP", "expression": "where((ts_sum(suspended, 60) > 0), (ts_sum((suspended * mkt_ret), 60) - ts_sum((returns - mkt_ret), 10)), 0)", "how": "Missed market move minus the market-relative move already made since resuming, giving the catch-up that remains."},
+        {"name": "RESUMPTION_OVERSHOOT", "expression": "-(((ts_sum(suspended, 60) > 3) * ts_sum((returns - mkt_ret), 5)))", "how": "After long suspensions, a strong post-resumption run reflects speculative chasing that later reverses."}
+      ]},
+    {"id": "H9", "addresses": "20-day mean overnight gap is negative in low-liquidity stocks (-0.010) and in Y1 (-0.019)",
+      "mechanism": "In illiquid names the opening call auction is dominated by retail orders placed overnight, and few liquidity providers trade against them, so persistent overnight gains build overpricing. In liquid names arbitrageurs correct opening imbalances at once. The accepted overnight factors do not condition on how thin the stock is.",
+      "direction": "illiquid stocks with persistently weak openings do better; illiquid stocks with persistent gap-ups do worse",
+      "factors": [
+        {"name": "ILLIQ_OVERNIGHT", "expression": "-((rank(ts_mean(((open / delay(close, 1)) - 1), 20)) * rank(-(log(ts_mean(dollar_volume, 60))))))", "how": "Shorts persistent overnight gains, weighted toward the smallest-traded names."},
+        {"name": "ILLIQ_OVERNIGHT_INTRADAY_GAP", "expression": "-((rank((ts_mean(((open / delay(close, 1)) - 1), 10) - ts_mean(((close / open) - 1), 10))) * rank(ts_mean((abs(returns) / dollar_volume), 60))))", "how": "Overnight-minus-intraday return spread, weighted by price impact per unit traded."},
+        {"name": "ILLIQ_GAP_5D", "expression": "where((rank(ts_mean(dollar_volume, 60)) < 0.3), -(ts_sum(((open / delay(close, 1)) - 1), 5)), 0)", "how": "Short-horizon overnight gaps, used only in the least liquid 30 percent of the pool."}
+      ]},
+    {"id": "H10", "addresses": "new (mirror of the accepted broken-limit-up mechanism R2.H9, on the downside)",
+      "mechanism": "When a stock plunges toward its lower limit during the session but buyers drive it well off the low, the forced and panic selling (margin calls, stop-losses) has been absorbed by informed buyers at a discount. The capitulation marks the end of the selling episode, and the price recovers over the following days as the discount closes.",
+      "direction": "stocks that recently had deep intraday plunges followed by strong recoveries",
+      "factors": [
+        {"name": "BROKEN_LIMIT_DOWN", "expression": "ts_sum((((low / delay(close, 1)) < 0.92) * ((close / low) > 1.03)), 20)", "how": "Counts days with an intraday drop of more than 8 percent that still closed more than 3 percent above the low."},
+        {"name": "MAX_LOWER_SHADOW", "expression": "ts_max(((min(open, vwap) - low) / delay(close, 10)), 20)", "how": "Largest lower shadow below the open or VWAP over a month, scaled by an earlier price; the downside mirror of S3_02_20."},
+        {"name": "PLUNGE_RECOVERY_LOCATION", "expression": "ts_sum(where(((low / delay(close, 1)) < 0.93), ((close - low) / ((high - low) + (0.001 * close))), 0), 30)", "how": "On deep-plunge days, adds up how high in the day's range the close recovered."}
+      ]}
+  ]
+}
