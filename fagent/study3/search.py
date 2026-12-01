@@ -10,6 +10,7 @@ size), redundant (cluster correlation), family_full, accepted.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import shutil
 import time
@@ -198,11 +199,14 @@ def respond(run: Path, reply_file: Path) -> None:
     counts = {}
     for r in recs:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
+    n_clusters = cl.n_clusters
     if n_acc:
+        del cl, un                     # the cluster z-matrix is the largest object: free it before refitting (CSI 1000 OOM)
+        gc.collect()
         un = _unexplained(ws, st, hz)
     st["model_ic"].append(un.model_ic)
     st["rounds"].append({"round": n, "candidates": len(recs), "accepted": n_acc, "status": counts,
-                         "clusters": cl.n_clusters, "seconds": round(time.time() - t0)})
+                         "clusters": n_clusters, "seconds": round(time.time() - t0)})
     plateau = update_best(st)
     stop = [why for why, hit in ((f"model IC not above its best for {STOP_AFTER} rounds", plateau),
                                  (f"{STOP_AFTER} rounds without an acceptance", st["empty_streak"] >= STOP_AFTER),
