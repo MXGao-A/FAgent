@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "distance to the 250-day high and the return from 120 to 20 days ago are positive in the unexplained return (Y5, high liquidity, high recent return)",
+     "mechanism": "Holders who bought below today's price sell too early because of the disposition effect, and holders sitting on losses refuse to sell. Stocks whose holders are mostly in gain (a large capital-gains overhang) therefore have their price held below value and drift up as that selling pressure runs out. The volume-weighted cost basis captures this, and moving averages and the 52-week high do not.",
+     "direction": "stocks trading well above their volume-weighted cost basis, especially when most volume was traded at low prices",
+     "factors": [
+       {"name": "CGO_VWAP_60", "expression": "((close / (ts_sum((vwap * volume), 60) / ts_sum(volume, 60))) - 1)", "how": "Measures the unrealized gain against the 60-day volume-weighted cost basis."},
+       {"name": "CGO_SKEW_120", "expression": "log((ts_mean(close, 120) / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120))))", "how": "Is positive when volume was concentrated at low prices, so that more holders sit on gains than a simple average suggests."},
+       {"name": "CGO_LIQ_120", "expression": "(rank((close / (ts_sum((vwap * volume), 120) / ts_sum(volume, 120)))) * rank(log(ts_mean(dollar_volume, 60))))", "how": "Tests whether the overhang effect is concentrated in liquid, institution-traded names."}
+     ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago is positive in high-liquidity and falling-market subsets, while short-term returns are negative",
+     "mechanism": "Returns made on high-volume days carry news (earnings, announcements, block trades) that is absorbed slowly, so they continue. Returns made on quiet days come from noise and liquidity imbalances and reverse. Plain momentum mixes the two, so the drift in the news part is hidden.",
+     "direction": "stocks whose market-relative gains came on heavy-volume days rather than quiet days",
+     "factors": [
+       {"name": "HIGHVOL_DAY_RET", "expression": "ts_sum(where((volume > (1.5 * ts_median(volume, 60))), (returns - mkt_ret), 0), 60)", "how": "Adds up market-relative returns only on abnormal-volume days."},
+       {"name": "HV_MINUS_LV_RET", "expression": "(ts_sum(where((volume > ts_median(volume, 60)), (returns - mkt_ret), 0), 60) - ts_sum(where((volume < ts_median(volume, 60)), (returns - mkt_ret), 0), 60))", "how": "Contrasts returns on high-volume days with those on low-volume days."},
+       {"name": "NEWS_GAP_DRIFT", "expression": "ts_sum(where((((abs(((open / delay(close, 1)) - 1)) > 0.03) * (volume > (2 * ts_median(volume, 60)))) * (limit_up < 1)), (returns - mkt_ret), 0), 120)", "how": "Uses large overnight gaps with heavy volume and no limit close as news events, and measures their market-relative return."}
+     ]},
+    {"id": "H3", "addresses": "volatility relative to the pool is negative in every year subset and subgroup (most strongly in high volatility and high recent return)",
+     "mechanism": "Lottery-seeking retail traders pay for upside variance, not for variance in general. Stocks whose realized variance comes mainly from up moves are overpriced and lag, and stocks whose variance comes from down moves carry a premium. Symmetric volatility features miss this asymmetry.",
+     "direction": "stocks whose realized variance comes mainly from down moves rather than up moves",
+     "factors": [
+       {"name": "SIGNED_JUMP_20", "expression": "-(((ts_sum(where((returns > 0), (returns * returns), 0), 20) - ts_sum(where((returns < 0), (returns * returns), 0), 20)) / (ts_sum((returns * returns), 20) + 0.0001)))", "how": "Takes the share of 20-day realized variance from up days minus the share from down days, with the sign negated."},
+       {"name": "SIGNED_JUMP_IDIO_60", "expression": "-(((ts_sum(where((returns > mkt_ret), ((returns - mkt_ret) * (returns - mkt_ret)), 0), 60) - ts_sum(where((returns < mkt_ret), ((returns - mkt_ret) * (returns - mkt_ret)), 0), 60)) / (ts_sum(((returns - mkt_ret) * (returns - mkt_ret)), 60) + 0.0001)))", "how": "Computes the same asymmetry on market-relative returns over 60 days."},
+       {"name": "UPSEMI_RISING", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(rank(ts_std(where((returns > mkt_ret), (returns - mkt_ret), 0), 40))), 0)", "how": "Penalizes idiosyncratic upside semivolatility only after market rallies, when retail lottery demand is strongest."}
+     ]},
+    {"id": "H4", "addresses": "new (the overnight gap and intraday return are both negative in Y1 and Y4 and change sign in Y5)",
+     "mechanism": "Retail investors react to overnight news at the open, and institutions trade against or with that reaction during the session. When the session recovers from a gap down, informed buyers are supporting the price. When the session fades a gap up, informed sellers are unloading. The direction of the intraday response after a gap therefore shows who is informed, and the price keeps moving that way.",
+     "direction": "stocks that recover intraday after gap-down opens and whose intraday trading confirms overnight moves",
+     "factors": [
+       {"name": "GAPDOWN_RECOVERY", "expression": "ts_mean(where((open < (delay(close, 1) * 0.99)), ((close / open) - 1), 0), 40)", "how": "Averages the open-to-close return on gap-down days."},
+       {"name": "GAPUP_HOLD", "expression": "ts_mean(where((open > (delay(close, 1) * 1.01)), ((close / open) - 1), 0), 40)", "how": "Averages the open-to-close return on gap-up days, where a fade marks informed selling."},
+       {"name": "GAP_INTRADAY_CORR", "expression": "ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 60)", "how": "Measures whether the session confirms (positive) or reverses (negative) the overnight move."}
+     ]},
+    {"id": "H5", "addresses": "distance to the 250-day high is positive in high liquidity (+0.013), high recent return (+0.018) and falling markets (+0.009)",
+     "mechanism": "The 52-week-high anchor binds where institutions trade on information, because they buy slowly into strength while anchored traders sell into the high. In illiquid, retail-driven names nearness to the high instead marks speculation. In falling markets, names that stay near their high are the ones that institutions support.",
+     "direction": "liquid, calm stocks near their 52-week high, and stocks near the high after market declines",
+     "factors": [
+       {"name": "HIGH52_LIQ", "expression": "(rank((close / ts_max(high, 250))) * rank(log(ts_mean(dollar_volume, 60))))", "how": "Interacts nearness to the 52-week high with absolute liquidity."},
+       {"name": "HIGH52_FALLING", "expression": "where((ts_sum(mkt_ret, 20) < 0), rank((close / ts_max(high, 250))), 0)", "how": "Uses nearness to the 52-week high only after the market has fallen."},
+       {"name": "HIGH52_CALM_LIQ", "expression": "((rank((close / ts_max(high, 250))) * rank(-(ts_std(returns, 60)))) * rank(log(ts_mean(dollar_volume, 60))))", "how": "Keeps the high-anchor signal for names that are both calm and liquid."}
+     ]},
+    {"id": "H6", "addresses": "volatility relative to the pool is negative, even inside the low-volatility subgroup (-0.012), and the model's IC is weaker after falling markets",
+     "mechanism": "When the market is calm and moves together, speculative retail capital concentrates in the few names with idiosyncratic action and pushes them above value. In turbulent markets idiosyncratic volatility is mostly a by-product of market stress and is not overpriced. The idiosyncratic-volatility penalty should therefore depend on the market regime.",
+     "direction": "stocks with low idiosyncratic volatility when market volatility and breadth dispersion are low",
+     "factors": [
+       {"name": "IVOL_CALM_MKT", "expression": "where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 120)), -(rank(ts_std((returns - mkt_ret), 20))), 0)", "how": "Penalizes 20-day idiosyncratic volatility only when market volatility is below its own longer-run level."},
+       {"name": "IVOL_NARROW_BREADTH", "expression": "where((ts_mean(abs((mkt_breadth - 0.5)), 10) < 0.15), -(rank(ts_std((returns - mkt_ret), 20))), 0)", "how": "Applies the penalty when breadth is balanced, meaning the market has no strong direction."},
+       {"name": "IDIO_ABS_CALM", "expression": "(-(rank(ts_mean(abs((returns - mkt_ret)), 20))) * (ts_std(mkt_ret, 20) < ts_std(mkt_ret, 60)))", "how": "Uses the mean absolute deviation from the pool as the idiosyncratic measure under a shorter calm-market test."}
+     ]},
+    {"id": "H7", "addresses": "the 5-day and 1-day returns are negative in the unexplained return (Y1 -0.037, low liquidity -0.011, rising market -0.011)",
+     "mechanism": "Short-term price moves made on thin volume come from temporary order imbalances that liquidity providers absorb at a discount, so they reverse. Moves made on heavy volume carry information and do not. The model sees the size of the reversal but not whether the move was made on thin or heavy volume.",
+     "direction": "stocks that fell relative to the market on low volume, and stocks whose recent gains came on heavy volume",
+     "factors": [
+       {"name": "LOWVOL_MOVE_REV", "expression": "-(ts_sum(where((volume < ts_median(volume, 20)), (returns - mkt_ret), 0), 10))", "how": "Reverses only the market-relative returns made on below-median volume."},
+       {"name": "REV_LIQ_SHOCK", "expression": "(-(rank(ts_sum((returns - mkt_ret), 5))) * rank((ts_mean(dollar_volume, 60) / ts_mean(dollar_volume, 5))))", "how": "Scales 5-day reversal by how much recent trading has thinned against its 60-day norm."},
+       {"name": "THIN_REV_THICK_CONT", "expression": "(ts_sum(where((volume > (2 * ts_median(volume, 20))), (returns - mkt_ret), 0), 5) - ts_sum(where((volume < ts_median(volume, 20)), (returns - mkt_ret), 0), 5))", "how": "Treats heavy-volume moves as continuing and thin-volume moves as reversing over the past week."}
+     ]},
+    {"id": "H8", "addresses": "volatility relative to the pool is negative, and traded value and range are negative after rising markets (-0.015, -0.013)",
+     "mechanism": "Retail lottery demand needs both a cheap share price (more upside per 100-share lot) and visible volatility. The overpricing therefore sits in low-priced, volatile or recently spiking names, and it is largest after rallies, when retail inflows peak. Price and volatility are each partly in the model, but their interaction is not.",
+     "direction": "high-priced, calm stocks; low-priced stocks with high volatility, spikes or rising turnover should lag",
+     "factors": [
+       {"name": "LOWPRICE_VOL_RALLY", "expression": "where((ts_sum(mkt_ret, 15) > 0), -((rank(-(log(close))) * rank(ts_std(returns, 20)))), 0)", "how": "Penalizes the low-price-times-volatility interaction after market rallies."},
+       {"name": "LOWPRICE_MAX", "expression": "-((rank(-(log(close))) * rank(ts_max(returns, 20))))", "how": "Penalizes low-priced stocks that recently had an extreme up day."},
+       {"name": "LOWPRICE_TURNOVER_RISE", "expression": "-((rank(-(log(vwap))) * rank((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 120)))))", "how": "Penalizes low-priced stocks whose turnover is rising, a sign of retail discovery."}
+     ]},
+    {"id": "H9", "addresses": "limit-up closes are negative in high recent return (-0.013) and rising markets (-0.012), and 1-day and 5-day returns are negative",
+     "mechanism": "Attention from an extreme up move fades in a few days. While the event is fresh, retail buyers are still bidding and the price is furthest above value. Once the event is weeks old, much of the overshoot has already corrected. How recent the extreme move is, not only its size, therefore predicts the reversal over the next week.",
+     "direction": "stocks whose extreme moves are old or absent; stocks with fresh extreme up moves should lag",
+     "factors": [
+       {"name": "FRESH_MAX_RATIO", "expression": "-(rank((ts_max(returns, 10) / (ts_max(returns, 60) + 0.01))))", "how": "Ranks how close the 10-day maximum return is to the 60-day maximum, so a recent maximum ranks high."},
+       {"name": "FRESH_MAX_EXCESS", "expression": "-((ts_max((returns - mkt_ret), 5) - ts_mean(ts_max((returns - mkt_ret), 5), 60)))", "how": "Measures how far this week's largest market-relative jump exceeds the stock's usual weekly jump."},
+       {"name": "DECAYED_BIG_UP", "expression": "-(decay_linear(where((returns > 0.07), returns, 0), 20))", "how": "Weights big up days by recency with linear decay."}
+     ]},
+    {"id": "H10", "addresses": "new (Alpha158 looks back at most 60 days; the return from 120 to 20 days ago changes sign between years)",
+     "mechanism": "Retail-dominated markets overreact over horizons of six to twelve months. Stocks that ran up strongly earlier in the year carry extrapolated optimism and slowly lose value as the story fades. Stocks that sank are neglected and recover. This long-horizon reversal sits outside the windows the model sees, and it should be stronger where turnover has stayed high.",
+     "direction": "stocks that lost the most between roughly 12 and 6 months ago",
+     "factors": [
+       {"name": "LT_REVERSAL", "expression": "-(delay(pct_change(close, 130), 120))", "how": "Negates the return from about 250 to 120 trading days ago."},
+       {"name": "LT_REVERSAL_VOLADJ", "expression": "-((delay(pct_change(vwap, 120), 120) / ts_std(returns, 250)))", "how": "Uses the same long-horizon return scaled by yearly volatility, so the overreaction is measured in risk units."},
+       {"name": "LT_REVERSAL_CROWD", "expression": "(-(rank(delay(pct_change(close, 130), 120))) * rank((ts_mean(dollar_volume, 120) / ts_mean(dollar_volume, 250))))", "how": "Concentrates the reversal on names whose turnover is still elevated, where extrapolating crowds remain."}
+     ]}
+  ]
+}
