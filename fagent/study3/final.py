@@ -88,9 +88,13 @@ def main(argv=None) -> None:
                 dd[f"excess_{tag}"] = rep["return"] - rep["bench"] - rep["cost"]
         return out, dd
 
-    res, series = {}, {}
+    import pickle
+    part_path = run / "final_partial.pkl"            # resumable: one (library, seed) at a time; the same single evaluation
+    res, series = pickle.loads(part_path.read_bytes()) if part_path.exists() else ({}, {})
     for name, lib in libs.items():
         for seed in SEEDS:
+            if f"{name}|seed{seed}" in res:
+                continue
             _, it = lgb_fit_predict(ws, lib, early_train, early_valid, [], params=dict(seed=seed))
             static, _ = lgb_fit_predict(ws, lib, train, None, [seg["test"]], params=dict(seed=seed, num_boost_round=max(it, 10)))
             r = {"n_factors": len(lib), "rounds": it}
@@ -100,6 +104,7 @@ def main(argv=None) -> None:
                 line = "  ".join(f"{t} {v['ARR']:.2%}/IR {v['IR']:.2f}" for t, v in r[mode].items())
                 print(f"{name:20s} seed {seed} {mode:7s}: Rank IC {r[mode]['topk_dropout']['RankIC']:.4f}  {line}", flush=True)
             res[f"{name}|seed{seed}"] = r
+            part_path.write_bytes(pickle.dumps((res, series)))
     summary, tests = {}, {}
     for mode in ("static", "rolling"):
         for name in libs:
