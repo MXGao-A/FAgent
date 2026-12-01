@@ -59,8 +59,8 @@ stops improving. Study 3 ([`fagent/study3`](fagent/study3)), thresholds fixed be
 | **Alpha158 + study 3** | 209 | **0.0450** | **0.0471** | **6.3% ± 0.9%** | **0.84** | −16.9% |
 
 Paired Newey–West tests on the daily series: Rank IC +0.0106 (t 2.86, p 0.004), excess +2.4 points a year (t 0.91,
-p 0.37). The Rank IC gain is significant; the return gain points the same way in every seed (lowest 4.7% against the
-baseline's highest 5.0%) but is not significant over four years. The drawdown is larger.
+p 0.37). The Rank IC gain is significant; the return is higher with every seed (by 1.1 to 4.3 points, same seed) but the
+gain is not significant over four years. The drawdown is larger.
 
 ## Study 2: a search guided by where the model is wrong (CSI 300, 1-day)
 
