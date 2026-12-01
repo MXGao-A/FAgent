@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "low-volatility subgroup: 20-day return (+0.013), intraday return (+0.012), close location (+0.012) positive in the unexplained return, while 5-day return is negative in the high-volatility subgroup (-0.012)",
+      "mechanism": "In calm stocks, short-term moves come from institutions working orders through the session on real information, and few speculators overshoot them, so the moves continue. In volatile stocks, short-term moves are retail liquidity shocks that liquidity providers revert. The model applies one average reversal to everyone, so it reverts calm stocks too much and volatile stocks too little.",
+      "direction": "Calm stocks with recent relative strength (especially intraday strength), and volatile stocks with recent weakness",
+      "factors": [
+        {"name": "CALM_MOMENTUM_VOL_REVERSAL", "expression": "(ts_sum((returns - mkt_ret), 20) * (0.5 - rank(ts_std(returns, 60))))", "how": "The 20-day relative return gets a positive weight in low-volatility stocks and a negative weight in high-volatility stocks."},
+        {"name": "CALM_INTRADAY_DRIFT", "expression": "(ts_mean(((close / open) - 1), 20) * (0.5 - rank(ts_std((returns - mkt_ret), 60))))", "how": "Uses only the intraday (institutional) part of returns and conditions its sign on idiosyncratic volatility."},
+        {"name": "CALM_CLOSE_STRENGTH", "expression": "((rank(ts_mean(((close - low) / ((high - low) + (0.001 * close))), 10)) - 0.5) * (0.5 - rank(ts_mean(((high - low) / vwap), 60))))", "how": "Closing near the day's high predicts continuation in narrow-range stocks and reversal in wide-range stocks."}
+      ]},
+    {"id": "H2", "addresses": "falling-market column: 5-day return -0.017 and model IC lower after falling markets (+0.071 vs +0.086)",
+      "mechanism": "After market declines, margin calls and fund redemptions create one-sided selling while liquidity providers are capital-constrained, so stock-specific selling pressure overshoots more than usual and reverts within a week once capital returns. In rising markets, liquidity is plentiful and weekly moves carry more information. The model's reversal features do not switch strength with the market state.",
+      "direction": "Recent relative losers after a weak market week",
+      "factors": [
+        {"name": "REVERSAL_AFTER_DOWN_WEEK", "expression": "where((ts_sum(mkt_ret, 5) < 0), (0.5 - rank(ts_sum((returns - mkt_ret), 5))), 0)", "how": "Applies short-term reversal only on days after a falling market week and is neutral otherwise."},
+        {"name": "REVERSAL_LOW_BREADTH", "expression": "where((ts_mean(mkt_breadth, 5) < 0.4), (0.5 - rank((ts_sum(returns, 5) / ts_std(returns, 60)))), 0)", "how": "Applies volatility-scaled weekly reversal only after weeks of narrow breadth, when forced selling dominates."},
+        {"name": "REVERSAL_STATE_SWITCH", "expression": "((0.5 - rank(ts_sum((returns - mkt_ret), 5))) * where((ts_sum(mkt_ret, 5) < 0), 1, -0.5))", "how": "Reversal after down weeks and mild continuation after up weeks, which tests whether the sign of the weekly signal depends on the market state."}
+      ]},
+    {"id": "H3", "addresses": "return from 120 to 20 days ago and distance to the 250-day high are positive in every subgroup, but intermediate momentum alone is unstable; extends the age factor S3_03_11",
+      "mechanism": "In seasoned stocks held by institutions and covered by analysts, medium-term trends reflect slow diffusion of fundamental news and continue. In recently listed stocks still dominated by IPO-era retail traders and growing free float, trends come from extrapolative overreaction and reverse as lock-up supply arrives. Momentum therefore pays only in older stocks.",
+      "direction": "Old stocks with medium-term gains or near their yearly high; young stocks that have recently fallen",
+      "factors": [
+        {"name": "MOMENTUM_X_AGE", "expression": "((rank((delay(close, 20) / delay(close, 120))) - 0.5) * (rank(age) - 0.5))", "how": "Medium-term momentum that is positive in seasoned stocks and negative in young stocks."},
+        {"name": "NEAR_HIGH_X_AGE", "expression": "((rank((vwap / ts_max(high, 250))) - 0.5) * (rank(age) - 0.5))", "how": "Closeness to the yearly high counts as a buy signal only in seasoned stocks."},
+        {"name": "SHORT_REVERSAL_X_YOUTH", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (0.5 - rank(age)))", "how": "Tests whether the one-month return reverses in young stocks and continues in old ones."}
+      ]},
+    {"id": "H4", "addresses": "new (limit-down side; the model has many limit-up features but none for the lower limit)",
+      "mechanism": "A stock that closes at limit-down while the market is up has firm-specific bad news, and the price limit plus T+1 leave sell orders queued. Pledged-share margin calls and slow institutional exits carry the selling forward for weeks. A limit-down hit in a market sell-off is forced selling and reverts. A stock that touches its lower limit intraday and then rebounds shows a buyer absorbing the panic.",
+      "direction": "Stocks without idiosyncratic crashes, stocks whose limit-down days came in market-wide sell-offs, and stocks that rebounded off intraday limit-down",
+      "factors": [
+        {"name": "LIMIT_DOWN_STATE_SIGNED", "expression": "ts_sum((limit_down * ((mkt_ret < -0.01) - (mkt_ret > 0))), 120)", "how": "Counts limit-down closes as negative when the market rose and as positive when the market fell sharply."},
+        {"name": "IDIO_CRASH_IN_BROAD_RALLY", "expression": "-(ts_sum((((returns - mkt_ret) < -0.05) * (mkt_breadth > 0.5)), 120))", "how": "Penalises large market-relative drops that happened on days when most stocks rose."},
+        {"name": "LOWER_LIMIT_REBOUND", "expression": "ts_sum(where(((low / delay(vwap, 1)) < 0.905), ((close - low) / delay(close, 1)), 0), 120)", "how": "The mirror of the broken-board factor: the size of the rebound after touching the lower limit intraday."}
+      ]},
+    {"id": "H5", "addresses": "new (suspension history is not in any feature)",
+      "mechanism": "Long trading halts in A-shares come with restructurings, asset injections or governance trouble. On resumption, retail traders chase the catch-up move while holders who were locked in sell, and the stocks carry lasting governance and pledge risk. Prices overshoot after resumption and then drift down.",
+      "direction": "Stocks without recent long suspensions should do better; recently resumed stocks after a strong catch-up should do worse",
+      "factors": [
+        {"name": "SUSPENSION_DAYS_YEAR", "expression": "-(ts_sum(suspended, 250))", "how": "Penalises the number of suspended days in the past year."},
+        {"name": "POST_RESUMPTION_OVERSHOOT", "expression": "-(((ts_sum(suspended, 250) > 5) * ts_sum((returns - mkt_ret), 60)))", "how": "Bets against the relative move of stocks that came back from a long halt."},
+        {"name": "RECENT_SUSPENSION", "expression": "-(ts_mean(suspended, 60))", "how": "Uses a shorter window to test whether the effect is concentrated right after resumption."}
+      ]},
+    {"id": "H6", "addresses": "volume / 60-day average volume is negative in low liquidity and low recent return; extends the market-state switches that worked (S3_01_01, S3_02_06) to turnover attention",
+      "mechanism": "Rising turnover marks stocks that retail attention has found. In rising markets, leveraged retail buyers push these stocks above value. In falling markets, the same stocks are dumped hardest by deleveraging and overshoot downward. The direction of the turnover signal therefore flips with the market trend, and an unconditional volume feature averages the effect away.",
+      "direction": "Quiet-turnover stocks in rising markets; high-attention stocks in falling markets",
+      "factors": [
+        {"name": "TURNOVER_SURGE_X_TREND", "expression": "(-(rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250)))) * where((ts_mean(mkt_ret, 20) > 0), 1, -1))", "how": "Medium-term rise in traded value, signed by the market trend."},
+        {"name": "VOLUME_BURSTINESS_X_BREADTH", "expression": "(-(rank((ts_std(volume, 20) / ts_mean(volume, 20)))) * where((ts_mean(mkt_breadth, 20) > 0.5), 1, -1))", "how": "Spiky, attention-driven volume, signed by whether the market has been broadly rising."},
+        {"name": "PEAK_VOLUME_X_INDEX", "expression": "(-(rank((ts_max(volume, 20) / ts_median(volume, 250)))) * sign(ts_sum(index_ret, 20)))", "how": "The largest recent volume spike relative to the yearly norm, signed by the benchmark's trend."}
+      ]},
+    {"id": "H7", "addresses": "overnight gap 20-day mean negative in Y1 and Y6 and in the falling market (-0.010)",
+      "mechanism": "Retail investors place orders at the opening call auction and extend overnight news into the session, so in retail-dominated stocks the intraday move follows the opening gap. In institutionally traded stocks, intraday traders fade the opening gap. Stocks where gaps keep getting chased are overpriced by extrapolative demand and underperform.",
+      "direction": "Stocks whose intraday trading fades the opening gap; stocks whose gap-ups are not chased",
+      "factors": [
+        {"name": "GAP_CHASE_CORR", "expression": "-(ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 60))", "how": "A positive correlation between the overnight gap and the same day's intraday return marks gap chasing, which is penalised."},
+        {"name": "OVERNIGHT_EXTRAPOLATION", "expression": "-(ts_corr(((open / delay(close, 1)) - 1), delay(returns, 1), 60))", "how": "Penalises stocks whose opening gaps extend the previous day's return, a sign of retail extrapolation at the auction."},
+        {"name": "CHASED_GAP_UPS", "expression": "-(ts_sum(where(((open / delay(close, 1)) > 1.02), ((close / open) - 1), 0), 60))", "how": "Sums the intraday follow-through after large gap-ups; heavy follow-through means retail chasing."}
+      ]},
+    {"id": "H8", "addresses": "volatility relative to the pool is negative in low liquidity (-0.017) and low volatility (-0.016) subgroups",
+      "mechanism": "Short-sale constraints and trading costs stop arbitrageurs from correcting overpriced lottery-like stocks, and the constraint binds hardest in the least liquid names. So high idiosyncratic volatility is overpriced mainly where liquidity is thin. A volatility feature that ignores liquidity misses this interaction.",
+      "direction": "Calm, low-idiosyncratic-risk stocks among the less liquid members",
+      "factors": [
+        {"name": "IDIOVOL_X_ILLIQUIDITY", "expression": "(-(rank(ts_std((returns - mkt_ret), 20))) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Idiosyncratic volatility penalty weighted by illiquidity."},
+        {"name": "RANGE_X_AMIHUD", "expression": "(-(rank(ts_mean(((high - low) / vwap), 20))) * rank((ts_mean(abs(returns), 60) / ts_mean(dollar_volume, 60))))", "how": "Intraday range penalty weighted by Amihud price impact."},
+        {"name": "MAXRET_X_ILLIQUIDITY", "expression": "(-(rank(ts_max((returns - mkt_ret), 20))) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Lottery-like maximum relative return penalised more in illiquid names."}
+      ]},
+    {"id": "H9", "addresses": "high-recent-return subgroup: distance to the 250-day high +0.027 and return from 120 to 20 days ago +0.022, but daily range -0.018 and relative volatility -0.016",
+      "mechanism": "A recent winner can be either a stock repriced on news that institutions are still buying, often near its yearly high with an established trend, or a stock spiked by speculative retail flow with high volatility. The first kind keeps drifting and the second reverses. The model sees the recent return but does not tell the two kinds apart among winners.",
+      "direction": "Recent winners that are near their yearly high, have a prior trend and are calm; volatile winners do worse",
+      "factors": [
+        {"name": "WINNER_QUALITY", "expression": "where((ts_sum((returns - mkt_ret), 20) > 0), (rank((close / ts_max(high, 250))) - rank(ts_std(returns, 20))), 0)", "how": "Among stocks with a positive one-month relative return, ranks closeness to the high minus volatility."},
+        {"name": "WINNER_WITH_TREND", "expression": "where((ts_sum((returns - mkt_ret), 20) > 0), (rank((delay(close, 20) / delay(close, 120))) - 0.5), 0)", "how": "Among recent winners, rewards those with a prior medium-term trend."},
+        {"name": "WINNER_VOL_EXPANSION", "expression": "where((ts_sum((returns - mkt_ret), 20) > 0), (0.5 - rank((ts_std(returns, 20) / ts_std(returns, 120)))), 0)", "how": "Among recent winners, penalises those whose gain came with a jump in volatility."}
+      ]},
+    {"id": "H10", "addresses": "distance to the 250-day high positive in all subgroups, strongest when the market fell (low breadth)",
+      "mechanism": "Controlling shareholders of A-share firms pledge shares for loans. When a stock is deep below its high in a falling market, the pledges approach margin-call levels and forced sales by brokers cascade, so stocks near their lows keep falling while stocks near their highs are safe. The pressure is state-dependent and builds up from repeated large falls during a drawdown.",
+      "direction": "Stocks far above their yearly low or near their high during market declines; stocks with repeated big falls deep in a drawdown do worse",
+      "factors": [
+        {"name": "OFF_LOW_IN_DOWN_MARKET", "expression": "where((ts_sum(mkt_ret, 20) < 0), (rank((close / ts_min(low, 250))) - 0.5), 0)", "how": "Distance above the yearly low, used only after falling market months."},
+        {"name": "NEAR_HIGH_LOW_BREADTH", "expression": "where((ts_mean(mkt_breadth, 10) < 0.45), (0.5 - rank((ts_max(high, 250) / close))), 0)", "how": "Closeness to the yearly high, used only after weak-breadth periods."},
+        {"name": "DRAWDOWN_CRASH_CASCADE", "expression": "-(ts_sum(((close < (0.7 * ts_max(high, 250))) * (returns < -0.05)), 60))", "how": "Counts large daily drops that occurred while the stock was more than 30% below its yearly high, a proxy for pledge-liquidation cascades."}
+      ]}
+  ]
+}
