@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "5-day and 1-day return negative in the unexplained return, strongest in high-liquidity stocks; Alpha158 has volume changes but no volume signed by return direction",
+      "mechanism": "Retail momentum chasers buy into stocks that are outperforming, so trading volume piles up on up days. The buying is impatient and not informed, so the price is pushed above value and reverts once the buying stops. Volume that piles up on up days while the market is falling shows patient institutional support instead.",
+      "direction": "Stocks whose recent volume came mostly on down days (relative to the market) should do better; stocks with volume concentrated on up days should do worse",
+      "factors": [
+        {"name": "SIGNED_VOLUME_IMBALANCE_20", "expression": "-((ts_sum((sign((returns - mkt_ret)) * volume), 20) / ts_sum(volume, 20)))", "how": "Takes the share of 20-day volume traded on days the stock beat the market minus the share on days it lagged, and predicts that imbalance reverses."},
+        {"name": "UPVALUE_SHARE_SHIFT", "expression": "-(((ts_sum(where((returns > mkt_ret), dollar_volume, 0), 10) / ts_sum(dollar_volume, 10)) - (ts_sum(where((returns > mkt_ret), dollar_volume, 0), 60) / ts_sum(dollar_volume, 60))))", "how": "Tests whether a recent jump in the share of traded value done on outperforming days, compared with the stock's normal share, predicts underperformance."},
+        {"name": "SIGNED_VOLUME_MKT_FLIP", "expression": "(-(rank((ts_sum((sign(returns) * volume), 20) / ts_sum(volume, 20)))) * where((ts_mean(mkt_ret, 20) > 0), 1, -1))", "how": "Tests whether up-volume dominance is chasing (bearish) in rising markets but institutional support (bullish) in falling markets."}
+      ]},
+    {"id": "H2", "addresses": "volatility relative to the pool is negative in the unexplained return in almost every subgroup; the model sees the level of volatility but not how unstable it is",
+      "mechanism": "Stocks whose volatility swings between calm and turbulent stretches attract speculators who trade the bursts. These speculators prefer the lottery-like payoff, and short-sale limits keep arbitrageurs from correcting the price, so such stocks are overpriced. Institutions avoid risk they cannot size, which leaves no buyer to correct the price on the other side.",
+      "direction": "Stocks with stable volatility (low volatility of volatility) should do better; stocks with erratic volatility should do worse",
+      "factors": [
+        {"name": "VOL_OF_VOL_60", "expression": "-((ts_std(ts_std(returns, 5), 60) / ts_mean(ts_std(returns, 5), 60)))", "how": "Uses the coefficient of variation of the 5-day volatility over 60 days as risk uncertainty and predicts it is overpriced."},
+        {"name": "RANGE_INSTABILITY_60", "expression": "-((ts_std(((high - low) / vwap), 60) / ts_mean(((high - low) / vwap), 60)))", "how": "Measures instability of the daily range relative to its average, a disagreement-burst measure distinct from the range level."},
+        {"name": "VOL_OF_VOL_MKT_FLIP", "expression": "(-(rank((ts_std(ts_std(returns, 5), 120) / ts_mean(ts_std(returns, 5), 120)))) * where((ts_mean(mkt_ret, 15) > 0), 1, -1))", "how": "Tests whether the overpricing of erratic-volatility stocks holds in rising markets and turns into forced-selling underpricing in falling markets."}
+      ]},
+    {"id": "H3", "addresses": "new (style flows between cap-weighted heavyweights and the equal-weighted pool; size proxy residual flips sign by year)",
+      "mechanism": "Index funds, northbound money and state support buying move the cap-weighted heavyweights against the equal-weighted pool for days at a time. The price pressure lands on every stock that is exposed to this large-cap tilt, whatever its own news. Because these flows are temporary, the tilt-driven part of the return partly reverses over the following week.",
+      "direction": "After heavyweights beat the pool, stocks with low exposure to the large-cap tilt should do better; after the pool beats heavyweights, stocks with high exposure should do better",
+      "factors": [
+        {"name": "STYLE_TILT_REVERSAL_5", "expression": "-((ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60) * sign(ts_sum((index_ret - mkt_ret), 5))))", "how": "Multiplies each stock's correlation with the heavyweight-minus-pool spread by the sign of that spread over the last week and predicts reversal."},
+        {"name": "STYLE_BETA_REVERSAL_10", "expression": "-(((ts_cov((returns - mkt_ret), (index_ret - mkt_ret), 120) / (ts_std((index_ret - mkt_ret), 120) * ts_std((index_ret - mkt_ret), 120))) * sign(ts_sum((index_ret - mkt_ret), 10))))", "how": "Uses the regression beta to the style spread instead of the correlation, over a longer estimation window and a 10-day flow window."},
+        {"name": "STYLE_TILT_RANK_20", "expression": "(-(rank(ts_corr(returns, (index_ret - mkt_ret), 120))) * where((ts_sum((index_ret - mkt_ret), 20) > 0), 1, -1))", "how": "A rank-based version on a monthly style-flow horizon, to test whether the reversal outlasts a week."}
+      ]},
+    {"id": "H4", "addresses": "5-day return negative in the unexplained return (Y1 -0.040, high liquidity -0.018, high volatility -0.012, falling market -0.016): the raw reversal features do not scale the move by how unusual it is for that stock",
+      "mechanism": "Liquidity providers absorb weekly order imbalances and demand a premium in proportion to how unusual the move is for that stock, not to its raw size. A 5% week is noise for a volatile stock but a large shock for a calm, market-linked one, where it is more likely to come from non-informational flows. A reversal standardized by each stock's own idiosyncratic noise should therefore be cleaner than the raw return.",
+      "direction": "Stocks whose last-week excess return is very negative relative to their normal idiosyncratic volatility should do better, especially market-linked and liquid names",
+      "factors": [
+        {"name": "ZSCORE_WEEKLY_REVERSAL", "expression": "-((ts_sum((returns - mkt_ret), 5) / ts_std((returns - mkt_ret), 60)))", "how": "Divides the 5-day excess return by 60-day idiosyncratic volatility, testing standardized rather than raw reversal."},
+        {"name": "ZSCORE_REVERSAL_X_CORR", "expression": "-(((rank((ts_sum((returns - mkt_ret), 5) / ts_std((returns - mkt_ret), 60))) - 0.5) * rank(ts_corr(returns, mkt_ret, 60))))", "how": "Tests whether the standardized reversal is stronger in stocks that normally move with the market, where an idiosyncratic week is most likely flow-driven."},
+        {"name": "ZSCORE_REVERSAL_X_LIQ", "expression": "-(((rank((ts_sum((returns - mkt_ret), 10) / ts_std((returns - mkt_ret), 120))) - 0.5) * rank(ts_mean(dollar_volume, 20))))", "how": "Tests a 10-day standardized reversal that is stronger in high-liquidity stocks, as the diagnostics' high-liquidity column suggests."}
+      ]},
+    {"id": "H5", "addresses": "new (attention-driven volume response); also relates to volume ratio and 1-day return residuals",
+      "mechanism": "In stocks dominated by attention-driven retail traders, volume surges every time the price moves sharply, because big moves get noticed and pull in buyers. These buyers push prices above value, and short-sale limits slow the correction. In institution-dominated stocks, volume responds less to the size of the move, because trading follows plans rather than price action.",
+      "direction": "Stocks whose volume reacts weakly to the size of their price moves should do better; stocks where volume tracks absolute moves should do worse",
+      "factors": [
+        {"name": "ATTENTION_ELASTICITY_60", "expression": "-(ts_corr(abs(returns), log(volume), 60))", "how": "Uses the correlation between absolute daily return and log volume as a direct measure of attention-driven trading."},
+        {"name": "IDIO_ATTENTION_ELASTICITY_120", "expression": "-(ts_corr(abs((returns - mkt_ret)), log(dollar_volume), 120))", "how": "Uses market-relative absolute moves and traded value over a longer window, isolating attention to stock-specific moves."},
+        {"name": "ATTENTION_ELASTICITY_MKT_FLIP", "expression": "(-(rank(ts_corr(abs(returns), log(volume), 60))) * where((ema(mkt_ret, 30) > 0), 1, -1))", "how": "Tests whether attention stocks are overpriced in hot markets and oversold by deleveraging retail in falling markets."}
+      ]},
+    {"id": "H6", "addresses": "correlation with the pool positive and relative volatility negative in the unexplained return; the model sees co-movement with the market's return but not with its breadth",
+      "mechanism": "Broad rallies, where most stocks rise together, are driven by retail inflows and margin buying that lift whatever retail holds. Rallies carried by a few heavyweights are institutional. Stocks that outperform on high-breadth days are retail-flow stocks, which overshoot after broad rallies and recover after broad sell-offs once the flow pressure fades.",
+      "direction": "After broad rallies, stocks with high sensitivity to breadth should do worse; after broad sell-offs they should do better",
+      "factors": [
+        {"name": "BREADTH_BETA_REVERSAL_5", "expression": "-((ts_corr((returns - mkt_ret), mkt_breadth, 60) * sign((ts_mean(mkt_breadth, 5) - 0.5))))", "how": "Multiplies a stock's excess-return correlation with breadth by whether the last week was broadly up or down and predicts reversal."},
+        {"name": "BREADTH_BETA_RANK_10", "expression": "(-(rank(ts_corr((returns - mkt_ret), mkt_breadth, 120))) * where((ts_mean(mkt_breadth, 10) > 0.5), 1, -1))", "how": "A rank version on a longer estimation window and a 10-day breadth state."},
+        {"name": "BREADTH_BETA_SHIFT", "expression": "-((ts_corr((returns - mkt_ret), mkt_breadth, 20) - ts_corr((returns - mkt_ret), mkt_breadth, 120)))", "how": "Tests whether a stock that has recently become a broad-rally participant, compared with its history, is being bid up by new retail flow."}
+      ]},
+    {"id": "H7", "addresses": "new (event flag: failed limit-up boards); extends the limit-up mechanism without counting limit closes",
+      "mechanism": "When a stock touches its upper limit intraday but fails to close there (the board breaks), hot-money traders who drove it up are unloading into retail orders queued at the limit. The failure shows that supply overwhelmed demand at the peak, and the distribution continues over the next days. The mirror event, touching the lower limit and recovering, shows buyers absorbing forced selling at the floor.",
+      "direction": "Stocks with recent broken limit-up boards should do worse; stocks that touched limit-down and recovered should do better",
+      "factors": [
+        {"name": "BROKEN_LIMITUP_COUNT_60", "expression": "-(ts_sum((((high / delay(close, 1)) > 1.095) * (1 - limit_up)), 60))", "how": "Counts days in the last 60 that touched about +9.5% intraday but did not close limit-up."},
+        {"name": "BROKEN_LIMITUP_GIVEBACK_60", "expression": "-(ts_sum(where(((high / delay(close, 1)) > 1.095), ((high - close) / delay(close, 1)), 0), 60))", "how": "Weights each near-limit day by how much of the intraday gain was given back by the close."},
+        {"name": "RECOVERED_LIMITDOWN_60", "expression": "ts_sum((((low / delay(close, 1)) < 0.905) * (1 - limit_down)), 60)", "how": "Tests the mirror case: touching about -9.5% intraday and closing above the floor signals absorption and predicts outperformance."}
+      ]},
+    {"id": "H8", "addresses": "new (coskewness); related to the pattern that pool correlation and volatility residuals behave differently in rising and falling markets",
+      "mechanism": "Investors pay up for stocks that gain when the market makes big moves in either direction (positive coskewness), because these hedge extreme market states and offer lottery-like payoffs at the index level. A-share retail investors who trade the market's big swings concentrate in such stocks. Their demand lowers the stocks' future returns, while stocks that suffer in extreme market states must offer a premium.",
+      "direction": "Stocks with low or negative coskewness (underperforming on big market-move days) should do better",
+      "factors": [
+        {"name": "COSKEW_120", "expression": "-(ts_corr((returns - mkt_ret), (mkt_ret * mkt_ret), 120))", "how": "Measures the correlation of excess returns with the squared market return, a standard coskewness proxy."},
+        {"name": "COSKEW_ABS_250", "expression": "-(ts_corr((returns - mkt_ret), abs(mkt_ret), 250))", "how": "A robust version using absolute market return over a full year."},
+        {"name": "COSKEW_VOLREGIME_FLIP", "expression": "(-(rank(ts_corr((returns - mkt_ret), abs(mkt_ret), 120))) * where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 120)), 1, -1))", "how": "Tests whether the premium paid for exposure to extreme market moves is set in calm regimes and unwinds when market volatility spikes."}
+      ]},
+    {"id": "H9", "addresses": "new (persistence of trading activity); relates to the model being weaker for high-recent-return stocks",
+      "mechanism": "Institutions split large orders over many days, so their trading shows up as persistent, autocorrelated volume, and this order flow carries information that prices absorb slowly. Retail trading arrives in one-off bursts that do not persist. Persistent volume in a recent winner signals ongoing informed buying that continues, and in a recent loser ongoing informed selling.",
+      "direction": "Stocks with persistent volume (high volume autocorrelation) should continue their recent excess-return direction; persistence on its own should mark informed ownership",
+      "factors": [
+        {"name": "VOLUME_PERSISTENCE_60", "expression": "ts_corr(log(volume), delay(log(volume), 1), 60)", "how": "Tests whether day-to-day autocorrelation of log volume, a sign of order splitting, carries a premium on its own."},
+        {"name": "VALUE_PERSISTENCE_WEEKLY", "expression": "ts_corr(log(dollar_volume), delay(log(dollar_volume), 5), 120)", "how": "Measures persistence at a weekly lag over a longer window, separating sustained programs from daily noise."},
+        {"name": "PERSISTENT_FLOW_DIRECTION", "expression": "(ts_corr(log(volume), delay(log(volume), 1), 60) * sign(ts_sum((returns - mkt_ret), 20)))", "how": "Tests whether persistent volume makes the last month's excess-return direction continue, separating informed trends from bursty retail moves."}
+      ]},
+    {"id": "H10", "addresses": "volatility and relative volatility negative in the unexplained return in most years and subgroups; the model has volatility levels but not volatility compared with each stock's own year",
+      "mechanism": "When a stock's volatility expands far above its own normal level, its moves get noticed, speculators arrive, and their demand pushes the price above value. When volatility contracts far below normal, speculators leave, and the remaining holders are mostly institutions trading on fundamentals, so the stock is neglected and slightly underpriced. The size of this effect depends on whether the market state gives speculators capital.",
+      "direction": "Stocks whose recent volatility is low compared with their own one-year volatility should do better",
+      "factors": [
+        {"name": "VOL_COMPRESSION_10_250", "expression": "-((ts_std(returns, 10) / ts_std(returns, 250)))", "how": "Uses the ratio of 10-day to one-year volatility as an expansion or compression measure that is specific to each stock."},
+        {"name": "RANGE_COMPRESSION_10_250", "expression": "-((ts_mean(((high - low) / vwap), 10) / ts_mean(((high - low) / vwap), 250)))", "how": "Uses the intraday range instead of close-to-close volatility, compared with the stock's own year rather than the pool."},
+        {"name": "VOL_EXPANSION_MKT_FLIP", "expression": "(-(rank((ts_std(returns, 20) / ts_std(returns, 250)))) * where((ts_mean(mkt_ret, 20) > 0), 1, -1))", "how": "Tests whether volatility expansion is overpriced in rising markets and oversold in falling markets."}
+      ]}
+  ]
+}
