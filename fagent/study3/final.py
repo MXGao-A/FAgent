@@ -9,7 +9,9 @@ on 2021 with training on 2016-2020; the model is then trained on 2016-2021 with 
 Portfolios: the top-50 TopkDropout of studies 1 and 2 ("topk_dropout"), and for multi-day labels the overlapping
 portfolios of fagent.backtest.overlapping_topk ("overlap": one fifth of the capital rebalanced each day to the
 equal-weighted top 50, every name held exactly the label's horizon). For a multi-day label "overlap" is the primary
-result; this was fixed before the test evaluation of CSI 300 5-day.
+result; this was fixed before the test evaluation of CSI 300 5-day. A concentrated variant, the same overlapping
+portfolios with only the top 5 ("overlap_top5"), is reported as a secondary result; it was added before the test
+evaluation of either 5-day setting, and no other portfolio size is evaluated.
 """
 from __future__ import annotations
 
@@ -62,10 +64,13 @@ def main(argv=None) -> None:
             res[f"{name}|seed{seed}"] = {"n_factors": len(lib), "rounds": it, "test": m}
             dd = daily(ws, pred, "test", hz)
             if hz.days > 1:
-                rep = overlapping_topk(ws.to_frame(pred, "test"), ws.panel, topk=50, hold=hz.days, deal="open")
-                res[f"{name}|seed{seed}"]["test_overlap"] = summarize(rep) | {"turnover": float(rep["turnover"].mean())}
-                dd["excess_overlap"] = rep["return"] - rep["bench"] - rep["cost"]
-                print(f"{'':20s}         overlapping portfolios: excess {summarize(rep)['ARR']:.2%}  IR {summarize(rep)['IR']:.2f}")
+                frame = ws.to_frame(pred, "test")
+                for k, tag in ((50, "overlap"), (5, "overlap_top5")):
+                    rep = overlapping_topk(frame, ws.panel, topk=k, hold=hz.days, deal="open")
+                    res[f"{name}|seed{seed}"][f"test_{tag}"] = summarize(rep) | {"turnover": float(rep["turnover"].mean())}
+                    dd[f"excess_{tag}"] = rep["return"] - rep["bench"] - rep["cost"]
+                    print(f"{'':20s}         {tag}: excess {summarize(rep)['ARR']:.2%}  IR {summarize(rep)['IR']:.2f}  "
+                          f"MDD {summarize(rep)['MDD']:.2%}")
             series.setdefault(name, []).append(dd)
             print(f"{name:20s} seed {seed}: rounds {it}, test Rank IC {m['RankIC']:.4f}  excess {m['ARR']:.2%}  "
                   f"IR {m['IR']:.2f}", flush=True)
@@ -75,13 +80,14 @@ def main(argv=None) -> None:
         summary[name] = {k: round(float(np.mean([x[k] for x in v])), 4) for k in ("RankIC", "IC_ranklabel", "ARR", "IR", "MDD")} | \
                         {"ARR_std": round(float(np.std([x["ARR"] for x in v])), 4)}
         if hz.days > 1:
-            o = [res[f"{name}|seed{s}"]["test_overlap"] for s in SEEDS]
-            summary[name]["overlap"] = {k: round(float(np.mean([x[k] for x in o])), 4) for k in ("ARR", "IR", "MDD", "turnover")} | \
-                                       {"ARR_std": round(float(np.std([x["ARR"] for x in o])), 4)}
+            for tag in ("overlap", "overlap_top5"):
+                o = [res[f"{name}|seed{s}"][f"test_{tag}"] for s in SEEDS]
+                summary[name][tag] = {k: round(float(np.mean([x[k] for x in o])), 4) for k in ("ARR", "IR", "MDD", "turnover")} | \
+                                     {"ARR_std": round(float(np.std([x["ARR"] for x in o])), 4)}
     a = {k: pd.concat(v).groupby(level=0).mean() for k, v in series.items()}
     d = a["Alpha158 + study 3"] - a["Alpha158"]
     tests = {}
-    for col, scale in (("rank_ic", 1.0), ("excess", 238.0)) + ((("excess_overlap", 238.0),) if hz.days > 1 else ()):
+    for col, scale in (("rank_ic", 1.0), ("excess", 238.0)) + ((("excess_overlap", 238.0), ("excess_overlap_top5", 238.0)) if hz.days > 1 else ()):
         mu, t, n = newey_west(d[col])
         tests[col] = {"difference": round(mu * scale, 5), "t": round(t, 2), "p": round(p_value(t), 4), "days": n}
     out_path.write_text(json.dumps({"test": {"summary": summary, "paired_tests": tests, "runs": res}}, indent=1, default=float))
