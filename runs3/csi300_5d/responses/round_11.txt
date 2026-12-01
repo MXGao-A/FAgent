@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "correlation with the pool is positive in every subgroup; volatility relative to the pool is negative in every subgroup",
+      "mechanism": "Breadth (the share of stocks rising) measures how many retail accounts are buying, while the equal-weighted return also carries institutional flows. Stocks whose idiosyncratic return rises on broad-participation days are the ones retail crowds into when sentiment is high, and they become overpriced relative to fundamentals. The model sees beta and correlation with mkt_ret but not loading on breadth after the market return is removed.",
+      "direction": "Stocks whose market-relative return does not rise with breadth (low breadth loading) do better than expected",
+      "factors": [
+        {"name": "BREADTH_LOADING_60", "expression": "-(ts_corr((returns - mkt_ret), mkt_breadth, 60))", "how": "Negative of the 60-day correlation between the stock's market-relative return and daily breadth."},
+        {"name": "BREADTH_SURPRISE_LOADING", "expression": "-(ts_corr((returns - mkt_ret), (mkt_breadth - ts_mean(mkt_breadth, 20)), 120))", "how": "Uses breadth relative to its recent norm, so the loading is on sentiment surprises rather than on the level of breadth."},
+        {"name": "RET_VS_BREADTH_CORR_GAP", "expression": "(ts_corr(returns, mkt_ret, 60) - ts_corr(returns, mkt_breadth, 60))", "how": "Compares co-movement with the average return against co-movement with participation; a higher value means the stock tracks the pool's return without being part of the retail crowd."}
+      ]},
+    {"id": "H2", "addresses": "5-day return negative overall, strongest in high liquidity and after a falling market (-0.018)",
+      "mechanism": "When market volatility is above normal, liquidity providers are capital-constrained and margin traders deleverage, so weekly idiosyncratic moves overshoot and revert. In calm markets, liquidity is ample and weekly idiosyncratic moves more often reflect information that institutions keep trading on, so they continue. A fixed reversal feature misses that the sign depends on the volatility regime.",
+      "direction": "Recent relative losers in high market-volatility regimes, and recent relative winners in calm regimes",
+      "factors": [
+        {"name": "VOLREGIME_WEEKLY_REV", "expression": "(rank(ts_sum((returns - mkt_ret), 5)) * where((ts_std(mkt_ret, 10) > ts_std(mkt_ret, 120)), -1, 1))", "how": "The rank of the 5-day relative return, flipped to reversal when 10-day market volatility is above its 120-day level."},
+        {"name": "VOLREGIME_WEEKLY_REV_LIQ", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * rank(ts_mean(dollar_volume, 20)) * where((ts_std(mkt_ret, 20) > ts_std(mkt_ret, 250)), -1, 1))", "how": "The same switch, weighted toward liquid names, where the diagnostic reversal is strongest."},
+        {"name": "DRAWDOWN_REGIME_REV", "expression": "(rank(ts_sum((returns - mkt_ret), 5)) * where((ts_sum(mkt_ret, 10) < -0.03), -1, 1))", "how": "Switches to reversal only after a market drawdown of more than 3% over 10 days, when forced selling dominates."}
+      ]},
+    {"id": "H3", "addresses": "new (mirror of the accepted broken-limit-up factors)",
+      "mechanism": "An intraday plunge toward the lower price limit that recovers before the close shows stop-loss and margin-call cascades being absorbed by buyers with conviction, often institutions or controlling holders. The forced supply is gone and the absorbing buyer remains, so the stock recovers further. A plunge that closes at limit-down instead leaves queued sell orders that weigh on the next days.",
+      "direction": "Stocks with recent deep intraday dips that recovered do better; stocks that closed at limit-down do worse",
+      "factors": [
+        {"name": "DIP_RECOVERY_120", "expression": "ts_sum(where(((low / delay(close, 1)) < 0.93), ((close - low) / delay(close, 1)), 0), 120)", "how": "Sums the intraday recovery from the low on days the low was more than 7% below the previous close."},
+        {"name": "DIP_NOT_LIMIT_60", "expression": "ts_sum((((low / delay(vwap, 1)) < 0.93) * (1 - limit_down)), 60) - ts_sum(limit_down, 60)", "how": "Counts deep dips that did not close at the limit minus limit-down closes."},
+        {"name": "DIP_ABSORB_VOL", "expression": "ts_sum(where(((low / delay(close, 1)) < 0.95), (((close - low) / (high - low + 0.001 * close)) - 0.5) * (volume / ts_mean(volume, 60)), 0), 120)", "how": "On days with a dip of more than 5%, measures where the close sits in the range, weighted by relative volume, so it captures heavy absorption."}
+      ]},
+    {"id": "H4", "addresses": "new; close location 10-day mean is mixed (+0.024 Y2, -0.021 Y6), suggesting the relevant intraday information is elsewhere",
+      "mechanism": "The VWAP's position inside the day's high-low range shows where most volume traded. When volume concentrates near the high, buyers paid up and lifted offers; in A-shares this is typically impatient retail chasing, which leaves a temporary premium. When volume concentrates near the low, patient buyers accumulated at the bottom of the range, and the price impact of that accumulation is still to come.",
+      "direction": "Stocks whose volume repeatedly trades near the day's low (VWAP low in the range) do better",
+      "factors": [
+        {"name": "VWAP_RANGE_POS_20", "expression": "-(ts_mean(((vwap - low) / (high - low + 0.001 * close)), 20))", "how": "Negative of the 20-day mean position of the VWAP inside the daily range."},
+        {"name": "VWAP_RANGE_POS_REL", "expression": "-(ts_mean(((vwap - low) / (high - low + 0.001 * close)), 10) - ts_mean(((vwap - low) / (high - low + 0.001 * close)), 120))", "how": "Change in the VWAP's range position against its own long-run norm, removing stock-specific microstructure."},
+        {"name": "VWAP_VS_CLOSE_POS", "expression": "ts_mean((((close - low) - (vwap - low)) / (high - low + 0.001 * close)), 20) * -1", "how": "The gap between close location and VWAP location; a close far above where volume traded marks a late push on little volume."}
+      ]},
+    {"id": "H5", "addresses": "1-day and 5-day returns negative overall; limit-up counts help, but in down markets a 3% gain also tops the ranking lists",
+      "mechanism": "Brokerage apps and media publish daily top-gainer lists ranked within the market. Retail attention follows list appearances, not absolute returns, so a stock that repeatedly ranks near the top of the pool draws buyers even in a weak market without hitting the limit. This attention-driven demand overprices the stock and then fades.",
+      "direction": "Stocks that rarely appear among the pool's top daily performers do better",
+      "factors": [
+        {"name": "TOPLIST_FREQ_20", "expression": "-(ts_sum((rank(returns) > 0.95), 20))", "how": "Counts days in the top 5% of the pool's daily returns over 20 days."},
+        {"name": "TOPLIST_FREQ_60_NET", "expression": "-(ts_sum((rank(returns) > 0.9), 60) - ts_sum((rank(returns) < 0.1), 60))", "how": "Net count of top-decile minus bottom-decile days over 60 days."},
+        {"name": "TOPLIST_FREQ_VOLWEIGHT", "expression": "-(ts_sum(((rank(returns) > 0.95) * rank(volume / ts_mean(volume, 60))), 40))", "how": "Top-5% days weighted by how unusual that day's volume was, since attention shows up as volume."}
+      ]},
+    {"id": "H6", "addresses": "new; volume/60-day volume is mixed across years",
+      "mechanism": "When a large share of a stock's traded value over two months comes from one or two days, trading is event-driven: block trades, hot-money bursts or one-off news that retail piles into. These episodes leave overpriced stocks with fleeting liquidity. Stocks whose turnover is spread evenly are traded by continuous institutional flows and are priced more efficiently.",
+      "direction": "Stocks whose traded value is evenly spread across days do better",
+      "factors": [
+        {"name": "DV_MAX_SHARE_60", "expression": "-(ts_max(dollar_volume, 60) / ts_sum(dollar_volume, 60))", "how": "Negative of the largest day's share of 60-day traded value."},
+        {"name": "DV_TOP_VS_MEDIAN_120", "expression": "-(log(ts_quantile(dollar_volume, 120, 0.95) / ts_median(dollar_volume, 120)))", "how": "Log ratio of the 95th-percentile day to the median day over 120 days, a heavy-tail measure of turnover."},
+        {"name": "DV_SKEW_UPDAYS", "expression": "-(ts_skew(log(dollar_volume), 90) * sign(ts_sum((returns - mkt_ret), 20)))", "how": "Turnover skew signed by recent relative performance: skewed turnover after outperformance marks crowding, after underperformance it marks capitulation."}
+      ]},
+    {"id": "H7", "addresses": "5-day return negative while the return from 120 to 20 days ago is positive in every subgroup: different stocks revert or trend at different horizons",
+      "mechanism": "A stock's variance ratio (variance of weekly returns relative to five times daily variance) shows how it is priced. A ratio above one means positive feedback trading and herding produce trends that overshoot; a ratio below one means liquidity providers dominate and moves revert efficiently. Stocks in which feedback traders dominate are systematically overpriced at the margin and earn less.",
+      "direction": "Stocks with a low variance ratio (mean-reverting, liquidity-provider dominated) do better",
+      "factors": [
+        {"name": "VARIANCE_RATIO_5_120", "expression": "-(ts_std(ts_sum((returns - mkt_ret), 5), 120) / ts_std((returns - mkt_ret), 120))", "how": "Ratio of the standard deviation of 5-day relative returns to that of daily relative returns over 120 days."},
+        {"name": "VARIANCE_RATIO_10_250", "expression": "-(ts_std(ts_sum((returns - mkt_ret), 10), 250) / ts_std(ts_sum((returns - mkt_ret), 2), 250))", "how": "A longer-horizon version comparing 10-day and 2-day aggregated variance."},
+        {"name": "VR_SIGNED", "expression": "-((ts_std(ts_sum((returns - mkt_ret), 5), 120) / ts_std((returns - mkt_ret), 120)) * (rank(ts_sum((returns - mkt_ret), 20)) - 0.5))", "how": "Feedback-dominated stocks after outperformance should do worst and after underperformance best, so the ratio is signed by the 20-day relative return."}
+      ]},
+    {"id": "H8", "addresses": "1-day return negative in most subgroups; positive feedback is not captured as sequence persistence",
+      "mechanism": "Retail investors read streaks of daily outperformance as a hot hand and extrapolate them, buying more after each additional up day. Streaks therefore build a premium unrelated to news, which reverses once the streak breaks. The model sees cumulative returns but not how persistent the daily sequence was.",
+      "direction": "Stocks with few consecutive outperforming days do better; long outperformance streaks do worse",
+      "factors": [
+        {"name": "UP_RUNS_20", "expression": "-(ts_sum((((returns - mkt_ret) > 0) * (delay((returns - mkt_ret), 1) > 0)), 20))", "how": "Counts days in the last 20 on which the stock beat the market two days in a row."},
+        {"name": "RUN_BALANCE_40", "expression": "-(ts_sum((((returns - mkt_ret) > 0) * (delay((returns - mkt_ret), 1) > 0) * (delay((returns - mkt_ret), 2) > 0)), 40) - ts_sum((((returns - mkt_ret) < 0) * (delay((returns - mkt_ret), 1) < 0) * (delay((returns - mkt_ret), 2) < 0)), 40))", "how": "Three-day up streaks minus three-day down streaks over 40 days."},
+        {"name": "SIGN_AUTOCORR_60", "expression": "-(ts_corr(sign((returns - mkt_ret)), delay(sign((returns - mkt_ret)), 1), 60))", "how": "Autocorrelation of daily outperformance signs, a direct measure of streakiness."}
+      ]},
+    {"id": "H9", "addresses": "volatility relative to the pool is negative in all eight subgroups (Y1 -0.049), more so than raw volatility",
+      "mechanism": "Retail attention and speculation respond to how often a stock stands out in the cross-section, at the top or bottom of the day's ranking, not to its absolute volatility, which is mostly driven by the market's volatility regime. Stocks that keep jumping to the extremes of the pool's daily ranking attract speculative two-way trading, and short-sale limits keep them overpriced. Rank-based dispersion is stable across market-volatility regimes in a way that raw volatility features are not.",
+      "direction": "Stocks whose daily cross-sectional rank stays near the middle do better",
+      "factors": [
+        {"name": "RANK_DISPERSION_20", "expression": "-(ts_std(rank(returns), 20))", "how": "Negative of the 20-day standard deviation of the stock's daily cross-sectional return rank."},
+        {"name": "RANK_EXTREMITY_60", "expression": "-(ts_mean(abs((rank(returns) - 0.5)), 60))", "how": "The average distance of the daily rank from the median over 60 days."},
+        {"name": "RANK_EXTREMITY_SHIFT", "expression": "-(ts_mean(abs((rank(returns) - 0.5)), 20) - ts_mean(abs((rank(returns) - 0.5)), 250))", "how": "Recent rank extremity relative to the stock's own yearly norm, capturing newly arrived speculative attention."}
+      ]},
+    {"id": "H10", "addresses": "correlation with the pool is positive in every subgroup, but its level is unstable by year; the stability of the co-movement may be what matters",
+      "mechanism": "Stocks held by index funds and institutions co-move with the market steadily. Stocks whose correlation with the market swings, being decoupled during speculative episodes and recoupled afterwards, are periodically taken over by hot money and theme trading. Each episode leaves a premium that later decays, so unstable co-movement marks overpricing that the level of correlation alone does not show.",
+      "direction": "Stocks with a stable correlation with the market do better",
+      "factors": [
+        {"name": "CORR_INSTABILITY_120", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 20), 120))", "how": "Negative of the 120-day standard deviation of the rolling 20-day correlation with the market."},
+        {"name": "CORR_INSTABILITY_REL", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 20), 120) / (ts_mean(ts_corr(returns, mkt_ret, 20), 120) + 1))", "how": "Instability scaled by the average correlation level, so it is not just low correlation."},
+        {"name": "CORR_MIN_GAP_250", "expression": "-(ts_max(ts_corr(returns, mkt_ret, 20), 250) - ts_min(ts_corr(returns, mkt_ret, 20), 250))", "how": "The yearly range of rolling correlation, which shows whether the stock has had a fully decoupled episode."}
+      ]}
+  ]
+}
