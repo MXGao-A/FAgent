@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago is positive in the unexplained return for high-liquidity stocks (+0.018) and after falling markets (+0.017)",
+      "mechanism": "In the most liquid CSI 1000 names, prices are set by institutions that build positions over weeks on fundamental information, so the benchmark-relative part of medium-term returns keeps drifting. In illiquid names the same past return is mostly retail noise and reverses, which hides the drift in a pooled momentum feature. The effect is strongest after selloffs, when retail money has left.",
+      "direction": "liquid stocks with strong index-relative returns from 120 to 20 days ago, especially after market declines",
+      "factors": [
+        {"name": "LIQ_IDX_MOM", "expression": "where((rank(-(ts_mean(dollar_volume, 60))) < 0.4), rank(delay(ts_sum((returns - index_ret), 100), 20)), 0)", "how": "Ranks benchmark-relative momentum that skips the last month, only for the top 40% by traded value."},
+        {"name": "LIQ_MOM_X_LIQ", "expression": "((rank(delay(pct_change(vwap, 100), 20)) - 0.5) * rank(log(ts_mean(dollar_volume, 60))))", "how": "Centers skip-month momentum and weights it by liquidity, so the sign is carried by liquid names."},
+        {"name": "LIQ_MOM_FALLMKT", "expression": "where((ts_sum(mkt_ret, 10) < 0), (rank(delay(ts_sum((returns - mkt_ret), 100), 20)) * rank(ts_mean(dollar_volume, 60))), 0)", "how": "After market declines, rewards stocks that are both liquid and have strong pool-relative medium-term returns."}
+      ]},
+    {"id": "H2", "addresses": "distance to the 250-day high is positive in the unexplained return in Y2 (+0.029) and Y5 (+0.056), high liquidity (+0.016) and falling markets (+0.016)",
+      "mechanism": "Investors anchor on the 52-week high, so news that lifts a stock toward it is absorbed slowly, but the model sees the high only through momentum features that mix it with past return. The part of nearness to the high that past return does not explain (stocks that got near the high without a big run, i.e. that fell less in drawdowns) marks holders who refuse to sell, and such stocks keep outperforming.",
+      "direction": "stocks close to their 52-week high relative to what their 6-month return would imply",
+      "factors": [
+        {"name": "HIGH_BEYOND_MOM", "expression": "(rank((close / ts_max(high, 250))) - rank(pct_change(close, 120)))", "how": "Ranks nearness to the 250-day high net of the rank of 6-month return."},
+        {"name": "HIGH_LOWVOL_LIQ", "expression": "(rank((vwap / ts_max(high, 250))) * rank(ts_mean(dollar_volume, 60)) * (1 - rank(ts_std(returns, 60))))", "how": "Concentrates 52-week-high proximity in liquid, calm stocks where institutional anchoring binds."},
+        {"name": "DRAWDOWN_RESILIENCE", "expression": "where((ts_sum(mkt_ret, 20) < 0), (rank((close / ts_max(high, 60))) - rank(ts_cov(returns, mkt_ret, 60))), 0)", "how": "After market declines, rewards stocks near their 3-month high beyond what their low beta explains."}
+      ]},
+    {"id": "H3", "addresses": "volatility relative to the pool is negative in the unexplained return in high-volatility (-0.018) and low-recent-return (-0.016) stocks",
+      "mechanism": "Volatile losers are held by trapped leveraged retail holders who sell into every bounce and by margin accounts that are cut gradually, so a volatile stock that has already fallen keeps falling (falling knife). Liquidity providers will not catch it because its risk is too high, unlike calm losers that bounce.",
+      "direction": "recent losers with low volatility should beat volatile recent losers",
+      "factors": [
+        {"name": "KNIFE_VOL", "expression": "where((rank(pct_change(close, 20)) < 0.3), -(rank(ts_std(returns, 20))), 0)", "how": "Among the bottom 30% by 20-day return, ranks stocks by low volatility."},
+        {"name": "KNIFE_VOL_X_LOSS", "expression": "-((rank(-(pct_change(close, 20))) * rank((ts_std(returns, 20) / ts_mean(ts_std(returns, 20), 120)))))", "how": "Penalises the interaction of a large recent loss with volatility above its own history."},
+        {"name": "KNIFE_DOWNDAYS", "expression": "where((rank(pct_change(close, 10)) < 0.3), -(rank(ts_std(where((returns < 0), returns, 0), 20))), 0)", "how": "Among recent losers, penalises stocks with large downside semi-volatility."}
+      ]},
+    {"id": "H4", "addresses": "daily range, 20-day mean, is negative in the unexplained return after rising markets (-0.012) and in Y6 (-0.027)",
+      "mechanism": "After rallies, day traders exploiting T+1 churn the names that start swinging widely, producing intraday ranges above the stock's own norm. That signals speculative disagreement and retail inflow that pushes prices above value, and the premium unwinds within days once the rally fades.",
+      "direction": "after market rallies, stocks whose intraday range is low relative to their own history",
+      "factors": [
+        {"name": "RANGE_EXP_RALLY", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(rank((ts_mean(((high - low) / vwap), 10) / ts_mean(((high - low) / vwap), 120)))), 0)", "how": "After 10-day market gains, penalises range expansion relative to the stock's 120-day norm."},
+        {"name": "RANGE_REL_POOL_RALLY", "expression": "(-(rank(ema(((high - low) / vwap), 10))) * sign(ts_sum(mkt_ret, 15)))", "how": "Penalises wide recent ranges after rallies and rewards them after selloffs."},
+        {"name": "RANGE_NO_MOVE_RALLY", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(rank((ts_sum(((high - low) / vwap), 10) / (abs(ts_sum(returns, 10)) + 0.02)))), 0)", "how": "After rallies, penalises much intraday range without net move (churning)."}
+      ]},
+    {"id": "H5", "addresses": "correlation with the pool is positive in the unexplained return after rising markets (+0.015) and in Y4/Y6",
+      "mechanism": "Institutions and quant products buy baskets in rallies, so stocks that participate in up-markets are bought by systematic flows and continue, while stocks whose co-movement comes mainly on down days are the ones funds use for liquidity in selloffs. Asymmetric participation (upside beta above downside beta) therefore earns a premium not captured by symmetric correlations.",
+      "direction": "stocks that co-move with the market more on up days than on down days",
+      "factors": [
+        {"name": "UP_MINUS_DOWN_CORR", "expression": "(ts_corr(where((mkt_ret > 0), returns, 0), where((mkt_ret > 0), mkt_ret, 0), 60) - ts_corr(where((mkt_ret < 0), returns, 0), where((mkt_ret < 0), mkt_ret, 0), 60))", "how": "Difference of upside and downside correlation with the pool over 60 days."},
+        {"name": "UP_CAPTURE", "expression": "(ts_sum(where((mkt_ret > 0), (returns - mkt_ret), 0), 60) - ts_sum(where((mkt_ret < 0), (returns - mkt_ret), 0), 60))", "how": "Excess return on up-market days minus excess return on down-market days."},
+        {"name": "UP_CORR_RALLY", "expression": "where((ts_sum(mkt_ret, 20) > 0), rank(ts_corr(where((mkt_ret > 0), returns, 0), where((mkt_ret > 0), mkt_ret, 0), 60)), 0)", "how": "After rallies, rewards stocks with high upside correlation."}
+      ]},
+    {"id": "H6", "addresses": "limit-up closes in 60 days are negative in the unexplained return for high-recent-return stocks (-0.016) and after rising markets (-0.015)",
+      "mechanism": "A limit-up close on heavy turnover means the limit queue was filled by holders unloading into retail demand, a distribution day; a limit-up on thin turnover is a locked board with excess demand still waiting. Heavy-volume limit-ups mark the top of the attention episode and are followed by underperformance, most after rallies.",
+      "direction": "stocks without heavy-volume limit-up closes; limit-up stocks on thin volume",
+      "factors": [
+        {"name": "HEAVY_LIMITUP", "expression": "-(ts_sum((limit_up * (dollar_volume > (2 * ts_median(dollar_volume, 60)))), 20))", "how": "Counts limit-up closes on more than twice median traded value in the last 20 days."},
+        {"name": "LIMITUP_TURNOVER", "expression": "-(ts_sum((limit_up * (dollar_volume / ts_median(dollar_volume, 60))), 30))", "how": "Sums relative turnover on limit-up days, penalising distribution boards."},
+        {"name": "HEAVY_LIMITUP_RALLY", "expression": "where((ts_sum(mkt_ret, 20) > 0), -(ts_sum((limit_up * (volume > (2 * ts_mean(volume, 20)))), 40)), 0)", "how": "Same distribution-board count, applied only after market rallies."}
+      ]},
+    {"id": "H7", "addresses": "1-day and 5-day returns are negative in the unexplained return (Y1 -0.035, Y4 -0.017), in low liquidity (-0.011) and high volatility (-0.011)",
+      "mechanism": "Short-term reversal compensates liquidity providers, and the compensation per unit of move is larger where the move is large relative to the stock's normal idiosyncratic noise and the book is thin. A move measured in its own noise units isolates order-flow shocks from news, which the model's raw return features blur.",
+      "direction": "illiquid stocks whose recent market-relative moves are large and negative relative to their normal noise",
+      "factors": [
+        {"name": "ILLIQ_REV_Z", "expression": "where((rank(ts_mean(dollar_volume, 20)) < 0.4), -(rank((ts_sum((returns - mkt_ret), 5) / (ts_std((returns - mkt_ret), 60) + 0.001)))), 0)", "how": "In the least liquid 40%, ranks 5-day excess return in units of idiosyncratic volatility, reversed."},
+        {"name": "REV_X_IMPACT", "expression": "-((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * rank(ts_mean((abs(returns) / dollar_volume), 20)))", "how": "Weights 5-day excess-return reversal by price impact per unit traded."},
+        {"name": "REV_LOWVOL_DAYS", "expression": "-(ts_sum(where((volume < ts_median(volume, 20)), (returns - mkt_ret), 0), 5) / (ts_std(returns, 60) + 0.001))", "how": "Reverses excess returns made on below-median volume days, scaled by volatility."}
+      ]},
+    {"id": "H8", "addresses": "traded value (size) is negative in the unexplained return in Y1 (-0.034) and rising markets (-0.016); new style-exposure angle",
+      "mechanism": "Quant and retail flows chase the small-versus-benchmark style spread, so stocks whose returns load on that spread gain when the style has momentum and lose when it reverses. Exposure measured from returns captures small-cap tilt better than size itself, because it includes style-sensitive mid-sized names.",
+      "direction": "stocks with high loading on (pool minus benchmark) when that spread has been rising, low loading when falling",
+      "factors": [
+        {"name": "STYLE_BETA_TIMED", "expression": "(rank(ts_cov(returns, (mkt_ret - index_ret), 120)) * sign(ts_sum((mkt_ret - index_ret), 20)))", "how": "Return covariance with the small-minus-benchmark spread, signed by the spread's 20-day trend."},
+        {"name": "STYLE_CORR_TIMED", "expression": "(rank(ts_corr((returns - index_ret), (mkt_ret - index_ret), 60)) * sign(ema((mkt_ret - index_ret), 10)))", "how": "Correlation of benchmark-relative returns with the style spread, timed by a smoothed spread."},
+        {"name": "STYLE_BETA_STRONG", "expression": "where((abs(ts_sum((mkt_ret - index_ret), 20)) > 0.03), (rank(ts_cov(returns, (mkt_ret - index_ret), 120)) * sign(ts_sum((mkt_ret - index_ret), 20))), 0)", "how": "Applies style-beta timing only when the spread trend is large."}
+      ]},
+    {"id": "H9", "addresses": "new",
+      "mechanism": "Some stocks move with market breadth (how many stocks rise) rather than with the average return; they are the broad-basket names traded by index and quant flows, while stocks that move with the average but not with breadth are carried by a few hot-name episodes. Breadth sensitivity beyond return beta marks institutional basket holding, which is less overpriced.",
+      "direction": "stocks whose returns track breadth more than their correlation with the average return implies",
+      "factors": [
+        {"name": "BREADTH_MINUS_RET_CORR", "expression": "(rank(ts_corr(returns, mkt_breadth, 60)) - rank(ts_corr(returns, mkt_ret, 60)))", "how": "Rank difference between correlation with breadth and correlation with the pool return."},
+        {"name": "BREADTH_RESID_CORR", "expression": "ts_corr((returns - mkt_ret), (mkt_breadth - 0.5), 60)", "how": "Correlation of excess returns with breadth, i.e. outperformance on broad days."},
+        {"name": "NARROW_DAY_EXCESS", "expression": "-(ts_sum(where(((mkt_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 60))", "how": "Penalises excess returns earned on narrow up days led by hot names."}
+      ]},
+    {"id": "H10", "addresses": "low-recent-return stocks (volatility and 5-day return descriptors negative there); new exhaustion angle",
+      "mechanism": "After a decline, selling continues while turnover stays high, because trapped and leveraged holders keep exiting. When turnover dries up to multi-month lows the forced sellers are gone, the remaining holders are patient, and liquidity providers who bought the dip are rewarded as the price recovers.",
+      "direction": "recent losers whose traded value has dried up relative to its long-run level",
+      "factors": [
+        {"name": "LOSER_VOL_DRYUP", "expression": "(rank(-(pct_change(close, 20))) * rank((ts_median(dollar_volume, 120) / ts_mean(dollar_volume, 5))))", "how": "Interaction of a large 20-day loss with short-term turnover far below its 120-day median."},
+        {"name": "LOSER_DRYUP_COND", "expression": "where((rank(pct_change(close, 20)) < 0.3), -(rank(log((ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))))), 0)", "how": "Among the bottom 30% by 20-day return, rewards collapsing turnover."},
+        {"name": "DRAWDOWN_QUIET", "expression": "(rank(-((close / ts_max(high, 60)))) * rank((ts_std(returns, 60) / (ts_std(returns, 5) + 0.001))) * rank((ts_median(volume, 60) / ts_mean(volume, 5))))", "how": "Rewards stocks far below their 3-month high that have gone quiet in both volatility and volume."}
+      ]}
+  ]
+}
