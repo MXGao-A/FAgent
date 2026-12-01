@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "new (extends the lottery family via salience; volatility relative to the pool is negative in Y1 and in low-liquidity names)",
+      "mechanism": "Retail traders pay attention to returns that stand out from the market on the same day (salience), not to raw return size. Days when a stock's move is large relative to the pool's move get too much weight, so stocks whose recent upside was salient are overbought. Arbitrage is limited, so the overpricing fades over the following days.",
+      "direction": "Stocks whose recent salient days were down days, or whose returns covary negatively with salience, do better than expected; stocks with salient upside do worse.",
+      "factors": [
+        {"name": "SALIENCE_RET", "expression": "-(ts_mean(((returns - mkt_ret) * (abs(returns - mkt_ret) / ((abs(returns) + abs(mkt_ret)) + 0.01))), 20))", "how": "Weights each day's relative return by how salient it was against the market and takes the mean; a high salience-weighted gain should reverse."},
+        {"name": "SALIENCE_CORR", "expression": "-(ts_corr((abs(returns - mkt_ret) / ((abs(returns) + abs(mkt_ret)) + 0.01)), returns, 40))", "how": "Measures whether salient days tend to be up days (the salience-theory covariance); positive covariance implies overpricing."},
+        {"name": "SALIENCE_COV_HOT", "expression": "(-(ts_cov((abs(returns - mkt_ret) / ((abs(returns) + abs(mkt_ret)) + 0.01)), (returns - mkt_ret), 20)) * ts_mean(mkt_breadth, 10))", "how": "Scales the salience covariance by market breadth, because fresh retail money in broad rallies makes the salience bias stronger."}
+      ]},
+    {"id": "H2", "addresses": "new (uses the age field; the model is weaker in Y4-Y6, when many younger names entered the index)",
+      "mechanism": "Members with a short trading history have less analyst coverage, fewer long-term institutional holders and more uncertainty about value. With uncertain information investors under-react more to slow news and over-react more to attention, so both momentum and lottery or attention effects are stronger in young stocks than in old, established ones.",
+      "direction": "Young members with strong intermediate relative momentum do better; young members with high idiosyncratic volatility or turnover spikes do worse.",
+      "factors": [
+        {"name": "AGE_MOMENTUM", "expression": "((rank(ts_sum(delay((returns - mkt_ret), 20), 120)) - 0.5) * (0.5 - rank(age)))", "how": "Intermediate relative momentum that matters more the younger the stock is."},
+        {"name": "AGE_IVOL", "expression": "-((rank(ts_std((returns - mkt_ret), 60)) * (1 - rank(age))))", "how": "Penalizes idiosyncratic volatility more strongly in young members."},
+        {"name": "AGE_ATTENTION", "expression": "-((rank((ts_max(dollar_volume, 10) / ema(dollar_volume, 120))) * (1 - rank(age))))", "how": "Penalizes recent turnover spikes in young members, where attention-driven overpricing should be largest."}
+      ]},
+    {"id": "H3", "addresses": "correlation with the pool is positive in Y1/Y4/Y6 and in low-volatility names: co-movement structure carries information the model misses",
+      "mechanism": "Informed institutions trade first in the stocks they follow closely, so some members' relative moves lead the pool's next-day return. In those leader stocks price changes carry information and continue, while in followers the relative moves are noise from catching up and reverse.",
+      "direction": "Stocks whose relative returns lead the market, especially after recent relative gains, do better than expected.",
+      "factors": [
+        {"name": "LEADER_CORR", "expression": "ts_corr(delay((returns - mkt_ret), 1), mkt_ret, 120)", "how": "How strongly yesterday's relative return of the stock predicts today's pool return; leaders should outperform."},
+        {"name": "LEADER_MOMENTUM", "expression": "((rank(ts_corr(delay((returns - mkt_ret), 1), mkt_ret, 120)) - 0.5) * (rank(ts_sum((returns - mkt_ret), 10)) - 0.5))", "how": "Short-term relative moves continue in leaders and reverse in followers."},
+        {"name": "LEAD_MINUS_LAG", "expression": "(ts_corr(delay(returns, 1), mkt_ret, 120) - ts_corr(returns, delay(mkt_ret, 1), 120))", "how": "Net lead-lag position: leading the market minus lagging it."}
+      ]},
+    {"id": "H4", "addresses": "falling-market cells (the model's IC is higher there but volatility and distance-to-high still show positive residuals); extends the accepted opening-auction mechanism to the sell side",
+      "mechanism": "Margin calls and fund redemption orders are placed overnight and executed in the opening call auction, so in weak markets non-informational selling shows up as repeated opens below the previous day's low. That pressure is temporary, and stocks that took it rebound; in hot markets retail buying does the same on the upside and reverses.",
+      "direction": "Stocks that repeatedly opened below the prior low in weak markets, or whose gap-downs were bought back during the session, do better.",
+      "factors": [
+        {"name": "GAPDOWN_COLD", "expression": "(ts_sum((open < (delay(low, 1) * 0.99)), 40) * (ts_median(mkt_breadth, 5) < 0.5))", "how": "Counts auction opens below the previous low, active only when breadth is weak."},
+        {"name": "AUCTION_NET_HOT", "expression": "(-((ts_sum((open > (delay(high, 1) * 1.01)), 20) - ts_sum((open < (delay(low, 1) * 0.99)), 20))) * ts_mean(mkt_breadth, 10))", "how": "Net auction imbalance (opens above the prior high minus opens below the prior low), scaled by breadth."},
+        {"name": "GAPDOWN_ABSORBED", "expression": "ts_sum(((open < (delay(close, 1) * 0.97)) * (close > open)), 40)", "how": "Counts large gap-downs that buyers absorbed during the session, a sign that the auction selling was forced, not informed."}
+      ]},
+    {"id": "H5", "addresses": "new (limit-up closes, 60 days, has negative residuals in Y1/Y4 and in rising markets; uses the limit_up field directly)",
+      "mechanism": "Not all limit-up days are the same. A board locked all day with almost no range reflects hard news that cannot be fully priced under the limit, so it keeps drifting. A limit-up reached after an intraday surge on heavy volume reflects retail chasing and speculative hot money, which overshoots and reverses.",
+      "direction": "Stocks with locked, narrow-range limit-ups do better; stocks with wide-range, heavy-volume or intraday-chased limit-ups do worse.",
+      "factors": [
+        {"name": "LOCKED_MINUS_OPEN_LU", "expression": "(ts_sum((limit_up * (log((high / low)) < 0.02)), 120) - ts_sum((limit_up * (log((high / low)) >= 0.02)), 120))", "how": "Locked (news) limit-ups minus wide-range (speculative) limit-ups."},
+        {"name": "LU_HEAVY_VOLUME", "expression": "-(ts_sum((limit_up * (volume > (2 * ts_mean(volume, 60)))), 120))", "how": "Limit-ups on heavy volume show that the board was traded by chasers and should reverse."},
+        {"name": "LU_INTRADAY_CHASE_HOT", "expression": "(-(ts_sum((limit_up * (open < (delay(close, 1) * 1.03))), 120)) * ts_mean(mkt_breadth, 10))", "how": "Limit-ups reached from a near-flat open (an intraday chase, not overnight news), weighted by market heat."}
+      ]},
+    {"id": "H6", "addresses": "low-liquidity residuals (1-day return +0.007 in low liquidity); extends the tail-pushing family with a cross-section condition",
+      "mechanism": "Lifting the close above the day's average price takes less money in thin books, so closing-auction manipulation and speculative late buying concentrate in less traded members and on low-volume days. The artificial close is unwound in the next sessions, more so where it was cheap to create.",
+      "direction": "Thin stocks that close below VWAP do better; thin stocks with repeated closes at the high far above VWAP do worse.",
+      "factors": [
+        {"name": "TAILPUSH_THIN", "expression": "(-(ts_mean(log((close / vwap)), 10)) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "The close-over-VWAP premium, weighted towards illiquid members."},
+        {"name": "TAILPUSH_AT_HIGH", "expression": "-(ts_sum(((close > (vwap * 1.01)) * (close >= (high * 0.995))), 40))", "how": "Counts days that closed at the high and well above VWAP, the signature of pushing the close."},
+        {"name": "TAILPUSH_QUIET", "expression": "-((ts_mean(log((close / vwap)), 10) * (ts_mean(volume, 5) < ts_mean(volume, 60))))", "how": "Uses the close-over-VWAP premium only when recent volume is below normal, when pushing the close is cheapest."}
+      ]},
+    {"id": "H7", "addresses": "falling-market cells: volatility +0.011 and 120-20 day return +0.009 in falling markets; extends the forced-selling family with volatility-normalized drawdowns",
+      "mechanism": "In market declines margin calls and redemptions push stocks down by far more than their normal volatility explains. A drawdown that is extreme relative to the stock's own volatility marks forced, non-informational selling, and it reverses once the selling ends, most clearly when a volume climax signals capitulation.",
+      "direction": "Stocks with drawdowns that are deep relative to their own volatility, especially in weak markets or on climax volume, do better.",
+      "factors": [
+        {"name": "DD_VOLNORM_COLD", "expression": "where((ts_sum(mkt_ret, 20) < 0), -(rank((((close / ts_max(close, 60)) - 1) / ts_std(returns, 60)))), 0.5)", "how": "The 60-day drawdown in units of the stock's own volatility, ranked only after a falling market."},
+        {"name": "WORST_RUN_VOLNORM", "expression": "-(rank((ts_min(ts_sum((returns - mkt_ret), 5), 20) / ts_std((returns - mkt_ret), 120))))", "how": "The worst 5-day relative run in the last 20 days, scaled by long-run idiosyncratic volatility."},
+        {"name": "DD_VOLUME_CLIMAX", "expression": "(((close / ts_max(close, 60)) < 0.8) * (ts_max(volume, 10) / ts_mean(volume, 120)))", "how": "A deep drawdown together with a recent volume climax, the signature of capitulation."}
+      ]},
+    {"id": "H8", "addresses": "distance to the 250-day high: positive residuals in Y2/Y5, in falling markets (+0.009), in high recent return (+0.011) and in low volatility (+0.012)",
+      "mechanism": "When the market weakens, funds facing redemptions keep the holdings that are near their highs and look like quality, and state-backed buying supports the same names, while recently broken stocks are sold. Short-horizon weakness therefore widens the gap between near-high, calm names and the rest, and the model, which uses the 52-week anchor without the market state, misses it.",
+      "direction": "Stocks near their 250-day high, especially calm ones, do better after short market declines.",
+      "factors": [
+        {"name": "NEARHIGH_COLD", "expression": "where((ts_sum(mkt_ret, 20) < 0), rank((close / ts_max(high, 250))), 0.5)", "how": "Ranks closeness to the 52-week high only after a falling month."},
+        {"name": "NEARHIGH_CALM_WEAK", "expression": "((0.5 - ts_mean(mkt_breadth, 20)) * (rank((close / ts_max(high, 250))) - rank(ts_std((returns - mkt_ret), 60))))", "how": "Combines near-high and low idiosyncratic risk, scaled by how weak breadth has been."},
+        {"name": "NEARHIGH_INDEX_DOWN", "expression": "where((ts_sum(index_ret, 10) < 0), rank((ts_max(high, 20) / ts_max(high, 250))), 0.5)", "how": "Recent highs close to the yearly high, used only after the benchmark index fell over two weeks."}
+      ]},
+    {"id": "H9", "addresses": "new (attention family; the volume / 60-day average descriptor has mixed residuals, so the persistence of volume, not its level, may matter)",
+      "mechanism": "Institutional trading spreads over many days, so their stocks' trading activity is persistent from day to day. Retail attention arrives in bursts that die out at once, so volume barely autocorrelates. Burst-traded names are overpriced by attention chasers, while names with persistent, institution-driven turnover are fairly priced or underpriced.",
+      "direction": "Stocks with persistent (highly autocorrelated) trading activity do better; burst-traded stocks do worse, more so in hot markets.",
+      "factors": [
+        {"name": "VOLUME_AUTOCORR", "expression": "ts_corr(log(volume), delay(log(volume), 1), 60)", "how": "Day-to-day autocorrelation of log volume over 60 days."},
+        {"name": "DV_AUTOCORR_WEEKLY", "expression": "ts_corr(log(dollar_volume), delay(log(dollar_volume), 5), 120)", "how": "Week-apart persistence of traded value, which separates steady flow from bursts."},
+        {"name": "VOLUME_AUTOCORR_HOT", "expression": "(ts_corr(log(volume), delay(log(volume), 1), 60) * ts_mean(mkt_breadth, 10))", "how": "The persistence signal scaled by breadth, since burst attention is most mispriced in broad rallies."}
+      ]},
+    {"id": "H10", "addresses": "rising-market cells: daily range -0.014 and volatility -0.009 residuals after rising markets; high liquidity 1-day return -0.012",
+      "mechanism": "On broad rally days, when most members rise, retail and sentiment flows buy whatever is moving, and the stocks that outperform on those days gain from flow, not news. That flow-driven relative gain is not supported by information and reverses once the rally cools, while relative gains on ordinary days are more informative.",
+      "direction": "Stocks that lagged on broad rally days do better; stocks that repeatedly outperformed on broad rally days do worse.",
+      "factors": [
+        {"name": "BROAD_RALLY_REL", "expression": "-(ts_sum(((returns - mkt_ret) * (mkt_breadth > 0.7)), 20))", "how": "Sums relative returns earned only on broad up days."},
+        {"name": "BREADTH_WEIGHTED_REL", "expression": "-(ts_sum(((returns - mkt_ret) * (mkt_breadth - 0.5)), 20))", "how": "Relative returns weighted by how broad the day's rally or selloff was."},
+        {"name": "BROAD_RALLY_HITRATE", "expression": "-((ts_sum(((returns > mkt_ret) * (mkt_breadth > 0.7)), 40) / (ts_sum((mkt_breadth > 0.7), 40) + 1)))", "how": "How often the stock beat the pool on broad rally days, which measures how much retail flow chases it."}
+      ]}
+  ]
+}
