@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "traded value (size proxy) still negative in Y1/Y3 and in rising markets: the size premium switches with style regimes the model does not see",
+      "mechanism": "Fund flows chase investment styles: when smaller names inside the pool have been beating the cap-weighted benchmark, quant and retail money keeps rotating into small, small-tilted stocks, and when the bigger names lead, enhanced-index and institutional flows keep buying them. Style returns therefore persist for weeks (style momentum), and a stock's exposure to the small-minus-large spread predicts its return in the direction of the recent spread.",
+      "direction": "stocks exposed to the style (small vs large within the pool) that has recently been winning",
+      "factors": [
+        {"name": "SIZE_STYLE_MOM", "expression": "(-(rank(log(ts_mean(dollar_volume, 60)))) * sign(ts_sum((mkt_ret - index_ret), 20)))", "how": "Favours small stocks only when the equal-weighted pool has beaten the cap-weighted index over 20 days, and large stocks otherwise."},
+        {"name": "SPREAD_BETA_MOM", "expression": "(ts_corr(returns, (mkt_ret - index_ret), 60) * sign(ts_sum((mkt_ret - index_ret), 20)))", "how": "Uses each stock's measured co-movement with the small-minus-large spread instead of its size, signed by the spread's recent trend."},
+        {"name": "SPREAD_COV_MOM", "expression": "(rank(ts_cov(returns, (mkt_ret - index_ret), 120)) * sign(ts_mean((mkt_ret - index_ret), 10)))", "how": "Long-window exposure to the spread, signed by a short spread trend, tests whether the persistence also holds at shorter horizons."}
+      ]},
+    {"id": "H2", "addresses": "20-day return in the unexplained return changes sign across years (Y4 -0.045, Y5 +0.030): momentum vs reversal depends on market regime",
+      "mechanism": "When trend-following and extrapolating retail flows dominate, market returns are positively autocorrelated and stock-level winners keep winning. When liquidity providers and mean-reversion traders dominate, market returns are negatively autocorrelated and past winners reverse. The market's own autocorrelation reveals which group sets prices, and so which sign the stock's recent return should carry.",
+      "direction": "recent winners when market returns are trending (positively autocorrelated), recent losers when market returns mean-revert",
+      "factors": [
+        {"name": "AUTOCORR_MOM20", "expression": "(rank(pct_change(close, 20)) * sign(ts_corr(mkt_ret, delay(mkt_ret, 1), 60)))", "how": "Signs 20-day momentum by the market's 60-day lag-1 autocorrelation."},
+        {"name": "VARRATIO_RELMOM", "expression": "(rank(ts_sum((returns - mkt_ret), 10)) * sign(((ts_std(ts_sum(mkt_ret, 5), 60) / ts_std(mkt_ret, 60)) - 2.236)))", "how": "Uses a variance ratio (5-day vs daily market volatility, sqrt(5) under a random walk) to decide whether market-relative 10-day returns continue or reverse."},
+        {"name": "WEEKLY_AUTOCORR_MOM60", "expression": "(rank(pct_change(close, 60)) * sign(ts_corr(ts_sum(mkt_ret, 5), delay(ts_sum(mkt_ret, 5), 5), 120)))", "how": "Weekly market autocorrelation conditions medium-term momentum, testing the regime idea at a slower time scale."}
+      ]},
+    {"id": "H3", "addresses": "1-day and 5-day returns still negative in Y1, in volatile stocks and after rising markets",
+      "mechanism": "Liquidity providers are paid for absorbing order-flow shocks, and what matters is the size of the shock relative to the stock's normal noise, not its raw size. A 5% idiosyncratic move is a large, liquidity-driven shock for a calm stock but routine for a volatile one. Raw-return reversal features mix these up, so volatility-standardized idiosyncratic moves should reverse more cleanly.",
+      "direction": "stocks whose recent market-relative return is unusually negative relative to their own idiosyncratic volatility",
+      "factors": [
+        {"name": "STD_IDIO_REV5", "expression": "-((ts_sum((returns - mkt_ret), 5) / ts_std((returns - mkt_ret), 60)))", "how": "5-day market-relative return scaled by 60-day idiosyncratic volatility, negated."},
+        {"name": "STD_IDIO_REV10", "expression": "-((ts_sum((returns - mkt_ret), 10) / ts_std((returns - mkt_ret), 120)))", "how": "Same idea at 10 days with a longer normalisation window."},
+        {"name": "ZSCORE_IDIO_REV", "expression": "-(ts_zscore(ts_sum((returns - mkt_ret), 5), 120))", "how": "Measures how extreme the current 5-day relative move is against the stock's own history of 5-day moves."}
+      ]},
+    {"id": "H4", "addresses": "return from 120 to 20 days ago positive in Y5, in high-liquidity stocks and in falling markets; plain momentum was rejected, so the volume life cycle is tested instead",
+      "mechanism": "Momentum has a life cycle (Lee-Swaminathan). Winners whose turnover has not yet risen are still early: information is being absorbed by slow institutional buying, so they keep drifting. Winners with sharply higher turnover have been discovered by retail and are late in the cycle. Losers with surging turnover have capitulated. The sign and strength of medium-term momentum therefore depend on the trend in turnover.",
+      "direction": "medium-term winners with flat or falling turnover; losers with surging turnover",
+      "factors": [
+        {"name": "MOM_LIFECYCLE", "expression": "((rank(delay(pct_change(close, 120), 20)) - 0.5) * (0.5 - rank((ts_mean(dollar_volume, 40) / ts_mean(dollar_volume, 250)))))", "how": "A pure interaction of skip-month 120-day momentum with the turnover trend, positive for quiet winners and busy losers."},
+        {"name": "RELMOM_QUIET", "expression": "(rank(delay(ts_sum((returns - mkt_ret), 100), 20)) * (1 - rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 120)))))", "how": "Market-relative skip-month momentum counts only where recent turnover has not expanded."},
+        {"name": "MOM_SIGN_BY_TURNOVER", "expression": "where((rank((ts_mean(dollar_volume, 60) / ts_mean(dollar_volume, 250))) < 0.5), rank(pct_change(vwap, 120)), -(rank(pct_change(vwap, 120))))", "how": "Momentum among stocks with falling turnover, reversal among stocks with rising turnover."}
+      ]},
+    {"id": "H5", "addresses": "new (limit-down events are not used by any accepted factor; limit-up closes in the diagnostics carry residual signal)",
+      "mechanism": "A limit-down close leaves a queue of unfilled sell orders, and under T+1 trapped holders and margin accounts keep selling over the following days. Bad idiosyncratic news, such as regulatory problems or failed guidance, is also absorbed slowly because the limit stops price discovery. Stocks that hit the lower limit, especially illiquid ones, therefore keep underperforming.",
+      "direction": "stocks without recent limit-down closes; stocks with them underperform",
+      "factors": [
+        {"name": "LIMIT_DOWN_COUNT", "expression": "-(ts_sum(limit_down, 20))", "how": "Number of limit-down closes over 20 days, negated."},
+        {"name": "LIMIT_DOWN_RELRET", "expression": "ts_sum(where((limit_down > 0), (returns - mkt_ret), 0), 20)", "how": "The market-relative loss made on limit-down days, which also captures how far the move ran against the market."},
+        {"name": "LIMIT_DOWN_ILLIQ", "expression": "-((ts_sum(limit_down, 10) * rank(ts_mean((abs(returns) / dollar_volume), 20))))", "how": "Recent limit-downs weighted by price impact, where unfilled queues should take longest to clear."}
+      ]},
+    {"id": "H6", "addresses": "volatility relative to the pool negative in all segments; correlation with the pool positive (market beta is not in Alpha158)",
+      "mechanism": "Leverage-constrained retail investors buy high-beta stocks to get market exposure after rallies, which makes them overpriced (betting against beta). After selloffs, margin calls force selling of exactly these high-beta names below value. Beta is distinct from total volatility, so a regime-signed beta exposure can carry information the volatility factors miss.",
+      "direction": "low-beta stocks after market rallies, high-beta stocks after market selloffs",
+      "factors": [
+        {"name": "BAB_REGIME", "expression": "(-(rank((ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60))))) * sign(ts_sum(mkt_ret, 20)))", "how": "60-day beta to the pool, ranked and signed by the 20-day market trend."},
+        {"name": "BAB_INDEX_REGIME", "expression": "(-(rank((ts_cov(returns, index_ret, 120) / (ts_std(index_ret, 120) * ts_std(index_ret, 120))))) * sign(ts_sum(index_ret, 10)))", "how": "Uses beta to the cap-weighted benchmark and its own trend, the exposure that leveraged index traders actually buy."},
+        {"name": "BAB_AFTER_RALLY", "expression": "where((ts_sum(mkt_ret, 20) > 0), -(rank(ts_cov(returns, mkt_ret, 120))), 0)", "how": "Only after rallies, penalises stocks with high covariance with the market."}
+      ]},
+    {"id": "H7", "addresses": "new (volatility relative to the pool and daily range negative after rising markets hint at sentiment-driven names)",
+      "mechanism": "Some stocks are traded as vehicles for market-wide sentiment: their turnover jumps whenever the market makes a big move, not when firm news arrives. Their trading is dominated by retail flows reacting to the tape, which leaves them overpriced and illiquid on the way out. Stocks whose activity is driven by their own news are priced by better-informed traders.",
+      "direction": "stocks whose turnover is unrelated to market moves and breadth",
+      "factors": [
+        {"name": "VOL_MKT_ATTENTION", "expression": "-(ts_corr(log(dollar_volume), abs(mkt_ret), 60))", "how": "Correlation of a stock's traded value with the size of market moves, negated."},
+        {"name": "VOL_BREADTH_SYNC", "expression": "-(rank(ts_corr(volume, mkt_breadth, 40)))", "how": "Stocks whose volume rises on broad up days are herding vehicles."},
+        {"name": "ATTENTION_SYNC_RALLY", "expression": "(-(rank(ts_corr(log(dollar_volume), abs(mkt_ret), 120))) * sign(ts_sum(mkt_ret, 20)))", "how": "Tests whether sentiment-vehicle stocks lag especially after rallies and rebound after selloffs."}
+      ]},
+    {"id": "H8", "addresses": "return 120-20 days ago and distance to the 250-day high positive in high-liquidity names and Y2/Y5",
+      "mechanism": "Institutions split large orders over weeks, which produces smooth, almost linear price paths. Retail- or news-driven moves are jumpy. The fit of a straight line through the log price, not the size of the move, marks information still being absorbed by slow informed buying, so smooth trends continue in their direction while jagged ones do not.",
+      "direction": "stocks in smooth (high R-squared) uptrends; stocks in smooth downtrends underperform",
+      "factors": [
+        {"name": "TREND_QUALITY60", "expression": "(ts_rsquare(log(close), 60) * sign(ts_slope(log(close), 60)))", "how": "Linearity of the 60-day log price path, signed by its slope."},
+        {"name": "TREND_QUALITY120", "expression": "(ts_rsquare(log(vwap), 120) * (rank(pct_change(vwap, 120)) - 0.5))", "how": "Longer-horizon trend weighted by its linearity, so jagged trends of the same size count less."},
+        {"name": "TREND_QUALITY_LIQUID", "expression": "where((rank(ts_mean(dollar_volume, 60)) > 0.5), (ts_rsquare(log(close), 90) * sign(delta(close, 90))), 0)", "how": "Restricts the test to liquid names, where the diagnostics show the momentum shortfall."}
+      ]},
+    {"id": "H9", "addresses": "correlation with the pool positive (Y6 +0.030, low-volatility +0.015) together with residual short-term reversal",
+      "mechanism": "For stocks that mostly move with the market, the market factor sets the price, so idiosyncratic deviations are usually liquidity noise that arbitrageurs and index traders close quickly. For stocks with low co-movement, idiosyncratic moves are more often firm news and persist. Short-term reversal of market-relative returns should therefore be strong in high-correlation stocks and weak or absent in low-correlation ones.",
+      "direction": "high-correlation stocks that recently lagged the market",
+      "factors": [
+        {"name": "COMOVE_REVERSAL", "expression": "(-(rank(ts_sum((returns - mkt_ret), 5))) * rank(ts_corr(returns, mkt_ret, 60)))", "how": "5-day relative reversal scaled by 60-day correlation with the pool."},
+        {"name": "HIGHCORR_REV10", "expression": "where((rank(ts_corr(returns, mkt_ret, 120)) > 0.6), -(rank(ts_sum((returns - mkt_ret), 10))), 0)", "how": "10-day relative reversal only among the most market-driven stocks."},
+        {"name": "COMOVE_MINUS_IDIO_REV", "expression": "((0.5 - rank(ts_sum((returns - mkt_ret), 5))) * (rank(ts_corr(returns, mkt_ret, 60)) - rank(ts_std((returns - mkt_ret), 60))))", "how": "Reversal is amplified where co-movement is high and idiosyncratic noise is low, and flipped toward continuation in the opposite case."}
+      ]},
+    {"id": "H10", "addresses": "high-liquidity and falling-market columns show positive residuals for medium-term return and distance to the high",
+      "mechanism": "When the market sells off, funds facing redemptions and margin accounts sell their most liquid holdings first, because those can be sold with least impact. Liquid CSI 1000 names are therefore pushed below value in selloffs for reasons unrelated to their fundamentals and recover once the forced selling ends. Illiquid names that fall in selloffs are more often sold on information.",
+      "direction": "liquid stocks that underperformed the market during recent market declines",
+      "factors": [
+        {"name": "LIQUID_FIRESALE_REV", "expression": "where((ts_sum(mkt_ret, 5) < 0), (rank(ts_mean(dollar_volume, 60)) * rank(-(ts_sum((returns - mkt_ret), 5)))), 0)", "how": "After 5-day market declines, buys the liquid names that fell most relative to the market."},
+        {"name": "LIQUID_FIRESALE_REV10", "expression": "where((ts_sum(mkt_ret, 10) < 0), (rank(log(ts_mean(dollar_volume, 120))) * rank(-(pct_change(close, 10)))), 0)", "how": "Same test with 10-day windows and a longer liquidity measure."},
+        {"name": "LIQUID_DOWNDAY_LOSS", "expression": "(rank(ts_mean(dollar_volume, 60)) * rank(-(ts_sum(where((mkt_ret < 0), (returns - mkt_ret), 0), 10))))", "how": "Uses only the market-relative losses made on market down days, which is where liquidity-ordered selling happens."}
+      ]}
+  ]
+}
