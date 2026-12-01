@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "5-day return negatively related to unexplained return, strongest in low-recent-return, high-volatility and rising-market subsets",
+      "mechanism": "Recent losers that bounce for a few days are mostly dead-cat bounces: trapped holders under T+1 sell into the rebound and bargain-hunting retail buyers provide a short-lived bid. After market rallies the same short-term idiosyncratic pops in volatile names are retail chasing that liquidity providers fade, so the reversal completes over the next week.",
+      "direction": "Losers and volatile names that fell (rather than bounced) over the last week, especially after rising markets",
+      "factors": [
+        {"name": "LOSER_BOUNCE_REV", "expression": "where((rank(pct_change(close, 20)) < 0.3), -(rank(ts_sum((returns - mkt_ret), 5))), 0)", "how": "Within the bottom 30% of monthly losers, ranks the market-relative 5-day bounce negatively."},
+        {"name": "RALLY_VOL_REVERSAL", "expression": "where((ts_sum(mkt_ret, 10) > 0), -((rank(ts_sum((returns - mkt_ret), 5)) * rank(ts_std(returns, 20)))), 0)", "how": "After rising markets, penalises volatile stocks with strong market-relative weekly gains."},
+        {"name": "BOUNCE_OFF_LOW", "expression": "-((rank((close / ts_min(low, 10))) * rank(-(pct_change(close, 60)))))", "how": "Penalises medium-term losers that have already rebounded far off their 10-day low."}
+      ]},
+    {"id": "H2", "addresses": "volatility relative to the pool is negative in almost every subset, including low-volatility stocks, and strongest in Y6",
+      "mechanism": "Lottery-seeking retail traders screen on which names have just become volatile compared with the rest of the market, not on absolute volatility. A stock moving up the cross-sectional volatility ranking enters their screens and is bid above value, and the overpricing unwinds as it falls back down the ranking.",
+      "direction": "Stocks whose volatility rank in the pool has fallen or stayed stable",
+      "factors": [
+        {"name": "VOLRANK_JUMP", "expression": "-((rank(ts_std(returns, 20)) - delay(rank(ts_std(returns, 20)), 40)))", "how": "Change over two months in the stock's cross-sectional volatility rank, with risers predicted to lag."},
+        {"name": "VOLRANK_TSRANK", "expression": "-(ts_rank(rank(ts_std(returns, 10)), 120))", "how": "How high today's pool-relative volatility rank sits within its own six-month history."},
+        {"name": "WINNER_VOL_UP", "expression": "where((rank(pct_change(close, 20)) > 0.7), -(rank((ts_std(returns, 10) / ts_std(returns, 120)))), 0)", "how": "Among recent winners, penalises those whose volatility has just jumped against their own history."}
+      ]},
+    {"id": "H3", "addresses": "new (extends forced-selling mechanisms to market panic days)",
+      "mechanism": "On market-wide panic days (very low breadth, large equal-weighted losses), margin calls, fund redemptions and stop-losses sell whatever can be sold, with no regard to firm news. Stocks hit hardest relative to the pool on those days are pushed below value, and the discount closes once the forced flow ends.",
+      "direction": "Stocks that underperformed the pool on recent panic days, or that closed well off their lows on those days",
+      "factors": [
+        {"name": "PANIC_DAY_REL", "expression": "-(ts_sum(where((mkt_breadth < 0.2), (returns - mkt_ret), 0), 20))", "how": "Sums the market-relative return on low-breadth panic days over the past month, with losers predicted to recover."},
+        {"name": "PANIC_DAY_CLOSE_LOC", "expression": "ts_sum(where((mkt_breadth < 0.25), ((close - low) / ((high - low) + (0.001 * close))), 0), 30)", "how": "Measures whether the stock closed off its low on panic days, a sign that buyers absorbed the forced selling."},
+        {"name": "PANIC_VOL_REL", "expression": "-(ts_sum(where((mkt_ret < -0.02), ((returns - mkt_ret) * (dollar_volume / ts_median(dollar_volume, 60))), 0), 40))", "how": "Weights relative losses on big market down days by abnormal turnover, a proxy for forced liquidation."}
+      ]},
+    {"id": "H4", "addresses": "new (neglect and attention, beyond volatility level)",
+      "mechanism": "Stocks that spend many days barely moving relative to the market are off retail screens and receive no attention-driven demand, so they trade at a neglect discount and react slowly to good news. Names that move every day draw constant speculative attention and stay overpriced.",
+      "direction": "Stocks with many quiet days relative to the market, especially when quietness has recently increased",
+      "factors": [
+        {"name": "QUIET_DAYS", "expression": "ts_mean((abs(returns) < 0.005), 60)", "how": "Fraction of days in three months with an almost unchanged close."},
+        {"name": "QUIET_DAYS_REL", "expression": "ts_mean((abs((returns - mkt_ret)) < 0.005), 40)", "how": "Fraction of days on which the stock tracked the pool almost exactly, a measure of idiosyncratic neglect."},
+        {"name": "QUIET_SHIFT", "expression": "(ts_mean((abs((returns - mkt_ret)) < 0.005), 10) - ts_mean((abs((returns - mkt_ret)) < 0.005), 120))", "how": "Recent rise in quiet days against the stock's own norm, meaning attention has faded."}
+      ]},
+    {"id": "H5", "addresses": "new (structure of turnover through time)",
+      "mechanism": "Turnover that is persistent from day to day reflects steady institutional position building and passive trading. Turnover that jumps around from day to day reflects bursts of retail attention that push prices away from value and then fade. Persistence is a different property from the level or dispersion of turnover.",
+      "direction": "Stocks with persistent, autocorrelated turnover",
+      "factors": [
+        {"name": "TURNOVER_AUTOCORR", "expression": "ts_corr(log(dollar_volume), delay(log(dollar_volume), 1), 60)", "how": "Day-to-day autocorrelation of log traded value over three months."},
+        {"name": "TURNOVER_AUTOCORR_W", "expression": "ts_corr(ts_mean(dollar_volume, 5), delay(ts_mean(dollar_volume, 5), 5), 120)", "how": "Week-to-week persistence of traded value over six months."},
+        {"name": "TURNOVER_AC_SHIFT", "expression": "(ts_corr(log(dollar_volume), delay(log(dollar_volume), 1), 20) - ts_corr(log(dollar_volume), delay(log(dollar_volume), 1), 120))", "how": "A recent breakdown in turnover persistence signals a new attention episode, which should lag."}
+      ]},
+    {"id": "H6", "addresses": "new (trading-cost and illiquidity measures not captured by traded value)",
+      "mechanism": "The effective bid-ask spread measures how costly a stock is to trade, independently of its size. Wide-spread names need a return premium for liquidity providers, and the bid-ask bounce they show is negative serial correlation that Alpha158 ratios do not separate from real reversal.",
+      "direction": "Stocks with wider effective spreads",
+      "factors": [
+        {"name": "ROLL_SPREAD", "expression": "sqrt(max(-(ts_cov(returns, delay(returns, 1), 60)), 0))", "how": "Roll's spread estimator from negative first-order return autocovariance."},
+        {"name": "AR_SPREAD", "expression": "ts_mean(((log(delay(close, 1)) - log(delay(sqrt((high * low)), 1))) * (log(delay(close, 1)) - log(sqrt((high * low))))), 40)", "how": "Abdi-Ranaldo close-to-midrange spread estimator averaged over two months."},
+        {"name": "ROLL_SPREAD_SHIFT", "expression": "(sqrt(max(-(ts_cov(returns, delay(returns, 1), 20)), 0)) - sqrt(max(-(ts_cov(returns, delay(returns, 1), 120)), 0)))", "how": "A recent widening of the effective spread against its norm means liquidity providers have withdrawn and a temporary discount is priced in."}
+      ]},
+    {"id": "H7", "addresses": "distance to 250-day high positive in falling markets and high-liquidity names, daily range negative",
+      "mechanism": "Institutions accumulate near highs quietly, which compresses the daily range and dries up volatility while the price holds near its high. That orderly consolidation is informed buying that anchored traders sell into, so it resolves upward. Near-high stocks with expanding ranges are retail breakouts that fail instead.",
+      "direction": "Stocks near their highs whose daily range has compressed against its own history",
+      "factors": [
+        {"name": "TIGHT_NEAR_HIGH", "expression": "(rank((vwap / ts_max(high, 120))) * (1 - rank((ts_mean(((high - low) / vwap), 10) / ts_mean(((high - low) / vwap), 120)))))", "how": "Nearness to the six-month high interacted with a compressed recent range."},
+        {"name": "TIGHT_NEAR_HIGH_FALL", "expression": "where((ts_sum(mkt_ret, 20) < 0), (rank((vwap / ts_max(high, 250))) - rank((ts_mean(((high - low) / vwap), 10) / ts_mean(((high - low) / vwap), 120)))), 0)", "how": "In falling markets, rewards stocks holding near their yearly high with shrinking ranges."},
+        {"name": "QUIET_HIGH_VOLUME", "expression": "(rank((vwap / ts_max(high, 120))) * rank((ts_median(dollar_volume, 60) / ts_mean(dollar_volume, 10))))", "how": "Nearness to the high while turnover is below its norm, meaning the high is held without attention."}
+      ]},
+    {"id": "H8", "addresses": "new (absorption of order flow)",
+      "mechanism": "When most of a month's traded value comes on up days but the price has gone nowhere, sellers are absorbing buying pressure: holders are distributing into retail demand. When value is concentrated on down days but the price held, patient buyers are absorbing the selling. The absorbing side is usually the informed one.",
+      "direction": "Stocks whose price held up despite most volume coming on down days",
+      "factors": [
+        {"name": "UPVOL_VS_PRICE", "expression": "(rank(pct_change(close, 20)) - rank((ts_sum(where((returns > 0), dollar_volume, 0), 20) / ts_sum(dollar_volume, 20))))", "how": "Price change minus the up-day share of traded value, so heavy up-volume without price progress scores low."},
+        {"name": "DOWNVOL_ABSORB", "expression": "(rank((ts_sum(where((returns < 0), dollar_volume, 0), 20) / ts_sum(dollar_volume, 20))) * rank((close / ts_min(low, 20))))", "how": "A high down-day volume share combined with a price that holds above its monthly low."},
+        {"name": "REL_UPVOL_VS_PRICE", "expression": "(rank(ts_sum((returns - mkt_ret), 20)) - rank((ts_sum(where((returns > mkt_ret), dollar_volume, 0), 40) / ts_sum(dollar_volume, 40))))", "how": "Market-relative version: the share of value traded on outperforming days against actual relative performance."}
+      ]},
+    {"id": "H9", "addresses": "new (market turning points; complements reversal and high-beta-after-selloff factors)",
+      "mechanism": "After a market selloff, the first stocks to lead the rebound are those that institutions and informed investors buy first once forced selling stops. Their early relative strength reflects real demand and continues. Laggards in the rebound still carry trapped sellers.",
+      "direction": "Stocks leading the market rebound right after a selloff",
+      "factors": [
+        {"name": "REBOUND_LEADER", "expression": "where(((ts_min(ts_sum(mkt_ret, 5), 10) < -0.03) * (ts_sum(mkt_ret, 3) > 0)), rank(ts_sum((returns - mkt_ret), 3)), 0)", "how": "Market-relative 3-day return when the pool is rebounding after a weekly drop of more than 3%."},
+        {"name": "REBOUND_VOLADJ", "expression": "where(((delay(ts_sum(mkt_ret, 10), 3) < -0.04) * (ts_sum(mkt_ret, 3) > 0)), rank((ts_sum(returns, 3) / (ts_std(returns, 60) + 0.001))), 0)", "how": "Volatility-scaled rebound strength after a two-week market drop, which removes the plain high-beta bounce."},
+        {"name": "REBOUND_VS_DROP", "expression": "where(((delay(ts_sum(mkt_ret, 7), 3) < -0.03) * (ts_sum(mkt_ret, 3) > 0)), (rank(ts_sum((returns - mkt_ret), 3)) + rank(delay(ts_sum((returns - mkt_ret), 7), 3))), 0)", "how": "Rewards stocks that both held up during the selloff and lead the rebound."}
+      ]},
+    {"id": "H10", "addresses": "return from 120 to 20 days ago positive in high-liquidity names (+0.016) and after falling markets (+0.016)",
+      "mechanism": "In liquid names, institutions build positions over weeks, and the persistence of benchmark-relative gains depends on how steady they were relative to idiosyncratic noise. A high information ratio of past relative returns marks slow information diffusion that continues, especially when retail money has left the market.",
+      "direction": "Liquid stocks with a high risk-adjusted market-relative return over months 2-6",
+      "factors": [
+        {"name": "LIQ_IR_MOM", "expression": "where((rank(ts_mean(dollar_volume, 60)) > 0.6), rank((delay(ts_sum((returns - mkt_ret), 100), 20) / (delay(ts_std((returns - mkt_ret), 100), 20) + 0.001))), 0)", "how": "Information-ratio momentum excluding the last month, computed only in the most liquid 40%."},
+        {"name": "FALL_IR_MOM", "expression": "where((ts_sum(mkt_ret, 20) < 0), rank((delay(ts_sum((returns - mkt_ret), 100), 20) / (delay(ts_std((returns - mkt_ret), 100), 20) + 0.001))), 0)", "how": "The same information-ratio momentum, active only after falling markets."},
+        {"name": "IR_MOM_X_LIQ", "expression": "((rank((delay(ts_sum((returns - index_ret), 100), 20) / (delay(ts_std((returns - mkt_ret), 100), 20) + 0.001))) - 0.5) * rank(ts_mean(dollar_volume, 60)))", "how": "Benchmark-relative information-ratio momentum scaled continuously by liquidity."}
+      ]}
+  ]
+}
