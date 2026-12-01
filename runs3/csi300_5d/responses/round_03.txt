@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "limit-up closes over 60 days are negative in almost every year and subgroup, most in high-recent-return stocks (-0.021) and rising markets (-0.019)",
+      "mechanism": "A limit-up close stops price discovery. Unfilled buy orders, exchange 'dragon-tiger' disclosures and retail momentum chasing carry demand into the next sessions. Hot-money traders who caused the limit move sell into that demand, especially when the limit board opens on heavy volume, so the price overshoots and then reverts over the next week or two.",
+      "direction": "stocks with few or no recent limit-up closes do better than the model expects; recent limit-up stocks, especially after a long run-up or a high-volume limit day, do worse",
+      "factors": [
+        {"name": "LIMITUP_RUNUP", "expression": "-((ts_sum(limit_up, 120) + 1) * rank((close / ts_min(low, 60))))", "how": "Penalises limit-up activity more when the stock is already far above its 60-day low, where the overshoot from speculation should be largest."},
+        {"name": "LIMITUP_HEAVYVOL", "expression": "-(ts_sum((limit_up * (volume / ts_mean(volume, 60))), 60))", "how": "Weights each limit-up day by its abnormal volume: a limit day with heavy volume means hot money is selling into the queue, and that should revert most."},
+        {"name": "LIMITUP_DECAY", "expression": "-(decay_linear((limit_up + (returns > 0.07)), 40))", "how": "A linearly decaying count of limit-up and near-limit days, so recent speculative events count most, at a shorter, event-driven horizon than the accepted 180-day big-up-day count."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago and distance to the 250-day high are positive in all subgroups but swing by year (+0.050/+0.065 in Y2/Y5, negative in Y6)",
+      "mechanism": "Medium-term momentum comes from slow diffusion of information, but it crashes when the market rebounds after a long decline, as beaten-down high-beta losers snap back when short-term capital returns. Momentum built from many small steady moves (frog in the pan) goes unnoticed by attention-driven traders and persists. Momentum built from a few jumps is already priced.",
+      "direction": "past medium-term winners do better when the market's one-year trend is up and volatility is calm, and smooth winners do better in any state; in post-bear rebounds, past losers do better",
+      "factors": [
+        {"name": "MOM_MKTTREND", "expression": "(rank((delay(close, 20) / delay(close, 120))) * where((ts_sum(mkt_ret, 250) > 0), 1, -1))", "how": "Flips 120-to-20-day momentum when the past year's market return is negative, to avoid momentum crashes in rebounds."},
+        {"name": "HIGH52_CALMMKT", "expression": "(rank((close / ts_max(high, 252))) * where((ts_std(mkt_ret, 60) < ts_std(mkt_ret, 250)), 1, -1))", "how": "Closeness to the 52-week high is a bullish signal only when market volatility is below its one-year norm, and a contrarian one in turbulent regimes."},
+        {"name": "FROG_IN_PAN", "expression": "delay(ts_mean(((returns - mkt_ret) > 0), 100), 20)", "how": "The fraction of days a stock beat the pool from 120 to 20 days ago measures how continuous its past relative strength was, separate from its size."}
+      ]},
+    {"id": "H3", "addresses": "correlation with the pool over 60 days is positive in every subgroup (+0.003 to +0.022), and volatility relative to the pool is negative in every subgroup",
+      "mechanism": "Stocks that move with the market and the cap-weighted index are held and traded by institutions and index funds, and their prices are set by fundamentals and macro news. Stocks driven by idiosyncratic moves are retail-dominated, attract speculative demand and are overpriced. A recent fall in comovement signals that speculation or a story has taken over the stock's price.",
+      "direction": "stocks with high and stable comovement with the market and index do better; stocks that recently decoupled from the market do worse",
+      "factors": [
+        {"name": "COMOVE_MINUS_IDIO", "expression": "(rank(ts_corr(returns, mkt_ret, 120)) - rank(ts_std((returns - mkt_ret), 60)))", "how": "Combines high long-window market correlation with low idiosyncratic volatility, unconditionally, unlike the accepted factor that is signed by recent excess return."},
+        {"name": "INDEX_LIKENESS", "expression": "(ts_corr(returns, index_ret, 120) - ts_corr(returns, mkt_ret, 120))", "how": "Measures whether the stock tracks the cap-weighted benchmark (institutional, heavyweight-like behaviour) more than the equal-weighted retail-style pool."},
+        {"name": "DECOUPLING", "expression": "(ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120))", "how": "A recent fall in comovement relative to the stock's own norm flags a speculative or story-driven episode, which should underperform."}
+      ]},
+    {"id": "H4", "addresses": "volatility relative to the pool is most negative in high-volatility (-0.027) and high-recent-return (-0.024) stocks, and daily range is negative in high recent return (-0.027)",
+      "mechanism": "Lottery-seeking retail investors chase stocks whose volatility comes as upside bursts, especially when the volatility has just expanded during a run-up. Short-sale constraints let that demand overprice them until the burst fades. Downside volatility instead reflects risk that holders demand to be paid for.",
+      "direction": "stocks with upside-skewed or recently expanded volatility after gains do worse; stocks whose volatility is mostly downside or contracting do better",
+      "factors": [
+        {"name": "UP_MINUS_DOWN_SEMIVOL", "expression": "-((ts_std(max((returns - mkt_ret), 0), 20) - ts_std(min((returns - mkt_ret), 0), 20)))", "how": "Upside minus downside semi-deviation of excess returns separates lottery-like volatility from risk-bearing volatility."},
+        {"name": "VOL_EXPANSION_UP", "expression": "(-(rank((ts_std(returns, 10) / ts_std(returns, 120)))) * where((ts_sum((returns - mkt_ret), 20) > 0), 1, 0.3))", "how": "Penalises a recent rise in volatility above the stock's own norm, three times more strongly when the stock has outperformed over the past month."},
+        {"name": "IDIOVOL_PLUS_RUNUP", "expression": "-((rank(ts_std((returns - mkt_ret), 20)) + rank((close / ts_min(close, 60)))))", "how": "Adds idiosyncratic volatility and the distance above the 60-day low, so the most volatile stocks that have run furthest rank lowest."}
+      ]},
+    {"id": "H5", "addresses": "5-day return negative in high liquidity (-0.016) and falling markets (-0.015); 1-day return negative in high liquidity (-0.013)",
+      "mechanism": "In liquid large caps, short-term price pressure during market sell-offs comes from ETF redemptions, margin deleveraging and program selling, not from information. Liquidity providers absorb it and are paid as prices revert. The pressure shows up as a close well below the recent volume-weighted cost and as one-sided downside moves, not as plain returns.",
+      "direction": "liquid stocks that closed far below their 5-day VWAP or took large downside excess moves after weak market days do better; recent winners above their VWAP do worse",
+      "factors": [
+        {"name": "VWAP5_GAP_WEAKMKT", "expression": "(-(rank((close / (ts_sum((vwap * volume), 5) / ts_sum(volume, 5))))) * where((ts_sum(mkt_ret, 5) < 0), 1, 0.3))", "how": "Reversal of the close's distance from the 5-day volume-weighted price, made stronger after a falling market week."},
+        {"name": "REV_VOLADJ_LOWBREADTH", "expression": "(-(rank((ts_sum((returns - mkt_ret), 5) / ts_std(returns, 20)))) * where((ts_mean(mkt_breadth, 5) < 0.5), 1, 0))", "how": "A volatility-scaled 5-day excess-return reversal, active only after weak breadth, when forced flow selling dominates."},
+        {"name": "DOWNSIDE_PRESSURE_LIQ", "expression": "(-(ts_sum(min((returns - mkt_ret), 0), 5)) * rank(ts_mean(dollar_volume, 60)))", "how": "Only downside excess moves are counted as reverting pressure, scaled up in liquid names where that pressure is flow-driven."}
+      ]},
+    {"id": "H6", "addresses": "distance to the 250-day high is positive in all subgroups, strongest in low volatility (+0.028) and high recent return (+0.036)",
+      "mechanism": "A stock near its 52-week high that got there quietly, on normal volume and without lottery days, is being accumulated by informed institutions, and anchoring traders underreact to it. A stock near its high after a volume spike or limit-up days has drawn retail attention that has already pushed it up, so the anchoring underreaction is absent.",
+      "direction": "stocks near the 52-week high with low abnormal turnover and few extreme up days, or with a high 20-day low, do better",
+      "factors": [
+        {"name": "HIGH52_QUIET_VOLUME", "expression": "(rank((close / ts_max(high, 252))) - rank((ts_mean(volume, 20) / ts_mean(volume, 250))))", "how": "Rewards closeness to the 52-week high and penalises abnormal recent volume, isolating quiet strength."},
+        {"name": "HIGH52_NO_LOTTERY", "expression": "(rank((close / ts_max(high, 252))) - rank(ts_sum((limit_up + (returns > 0.05)), 60)))", "how": "Closeness to the 52-week high reached without limit-up or big up days, as opposed to attention-driven spikes."},
+        {"name": "SUSTAINED_HIGH", "expression": "rank((ts_min(low, 20) / ts_max(high, 252)))", "how": "The 20-day low relative to the 52-week high is high only when the stock has held near its high for a month, not spiked there."}
+      ]},
+    {"id": "H7", "addresses": "new",
+      "mechanism": "News events such as earnings, announcements and policy shocks show up as days of abnormal volume or large overnight gaps. Limited attention and slow institutional processing mean the market underreacts to the information, so returns drift in the direction of the event (post-event drift). The model sees averaged returns and volumes, not the sign of discrete news events.",
+      "direction": "stocks with positive excess returns on recent high-volume or large-gap event days do better; those with negative event returns do worse",
+      "factors": [
+        {"name": "EVENT_VOL_DRIFT", "expression": "ts_sum(where((volume > (3 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 60)", "how": "Sums excess returns only on days with volume above three times normal, as a proxy for the sign and size of news."},
+        {"name": "GAP_EVENT_DRIFT", "expression": "ts_sum(where((abs(((open / delay(close, 1)) - 1)) > 0.04), ((open / delay(close, 1)) - 1), 0), 60)", "how": "Large overnight gaps mark information released outside trading hours, and the drift should follow their sign."},
+        {"name": "EVENT_DRIFT_SKIP", "expression": "delay(ts_sum(where((volume > (3 * ts_mean(volume, 60))), (returns - mkt_ret), 0), 40), 5)", "how": "Skips the last week so the event signal is not mixed with short-term reversal, testing slower drift."}
+      ]},
+    {"id": "H8", "addresses": "the model is weakest for high-recent-return stocks (OOS IC +0.052 vs +0.075 for low recent return)",
+      "mechanism": "Rallies driven by informed buying make new highs on rising volume, while rallies driven by thin retail demand make new highs on shrinking volume and fade. Where the excess return was earned, on high-volume or low-volume days, tells which kind of rally it is. Equal-weighted return and volume features cannot separate them.",
+      "direction": "stocks whose gains came on high-volume days or volume-confirmed breakouts do better; stocks making new highs on low volume do worse",
+      "factors": [
+        {"name": "UNCONFIRMED_HIGHS", "expression": "-(ts_sum(((close >= ts_max(close, 20)) * (volume < ts_mean(volume, 20))), 20))", "how": "Counts recent 20-day closing highs set on below-average volume, a sign of rallies without volume behind them."},
+        {"name": "CONFIRMED_MINUS_UNCONFIRMED", "expression": "(ts_sum(((close >= ts_max(close, 20)) * (volume > (1.5 * ts_mean(volume, 20)))), 20) - ts_sum(((close >= ts_max(close, 20)) * (volume < ts_mean(volume, 20))), 20))", "how": "Volume-confirmed breakouts minus unconfirmed breakouts."},
+        {"name": "VOLWEIGHTED_MINUS_EQUAL_RET", "expression": "(rank((ts_sum(((returns - mkt_ret) * volume), 10) / ts_sum(volume, 10))) - rank(ts_sum((returns - mkt_ret), 10)))", "how": "The volume-weighted minus equal-weighted 10-day excess return is positive when gains came on heavy-volume (informed) days."}
+      ]},
+    {"id": "H9", "addresses": "new (related to the volatility and correlation descriptors, which are negative and positive in all subgroups)",
+      "mechanism": "Investors dislike losses in market crashes and must be paid to hold stocks with high downside beta. Lottery-seeking retail investors overpay for stocks with high upside beta and positive coskewness, which pay off in market rallies. The asymmetry is priced but missing from total-beta and volatility features.",
+      "direction": "stocks with high downside comovement relative to upside comovement, and low coskewness, do better",
+      "factors": [
+        {"name": "DOWN_MINUS_UP_BETA", "expression": "((ts_cov((returns * (mkt_ret < 0)), (mkt_ret * (mkt_ret < 0)), 120) - ts_cov((returns * (mkt_ret > 0)), (mkt_ret * (mkt_ret > 0)), 120)) / (ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120)))", "how": "Downside minus upside beta from semi-covariances over 120 days."},
+        {"name": "NEG_COSKEW", "expression": "-(ts_corr(returns, (mkt_ret * mkt_ret), 120))", "how": "Stocks that gain when the market makes large moves in either direction (positive coskewness) are lottery-like and should be overpriced."},
+        {"name": "DOWN_MINUS_UP_CORR", "expression": "(rank(ts_corr((returns * (mkt_ret < 0)), (mkt_ret * (mkt_ret < 0)), 120)) - rank(ts_corr((returns * (mkt_ret > 0)), (mkt_ret * (mkt_ret > 0)), 120)))", "how": "A scale-free version that compares down-market correlation with up-market correlation."}
+      ]},
+    {"id": "H10", "addresses": "new",
+      "mechanism": "Recently listed stocks that enter the CSI 300 carry IPO-era retail enthusiasm, little analyst coverage and a free float that grows as lock-up shares unlock. Expanding supply and fading attention push them below the pool for years, most after a strong run-up. Seasoned stocks are better understood and held by institutions.",
+      "direction": "older, seasoned stocks do better; young stocks, especially after a large run-up, do worse",
+      "factors": [
+        {"name": "LOG_AGE", "expression": "log(age)", "how": "Monotone seasoning effect of trading-day age."},
+        {"name": "YOUNG_RUNUP", "expression": "(-((age < 750)) * rank((close / ts_min(low, 250))))", "how": "Penalises stocks listed within about three years in proportion to how far they have risen above their one-year low, when unlock supply meets inflated prices."},
+        {"name": "AGE_CAPPED", "expression": "min(age, 1000)", "how": "A capped age that tests whether the effect is confined to the first four years after listing, not a general age gradient."}
+      ]}
+  ]
+}
