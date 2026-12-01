@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago positive in every subgroup (strongest in low volatility); volatility relative to pool negative and correlation with pool positive everywhere",
+      "mechanism": "Medium-term momentum in calm, market-tracking stocks comes from slow institutional accumulation on gradual fundamental news, and these stocks have few retail speculators to overshoot and crash. Momentum in volatile, idiosyncratic stocks comes from retail chasing and reverses. Raw momentum mixes both, so it is unstable, but momentum taken only in calm or comoving stocks keeps drifting.",
+      "direction": "stocks with strong 120-to-20-day gains that are also low-volatility or highly correlated with the pool",
+      "factors": [
+        {"name": "CALM_MOM_RANK", "expression": "(rank((delay(close, 20) / delay(close, 120))) - rank(ts_std(returns, 60)))", "how": "Adds skip-month momentum and low volatility as ranks, so winners count only when they are calm."},
+        {"name": "RISKADJ_SKIP_MOM", "expression": "(ts_sum(delay((returns - mkt_ret), 20), 100) / ts_std((returns - mkt_ret), 120))", "how": "Market-relative skip-month momentum scaled by idiosyncratic volatility, an information ratio of the past trend."},
+        {"name": "COMOVE_MOM", "expression": "(rank((delay(close, 20) / delay(close, 120))) * rank(ts_corr(returns, mkt_ret, 120)))", "how": "Momentum scored only to the extent the stock co-moves with the pool, as institutionally held names do."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago positive while daily range and relative volatility are negative: smooth trends are under-rewarded",
+      "mechanism": "A price path that climbs steadily, without jumps, is made of many small news items that investors with limited attention under-react to, so the drift continues. The same total gain made in a few jumps is noticed at once, draws retail buying and is fully priced or overpriced.",
+      "direction": "stocks with steady, low-noise uptrends; stocks with steady downtrends do worse",
+      "factors": [
+        {"name": "TREND_QUALITY", "expression": "(ts_rsquare(log(close), 120) * sign(ts_slope(log(close), 120)))", "how": "Fit quality of a linear trend in log price, signed by the trend direction."},
+        {"name": "SKIP_TREND_QUALITY", "expression": "(delay(ts_rsquare(log(close), 100), 20) * sign(delay(ts_slope(log(close), 100), 20)))", "how": "The same trend smoothness measured on the window that ends a month ago, avoiding short-term reversal."},
+        {"name": "MOM_NOT_JUMPS", "expression": "(rank((delay(close, 20) / delay(close, 120))) - rank(ts_max(abs((returns - mkt_ret)), 120)))", "how": "Momentum penalised by the largest single relative move, so gains made without jumps score highest."}
+      ]},
+    {"id": "H3", "addresses": "return from 120 to 20 days ago positive in both liquidity groups; volume / 60-day volume slightly negative in low liquidity",
+      "mechanism": "Gains made on falling or ordinary turnover come from patient informed buyers and have not yet drawn the crowd, so they continue. Gains made on rising turnover have already pulled in retail momentum traders and are near exhaustion. Turnover therefore separates continuing momentum from late-stage momentum.",
+      "direction": "medium-term winners whose trading activity has not risen",
+      "factors": [
+        {"name": "QUIET_MOM", "expression": "(rank((delay(close, 20) / delay(close, 120))) - rank((ts_mean(dollar_volume, 120) / ts_mean(dollar_volume, 250))))", "how": "Momentum rank minus the rank of the half-year rise in traded value."},
+        {"name": "QUIET_MOM_SIGNED", "expression": "((rank(ts_sum(delay((returns - mkt_ret), 20), 100)) - 0.5) * (1 - rank((ts_mean(volume, 60) / ts_mean(volume, 250)))))", "how": "Signed relative momentum amplified where volume has not expanded."},
+        {"name": "MOM_ON_QUIET_DAYS", "expression": "ts_sum(where((volume < ts_median(volume, 60)), (returns - mkt_ret), 0), 120)", "how": "Accumulates market-relative returns earned only on below-median-volume days."}
+      ]},
+    {"id": "H4", "addresses": "correlation with the pool positive in every subgroup; volatility relative to pool negative",
+      "mechanism": "Stocks that move with the cap-weighted benchmark more than with the equal-weighted pool are held by index funds, ETFs, northbound investors and the national team. Their flows are slow and persistent and they lean against retail-driven selloffs, so these names earn more than their price-volume history suggests.",
+      "direction": "stocks whose returns track the benchmark index rather than the equal-weighted pool",
+      "factors": [
+        {"name": "INDEX_VS_POOL_CORR", "expression": "(ts_corr(returns, index_ret, 60) - ts_corr(returns, mkt_ret, 60))", "how": "Excess correlation with the cap-weighted index over the equal-weighted pool."},
+        {"name": "STYLE_BETA", "expression": "ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 120)", "how": "Whether the stock's relative return moves with the heavyweights-minus-pool spread."},
+        {"name": "STYLE_BETA_CALM", "expression": "(rank(ts_corr((returns - mkt_ret), (index_ret - mkt_ret), 60)) - rank(ts_std((returns - mkt_ret), 60)))", "how": "Heavyweight co-movement combined with low idiosyncratic volatility."}
+      ]},
+    {"id": "H5", "addresses": "5-day return negative (Y1 -0.043, falling market -0.015, high liquidity -0.016, low and high recent return)",
+      "mechanism": "In liquid, market-tracking stocks a few days of relative weakness is usually non-informational: ETF redemptions, margin calls and program selling push them below value, and liquidity providers revert the move within a week. The reversal is stronger when the market is under stress and in calm stocks where news moves are rare.",
+      "direction": "recent relative losers among comoving or calm stocks, especially after volatile market weeks",
+      "factors": [
+        {"name": "REV5_COMOVE", "expression": "(-(rank(ts_sum((returns - mkt_ret), 5))) * rank(ts_corr(returns, mkt_ret, 60)))", "how": "Weekly relative reversal weighted by the stock's correlation with the pool."},
+        {"name": "REV5_STRESS", "expression": "(-(ts_sum((returns - mkt_ret), 5)) * (ts_std(mkt_ret, 10) / ts_std(mkt_ret, 120)))", "how": "Weekly relative reversal scaled up when market volatility is elevated."},
+        {"name": "REV5_CALM", "expression": "(-(rank(ts_sum((returns - mkt_ret), 5))) * (1 - rank(ts_std(returns, 60))))", "how": "Weekly relative reversal concentrated in low-volatility stocks."}
+      ]},
+    {"id": "H6", "addresses": "volatility relative to pool negative in all subgroups (Y1 -0.059); daily range negative",
+      "mechanism": "Retail investors pay for right-skewed, lottery-like payoffs, and short-sale limits stop arbitrageurs from correcting the overpricing. The model sees volatility and limit-ups but not the asymmetry of the idiosyncratic return distribution, so stocks with positive idiosyncratic skew stay overpriced and left-skewed stocks stay cheap.",
+      "direction": "stocks with negative idiosyncratic skewness and small upside extremes relative to downside extremes",
+      "factors": [
+        {"name": "IDIO_SKEW", "expression": "-(ts_skew((returns - mkt_ret), 120))", "how": "Negative of half-year skewness of market-relative returns."},
+        {"name": "UP_DOWN_EXTREME", "expression": "(rank((-(ts_min((returns - mkt_ret), 20)))) - rank(ts_max((returns - mkt_ret), 20)))", "how": "Largest relative drop minus largest relative jump over a month, as ranks."},
+        {"name": "SKEW_AND_VOL", "expression": "(-(rank(ts_skew(returns, 60))) - rank(ts_std(returns, 60)))", "how": "Combines low skewness with low volatility to target the overpriced lottery corner."}
+      ]},
+    {"id": "H7", "addresses": "20-day return negative in Y1/Y4 and low liquidity while return from 120 to 20 days ago is positive: older gains continue, recent bursts reverse",
+      "mechanism": "Retail investors extrapolate accelerating price paths: a stock whose gains are concentrated in the latest weeks attracts trend-chasing buyers who overpay, while a stock whose gains came earlier and have since consolidated is held by investors who are not selling. Acceleration therefore predicts reversal and deceleration predicts continuation.",
+      "direction": "stocks whose gains came earlier rather than recently",
+      "factors": [
+        {"name": "DECEL_MOM", "expression": "(rank((delay(close, 60) / delay(close, 120))) - rank((close / delay(close, 60))))", "how": "Earlier-quarter return rank minus latest-quarter return rank."},
+        {"name": "SLOPE_ACCEL", "expression": "-(ts_slope(ts_slope(log(close), 20), 60))", "how": "Negative of the trend in the short-run price slope, i.e. penalises acceleration."},
+        {"name": "MOM_MINUS_BURST", "expression": "(rank((delay(close, 20) / delay(close, 120))) - rank((ts_sum(returns, 20) / ts_std(returns, 120))))", "how": "Skip-month momentum minus the volatility-scaled size of the latest month's move."}
+      ]},
+    {"id": "H8", "addresses": "new",
+      "mechanism": "Shares placed with IPO cornerstone investors and controlling holders unlock about one and three years after listing. Holders sitting on large gains sell into the market around those dates, and the supply is anticipated poorly by traders, so prices sag near the unlock windows.",
+      "direction": "stocks far from the 1-year and 3-year unlock dates; worst are those near an unlock with large past gains",
+      "factors": [
+        {"name": "LOCKUP_3Y_DIST", "expression": "clip(abs((age - 735)), 0, 40)", "how": "Distance in trading days from the three-year unlock, capped, so stocks near it score low."},
+        {"name": "LOCKUP_BOTH_DIST", "expression": "(clip(abs((age - 245)), 0, 40) + clip(abs((age - 735)), 0, 40))", "how": "Combined capped distance from both the one-year and three-year unlock dates."},
+        {"name": "LOCKUP_GAIN", "expression": "-((((age > 700) * (age < 770)) + ((age > 220) * (age < 270))) * rank((close / ts_min(close, 250))))", "how": "Flags unlock windows and scales them by the gain from the yearly low, the profit holders can lock in."}
+      ]},
+    {"id": "H9", "addresses": "daily range and relative volatility negative, strongest in Y1, Y3, Y6 (stress years)",
+      "mechanism": "When market volatility spikes, risk-budgeted funds and leveraged investors flee to stable stocks while dumping volatile ones; the repricing toward quality takes weeks because the deleveraging is staggered. A low-volatility tilt is therefore worth more after stress than in calm markets, a state dependence a static volatility feature misses.",
+      "direction": "low-volatility, low-range stocks after market stress",
+      "factors": [
+        {"name": "LOWVOL_STRESS", "expression": "(-(rank(ts_std(returns, 60))) * where((ts_std(mkt_ret, 20) > ts_std(mkt_ret, 120)), 1, 0.3))", "how": "Low-volatility rank weighted up when short-term market volatility exceeds its half-year level."},
+        {"name": "LOWRANGE_DOWNMKT", "expression": "(-(rank(ts_mean(((high - low) / vwap), 20))) * where((ts_sum(mkt_ret, 20) < 0), 1, 0.3))", "how": "Low intraday range rank weighted up after a falling month."},
+        {"name": "LOW_IDIO_CRASH", "expression": "(-(rank(ts_std((returns - mkt_ret), 60))) * where((ts_min(mkt_ret, 10) < -0.02), 1, 0.3))", "how": "Low idiosyncratic volatility weighted up after a recent market crash day."}
+      ]},
+    {"id": "H10", "addresses": "falling-market residuals (5-day return -0.015, overnight gap -0.009, close location -0.007 in falling markets)",
+      "mechanism": "On market down days, institutions with private information or a mandate (including state-backed funds) step in late in the session to defend stocks they value, closing them off the lows. That support reveals informed demand that the daily-average close-location feature dilutes with up days, and the stock later outperforms.",
+      "direction": "stocks that repeatedly close strong within the day on market down days",
+      "factors": [
+        {"name": "DOWNDAY_CLOSE_LOC", "expression": "ts_mean(where((mkt_ret < 0), ((close - low) / ((high - low) + (0.001 * close))), 0.5), 40)", "how": "Average close location in the day's range counted only on market down days."},
+        {"name": "DOWNDAY_CLOSE_VWAP", "expression": "ts_sum(where((mkt_ret < 0), ((close / vwap) - 1), 0), 40)", "how": "Sum of close above the day's average price on market down days, late-session support."},
+        {"name": "PANIC_LOWER_SHADOW", "expression": "ts_sum(where((mkt_breadth < 0.3), ((min(open, close) - low) / vwap), 0), 60)", "how": "Lower shadows accumulated on broad selloff days, showing intraday buying absorbing panic."}
+      ]}
+  ]
+}
