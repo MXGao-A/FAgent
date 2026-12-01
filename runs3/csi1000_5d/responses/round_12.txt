@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "5-day return negative on the unexplained return (Y1, Y4, both liquidity groups, rising market) together with the size proxy negative (Y1, rising market)",
+      "mechanism": "After rallies, retail and momentum flows chase the most visible, liquid CSI 1000 names that just beat the pool, and institutions and quant market makers supply that liquidity at a premium. Because the names are liquid, arbitrage capital can trade against the overshoot, so in liquid names short-term relative gains are temporary price pressure that reverses within a week. In illiquid names the same move is less often pure pressure.",
+      "direction": "Liquid stocks that lagged the pool over the last week, mostly after rising markets; liquid recent winners do worse than expected",
+      "factors": [
+        {"name": "LIQ_REVERSAL_AFTER_RALLY", "expression": "where((ts_sum(mkt_ret, 10) > 0), -((rank(ts_sum((returns - mkt_ret), 5)) * rank(ts_mean(dollar_volume, 20)))), 0)", "how": "After a rising market, ranks stocks against their 5-day market-relative return, weighted by liquidity so that the reversal counts most in liquid names."},
+        {"name": "LIQ_X_WEEK_REL_RET", "expression": "-(((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank(log(ts_mean(dollar_volume, 60))) - 0.5)))", "how": "A centred interaction that predicts reversal of weekly relative returns in liquid names and continuation in illiquid ones."},
+        {"name": "LIQ_VOLSCALED_REVERSAL", "expression": "((rank(ts_mean(dollar_volume, 60)) > 0.6) * -(rank((pct_change(vwap, 5) / (ts_std(returns, 60) + 0.001)))))", "how": "Within the top 40% by liquidity only, ranks stocks against their 5-day VWAP move scaled by the stock's own volatility."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago positive on the unexplained return in high-liquidity stocks (+0.016) and after falling markets (+0.017)",
+      "mechanism": "Medium-term returns are slowly absorbed information only where institutions set prices. Institutional holding shows up as steady, persistent turnover rather than as size: funds trade every day in similar amounts, while retail-held names have bursty turnover. Momentum in stable-turnover names keeps drifting, especially when retail money leaves after selloffs; momentum in bursty-turnover names is attention that reverses.",
+      "direction": "Past medium-term winners with stable, persistent turnover; past winners with erratic turnover do worse",
+      "factors": [
+        {"name": "MOM_X_TURNOVER_STABILITY", "expression": "((rank(delay(pct_change(close, 100), 20)) - 0.5) * (1 - rank(ts_std(log(dollar_volume), 60))))", "how": "Centred skip-month momentum, scaled up where log turnover has varied little over 60 days."},
+        {"name": "RELMOM_X_TURNOVER_PERSIST", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * rank(ts_corr(log(dollar_volume), delay(log(dollar_volume), 1), 120)))", "how": "Market-relative skip-month momentum, weighted by how persistent turnover is from day to day, used as a proxy for institutional trading."},
+        {"name": "MOM_STABLE_TURNOVER_DOWNMKT", "expression": "where((ts_sum(mkt_ret, 20) < 0), ((rank(delay(pct_change(vwap, 100), 20)) - 0.5) * (1 - rank(ts_std(log(dollar_volume), 60)))), 0)", "how": "The same interaction, switched on only after the market has fallen over 20 days, when institutions set prices."}
+      ]},
+    {"id": "H3", "addresses": "new; related to volatility relative to the pool and limit-up closes being negative after rising markets",
+      "mechanism": "Some stocks see their turnover rise whenever the market goes up and dry up when it falls, which marks a holder base of trend-chasing retail traders who buy on good market days. That one-sided pro-cyclical demand pushes them above value, and they give it back once the flow stops. Stocks whose turnover rises on down-market days are bought by contrarian, patient investors who provide liquidity at a discount.",
+      "direction": "Stocks whose turnover rises on down-market days (negative volume-market correlation)",
+      "factors": [
+        {"name": "TURNOVER_MKT_CORR", "expression": "-(ts_corr(log(dollar_volume), mkt_ret, 60))", "how": "Signed correlation of daily log traded value with the pool's return over 60 days, negated."},
+        {"name": "ABN_VOLUME_MKT3_CORR", "expression": "-(ts_corr((dollar_volume / ts_mean(dollar_volume, 20)), ts_sum(mkt_ret, 3), 60))", "how": "Tests whether abnormal turnover follows the market's recent 3-day move, which shows extrapolating flow."},
+        {"name": "TURNOVER_MKT_CORR_UPMKT", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(rank(ts_corr(log(dollar_volume), mkt_ret, 40))), 0)", "how": "Applies the signal only after rising markets, when pro-cyclical retail demand should be most overextended."}
+      ]},
+    {"id": "H4", "addresses": "overnight gap (20-day mean) negative on the unexplained return in low-liquidity stocks (-0.010) and in Y1, Y4",
+      "mechanism": "Retail investors read the day's price move in the evening and place orders that extrapolate it at the next opening auction, where few liquidity providers trade. Stocks whose overnight gaps keep following the previous day's return are dominated by such extrapolating retail flow, which pushes their price above value. Institutions then sell into it during the session and over the following days.",
+      "direction": "Stocks whose opening gaps do not follow the previous day's move (low or negative overnight extrapolation)",
+      "factors": [
+        {"name": "OVERNIGHT_EXTRAPOLATION", "expression": "-(ts_corr(((open / delay(close, 1)) - 1), delay(returns, 1), 60))", "how": "60-day correlation between today's opening gap and yesterday's close-to-close return, negated."},
+        {"name": "OVERNIGHT_EXTRAP_REL", "expression": "-(ts_corr(((open / delay(close, 1)) - 1), delay((returns - mkt_ret), 1), 120))", "how": "Same idea with yesterday's market-relative return, so that market-wide gap moves are removed."},
+        {"name": "OVERNIGHT_EXTRAP_SHIFT", "expression": "-((ts_corr(((open / delay(close, 1)) - 1), delay(returns, 1), 20) - ts_corr(((open / delay(close, 1)) - 1), delay(returns, 1), 120)))", "how": "Tests whether a recent rise in overnight extrapolation above the stock's norm, as a new retail crowd arrives, predicts underperformance."}
+      ]},
+    {"id": "H5", "addresses": "intraday return and close location positive in Y2/Y5 and after falling markets, while overnight gaps are negative: the split of overnight and intraday is mispriced",
+      "mechanism": "When a gap carries real news, institutions trade in its direction through the session, so the intraday return confirms the gap. When the gap is retail noise from the auction, liquidity providers fade it intraday. Stocks whose gaps are habitually confirmed are traded on information and drift further; stocks whose gaps are habitually faded have noisy, retail-set opens.",
+      "direction": "Stocks whose intraday returns tend to confirm their opening gaps",
+      "factors": [
+        {"name": "GAP_INTRADAY_CONFIRM", "expression": "ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 60)", "how": "60-day correlation between the overnight gap and the same day's open-to-close return."},
+        {"name": "BIG_GAP_FOLLOWTHROUGH", "expression": "ts_mean(where((abs(((open / delay(close, 1)) - 1)) > 0.02), (sign(((open / delay(close, 1)) - 1)) * ((close / open) - 1)), 0), 60)", "how": "Average intraday follow-through in the direction of gaps larger than 2%, focusing on the gaps that carry news."},
+        {"name": "GAP_CONFIRM_SHIFT", "expression": "(ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 20) - ts_corr(((open / delay(close, 1)) - 1), ((close / open) - 1), 120))", "how": "Tests whether gaps are recently confirmed more than usual, a sign that informed trading has started."}
+      ]},
+    {"id": "H6", "addresses": "size proxy negative on the unexplained return after rising markets (-0.018) and in Y1/Y3/Y6",
+      "mechanism": "Broad rallies, where most of the pool rises, are retail liquidity tides: new margin and retail money is spread across the whole list and reaches the smallest, least liquid names last, so they keep catching up over the next days. Narrow rallies are led by a few liquid names and do not spill over. The small-cap response therefore depends on market breadth, not just on the sign of the market move that existing factors use.",
+      "direction": "Small, illiquid stocks after broad-based rallies; large liquid stocks after narrow markets",
+      "factors": [
+        {"name": "SIZE_X_BREADTH", "expression": "-(((rank(log(ts_mean(dollar_volume, 20))) - 0.5) * (ts_mean(mkt_breadth, 10) - 0.5)))", "how": "Centred small-size exposure, scaled by how far 10-day average breadth is from one half."},
+        {"name": "SMALL_AFTER_BROAD_RALLY", "expression": "where((ts_mean(mkt_breadth, 5) > 0.55), -(rank(ts_mean(dollar_volume, 60))), 0)", "how": "Ranks stocks against liquidity only after a week in which most stocks rose."},
+        {"name": "ILLIQ_X_BREADTH", "expression": "((rank(ts_mean((abs(returns) / dollar_volume), 20)) - 0.5) * (ts_mean(mkt_breadth, 10) - 0.5))", "how": "Uses Amihud price impact instead of size, so that thin order books are favoured after broad rallies."}
+      ]},
+    {"id": "H7", "addresses": "limit-up closes (60 days) negative on the unexplained return after rising markets (-0.015) and in high-recent-return stocks",
+      "mechanism": "Consecutive limit-up boards are the relay plays of hot-money traders: each board is bought in the hope that the next one follows, and retail followers join late. A count of limit-ups misses the streak structure. Multi-board streaks mark the peak of speculative relay and collapse once the relay breaks, mostly in buoyant markets when relays are common.",
+      "direction": "Stocks that have not had back-to-back limit-up closes; consecutive-board names do worse than expected",
+      "factors": [
+        {"name": "CONSEC_BOARDS_UPMKT", "expression": "where((ts_sum(mkt_ret, 10) > 0), -(ts_sum((limit_up * delay(limit_up, 1)), 20)), 0)", "how": "After rising markets, counts negatively the days in the last month that were a second or later consecutive limit-up."},
+        {"name": "CONSEC_BOARDS", "expression": "-(ts_sum((limit_up * delay(limit_up, 1)), 40))", "how": "Unconditional count of consecutive limit-up days over 40 days."},
+        {"name": "STREAK_LIMIT_UPS", "expression": "-(ts_sum((limit_up * (ts_sum(limit_up, 5) >= 2)), 30))", "how": "Counts limit-ups that fell inside a cluster of at least two in five days, which captures broken relays as well as unbroken ones."}
+      ]},
+    {"id": "H8", "addresses": "close location in the day's range positive on the unexplained return in Y2/Y5, low volatility and falling markets",
+      "mechanism": "On heavy-volume days the closing position shows who absorbed the flow. A strong close on heavy volume means informed buyers absorbed the selling (accumulation). A weak close means holders distributed into demand. Averaging close location over all days dilutes this, so the model misses the information that sits only on high-volume days.",
+      "direction": "Stocks that closed near the top of the range or above VWAP on their heavy-volume days",
+      "factors": [
+        {"name": "HEAVYVOL_CLOSE_LOCATION", "expression": "ts_sum(where((volume > (1.5 * ts_mean(volume, 20))), (((close - low) - (high - close)) / ((high - low) + (0.001 * close))), 0), 40)", "how": "Sums the close location (from -1 at the low to +1 at the high) over the past 40 days, only on days with volume above 1.5 times the 20-day mean."},
+        {"name": "HEAVYVOL_CLOSE_VS_VWAP", "expression": "ts_sum(where((dollar_volume > (1.5 * ts_median(dollar_volume, 60))), ((close / vwap) - 1), 0), 40)", "how": "Sums how far the close ended above VWAP on high-traded-value days."},
+        {"name": "HEAVYVOL_CLOSE_VWAP_DOWNMKT", "expression": "where((ts_sum(mkt_ret, 20) < 0), ts_sum(where((volume > (1.5 * ts_mean(volume, 20))), ((close / vwap) - 1), 0), 20), 0)", "how": "Restricts to falling markets, where absorption of forced selling by informed buyers should matter most."}
+      ]},
+    {"id": "H9", "addresses": "correlation with the pool positive on the unexplained return after rising markets (+0.015) and in Y4/Y6",
+      "mechanism": "Thematic concept stocks switch between trading with the market and trading on their own theme as retail hot money rotates in and out, so their co-movement with the market jumps around. Such names are hard to hedge and value, institutions avoid them, and they carry rotating retail overpricing. Stocks with a stable correlation to the market are priced by systematic institutional flows.",
+      "direction": "Stocks whose correlation with the pool is stable over time",
+      "factors": [
+        {"name": "CORR_INSTABILITY", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 20), 120))", "how": "Standard deviation over 120 days of the rolling 20-day correlation with the pool, negated."},
+        {"name": "CORR_INSTABILITY_FAST", "expression": "-(ts_std(ts_corr(returns, mkt_ret, 10), 60))", "how": "A faster version that captures short theme rotations."},
+        {"name": "CORR_RANGE", "expression": "-((ts_max(ts_corr(returns, mkt_ret, 20), 120) - ts_min(ts_corr(returns, mkt_ret, 20), 120)))", "how": "Range of the rolling correlation over 120 days, a version that is robust to the shape of the path."}
+      ]},
+    {"id": "H10", "addresses": "new; complements the high-volume return factors whose mechanism (news on volume continues) the IC sign contradicted",
+      "mechanism": "Informed traders build positions before prices move, so in stocks with informed trading, abnormal volume leads market-relative returns by a day or two. In retail-driven stocks volume follows price moves instead. Stocks where volume habitually leads outperformance have an active informed clientele whose current positioning is not yet in the price.",
+      "direction": "Stocks whose abnormal volume tends to precede market-relative gains",
+      "factors": [
+        {"name": "VOLUME_LEADS_RELRET", "expression": "ts_corr(delay((volume / ts_mean(volume, 20)), 1), (returns - mkt_ret), 60)", "how": "60-day correlation between yesterday's abnormal volume and today's market-relative return."},
+        {"name": "VOLUME_LEAD_MINUS_SYNC", "expression": "(ts_corr(delay(log(dollar_volume), 1), (returns - mkt_ret), 120) - ts_corr(log(dollar_volume), (returns - mkt_ret), 120))", "how": "Lead correlation minus same-day correlation: high when volume precedes moves rather than accompanying them."},
+        {"name": "VOLUME_LEADS_2D", "expression": "ts_corr(delay((dollar_volume / ts_median(dollar_volume, 60)), 2), ts_sum((returns - mkt_ret), 2), 90)", "how": "Tests whether abnormal traded value leads the next two days' relative return, a slower informed-trading signature."}
+      ]}
+  ]
+}
