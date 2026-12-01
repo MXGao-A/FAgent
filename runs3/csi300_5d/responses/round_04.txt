@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago is positive in the unexplained return in every subgroup (strongest in high liquidity and low volatility), but plain momentum was unstable across years",
+      "mechanism": "Mutual funds herd into the same large, liquid names, and because they report quarterly and rebalance slowly, their flows into past winners persist for months. In retail-dominated names, past gains come from lottery bursts and hot money, and they revert. So medium-term momentum carries over only where institutions set the price.",
+      "direction": "Medium-term winners that are liquid, highly correlated with the pool, or whose gains did not come from lottery days; losers among the same stocks do worse",
+      "factors": [
+        {"name": "INST_MOM_LIQ", "expression": "((rank((delay(close, 20) / delay(close, 120))) - 0.5) * rank(ts_mean(dollar_volume, 120)))", "how": "Centred 120-to-20-day momentum is scaled up in stocks with high traded value, where institutional herding dominates."},
+        {"name": "INST_MOM_CORR", "expression": "((rank((delay(close, 20) / delay(close, 120))) - 0.5) * rank(ts_corr(returns, mkt_ret, 120)))", "how": "Momentum counts more in stocks that co-move with the pool, a proxy for institutional and basket ownership."},
+        {"name": "MOM_EX_LOTTERY", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 100), 20)) - 0.5) * (1 - rank(ts_sum((limit_up + (returns > 0.07)), 120))))", "how": "Excess-return momentum counts only when it was not built from limit-up or jump days."}
+      ]},
+    {"id": "H2", "addresses": "return from 120 to 20 days ago and distance to the 250-day high are positive in the unexplained return; Y1 and Y6 momentum crashes came from beta-driven rebounds",
+      "mechanism": "Information that arrives in many small pieces draws little attention, so prices underreact and drift (frog in the pan). Momentum that comes from market beta crashes when the market turns. Stock-specific gains earned smoothly, net of beta, continue.",
+      "direction": "Stocks with a smooth, steady, beta-adjusted rise over the past half year (skipping the last month)",
+      "factors": [
+        {"name": "SMOOTH_TREND", "expression": "(delay(ts_rsquare(close, 100), 20) * sign(delay(delta(close, 100), 20)))", "how": "How linear the 100-day price path was, signed by its direction, skipping the last month."},
+        {"name": "IDIO_SHARPE_MOM", "expression": "(delay(ts_sum((returns - mkt_ret), 100), 20) / delay(ts_std((returns - mkt_ret), 100), 20))", "how": "Excess-return momentum per unit of idiosyncratic volatility, which rewards steady gains over bursty ones."},
+        {"name": "BETA_RESID_MOM", "expression": "(delay(ts_sum((returns - ((ts_cov(returns, mkt_ret, 120) / (ts_std(mkt_ret, 120) * ts_std(mkt_ret, 120))) * mkt_ret)), 100), 20) / delay(ts_std((returns - mkt_ret), 100), 20))", "how": "Momentum of the return left after removing beta times the market return, so that beta-driven crashes drop out."}
+      ]},
+    {"id": "H3", "addresses": "new (horizon structure); complements the positive 120-to-20-day residual",
+      "mechanism": "A-share retail investors extrapolate year-long trends and overreact. Gains from 6 to 12 months ago are therefore overpriced, and the overpricing unwinds as supply from earlier buyers who break even comes in. Recent medium-term gains are information still being absorbed, so the two halves of the yearly return predict with opposite signs.",
+      "direction": "Stocks that fell 6-12 months ago but rose over the last 1-6 months",
+      "factors": [
+        {"name": "YEAR_REVERSAL", "expression": "-(rank((delay(close, 120) / delay(close, 250))))", "how": "Long-horizon reversal of the return from 250 to 120 days ago."},
+        {"name": "MOM_SPLIT", "expression": "(rank((delay(close, 20) / delay(close, 120))) - rank((delay(close, 120) / delay(close, 250))))", "how": "Recent medium-term momentum minus the older half-year return."},
+        {"name": "OLD_EXCESS_REV", "expression": "-((delay(ts_sum((returns - mkt_ret), 120), 120) / delay(ts_std(returns, 120), 120)))", "how": "Volatility-scaled excess return from 240 to 120 days ago, with the sign reversed."}
+      ]},
+    {"id": "H4", "addresses": "after a falling market the model's IC is lower (0.064 vs 0.082) and 5-day return is negative in the unexplained return in falling markets",
+      "mechanism": "In market-wide sell-offs, margin calls and fund redemptions force holders to dump stocks down to the price limit regardless of fundamentals. These forced losses overshoot and revert. Limit-down moves in calm or rising markets instead reflect stock-specific bad news, which drifts on. The model cannot tell the two kinds of limit-down apart.",
+      "direction": "Stocks hit by limit-down closes or large losses on market-wide panic days; stocks with idiosyncratic limit-downs in good markets do worse",
+      "factors": [
+        {"name": "LIMDN_MKT_STATE", "expression": "(ts_sum(limit_down, 120) * where((ts_sum(mkt_ret, 60) < 0), 1, -1))", "how": "Limit-down count, read as forced selling (positive) in falling markets and as bad news (negative) in rising ones."},
+        {"name": "LIMDN_PANIC_VS_IDIO", "expression": "(ts_sum((limit_down * (mkt_breadth < 0.3)), 120) - ts_sum((limit_down * (mkt_breadth > 0.5)), 120))", "how": "Limit-downs on low-breadth panic days minus limit-downs on days when most stocks rose."},
+        {"name": "PANIC_DAY_LOSS", "expression": "-(ts_sum(where((mkt_breadth < 0.15), (returns - mkt_ret), 0), 120))", "how": "Accumulated excess loss on extreme panic days, expected to revert."}
+      ]},
+    {"id": "H5", "addresses": "new (calendar recurrence that price-volume features over 5-60 days cannot see)",
+      "mechanism": "Stock-specific flows recur each year at the same time: annual and interim report seasons, dividend and placement schedules, fiscal-year rebalancing of funds and insurers, and recurring index and lock-up calendars. These order flows push prices the same way each year, so a stock's excess return in the same calendar window a year ago predicts its excess return now.",
+      "direction": "Stocks that beat the pool in the same calendar window one year earlier",
+      "factors": [
+        {"name": "SEASONAL_5D", "expression": "delay(ts_sum((returns - mkt_ret), 5), 238)", "how": "Excess return over the 5 days that line up with the coming holding period one year earlier."},
+        {"name": "SEASONAL_20D", "expression": "delay(ts_sum((returns - mkt_ret), 20), 230)", "how": "Excess return over a 20-day window around the same date one year earlier."},
+        {"name": "SEASONAL_SCALED", "expression": "(delay(ts_sum((returns - mkt_ret), 15), 234) / ts_std((returns - mkt_ret), 250))", "how": "Same-season excess return a year ago, scaled by the stock's idiosyncratic volatility."}
+      ]},
+    {"id": "H6", "addresses": "overnight gap 20-day mean is negative in the unexplained return (Y1, Y6) and the model is weaker for high-recent-return stocks",
+      "mechanism": "Retail buyers act on news at the opening call auction. Informed holders use the high open to sell, so the stock gaps up and then closes below its open. Gap-downs that recover during the day show institutions absorbing panic retail selling. These distribution and absorption events show who is on the other side, and the price follows the informed side over the next days.",
+      "direction": "Stocks with gap-downs that recovered during the day; stocks with failed gap-ups do worse",
+      "factors": [
+        {"name": "FAILED_GAPUP", "expression": "-(ts_sum((((open / delay(close, 1)) > 1.03) * (close < open)), 60))", "how": "Counts gap-ups of more than 3% that closed below the open (distribution)."},
+        {"name": "GAP_ABSORB_NET", "expression": "(ts_sum((((open / delay(close, 1)) < 0.97) * (close > open)), 60) - ts_sum((((open / delay(close, 1)) > 1.03) * (close < open)), 60))", "how": "Absorbed gap-downs minus failed gap-ups."},
+        {"name": "GAPUP_FOLLOWTHROUGH", "expression": "ts_sum(where(((open / delay(close, 1)) > 1.02), ((close / open) - 1), 0), 40)", "how": "Sums the intraday follow-through on gap-up days; negative values flag distribution."}
+      ]},
+    {"id": "H7", "addresses": "distance to the 250-day high is positive in the unexplained return; extends the quiet-high idea of S3_03_09 to the low end",
+      "mechanism": "A stock that drifts toward its yearly low on thin volume still has trapped holders waiting to sell, so its decline continues. A stock that reaches its low on capitulation volume has handed its shares from forced or exhausted sellers to value buyers, so the selling pressure is spent and the price recovers.",
+      "direction": "Stocks near their 52-week low on heavy volume; stocks near their low on light volume do worse",
+      "factors": [
+        {"name": "LOW_CAPITULATION", "expression": "(((close / ts_min(low, 250)) < 1.15) * rank((ts_mean(volume, 10) / ts_mean(volume, 120))))", "how": "A volume surge counted only for stocks within 15% of their yearly low."},
+        {"name": "LOW_VOL_INTERACT", "expression": "((rank((ts_min(low, 250) / close)) - 0.5) * (rank((ts_mean(volume, 10) / ts_mean(volume, 120))) - 0.5))", "how": "Interaction of closeness to the low with abnormal volume: positive for near-low with high volume, or far-from-low with quiet volume."},
+        {"name": "NEWLOW_VOLUME_NET", "expression": "(ts_sum(((low <= ts_min(low, 120)) * (volume > (2 * ts_mean(volume, 60)))), 40) - ts_sum(((low <= ts_min(low, 120)) * (volume < ts_mean(volume, 60))), 40))", "how": "New 120-day lows on high volume minus new lows on low volume."}
+      ]},
+    {"id": "H8", "addresses": "1-day and 5-day returns are negative in the unexplained return in Y1 and among liquid stocks, but positive in some years: the short-term sign differs across stocks",
+      "mechanism": "In some stocks prices adjust slowly because they are lightly followed and get stale institutional orders, so returns continue. In others, liquidity providers absorb noise trades, so returns revert. A stock's own history of return autocorrelation shows which regime it is in, and the model applies one average short-term reversal to all of them.",
+      "direction": "Recent winners among positively autocorrelated stocks and recent losers among negatively autocorrelated stocks",
+      "factors": [
+        {"name": "AUTOCORR_X_RET5", "expression": "(ts_corr(returns, delay(returns, 1), 120) * ts_sum((returns - mkt_ret), 5))", "how": "Recent excess return, signed and scaled by the stock's own daily autocorrelation."},
+        {"name": "NEG_EXCESS_AUTOCORR", "expression": "-(ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 60))", "how": "Stocks whose excess returns revert day to day are liquidity-provision names that earn a premium."},
+        {"name": "WEEKLY_AUTOCORR_SIGN", "expression": "(ts_corr(ts_sum(returns, 5), delay(ts_sum(returns, 5), 5), 120) * sign(ts_sum((returns - mkt_ret), 5)))", "how": "Weekly autocorrelation decides whether the last week's excess return is expected to continue or reverse."}
+      ]},
+    {"id": "H9", "addresses": "volume / 60-day average and traded value are mixed in the unexplained return; own-history volume ratios ignore market-wide volume swings",
+      "mechanism": "Retail attention moves between stocks, and a rising share of the market's turnover means new retail buyers are arriving. They push the price above value, and it reverts once the attention fades. When the share of turnover jumps alongside a price fall, that is forced selling, which reverts upward. Measuring turnover by its cross-sectional rank strips out market-wide volume cycles that own-history ratios mix in.",
+      "direction": "Stocks whose share of pool turnover is falling, and stocks with a turnover-share spike on price falls",
+      "factors": [
+        {"name": "TURNOVER_SHARE_SHIFT", "expression": "-((ts_mean(rank(dollar_volume), 20) - ts_mean(rank(dollar_volume), 250)))", "how": "Change in the stock's cross-sectional turnover rank over the past month compared with the past year."},
+        {"name": "SHARE_SPIKE_X_DIR", "expression": "-(((ts_mean(rank(dollar_volume), 5) - ts_mean(rank(dollar_volume), 60)) * sign(ts_sum((returns - mkt_ret), 5))))", "how": "A short-term spike in turnover share predicts reversal of the excess return it came with."},
+        {"name": "TURNOVER_RANK_SLOPE", "expression": "-(ts_slope(rank(dollar_volume), 60))", "how": "Trend of the stock's turnover rank over 60 days."}
+      ]},
+    {"id": "H10", "addresses": "volatility relative to the pool is negative in the unexplained return in Y1, Y3, Y6 and in low-liquidity and low-volatility stocks, but positive in Y2 and Y5",
+      "mechanism": "When the market is calm, speculative retail money has no index-wide swings to trade and moves into stocks with high idiosyncratic volatility, overpricing them. When market volatility spikes, leveraged retail investors cut those same positions first, and they are then cheap. The sign of the idiosyncratic-volatility effect therefore depends on market volatility relative to its norm, not on the market trend that S3_01_01 conditions on.",
+      "direction": "Low idiosyncratic-volatility stocks in calm markets; high idiosyncratic-volatility stocks after market volatility spikes",
+      "factors": [
+        {"name": "IVOL_CALM_REGIME", "expression": "(-(rank(ts_std((returns - mkt_ret), 20))) * where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 250)), 1, -1))", "how": "Short-horizon idiosyncratic volatility, signed by whether market volatility is below its yearly norm."},
+        {"name": "MAXRET_CALM_REGIME", "expression": "(-(rank(ts_max((returns - mkt_ret), 20))) * where((ts_mean(abs(mkt_ret), 20) < ts_mean(abs(mkt_ret), 250)), 1, -1))", "how": "The biggest excess-return day of the past month, signed by the market-volatility regime."},
+        {"name": "IVOL_RISE_REGIME", "expression": "(-((rank(ts_std((returns - mkt_ret), 20)) - rank(ts_std((returns - mkt_ret), 120)))) * where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 120)), 1, -1))", "how": "The rise in a stock's idiosyncratic-volatility rank, signed by whether market volatility is compressed."}
+      ]}
+  ]
+}
