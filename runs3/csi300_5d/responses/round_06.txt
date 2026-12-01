@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "return from 120 to 20 days ago and distance to the 250-day high are strongly positive in Y2 and Y5 but negative in Y1/Y3/Y6, and short-term returns are negative in Y1: medium-term momentum is regime-dependent and the model averages it away",
+     "mechanism": "When cap-weighted heavyweights lead the equal-weighted pool, the market is driven by institutional money (mutual funds, northbound flows) that herds into winners and rebalances slowly over weeks, so medium-term winners keep drifting. When the pool leads, retail money dominates, extrapolation overshoots and winners revert. The sign of medium-term momentum therefore depends on who is leading the market.",
+     "direction": "Medium-term winners when the index has been beating the pool; medium-term losers when the pool has been beating the index",
+     "factors": [
+       {"name": "MOM_LEAD_120", "expression": "((rank((delay(close, 20) / delay(close, 120))) - 0.5) * sign(ts_sum((index_ret - mkt_ret), 120)))", "how": "Centered 120-to-20-day momentum rank flipped by the sign of the index's 120-day outperformance of the pool."},
+       {"name": "HIGH_LEAD_60", "expression": "((rank((close / ts_max(high, 250))) - 0.5) * where((ts_sum((index_ret - mkt_ret), 60) > 0), 1, -1))", "how": "Nearness to the 250-day high is rewarded only when heavyweights led over the last 60 days."},
+       {"name": "RESMOM_LEAD", "expression": "((rank((ts_sum(delay((returns - mkt_ret), 20), 100) / ts_std((returns - mkt_ret), 120))) - 0.5) * sign(ts_mean((index_ret - mkt_ret), 90)))", "how": "Volatility-scaled market-relative momentum, skipping the last month, conditioned on 90-day index leadership."}
+     ]},
+    {"id": "H2", "addresses": "new (also the weaker model IC after rising markets vs the regime-flipping size and volatility descriptors)",
+     "mechanism": "Stocks whose turnover rises and falls with the market's mood are held by sentiment-driven retail traders who trade the index story rather than the company. In hot markets their buying lifts these names above value and in cooling markets their withdrawal leaves them underpriced. The sensitivity of a stock's trading activity to market moves measures this retail-sentiment ownership, which price-based betas miss.",
+     "direction": "Stocks whose volume does not react to market moves, especially after rising markets",
+     "factors": [
+       {"name": "TURNOVER_MKT_BETA", "expression": "-(ts_corr(log(dollar_volume), mkt_ret, 120))", "how": "Correlation of traded value with the market return; high values mark sentiment-traded stocks expected to underperform."},
+       {"name": "TURNOVER_ABSMKT_REGIME", "expression": "(-(rank(ts_corr(log(volume), abs(mkt_ret), 120))) * where((ts_mean(mkt_ret, 20) > 0), 1, -1))", "how": "Volume sensitivity to large market moves, penalized in rising markets and rewarded in falling ones."},
+       {"name": "DVOL_BREADTH_CORR", "expression": "-(ts_corr(delta(log(volume), 1), mkt_breadth, 60))", "how": "Whether daily volume changes track market breadth, i.e. trading driven by broad retail rallies."}
+     ]},
+    {"id": "H3", "addresses": "new (the model is weaker after falling markets)",
+     "mechanism": "Margin calls and redemptions concentrate selling on market down days in the stocks leveraged and retail holders own. Liquidity providers absorb that forced selling only at a discount, so stocks where a large share of trading, and of relative losses, happens on market down days are pushed below value and earn a premium as the pressure fades.",
+     "direction": "Stocks with heavy trading and abnormal relative losses on market down days",
+     "factors": [
+       {"name": "DOWNMKT_VOL_SHARE", "expression": "(ts_sum(where((mkt_ret < 0), volume, 0), 60) / ts_sum(volume, 60))", "how": "Share of a stock's 60-day volume that traded on market down days."},
+       {"name": "DOWNMKT_DVOL_RATIO", "expression": "((ts_sum(where((mkt_ret < 0), dollar_volume, 0), 120) / ts_sum((mkt_ret < 0), 120)) / ts_mean(dollar_volume, 120))", "how": "Average traded value on market down days relative to the stock's overall average traded value."},
+       {"name": "DOWNMKT_FORCED_SELL", "expression": "ts_sum(where((mkt_ret < 0), ((returns - mkt_ret) * (volume / ts_mean(volume, 60))), 0), 40)", "how": "Abnormal-volume-weighted relative returns on market down days; very negative values mark forced selling expected to rebound."}
+     ]},
+    {"id": "H4", "addresses": "overnight gap 20-day mean is negative in Y1 and Y6 and intraday return flips by year: the split of price discovery between overnight and session is not captured",
+     "mechanism": "Company news is released outside trading hours, so stocks whose variance arrives mostly overnight are priced by information and institutional repricing. Stocks whose variance arises during the session are driven by intraday retail churning and hot-money flows that overshoot and revert. The overnight share of volatility therefore separates informed from noise-driven price paths.",
+     "direction": "Stocks whose volatility comes mainly from overnight gaps rather than intraday swings (sign to be confirmed by the test)",
+     "factors": [
+       {"name": "OVN_VAR_SHARE", "expression": "(ts_std(((open / delay(close, 1)) - 1), 60) / ts_std(((close / open) - 1), 60))", "how": "Ratio of overnight-gap volatility to open-to-close volatility over 60 days."},
+       {"name": "OVN_ABS_SHARE", "expression": "(ts_sum(abs(log((open / delay(close, 1)))), 40) / ts_sum(abs(returns), 40))", "how": "Fraction of total absolute daily movement that occurred overnight."},
+       {"name": "OVN_SHARE_RANKDIFF", "expression": "(rank(ts_std(log((open / delay(close, 1))), 120)) - rank(ts_std(log((close / open)), 120)))", "how": "Cross-sectional rank of overnight volatility minus rank of intraday volatility over a longer window."}
+     ]},
+    {"id": "H5", "addresses": "distance to the 250-day high is positive in Y2/Y5 and in the low-volatility and high-recent-return groups: the timing of the high, not only its distance, matters",
+     "mechanism": "Holders who bought near an old high and have been underwater for months sell as soon as the price returns there to break even, creating overhead supply. A high set recently has no such trapped holders, so a stock near a fresh high moves freely while one approaching a stale high stalls. The recency of the yearly high and low measures this trapped supply.",
+     "direction": "Stocks whose 250-day high is recent; stocks near a stale high should do worse",
+     "factors": [
+       {"name": "DAYS_SINCE_HIGH", "expression": "ts_argmax(high, 250)", "how": "Position of the 250-day high in the window, i.e. how stale the high is."},
+       {"name": "HIGH_LOW_RECENCY", "expression": "(ts_argmax(high, 250) - ts_argmin(low, 250))", "how": "Relative recency of the yearly high versus the yearly low."},
+       {"name": "STALE_HIGH_NEAR", "expression": "(ts_argmax(high, 250) * (close / ts_max(high, 250)))", "how": "Interaction of high staleness with proximity to it, marking stocks approaching overhead supply."}
+     ]},
+    {"id": "H6", "addresses": "volume / 60-day average volume is negative in Y1 and Y4 while volatility descriptors flip: volume that does not move the price is treated like ordinary volume",
+     "mechanism": "Heavy volume with little price movement means a large patient trader is absorbing the other side: an institution accumulating or distributing through limit orders. The price impact is withheld, so the move comes later in the direction of the patient trader, which the close relative to vwap reveals. Volume expansion without volatility expansion marks this absorption.",
+     "direction": "Stocks with absorbed volume where the close sits above vwap; stocks with volume expanding faster than volatility (sign to be confirmed)",
+     "factors": [
+       {"name": "QUIET_VOLUME", "expression": "ts_mean(((volume / ts_mean(volume, 60)) * (abs((returns - mkt_ret)) < 0.01)), 20)", "how": "Average abnormal volume on days when the stock barely moved relative to the market."},
+       {"name": "ABSORB_DIRECTION", "expression": "ts_sum(where((((volume > (2 * ts_mean(volume, 60))) * (abs((returns - mkt_ret)) < 0.015)) > 0), sign((close - vwap)), 0), 60)", "how": "On high-volume flat days, the sign of close versus vwap shows which side the absorber is on."},
+       {"name": "VOLUME_VS_VOL_EXPANSION", "expression": "(rank((ts_mean(volume, 20) / ts_mean(volume, 120))) - rank((ts_std(returns, 20) / ts_std(returns, 120))))", "how": "Volume expansion in excess of volatility expansion over the last month."}
+     ]},
+    {"id": "H7", "addresses": "correlation with the pool is positive and pool-relative volatility negative in most years, and the model is weaker after falling markets",
+     "mechanism": "After market crash days and volatility spikes, leveraged investors and risk-budgeted funds cut high-beta exposure at the same time, pushing high-beta stocks below value. Once the shock passes the selling stops and these stocks rebound, while in calm regimes high beta is mildly overpriced by leverage-constrained investors. Beta's payoff therefore flips with the market's volatility state, not only with its trend.",
+     "direction": "High-beta, market-correlated stocks right after market shocks; low-beta stocks in calm markets",
+     "factors": [
+       {"name": "BETA_VOLSPIKE", "expression": "((rank(ts_cov(returns, mkt_ret, 120)) - 0.5) * where((ts_std(mkt_ret, 10) > ts_std(mkt_ret, 120)), 1, -1))", "how": "Beta rank rewarded when short-term market volatility exceeds its long-term level, penalized otherwise."},
+       {"name": "CORR_VOLSPIKE", "expression": "((rank(ts_corr(returns, mkt_ret, 60)) - 0.5) * where((ts_std(mkt_ret, 10) > ts_std(mkt_ret, 120)), 1, -1))", "how": "Same regime switch applied to market correlation instead of beta."},
+       {"name": "BETA_CRASHDAY", "expression": "((rank(ts_cov(returns, mkt_ret, 60)) - 0.5) * where((ts_min(mkt_ret, 5) < -0.025), 1, -1))", "how": "Beta rewarded only in the week after a market crash day of more than 2.5%."}
+     ]},
+    {"id": "H8", "addresses": "distance to the 250-day high and 120-20 return flip by year while the average cost-basis factor is already in: the distribution of holders' cost, not its mean, is missing",
+     "mechanism": "Disposition-driven selling depends on how many holders are in profit, not only on the average gain. A price above most of the past year's trading prices means most holders are in profit and willing to sell, while a price above the average cost because of a brief spike leaves a cluster of trapped holders above. The breadth and skew of the cost-basis distribution therefore set future selling pressure beyond the mean gain.",
+     "direction": "Stocks whose average gain is high but where few holders are in profit (sign to be confirmed); stocks without a trapped cluster above",
+     "factors": [
+       {"name": "PROFIT_BREADTH", "expression": "ts_rank(vwap, 250)", "how": "Fraction of the last year's trading days with vwap below today's vwap, i.e. share of holders in profit."},
+       {"name": "PROFIT_BREADTH_VS_DEPTH", "expression": "(rank(ts_rank(vwap, 250)) - rank((close / (ts_sum((vwap * volume), 250) / ts_sum(volume, 250)))))", "how": "Breadth of holders in profit minus depth of the average gain."},
+       {"name": "COSTBASIS_SKEW", "expression": "(ts_median(vwap, 250) / ts_mean(vwap, 250))", "how": "Median over mean of the year's prices; low values mean a brief spike left trapped holders above."}
+     ]},
+    {"id": "H9", "addresses": "1-day and 5-day returns are negative in most years and groups: short-term reversal is not fully captured",
+     "mechanism": "On herding days, when almost all stocks move together, prices are driven by index-level flows (ETF creations and redemptions, program trades, margin waves) that hit each stock in proportion to the wrong beta, so relative moves on those days are flow noise that reverts. On days with mixed breadth, relative moves reflect stock-specific news and persist. Weighting relative returns by the day's herding separates reverting from persistent moves.",
+     "direction": "Stocks that underperformed the pool on herding days, and outperformed on mixed-breadth days",
+     "factors": [
+       {"name": "HERD_WEIGHTED_REV", "expression": "-(ts_sum(((returns - mkt_ret) * abs((mkt_breadth - 0.5))), 10))", "how": "Ten-day relative return weighted by how one-sided each day's breadth was, sign reversed."},
+       {"name": "HERD_SPLIT_20", "expression": "(ts_sum(where((abs((mkt_breadth - 0.5)) < 0.2), (returns - mkt_ret), 0), 20) - ts_sum(where((abs((mkt_breadth - 0.5)) > 0.3), (returns - mkt_ret), 0), 20))", "how": "Relative return on mixed days (continuation) minus relative return on herding days (reversal)."},
+       {"name": "HERD_DAY_REV_40", "expression": "-(ts_sum(where((abs((mkt_breadth - 0.5)) > 0.35), (returns - mkt_ret), 0), 40))", "how": "Reversal of relative returns earned only on extreme-breadth days over 40 days."}
+     ]},
+    {"id": "H10", "addresses": "daily range 20-day mean and volatility flip sign by year (Y3 -0.046 vs Y5 +0.044): range and close-to-close volatility carry different information",
+     "mechanism": "A wide intraday range with small close-to-close changes means two-sided intraday trading that reverts within the session: liquidity-providing and churning activity without a directional view. A range that is fully carried into the close reflects directional, informed pressure. The ratio of intraday range to close-to-close movement therefore separates noise volatility from information volatility, and its meaning depends on the direction of the recent move.",
+     "direction": "Stocks whose recent moves were carried through to the close rather than reversed intraday (sign to be confirmed), especially among recent winners",
+     "factors": [
+       {"name": "RANGE_CC_RATIO_20", "expression": "(ts_mean(((high - low) / vwap), 20) / ts_std(returns, 20))", "how": "Average intraday range relative to close-to-close volatility over 20 days."},
+       {"name": "RANGE_ABSRET_60", "expression": "(ts_mean(log((high / low)), 60) / ts_mean(abs(returns), 60))", "how": "Same ratio over 60 days, using log range and mean absolute return."},
+       {"name": "RANGE_CC_BY_TREND", "expression": "((rank((ts_mean(log((high / low)), 20) / ts_mean(abs(returns), 20))) - 0.5) * sign(ts_sum((returns - mkt_ret), 20)))", "how": "Range-to-movement ratio flipped by the sign of the recent relative return, to test whether its effect differs for winners and losers."}
+     ]}
+  ]
+}
