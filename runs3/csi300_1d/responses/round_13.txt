@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "1-day return: residual -0.012 in high-liquidity stocks vs +0.007 in low-liquidity stocks (5-day -0.011 in high liquidity)",
+      "mechanism": "In the most heavily traded members, quant market makers and HFT absorb one-day order imbalances from ETF creations, program baskets and retail bursts, and price moves that are large relative to the stock's normal idiosyncratic noise are mostly inventory pressure that reverts within days. In thinly traded members the same move is information absorbed slowly by few traders and carries on. Scaling the move by the stock's own idiosyncratic volatility separates unusual liquidity shocks from ordinary noise, which raw 1-day returns in Alpha158 do not.",
+      "direction": "Highly liquid stocks with large one-day drops relative to their own idiosyncratic volatility do better; illiquid stocks with large one-day intraday gains also do better",
+      "factors": [
+        {"name": "HL_ZREV_1D", "expression": "(-((returns - mkt_ret) / ts_std((returns - mkt_ret), 60)) * rank(ts_mean(dollar_volume, 60)))", "how": "Standardized one-day relative return, reversed and weighted up by liquidity rank."},
+        {"name": "HL_ZREV_2D", "expression": "where((rank(ts_mean(dollar_volume, 60)) > 0.7), -(rank((ts_sum((returns - mkt_ret), 2) / ts_std((returns - mkt_ret), 60)))), 0.5)", "how": "Two-day standardized relative move reversed only in the top 30% by traded value."},
+        {"name": "HL_INTRADAY_REV", "expression": "(-(zscore(log((close / open)))) * (rank(ts_mean(dollar_volume, 20)) - 0.5))", "how": "Yesterday's intraday move predicts reversal in liquid names and continuation in illiquid names, flipping sign at median liquidity."}
+      ]},
+    {"id": "H2", "addresses": "Daily range and volatility: residual -0.013 / -0.009 after rising markets, +0.008 / +0.010 after falling markets",
+      "mechanism": "When a stock's volatility expands while the market is rising, the extra volatility comes from retail speculation and theme chasing, which overprices it; when volatility expands in a falling market it comes from forced selling by margin-funded holders and redeeming funds, which overshoots and rebounds. Accepted factors condition the volatility level on short market windows, but the change in volatility relative to the stock's own norm and longer market states carry separate information.",
+      "direction": "Stocks whose volatility or range expanded during a weak market do better; those whose volatility expanded during a strong market do worse",
+      "factors": [
+        {"name": "VOLEXP_BREADTH20", "expression": "((0.5 - ts_mean(mkt_breadth, 20)) * zscore((ts_std((returns - mkt_ret), 20) / ts_std((returns - mkt_ret), 120))))", "how": "Idiosyncratic volatility expansion signed by 20-day market breadth."},
+        {"name": "RANGEEXP_MKT20", "expression": "where((ts_sum(mkt_ret, 20) < 0), rank((ts_mean(log((high / low)), 10) / ts_mean(log((high / low)), 120))), -(rank((ts_mean(log((high / low)), 10) / ts_mean(log((high / low)), 120)))))", "how": "Range expansion versus own history, positive after a falling month and negative after a rising month."},
+        {"name": "RANGE_BREADTH60", "expression": "((0.5 - ts_mean(mkt_breadth, 60)) * zscore(ts_mean(log((high / low)), 20)))", "how": "Range level signed by the slower three-month breadth regime instead of the weekly one already in the model."}
+      ]},
+    {"id": "H3", "addresses": "new (extends the accepted weekday-seasonality factor S3_10_42 to its intraday/overnight parts and to older weeks)",
+      "mechanism": "Weekly fund subscription and redemption processing, weekly margin settlement and regular program rebalances hit the same stocks on the same weekday, either at the open (overnight orders, auction executions) or during the session (algorithmic execution). Decomposing the same-weekday return into its overnight and intraday parts, and using older same-weekday observations, isolates which flow recurs and adds observations the 3/8/18-lag factor misses.",
+      "direction": "Stocks whose past returns on the target weekday were weak do better than the model expects, in line with the sign of S3_10_42",
+      "factors": [
+        {"name": "WEEKDAY_INTRADAY", "expression": "(((delay(log((close / open)), 3) + delay(log((close / open)), 8)) + delay(log((close / open)), 13)) + delay(log((close / open)), 18))", "how": "Sum of intraday returns on the same weekday as the target day over the past four weeks."},
+        {"name": "WEEKDAY_OVERNIGHT", "expression": "(((delay(log((open / delay(close, 1))), 3) + delay(log((open / delay(close, 1))), 8)) + delay(log((open / delay(close, 1))), 13)) + delay(log((open / delay(close, 1))), 18))", "how": "Sum of overnight gaps on the target weekday over the past four weeks."},
+        {"name": "WEEKDAY_LONG", "expression": "((((delay((returns - mkt_ret), 23) + delay((returns - mkt_ret), 28)) + delay((returns - mkt_ret), 33)) + delay((returns - mkt_ret), 38)) + delay((returns - mkt_ret), 43))", "how": "Same-weekday relative returns five to nine weeks back, outside the window of the accepted factor."}
+      ]},
+    {"id": "H4", "addresses": "limit-up closes residual -0.010 after rising markets; attention effects not fully captured by volume-share factors",
+      "mechanism": "A volume spike puts a stock on turnover leaderboards and trending lists, and retail buyers keep arriving for one to three weeks before attention fades; the overpricing unwinds gradually, so what matters is how recently the spike happened, not only how large it was. In hot markets, when retail inflows are large, the post-spike overpricing is bigger.",
+      "direction": "Stocks whose last abnormal volume spike was long ago (or never) do better; stocks with a fresh spike, especially in rising markets, do worse",
+      "factors": [
+        {"name": "SPIKE_RECENCY", "expression": "-(decay_linear((volume > (3 * ts_median(volume, 60))), 20))", "how": "Recency-weighted count of days with volume above three times its median."},
+        {"name": "SPIKE_ARGMAX", "expression": "(ts_argmax(volume, 40) * (ts_max(volume, 40) > (3 * ts_median(volume, 120))))", "how": "Position of the 40-day volume peak within the window, counted only when the peak is a genuine spike."},
+        {"name": "SPIKE_RECENCY_HOT", "expression": "(-(decay_linear((dollar_volume > (3 * ts_median(dollar_volume, 60))), 20)) * ts_mean(mkt_breadth, 10))", "how": "Recent traded-value spikes, penalized more when market breadth is high."}
+      ]},
+    {"id": "H5", "addresses": "new (sign flip of the accepted turnover-rank factor S3_12_51 in weak markets; its residual IC fades in Y2, Y3, Y5)",
+      "mechanism": "In rallies, a stock climbing the cross-sectional turnover ranking draws retail chasers and later reverses. In selloffs, retail turnover dries up, and the stocks whose share of market turnover rises are those where funds and state-backed buyers are absorbing forced selling; that buying supports the price over the next weeks. The same turnover signal therefore means opposite things depending on the market state.",
+      "direction": "Stocks whose cross-sectional turnover rank rises during weak markets or on market-down days do better",
+      "factors": [
+        {"name": "TURNRANK_UP_WEAK", "expression": "where((ts_mean(mkt_breadth, 10) < 0.45), rank((ts_mean(rank(dollar_volume), 10) - ts_mean(rank(dollar_volume), 180))), 0.5)", "how": "Rise in turnover rank, rewarded only when recent breadth is weak."},
+        {"name": "TURNRANK_UP_DOWNDAYS", "expression": "ts_mean(((mkt_ret < 0) * (rank(dollar_volume) - ts_mean(rank(dollar_volume), 120))), 20)", "how": "Abnormal turnover rank measured only on market-down days."},
+        {"name": "TURNRANK_ABSORB", "expression": "((0.5 - ts_mean(mkt_breadth, 10)) * zscore((ts_mean(rank(dollar_volume), 10) - ts_mean(rank(dollar_volume), 180))))", "how": "Turnover-rank change with a sign that follows market breadth: positive in weak markets, negative in strong ones."}
+      ]},
+    {"id": "H6", "addresses": "5-day return residual -0.007 after falling markets; overnight component of reversal",
+      "mechanism": "Margin calls and fund redemption orders are usually placed overnight and executed in the opening call auction, so in falling markets forced selling shows up as large negative opening gaps unrelated to firm news. Liquidity providers are capital-constrained at the open, the gap overshoots, and prices recover over the following sessions. In calm markets gaps carry news instead, which is why the accepted overnight factor treats them as continuation.",
+      "direction": "Stocks with large negative opening gaps during market declines do better",
+      "factors": [
+        {"name": "OPEN_FORCED_REV", "expression": "where((ts_sum(mkt_ret, 5) < 0), -(rank(ts_sum(log((open / delay(close, 1))), 5))), 0.5)", "how": "Five-day sum of overnight gaps, reversed only after a falling market week."},
+        {"name": "OPEN_GAPDOWN_BREADTH", "expression": "((0.5 - ts_mean(mkt_breadth, 5)) * -(zscore(ts_sum(log((open / delay(close, 1))), 3))))", "how": "Reversal of recent opening gaps, scaled by how weak market breadth has been."},
+        {"name": "OPEN_MIN_GAP", "expression": "where((ts_min(mkt_ret, 5) < -0.015), -(rank(ts_min(log((open / delay(close, 1))), 5))), 0.5)", "how": "Worst opening gap of the week rewarded only in weeks with a sharp market down day."}
+      ]},
+    {"id": "H7", "addresses": "volatility and range residual positive after falling markets; close-location residual mildly negative in high liquidity",
+      "mechanism": "On market down days, funds marked at the close and margin accounts facing end-of-day maintenance checks sell into the closing auction, pushing the close to the low of the day. This end-of-day pressure is non-informational and reverts the next sessions. It is the mirror of tail-pushing in rallies, but it appears only on stress days, so unconditional close-location features average it away.",
+      "direction": "Stocks that repeatedly closed near their daily low or below VWAP on market down days do better",
+      "factors": [
+        {"name": "CLOSE_LOW_DOWNMKT", "expression": "ts_mean((((high - close) / ((high - low) + 0.0001)) * (mkt_ret < 0)), 10)", "how": "Average distance of the close from the daily high, counted only on market-down days."},
+        {"name": "CLOSE_BELOW_VWAP_SELLOFF", "expression": "ts_sum((log((vwap / close)) * (mkt_breadth < 0.3)), 20)", "how": "Cumulative close-below-VWAP gap on broad selloff days only."},
+        {"name": "CLOSE_LOW_REL", "expression": "where((ts_sum(mkt_ret, 5) < 0), rank(ts_mean(((high - close) / ((high - low) + 0.0001)), 5)), 0.5)", "how": "Recent weak closes rewarded only after a falling market week."}
+      ]},
+    {"id": "H8", "addresses": "new (opening-auction behaviour; related to limit-up residual in rising markets)",
+      "mechanism": "Retail traders who read trending lists and overnight chatter place aggressive buy orders in the opening auction, so a stock that often opens above the previous day's high is a retail-crowded name whose price is pushed beyond what news supports. Such breakaway gaps are a cleaner trace of retail chasing than close-to-close returns, and the overpricing unwinds over the following weeks, especially in hot markets.",
+      "direction": "Stocks that rarely gap above the prior day's high (or that gap below the prior low) do better; frequent gap-up names do worse",
+      "factors": [
+        {"name": "GAPUP_FREQ", "expression": "-(ts_mean((open > delay(high, 1)), 60))", "how": "Frequency of opens above the previous day's high over three months."},
+        {"name": "GAPNET_FREQ", "expression": "-(ts_mean(((open > delay(high, 1)) - (open < delay(low, 1))), 120))", "how": "Net frequency of breakaway gaps up minus breakaway gaps down over six months."},
+        {"name": "GAPUP_HOT", "expression": "(-(ts_sum((open > (delay(high, 1) * 1.01)), 40)) * (ts_mean(mkt_breadth, 10) > 0.5))", "how": "Count of strong gaps above the prior high, active only in rising markets."}
+      ]},
+    {"id": "H9", "addresses": "5-day return residual: +0.010 in low-volatility stocks, -0.011 in high-liquidity stocks",
+      "mechanism": "A short-term relative move that arrives with a jump in the stock's own volatility marks an information event that traders under-react to, so it continues; a move of the same size made while volatility stays at its usual level is order-flow noise absorbed by liquidity providers, so it reverts. The change in volatility, not its level, is what tells the two apart, and the model sees only levels.",
+      "direction": "Recent relative winners with a volatility jump and recent relative losers with calm volatility do better",
+      "factors": [
+        {"name": "REV_VOLJUMP_5", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank((ts_std((returns - mkt_ret), 5) / ts_std((returns - mkt_ret), 60))) - 0.5))", "how": "Five-day relative return interacted with the short-to-long idiosyncratic volatility ratio."},
+        {"name": "REV_RANGEJUMP_5", "expression": "((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank((ts_mean(log((high / low)), 5) / ts_mean(log((high / low)), 60))) - 0.5))", "how": "Same interaction using range expansion instead of return volatility."},
+        {"name": "REV_VOLJUMP_10", "expression": "((rank(ts_sum((returns - mkt_ret), 10)) - 0.5) * (rank((ts_std((returns - mkt_ret), 10) / ts_std((returns - mkt_ret), 120))) - 0.5))", "how": "Ten-day version with a longer volatility baseline."}
+      ]},
+    {"id": "H10", "addresses": "volatility relative to the pool: residual -0.032 in Y1, -0.011 in low-liquidity stocks, -0.011 after rising markets",
+      "mechanism": "In thinly traded members that are hard to short, retail traders bid up stocks whose swings are large relative to the market because they look like lottery tickets, and in rising markets fresh retail money makes the overpricing largest. Arbitrage is weakest exactly in these illiquid names, so the correction comes slowly as attention moves on. Accepted factors use idiosyncratic volatility over a long window and a 20-day market sum; total and upside volatility relative to the pool, scaled by breadth, are a different cut.",
+      "direction": "Illiquid stocks with low volatility relative to the pool do better, especially when breadth is high",
+      "factors": [
+        {"name": "RELVOL_ILLIQ_HOT", "expression": "((-(rank((ts_std(returns, 20) / ts_std(mkt_ret, 20)))) * (1 - rank(ts_mean(dollar_volume, 20)))) * ts_mean(mkt_breadth, 10))", "how": "Relative volatility penalty, larger in illiquid names and scaled by recent breadth."},
+        {"name": "RELVOL_ILLIQ_UP", "expression": "where((ts_mean(mkt_breadth, 10) > 0.5), -(rank(((ts_std(returns, 20) / ts_std(mkt_ret, 20)) * (1 - rank(ts_mean(dollar_volume, 20)))))), 0.5)", "how": "Joint high-volatility and low-liquidity rank penalized only in rising markets."},
+        {"name": "RELVOL_UPSIDE_ILLIQ", "expression": "(-(rank((ts_std(max((returns - mkt_ret), 0), 20) / ts_std(mkt_ret, 20)))) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Upside-only idiosyncratic volatility relative to the pool, weighted toward illiquid names."}
+      ]}
+  ]
+}
