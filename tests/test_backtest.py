@@ -42,3 +42,17 @@ def test_risk_annualisation():
     out = risk(r)
     assert np.isclose(out["annualized_return"], r.mean() * 238)
     assert out["max_drawdown"] <= 0
+
+
+def test_overlapping_portfolios_run_and_use_the_signal():
+    import numpy as np
+    from fagent import data
+    from fagent.backtest import overlapping_topk, summarize
+    p = data.synthetic(n_days=300, n_stocks=80)
+    close = p.fields["close"]
+    fwd = (close.shift(-5) / p.fields["open"].shift(-1) - 1).iloc[50:250]
+    rep_good = overlapping_topk(fwd, p, topk=10, hold=5)
+    rep_bad = overlapping_topk(-fwd, p, topk=10, hold=5)
+    assert len(rep_good) == len(fwd) and np.isfinite(rep_good["value"]).all()
+    assert summarize(rep_good)["ARR"] > summarize(rep_bad)["ARR"]
+    assert (rep_good["turnover"] < 0.5).all()
