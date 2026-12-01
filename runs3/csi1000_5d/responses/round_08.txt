@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "20-day return flips sign by year (Y4 -0.043, Y5 +0.028) and distance to the 250-day high is positive in Y2/Y5: momentum works in some regimes and reverses in others",
+      "mechanism": "When the cap-weighted benchmark beats the equal-weighted pool, institutional money sets prices, and institutions build positions slowly on information, so market-relative winners keep drifting. When the small end of the pool leads, retail and quant rotation dominates and recent winners are crowded and mean-revert. The leadership of index versus pool is therefore a regime switch for the sign of momentum.",
+      "direction": "Recent market-relative winners and stocks near their highs when the benchmark has been beating the pool; recent losers when the pool has been beating the benchmark",
+      "factors": [
+        {"name": "REGIME_IDX_MOM20", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * sign(ts_sum((index_ret - mkt_ret), 60)))", "how": "Flips the sign of 20-day market-relative momentum by whether large caps or the pool led over the last quarter."},
+        {"name": "REGIME_IDX_HIGH", "expression": "((rank((vwap / ts_max(high, 250))) - 0.5) * sign(ts_sum((index_ret - mkt_ret), 40)))", "how": "Proximity to the 52-week high is rewarded only when institutional (benchmark) leadership prevails."},
+        {"name": "REGIME_IDX_MOM120", "expression": "((rank(delay(pct_change(close, 100), 20)) - 0.5) * sign(ts_mean((index_ret - mkt_ret), 120)))", "how": "Medium-term momentum skipping the last month, signed by the half-year leadership regime."}
+      ]},
+    {"id": "H2", "addresses": "size proxy is negative in Y1/Y3 and in rising markets; illiquidity premium is state dependent",
+      "mechanism": "When market volatility spikes, funds and margin accounts dump illiquid names hardest and few liquidity providers are willing to absorb the flow, so illiquid stocks are pushed below value. The discount is earned back over the following days as volatility normalises. The model sees size only in trend regimes, not in volatility regimes.",
+      "direction": "Small, illiquid stocks with high price impact right after a jump in market volatility",
+      "factors": [
+        {"name": "ILLIQ_VOLSHOCK_SIZE", "expression": "(-(rank(log(ts_mean(dollar_volume, 20)))) * (ts_std(mkt_ret, 10) > ts_std(mkt_ret, 120)))", "how": "Small-size tilt switched on only when short-term market volatility exceeds its long-run level."},
+        {"name": "ILLIQ_VOLSHOCK_AMIHUD", "expression": "(rank(ts_mean((abs(returns) / dollar_volume), 20)) * (ts_mean(abs(mkt_ret), 5) > ts_mean(abs(mkt_ret), 60)))", "how": "Amihud price impact rewarded after weeks of unusually large market moves."},
+        {"name": "ILLIQ_BREADTH_CRASH", "expression": "where((ema(mkt_breadth, 5) < 0.4), -(rank(log(ema(dollar_volume, 20)))), 0)", "how": "Small-size tilt applied only after a week of broad selling."}
+      ]},
+    {"id": "H3", "addresses": "return from 120 to 20 days ago is positive in high-liquidity names and falling markets: slowly absorbed news",
+      "mechanism": "Earnings and announcement news arrives overnight and shows up as an opening gap on abnormal volume. When the session confirms the gap instead of filling it, the news is genuine, but attention-limited investors and slow institutions underreact, so the price drifts in the gap direction for weeks. Gaps that are filled intraday are noise and do not drift.",
+      "direction": "Stocks with recent confirmed up-gaps on heavy volume (skipping the last few days of reversal); against confirmed down-gaps",
+      "factors": [
+        {"name": "GAP_HOLD_DRIFT", "expression": "delay(ts_sum(where(((volume > (2 * ts_median(volume, 60))) * (((close / open) - 1) * ((open / delay(close, 1)) - 1) > 0)), ((open / delay(close, 1)) - 1), 0), 60), 5)", "how": "Sums overnight gaps on high-volume days that the session extended in the same direction, skipping the last week."},
+        {"name": "GAP_HOLD_COUNT", "expression": "delay(ts_sum(((volume > (2 * ts_median(volume, 60))) * sign((open / delay(close, 1)) - 1) * (abs((open / delay(close, 1)) - 1) > 0.02) * ((((close - low) / ((high - low) + (0.001 * close))) - 0.5) * sign((open / delay(close, 1)) - 1) > 0)), 60), 5)", "how": "Counts signed news gaps above 2% whose close stayed on the gap side of the day's range."},
+        {"name": "GAP_EXCESS_MKT", "expression": "delay(ts_sum(where((abs(((open / delay(close, 1)) - 1) - mkt_ret) > 0.03), ((close / delay(close, 1)) - 1 - mkt_ret), 0), 90), 10)", "how": "Market-relative returns on large idiosyncratic gap days over a quarter, excluding the last two weeks."}
+      ]},
+    {"id": "H4", "addresses": "new (relates to the narrow-rally finding in S3_06_55, but at the stock level)",
+      "mechanism": "Speculative capital piles into a few hot names on days when most stocks fall, so stocks that systematically outperform on narrow, low-breadth days are the crowd's darlings and carry an overpricing that unwinds. Stocks that outperform when breadth is high are moved by broad, institution-led flows.",
+      "direction": "Stocks whose excess returns come on broad days; against stocks that beat the market on narrow days",
+      "factors": [
+        {"name": "BREADTH_BETA", "expression": "ts_corr((returns - mkt_ret), mkt_breadth, 60)", "how": "Correlation of idiosyncratic return with breadth: positive means the stock leads on broad days."},
+        {"name": "NARROW_DAY_EXCESS", "expression": "-(ts_sum(where((mkt_breadth < 0.4), (returns - mkt_ret), 0), 60))", "how": "Penalises excess returns earned on days when most of the pool fell."},
+        {"name": "NARROW_RALLY_EXCESS", "expression": "-(ts_sum(where(((mkt_ret > 0) * (mkt_breadth < 0.5)), (returns - mkt_ret), 0), 40))", "how": "Penalises excess returns earned on days when the average rose but most stocks did not."}
+      ]},
+    {"id": "H5", "addresses": "volatility relative to the pool is negative in almost every slice (-0.013 by year, -0.018 high volatility), so a part of volatility is still missing",
+      "mechanism": "Overnight price jumps come from retail orders placed after hours and from the opening auction, where few liquidity providers trade. Stocks whose volatility comes mostly from the open are retail-driven and overpriced, while intraday volatility reflects institutional trading on information. The overnight share of volatility is invisible to close-to-close volatility features.",
+      "direction": "Stocks with low overnight volatility, especially relative to their intraday volatility",
+      "factors": [
+        {"name": "OVN_VOL", "expression": "-(rank(ts_std(((open / delay(close, 1)) - 1), 20)))", "how": "Ranks the 20-day volatility of overnight gaps, low is good."},
+        {"name": "OVN_VOL_SHARE", "expression": "-((ts_std(((open / delay(close, 1)) - 1), 40) / (ts_std(((close / open) - 1), 40) + 0.001)))", "how": "Ratio of overnight to intraday volatility: a high share marks retail-dominated price formation."},
+        {"name": "OVN_ABS_GAP_MKT", "expression": "-(rank(ts_mean(abs(((open / delay(close, 1)) - 1) - (ts_mean(((open / delay(close, 1)) - 1), 60))), 10)))", "how": "Recent size of overnight surprises relative to the stock's own average gap."}
+      ]},
+    {"id": "H6", "addresses": "volatility relative to the pool negative in high-volatility and low-recent-return slices; the 250-day skew factor captures only the long horizon",
+      "mechanism": "Lottery-seeking retail buyers pay for short-term positive idiosyncratic skew: a stock with one or two big idiosyncratic up days in the past month looks like a ticket to another jump. That short-horizon skew is priced above value and reverses over the next week, independent of total volatility.",
+      "direction": "Stocks with negative or low short-term idiosyncratic skew",
+      "factors": [
+        {"name": "IDIO_SKEW20", "expression": "-(ts_skew((returns - mkt_ret), 20))", "how": "Short-window skewness of market-relative returns."},
+        {"name": "IDIO_TAIL_ASYM", "expression": "-(((ts_max((returns - mkt_ret), 20) + ts_min((returns - mkt_ret), 20)) / (ts_std((returns - mkt_ret), 20) + 0.001)))", "how": "Asymmetry of the biggest up and down idiosyncratic days, scaled by idiosyncratic volatility."},
+        {"name": "INTRADAY_SKEW40", "expression": "-(ts_skew(((close / open) - 1), 40))", "how": "Skewness of intraday returns, where retail chasing of spikes shows up."}
+      ]},
+    {"id": "H7", "addresses": "return from 120 to 20 days ago positive in high liquidity and falling markets; extends the frog-in-the-pan idea to market-relative returns",
+      "mechanism": "Outperformance that comes from beating the market on many ordinary days is a trickle of information that attracts little attention and is absorbed slowly. Outperformance concentrated on a few days is noticed, crowded and reversed. The fraction of days on which a stock beats the pool, given the sign of its total excess return, measures that continuity.",
+      "direction": "Market-relative winners whose outperformance came from a high share of winning days; losers with many losing days do worse",
+      "factors": [
+        {"name": "REL_WINRATE_SIGNED", "expression": "(sign(ts_sum((returns - mkt_ret), 60)) * (ts_mean(((returns - mkt_ret) > 0), 60) - 0.5))", "how": "Share of days beating the pool, signed by the direction of the 60-day excess return."},
+        {"name": "REL_WINRATE_MOM", "expression": "delay((rank(ts_sum((returns - mkt_ret), 100)) * rank(ts_mean(((returns - mkt_ret) > 0), 100))), 10)", "how": "Interaction of medium-term excess return with the frequency of winning days, skipping two weeks."},
+        {"name": "REL_SMOOTH_MOM", "expression": "(ts_sum((returns - mkt_ret), 60) / (ts_sum(abs((returns - mkt_ret)), 60) + 0.001))", "how": "Efficiency ratio of the market-relative path: net excess return over total absolute idiosyncratic movement."}
+      ]},
+    {"id": "H8", "addresses": "volatility relative to the pool negative in low-liquidity and high-volatility slices; size proxy negative in Y1/Y3",
+      "mechanism": "Volatility means different things in different stocks. In small illiquid names it reflects retail lottery trading that cannot be arbitraged, so volatile illiquid stocks are overpriced; in liquid names volatility is borne by institutions and is compensated. The volatility penalty should therefore be concentrated in the illiquid part of the pool.",
+      "direction": "Calm illiquid stocks and volatile liquid stocks relative to volatile illiquid ones",
+      "factors": [
+        {"name": "VOL_IN_ILLIQ", "expression": "where((rank(ts_mean(dollar_volume, 60)) < 0.4), -(rank(ts_std((returns - mkt_ret), 20))), 0)", "how": "Idiosyncratic volatility penalty applied only in the least liquid 40% of the pool."},
+        {"name": "VOL_X_ILLIQ", "expression": "((0.5 - rank(ts_std(returns, 20))) * (1 - rank(ts_mean(dollar_volume, 60))))", "how": "Volatility tilt weighted by illiquidity, so it fades in liquid names."},
+        {"name": "RANGE_X_ILLIQ", "expression": "(-(rank(ts_mean(((high - low) / close), 10))) * rank(ts_mean((abs(returns) / dollar_volume), 60)))", "how": "Recent intraday range penalised in proportion to Amihud price impact."}
+      ]},
+    {"id": "H9", "addresses": "5-day return negative in Y1/Y4 but 120-20 day return positive in high-liquidity names: short pullbacks inside medium-term uptrends",
+      "mechanism": "When an information-driven winner pulls back on shrinking volume, the dip is profit-taking by short-term traders rather than new information, and the institutional buyers who drive the trend step back in. A pullback on heavy volume instead marks distribution. The combination of trend, dip and volume dry-up is a conditional reversal the model does not form.",
+      "direction": "Medium-term market-relative winners with a recent dip on low volume",
+      "factors": [
+        {"name": "TREND_DIP_DRYUP", "expression": "((rank(delay(ts_sum((returns - mkt_ret), 60), 5)) * rank(-(ts_sum((returns - mkt_ret), 5)))) * rank((ts_mean(volume, 60) / ts_mean(volume, 5))))", "how": "Triple interaction of prior trend, recent dip and volume contraction."},
+        {"name": "TREND_DIP_COND", "expression": "where((delay(pct_change(close, 60), 5) > 0.1), (-(rank(ts_sum((returns - mkt_ret), 5))) * rank((ts_median(volume, 60) / ts_mean(volume, 5)))), 0)", "how": "Low-volume dip reversal applied only to stocks up more than 10% over the prior quarter."},
+        {"name": "HIGH_DIP_DRYUP", "expression": "((rank((ts_max(high, 20) / ts_max(high, 250))) - rank((close / ts_max(high, 20)))) * rank((ts_mean(dollar_volume, 40) / ts_mean(dollar_volume, 5))))", "how": "Stocks that recently set a 52-week high and have since pulled back, scored by how much volume has dried up."}
+      ]},
+    {"id": "H10", "addresses": "new (stock-level counterpart of the market autocorrelation regime S3_07_62)",
+      "mechanism": "Whether a stock's moves continue or reverse depends on whether its price is set by slow information traders or by noise traders and liquidity providers. A weekly variance larger than five daily variances shows trending (slow diffusion); a smaller one shows mean reversion. The sign of the stock's own variance ratio should therefore decide whether its recent excess return continues.",
+      "direction": "Recent excess winners in trending stocks (variance ratio above 1) and recent excess losers in mean-reverting stocks",
+      "factors": [
+        {"name": "VR_SIGNED_MOM20", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * sign(((ts_std(ts_sum((returns - mkt_ret), 5), 120) / (ts_std((returns - mkt_ret), 120) + 0.0001)) - 2.236)))", "how": "20-day excess momentum signed by the stock's own 5-day variance ratio."},
+        {"name": "AC1_SIGNED_REV", "expression": "(ts_sum((returns - mkt_ret), 5) * ts_corr((returns - mkt_ret), delay((returns - mkt_ret), 1), 120))", "how": "Weekly excess return scaled by the stock's daily idiosyncratic autocorrelation, positive means continuation."},
+        {"name": "VR_LEVEL", "expression": "-(ts_std(ts_sum(returns, 5), 120) / (ts_std(returns, 120) + 0.0001))", "how": "Level of the variance ratio: trending, attention-driven price paths that tend to overshoot score lower."}
+      ]}
+  ]
+}
