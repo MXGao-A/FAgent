@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "5-day return negative residual (Y1) and under-estimated short reversal in high-liquidity members (1-day -0.012, 5-day -0.011)",
+      "mechanism": "Recurring weekly flows (fund subscription/redemption batches, weekly margin settlement, scheduled program rebalances) hit the same stocks on the same weekday for many weeks, and the price pressure they create reverses one, two, five or six weeks later. The accepted weekly-lag factor covers only distances of 5, 10 and 20 days; the cycle persists further back and is strongest where large programmatic flows trade, and when the original move came on heavy volume.",
+      "direction": "Stocks that underperformed the pool exactly 3, 5 and 6 weeks before the target day (and in liquid names 1-2 weeks before) do better than the model expects.",
+      "factors": [
+        {"name": "WEEKLY_LAG_LONG", "expression": "-((((delay((returns - mkt_ret), 13) + delay((returns - mkt_ret), 23)) + delay((returns - mkt_ret), 28)) + delay((returns - mkt_ret), 33)))", "how": "Reversal of relative returns at weekly distances of 15, 25, 30 and 35 days from the target day, lags not in the accepted factor."},
+        {"name": "WEEKLY_LAG_LIQUID", "expression": "-(((delay((returns - mkt_ret), 3) + delay((returns - mkt_ret), 8)) * rank(ts_mean(dollar_volume, 60))))", "how": "Weekly-lag reversal scaled up in the most traded members, where programmatic weekly flows concentrate."},
+        {"name": "WEEKLY_LAG_VOLWEIGHT", "expression": "-((delay(((returns - mkt_ret) * (volume / ts_mean(volume, 60))), 3) + delay(((returns - mkt_ret) * (volume / ts_mean(volume, 60))), 8)))", "how": "Weekly-lag relative moves weighted by that day's abnormal volume, testing that flow-driven heavy-volume days revert at the weekly cycle."}
+      ]},
+    {"id": "H2", "addresses": "low-volatility slice: 1-day +0.008, 5-day +0.009, 20-day +0.016, intraday mean +0.009, overnight mean +0.010, distance to 250-day high +0.011, daily range -0.014",
+      "mechanism": "In calm members held mainly by institutions, the generic reversal and range features over-apply: price moves there come from informed holders who trade slowly, so recent intraday strength, relative trend and nearness to the yearly high continue for weeks. The model treats all stocks alike, so it under-predicts continuation exactly in the low-volatility group.",
+      "direction": "Low-volatility stocks with strong recent intraday returns, relative trend or prices near the 52-week high do better than expected; the same signals in volatile stocks matter less or reverse.",
+      "factors": [
+        {"name": "CALM_INTRADAY_CONT", "expression": "((rank(ts_sum(log((close / open)), 20)) - 0.5) * (0.5 - rank(ts_std(returns, 120))))", "how": "20-day intraday return as continuation signal, switched on in low-volatility members and off or flipped in volatile ones."},
+        {"name": "CALM_HIGH_ANCHOR", "expression": "((rank((close / ts_max(high, 250))) - 0.5) * (0.5 - rank(ts_mean(log((high / low)), 60))))", "how": "Nearness to the 52-week high interacted with low intraday range, where anchoring is not overridden by retail attention."},
+        {"name": "CALM_DECAY_TREND", "expression": "((rank(decay_linear((returns - mkt_ret), 20)) - 0.5) * (0.5 - rank(ts_std((returns - mkt_ret), 120))))", "how": "Recency-weighted 20-day relative return continues in low idiosyncratic-volatility members."}
+      ]},
+    {"id": "H3", "addresses": "daily range and volatility flip with market direction (range: rising -0.014 / falling +0.009; volatility: -0.010 / +0.011; pool-relative volatility rising -0.012)",
+      "mechanism": "Over a month-long rally, leveraged retail money piles into stocks with large idiosyncratic swings, which then give back the gains; over a month-long decline, margin calls and redemptions dump the same names below value and they rebound. Accepted factors condition on 5-day market moves and total range; the remaining error sits at the 20-day market horizon and in the pool-relative (idiosyncratic) part of volatility and in the multi-week high-low band.",
+      "direction": "After a rising month, stocks with low idiosyncratic volatility/narrow price band do better; after a falling month, stocks with high idiosyncratic volatility/wide band do better.",
+      "factors": [
+        {"name": "REGIME20_IDIOVOL_FLIP", "expression": "where((ts_sum(mkt_ret, 20) > 0), -(rank(ts_std((returns - mkt_ret), 20))), rank(ts_std((returns - mkt_ret), 20)))", "how": "Pool-relative volatility sign-flipped by the 20-day market return."},
+        {"name": "REGIME20_BAND_FLIP", "expression": "where((ts_mean(mkt_breadth, 20) > 0.5), -(rank((ts_max(high, 20) / ts_min(low, 20)))), rank((ts_max(high, 20) / ts_min(low, 20))))", "how": "Width of the 20-day high-low band sign-flipped by 20-day average breadth."},
+        {"name": "REGIME20_RANGE_SCALED", "expression": "(-(ts_sum(mkt_ret, 20)) * zscore(ts_mean(log((high / low)), 20)))", "how": "Continuous version: daily range exposure scaled by the size and sign of the 20-day market move."}
+      ]},
+    {"id": "H4", "addresses": "new (extends accepted young-member mechanism R14.H2)",
+      "mechanism": "Members with a short trading history have a thin free float, little analyst coverage and a retail-heavy holder base, so attention shocks (turnover surges, lottery-like jumps, aggressive opening-auction buying) push their prices further above value than in seasoned members, and the overpricing unwinds over the next weeks. In seasoned members the same signals are partly absorbed by institutional holders.",
+      "direction": "Young members with rising turnover, large recent relative jumps or persistent positive overnight gaps do worse than expected.",
+      "factors": [
+        {"name": "YOUNG_TURNOVER_SURGE", "expression": "-((rank((ts_mean(volume, 20) / ts_mean(volume, 120))) * (1 - rank(age))))", "how": "Turnover surge weighted towards members with short trading history."},
+        {"name": "YOUNG_MAX_JUMP", "expression": "-((rank(ts_max((returns - mkt_ret), 20)) * (1 - rank(age))))", "how": "Largest 20-day relative jump weighted towards young members."},
+        {"name": "YOUNG_OVERNIGHT_BID", "expression": "-((rank(ts_sum(log((open / delay(close, 1))), 20)) * (1 - rank(age))))", "how": "Persistent overnight gains (retail opening-auction demand) weighted towards young members."}
+      ]},
+    {"id": "H5", "addresses": "new",
+      "mechanism": "Traders anchor on the 52-week low as support; when it breaks, stop-loss orders, margin liquidations and fund risk limits trigger at once and, under price limits and T+1, the selling overshoots. Once the forced selling has cleared on heavy volume, the price rebounds over the following sessions, while drifts near the low on light volume are ordinary trend.",
+      "direction": "Stocks that just made a new 52-week low on heavy volume, or that fell sharply relative to the pool while near the low, do better than expected.",
+      "factors": [
+        {"name": "NEWLOW_HEAVY_VOLUME", "expression": "((ts_min(low, 5) < (ts_min(low, 250) * 1.0001)) * (ts_mean(volume, 5) / ts_mean(volume, 60)))", "how": "Event flag for a new 250-day low within 5 days, scaled by the abnormal volume of the break."},
+        {"name": "NEARLOW_REVERSAL", "expression": "where((close < (ts_min(low, 250) * 1.05)), -(ts_sum((returns - mkt_ret), 5)), 0)", "how": "Short-term reversal applied only to stocks trading within 5% of their 52-week low."},
+        {"name": "LOW_DISTANCE_WEAK_MKT", "expression": "(-(rank((close / ts_min(low, 250)))) * (ts_mean(mkt_breadth, 20) < 0.5))", "how": "Closeness to the 52-week low as a rebound signal in weak markets, when forced selling dominates."}
+      ]},
+    {"id": "H6", "addresses": "high-recent-return slice: distance to 250-day high +0.012, return 120-20 days ago +0.008",
+      "mechanism": "A short-term run means different things depending on where it takes the stock. A run that lifts the stock towards its yearly high or continues an intermediate trend reflects news that holders anchored on the old high under-react to, so it continues; a run that is only a bounce inside a downtrend is short covering and liquidity noise that reverts. The model scores short-term returns mostly as reversal and misses this split.",
+      "direction": "Recent winners near their 52-week high or with an aligned intermediate trend do better than expected; recent winners far from the high do worse.",
+      "factors": [
+        {"name": "RUN_X_HIGH_NEARNESS", "expression": "((rank(ts_sum((returns - mkt_ret), 20)) - 0.5) * (rank((close / ts_max(high, 250))) - 0.5))", "how": "Interaction: 20-day relative run counted positive near the yearly high and negative far from it."},
+        {"name": "RUN_AT_HIGH", "expression": "where((close > (ts_max(high, 250) * 0.95)), rank(ts_sum((returns - mkt_ret), 20)), 0.5)", "how": "20-day relative run used only for stocks within 5% of the 52-week high."},
+        {"name": "RUN_X_TREND_ALIGN", "expression": "((rank(ts_sum((returns - mkt_ret), 10)) - 0.5) * (rank(ts_sum(delay((returns - mkt_ret), 20), 100)) - 0.5))", "how": "Short-term moves aligned with the intermediate relative trend continue, those against it revert."}
+      ]},
+    {"id": "H7", "addresses": "new",
+      "mechanism": "Where margin-financed retail holders dominate, a drop triggers margin calls and panic that raise volatility and trading the next day (a strong leverage effect), and rises pull in more leveraged buyers. These stocks carry unstable, forced demand and are priced by short-term leveraged flows, so they are overpriced and underperform; stocks whose volatility and turnover do not respond to their own past returns are held by unlevered, patient investors.",
+      "direction": "Stocks with a weak or positive link between past returns and subsequent volatility, and whose turnover does not chase past returns, do better than expected.",
+      "factors": [
+        {"name": "LEVERAGE_EFFECT_IDIO", "expression": "ts_corr(delay((returns - mkt_ret), 1), abs((returns - mkt_ret)), 60)", "how": "Correlation of yesterday's relative return with today's absolute relative move; strongly negative values mark margin-driven names."},
+        {"name": "LEVERAGE_EFFECT_RANGE", "expression": "ts_corr(delay(returns, 1), log((high / low)), 120)", "how": "Same leverage effect measured with next-day intraday range over a longer window."},
+        {"name": "VOLUME_CHASES_RETURN", "expression": "-(ts_corr(delay((returns - mkt_ret), 1), log(volume), 60))", "how": "Whether trading activity follows the previous day's relative return, the signature of return-chasing leveraged traders."}
+      ]},
+    {"id": "H8", "addresses": "high-liquidity slice short reversal (1-day -0.012, 5-day -0.011); volume / 60-day average Y2-Y3 positive",
+      "mechanism": "Retail attention follows turnover leaderboards. A relative rise while the stock climbs the cross-sectional turnover ranking is retail chasing that overshoots and reverts; a relative fall while turnover rank climbs is forced or panic selling absorbed by liquidity providers, which also reverts. Moves made while the stock's turnover rank is falling are quieter information-driven adjustments that persist.",
+      "direction": "Recent relative winners with rising turnover do worse, recent relative losers with rising turnover do better; moves on falling turnover continue.",
+      "factors": [
+        {"name": "RUN_X_TURNOVER_RANK_CHG", "expression": "-(((rank(ts_sum((returns - mkt_ret), 10)) - 0.5) * (rank((ts_mean(rank(dollar_volume), 10) - ts_mean(rank(dollar_volume), 120))) - 0.5)))", "how": "Sign of the 10-day relative move times the change in cross-sectional turnover rank."},
+        {"name": "RUN_X_VOLUME_RATIO", "expression": "-(((rank(ts_sum((returns - mkt_ret), 5)) - 0.5) * (rank((ts_mean(volume, 5) / ts_mean(volume, 60))) - 0.5)))", "how": "5-day relative move reverses in proportion to the stock's own volume surge."},
+        {"name": "WINNER_VOLUME_SURGE", "expression": "((ts_sum((returns - mkt_ret), 10) > 0) * -((ts_mean(dollar_volume, 10) / ts_mean(dollar_volume, 120))))", "how": "Only for recent relative winners: the larger the traded-value surge, the worse the outlook."}
+      ]},
+    {"id": "H9", "addresses": "new (extends heavy-volume event mechanism R3.H10)",
+      "mechanism": "The single heaviest trading day of recent weeks is when the marginal holder changed: if the price rose relative to the pool and closed strong, retail chasers bought from distributing holders and the move reverses; if it fell, forced sellers capitulated and the price recovers. The direction of that one event day carries information that sums over all high-volume days dilute.",
+      "direction": "Stocks whose heaviest-volume day of the last 40-60 days was a relative down day (closing weak) do better than expected; those with a strong up day on peak volume do worse.",
+      "factors": [
+        {"name": "PEAKVOL_DAY_REL_RET", "expression": "-(ts_sum(((returns - mkt_ret) * (volume > (ts_max(volume, 40) * 0.999))), 40))", "how": "Relative return on days that set a 40-day volume high, reversed."},
+        {"name": "PEAKVOL_DAY_INTRADAY", "expression": "-(ts_sum((log((close / open)) * (volume > (ts_max(volume, 60) * 0.999))), 60))", "how": "Intraday return on 60-day peak-volume days, reversed."},
+        {"name": "PEAKVOL_DAY_CLOSE_LOC", "expression": "-(ts_sum((((close - low) / ((high - low) + 0.0001)) * (volume > (ts_max(volume, 40) * 0.999))), 40))", "how": "Close location within the range on peak-volume days: strong closes on peak volume mark chasing that reverses."}
+      ]},
+    {"id": "H10", "addresses": "Y1/Y5 regime differences in range, volatility and size descriptors; model weaker after rising markets (+0.056 vs +0.065)",
+      "mechanism": "When market volatility is below its yearly norm, margin-funded speculators and retail face no risk pressure and bid up whatever draws attention (turnover jumps, wide ranges, lottery jumps), and nobody forces the overpricing out quickly, so it unwinds slowly over the next weeks. In turbulent periods the same signals mostly reflect liquidity trading and do not predict.",
+      "direction": "In calm markets, stocks with surging traded value, wide ranges or large recent relative jumps do worse than expected.",
+      "factors": [
+        {"name": "CALMMKT_TURNOVER_JUMP", "expression": "where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 250)), -(rank((ts_mean(dollar_volume, 20) / ts_mean(dollar_volume, 250)))), 0.5)", "how": "Traded-value surge as a negative signal only when market volatility is below its yearly level."},
+        {"name": "CALMMKT_RANGE", "expression": "where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 250)), -(rank(ts_mean(log((high / low)), 20))), 0.5)", "how": "Intraday range as a negative signal only in calm markets."},
+        {"name": "CALMMKT_MAX_JUMP", "expression": "where((ts_std(mkt_ret, 20) < ts_std(mkt_ret, 250)), -(rank(ts_max((returns - mkt_ret), 10))), 0.5)", "how": "Largest recent relative jump as a lottery signal only in calm markets."}
+      ]}
+  ]
+}
