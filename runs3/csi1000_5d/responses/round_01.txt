@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {"id": "H1", "addresses": "traded value (size proxy) negative in Y1 and Y6, strongest after rising markets and in high liquidity",
+      "mechanism": "Alpha158 contains only scale-free ratios, so the model has no notion of absolute size or price-impact cost. In the CSI 1000, retail inflows and the small-cap/illiquidity premium accrue to the smallest, least liquid names, and investors demand compensation for holding stocks whose prices move a lot per unit of traded value.",
+      "direction": "Small, illiquid stocks (low traded value, high Amihud illiquidity) do better than expected, especially after rising markets.",
+      "factors": [
+        {"name": "NEG_LOG_DVOL60", "expression": "-log(ts_mean(dollar_volume, 60))", "how": "Absolute traded-value level as a size/liquidity proxy that no Alpha158 ratio carries."},
+        {"name": "AMIHUD_ILLIQ20", "expression": "log(ts_mean(abs(returns) / dollar_volume, 20) + 1e-12)", "how": "Price impact per unit of traded value; higher illiquidity should earn a premium."},
+        {"name": "SIZE_RISING_MKT", "expression": "-rank(log(ts_mean(dollar_volume, 20))) * sign(ts_sum(mkt_ret, 10))", "how": "Flips the size bet by market state, testing that small caps win after rising markets and lose after falling ones."}
+      ]},
+    {"id": "H2", "addresses": "daily range and volatility: negative after rising markets, positive after falling markets",
+      "mechanism": "After market rallies, speculative retail money crowds into volatile names and pushes them above value, so they lag afterwards. After selloffs, forced selling and margin calls hit volatile names hardest, and liquidity providers who buy them are paid as prices rebound. The volatility premium therefore changes sign with the recent market path, which a model with no market-state input cannot learn.",
+      "direction": "Low-volatility stocks after rising markets, high-volatility stocks after falling markets.",
+      "factors": [
+        {"name": "VOL_X_MKTSTATE", "expression": "-zscore(ts_std(returns, 20)) * sign(ts_sum(mkt_ret, 20))", "how": "Volatility exposure whose sign follows the 20-day market return."},
+        {"name": "RANGE_X_BREADTH", "expression": "-rank(ts_mean((high - low) / close, 20)) * (ts_mean(mkt_breadth, 5) - 0.5)", "how": "Range exposure scaled by recent breadth, so it bets against wide-range stocks after broad rallies and on them after broad declines."},
+        {"name": "BETA_X_MKTSTATE", "expression": "-rank(ts_cov(returns, mkt_ret, 60) / ts_std(mkt_ret, 60)) * sign(ts_sum(mkt_ret, 10))", "how": "Tests whether the market-state flip runs through market sensitivity (beta) rather than total volatility."}
+      ]},
+    {"id": "H3", "addresses": "volatility relative to the pool negative and correlation with the pool positive (Y1, Y6, high volatility, rising market)",
+      "mechanism": "Stocks driven mostly by firm-specific noise draw lottery-seeking retail traders and are expensive to arbitrage, so they stay overpriced (the idiosyncratic volatility puzzle). Stocks that move with the pool are priced by index and ETF flows and stay closer to fair value. Alpha158 measures total volatility but not how it splits between market and idiosyncratic parts.",
+      "direction": "Stocks with high co-movement with the pool and low idiosyncratic volatility.",
+      "factors": [
+        {"name": "NEG_IDIO_VOL", "expression": "-ts_std(returns - ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) * mkt_ret, 20)", "how": "Volatility of the residual after removing a 60-day beta times the market return."},
+        {"name": "MKT_R2_20", "expression": "ts_corr(returns, mkt_ret, 20) * abs(ts_corr(returns, mkt_ret, 20))", "how": "Signed short-window R-squared versus the pool, a high-frequency measure of co-movement."},
+        {"name": "CORR_SHIFT", "expression": "ts_corr(returns, mkt_ret, 20) - ts_corr(returns, mkt_ret, 120)", "how": "Stocks decoupling from the market (a fall in correlation) mark an idiosyncratic speculative episode that should reverse."}
+      ]},
+    {"id": "H4", "addresses": "limit-up closes negative (Y2, Y5, rising market, high recent return)",
+      "mechanism": "Price-limit hits and extreme up days attract attention-driven retail buyers who keep bidding after the event. Limit queues also stop price discovery, so the overshoot is completed and then reversed over the following days. The effect is strongest when market sentiment is hot.",
+      "direction": "Stocks without recent limit-ups or extreme up days, especially after rising markets.",
+      "factors": [
+        {"name": "NEG_MAXRET_RISING", "expression": "where(ts_sum(mkt_ret, 5) > 0, -ts_max(returns, 20), 0)", "how": "Lottery (MAX) effect active only after rising markets."},
+        {"name": "NEG_SKEW60", "expression": "-ts_skew(returns, 60)", "how": "Right-skewed return distributions attract lottery demand and should underperform."},
+        {"name": "LIMITUP_PER_TURNOVER", "expression": "-(ts_sum(limit_up, 60) + 1) * rank(ts_mean(dollar_volume, 5) / ts_mean(dollar_volume, 60))", "how": "Limit-up history combined with a recent attention surge in traded value, the crowding channel of the overshoot."}
+      ]},
+    {"id": "H5", "addresses": "return from 120 to 20 days ago positive (Y2, Y5, high liquidity, falling market)",
+      "mechanism": "Institutions trade liquid names slowly on fundamental news, so medium-term winners keep drifting. The drift is hidden by short-term reversal in the 5-60 day features and shows up most when risk appetite is low (falling markets), when retail noise is smaller and fundamentals dominate.",
+      "direction": "Liquid stocks with strong 120-to-20-day performance, especially after falling markets.",
+      "factors": [
+        {"name": "RESID_MOM_120_20", "expression": "delay(ts_sum(returns - mkt_ret, 100), 20)", "how": "Market-relative intermediate momentum that skips the most recent month."},
+        {"name": "MOM_VOLADJ", "expression": "delay(pct_change(close, 100), 20) / ts_std(returns, 120)", "how": "Risk-adjusted intermediate momentum, which favours smooth fundamental drift over lottery spikes."},
+        {"name": "MOM_FALLING_MKT", "expression": "where(ts_sum(mkt_ret, 20) < 0, rank(delay(pct_change(close, 100), 20)) * rank(log(ts_mean(dollar_volume, 60))), 0)", "how": "Momentum in liquid names, active only after falling markets, as the diagnostics suggest."}
+      ]},
+    {"id": "H6", "addresses": "distance to the 250-day high (Y2, Y5, high liquidity, falling market)",
+      "mechanism": "Investors anchor on the 52-week high: they sell into prices near it and buy on the way back toward it. News is absorbed only partly, so stocks near the high drift further up while stocks far below it stay cheap or drift lower. Alpha158 price-position features reach back only 60 days.",
+      "direction": "Stocks close to their 250-day high, with the anchoring effect most visible in liquid names and after falling markets.",
+      "factors": [
+        {"name": "NEAR_HIGH250", "expression": "close / ts_max(high, 250)", "how": "George-Hwang nearness to the 52-week high."},
+        {"name": "HIGH_RECENCY", "expression": "-ts_argmax(close, 250)", "how": "Number of days since the 250-day high, a timing measure distinct from the price distance."},
+        {"name": "NEAR_HIGH_SPREAD", "expression": "close / ts_max(close, 250) - close / ts_max(close, 60)", "how": "Isolates the long-horizon anchor beyond the 60-day price position Alpha158 already holds."}
+      ]},
+    {"id": "H7", "addresses": "overnight gap negative and intraday return positive (Y1, Y4 versus Y5, Y6)",
+      "mechanism": "Retail investors place orders overnight and buy at the open, while institutions trade during the session. Persistent overnight gains with intraday losses mark retail-driven overpricing that institutions fade. The opposite pattern marks quiet institutional accumulation.",
+      "direction": "Stocks whose gains come during the session rather than overnight.",
+      "factors": [
+        {"name": "INTRADAY_MINUS_OVERNIGHT", "expression": "ts_mean(close / open - 1, 20) - ts_mean(open / delay(close, 1) - 1, 20)", "how": "Spread between intraday and overnight returns (the tug of war)."},
+        {"name": "NEG_GAPUP_FREQ", "expression": "-ts_mean(open > delay(close, 1) * 1.005, 20)", "how": "How often a stock gaps up, a count robust to outliers that measures persistent opening demand."},
+        {"name": "GAP_FADE_CORR", "expression": "-ts_corr(open / delay(close, 1), close / open, 40)", "how": "Gaps that are systematically faded during the day (negative correlation) indicate institutional selling into retail demand."}
+      ]},
+    {"id": "H8", "addresses": "new: asymmetric market exposure (pool correlation positive, effects that differ by market state)",
+      "mechanism": "Investors pay up for stocks that do well in rallies and avoid stocks that crash with the market. Stocks with high downside beta or negative coskewness therefore carry a premium that a symmetric volatility feature does not capture. Stocks that hold up on market down days show institutional support that is priced in only slowly.",
+      "direction": "Stocks that hold up on market down days (resilient), and stocks paid a premium for downside risk.",
+      "factors": [
+        {"name": "DOWN_DAY_RESILIENCE", "expression": "ts_sum(where(mkt_ret < 0, returns - mkt_ret, 0), 60)", "how": "Cumulative excess return on market down days."},
+        {"name": "NEG_COSKEW", "expression": "-ts_corr(returns, mkt_ret * mkt_ret, 60)", "how": "Coskewness: stocks that do well in large market moves of either sign carry lower expected returns."},
+        {"name": "UP_MINUS_DOWN_BETA", "expression": "ts_corr(returns, max(mkt_ret, 0), 60) - ts_corr(returns, min(mkt_ret, 0), 60)", "how": "Asymmetry between upside and downside co-movement."}
+      ]},
+    {"id": "H9", "addresses": "5-day and 20-day return negative (Y1, Y4), stronger in low liquidity and high volatility",
+      "mechanism": "Short-term reversal pays liquidity providers who absorb uninformed order flow. Its size depends on how illiquid the stock is and on whether the move was firm-specific or market-driven, and Alpha158's raw ROC features use neither. Idiosyncratic moves made on low liquidity reverse the most.",
+      "direction": "Recent idiosyncratic losers among illiquid stocks.",
+      "factors": [
+        {"name": "REV5_X_ILLIQ", "expression": "-rank(pct_change(close, 5)) * rank(-log(ts_mean(dollar_volume, 20)))", "how": "Short-term reversal scaled by illiquidity."},
+        {"name": "RESID_REV5", "expression": "-ts_sum(returns - ts_cov(returns, mkt_ret, 60) / (ts_std(mkt_ret, 60) * ts_std(mkt_ret, 60)) * mkt_ret, 5)", "how": "Reversal of the beta-adjusted residual return, which removes moves explained by the market."},
+        {"name": "REV_LOWVOLUME", "expression": "-ts_sum(returns * ts_mean(volume, 20) / (volume + 1), 5)", "how": "Puts more weight on moves made on light volume, which are more likely noise and more likely to reverse."}
+      ]},
+    {"id": "H10", "addresses": "new: trading-friction events (limit-downs, suspensions, recent listings)",
+      "mechanism": "Limit-down closes leave unfilled sell orders that are executed on the following days, so the selling continues. Trading resumes after a suspension with pent-up news that is absorbed slowly. Recently listed stocks still carry post-IPO speculative overpricing that unwinds as lockups expire.",
+      "direction": "Stocks without recent limit-downs, seasoned stocks, and stocks without a recent suspension episode.",
+      "factors": [
+        {"name": "NEG_LIMITDOWN10", "expression": "-ts_sum(limit_down, 10) - ts_sum(returns < -0.07, 10) * 0.5", "how": "Recent limit-down and near-limit-down days, which mark unfinished selling pressure."},
+        {"name": "LOG_AGE", "expression": "log(min(age, 2000) + 1)", "how": "Stock seasoning: young post-IPO names should underperform."},
+        {"name": "POST_SUSPENSION", "expression": "-ts_sum(suspended, 60) * sign(ts_sum(returns, 5))", "how": "Recent suspensions interacted with the post-resumption move, testing whether the pent-up adjustment is incomplete or overshoots."}
+      ]}
+  ]
+}
